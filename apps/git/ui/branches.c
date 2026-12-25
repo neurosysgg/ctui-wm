@@ -22,14 +22,16 @@ int ctui_wm_git_br_near(GIT_UI *ui, int row, int dir) {
   if (!ui->brow_count) {
     return 0;
   }
+
   row = row < 0 ? 0 : row >= ui->brow_count ? ui->brow_count - 1 : row;
-  for (int d = dir;; d = -d) {
-    for (int r = row; r >= 0 && r < ui->brow_count; r += d) {
+  for (int step = dir;; step = -step) {
+    for (int r = row; r >= 0 && r < ui->brow_count; r += step) {
       if (ui->brows[r].entry >= 0) {
         return r;
       }
     }
-    if (d != dir) {
+
+    if (step != dir) {
       return row;
     }
   }
@@ -39,37 +41,45 @@ static void br_rows_build(GIT_UI *ui) {
   free(ui->brows);
   ui->brows = calloc(ui->ref_count + CTUI_WM_GIT_R_KINDS, sizeof *ui->brows);
   ui->brow_count = 0;
+
   for (int k = 0; ui->brows && k < CTUI_WM_GIT_R_KINDS; k++) {
     int title = ui->brow_count;
     for (int i = 0; i < ui->ref_count; i++) {
       if (ui->refs[i].kind != k) {
         continue;
       }
+
       if (ui->brow_count == title) {
         ui->brows[ui->brow_count++] = (SROW){k, -1};
       }
+
       ui->brows[ui->brow_count++] = (SROW){k, i};
     }
   }
 }
 
-static void br_done(CTUI_WM_GIT_JOB *j) {
-  GIT_UI *ui = j->ctx;
-  if (j->status != 0 && j == &ui->br_job) {
-    ctui_wm_git_first_line(j->err, ui->br_err, sizeof ui->br_err);
+static void br_done(CTUI_WM_GIT_JOB *job) {
+  GIT_UI *ui = job->ctx;
+  if (job->status != 0 && job == &ui->br_job) {
+    ctui_wm_git_first_line(job->err, ui->br_err, sizeof ui->br_err);
   }
+
   if (--ui->br_pending > 0) {
     return; /* the other one's still reading */
   }
+
   const CTUI_WM_GIT_REF *old = ctui_wm_git_br_ref(ui, ui->br_sel);
   char name[512] = "";
   int kind = old ? old->kind : -1;
+
   if (old) {
     snprintf(name, sizeof name, "%s", old->name);
   }
+
   ctui_wm_git_refs_free(ui->refs, ui->ref_count);
   ui->refs = NULL;
   ui->ref_count = 0;
+
   if (!ui->br_err[0]) {
     ctui_wm_git_refs_parse(ui->br_job.out.s ? ui->br_job.out.s : "",
                            ui->br_job.out.len, 0, &ui->refs, &ui->ref_count);
@@ -79,19 +89,24 @@ static void br_done(CTUI_WM_GIT_JOB *j) {
                              ui->bs_job.out.len, 1, &ui->refs, &ui->ref_count);
     }
   }
+
   ctui_wm_git_clear(&ui->br_job);
   ctui_wm_git_clear(&ui->bs_job);
   br_rows_build(ui);
-  int at = -1, head = -1;
+  int at = -1;
+  int head = -1;
+
   for (int r = 0; r < ui->brow_count; r++) {
-    const CTUI_WM_GIT_REF *f = ctui_wm_git_br_ref(ui, r);
-    if (f && f->kind == kind && !strcmp(f->name, name)) {
+    const CTUI_WM_GIT_REF *ref = ctui_wm_git_br_ref(ui, r);
+    if (ref && ref->kind == kind && !strcmp(ref->name, name)) {
       at = r;
     }
-    if (f && f->head) {
+
+    if (ref && ref->head) {
       head = r;
     }
   }
+
   /* the first read starts on the branch HEAD is on */
   ui->br_sel = ctui_wm_git_br_near(ui,
                                    at >= 0                       ? at
@@ -99,6 +114,7 @@ static void br_done(CTUI_WM_GIT_JOB *j) {
                                                                  : ui->br_sel,
                                    1);
   ui->br_loaded = 1;
+
   if (ui->br_again) {
     ui->br_again = 0;
     ctui_wm_git_branches_refresh(ui);
@@ -109,10 +125,12 @@ void ctui_wm_git_branches_refresh(GIT_UI *ui) {
   if (!ui->repo[0]) {
     return;
   }
+
   if (ui->br_pending) {
     ui->br_again = 1;
     return;
   }
+
   ui->br_err[0] = '\0';
   const char *refs[] = {"for-each-ref",
                         CTUI_WM_GIT_REFS_FORMAT,
@@ -122,16 +140,21 @@ void ctui_wm_git_branches_refresh(GIT_UI *ui) {
                         "refs/tags",
                         NULL};
   const char *stash[] = {"stash", "list", CTUI_WM_GIT_STASH_FORMAT, NULL};
+
   ui->br_job.on_done = ui->bs_job.on_done = br_done;
   ui->br_job.ctx = ui->bs_job.ctx = ui;
+
   if (ctui_wm_git_start(&ui->br_job, ui->repo, refs) != 0) {
     snprintf(ui->br_err, sizeof ui->br_err, "%s", ui->br_job.err);
     return;
   }
+
   ui->br_pending = 1;
   if (ctui_wm_git_start(&ui->bs_job, ui->repo, stash) == 0) {
     ui->br_pending++;
-  } else {
+  }
+
+  else {
     ui->bs_job.status = -1;
   }
 }
@@ -159,42 +182,54 @@ static const CTUI_WM_GIT_REF *br_local(GIT_UI *ui, const char *name) {
       return &ui->refs[i];
     }
   }
+
   return NULL;
 }
 
 /* Enter: onto the branch; a remote one through a local branch following
  * it (made when there's none); a tag detached; a stash shown */
 void ctui_wm_git_br_switch(GIT_UI *ui) {
-  const CTUI_WM_GIT_REF *r = ctui_wm_git_br_ref(ui, ui->br_sel);
-  if (!r) {
+  const CTUI_WM_GIT_REF *ref = ctui_wm_git_br_ref(ui, ui->br_sel);
+  if (!ref) {
     return;
   }
-  if (r->kind == CTUI_WM_GIT_R_STASH) {
-    ctui_wm_git_commit_open(ui, r->name);
+
+  if (ref->kind == CTUI_WM_GIT_R_STASH) {
+    ctui_wm_git_commit_open(ui, ref->name);
     return;
   }
-  if (r->head) {
-    ctui_wm_git_status(ui, 0, "already on %s", r->name);
+
+  if (ref->head) {
+    ctui_wm_git_status(ui, 0, "already on %s", ref->name);
     return;
   }
+
   char what[128];
-  snprintf(what, sizeof what, "on %.100s", r->name);
-  if (r->kind == CTUI_WM_GIT_R_LOCAL) {
-    const char *args[] = {"switch", "--no-guess", "--", r->name, NULL};
+  snprintf(what, sizeof what, "on %.100s", ref->name);
+
+  if (ref->kind == CTUI_WM_GIT_R_LOCAL) {
+    const char *args[] = {"switch", "--no-guess", "--", ref->name, NULL};
     ctui_wm_git_op_start(ui, what, args, NULL, 1);
-  } else if (r->kind == CTUI_WM_GIT_R_TAG) {
-    const char *args[] = {"switch", "--detach", r->full, NULL};
-    snprintf(what, sizeof what, "on %.100s (detached)", r->name);
+  }
+
+  else if (ref->kind == CTUI_WM_GIT_R_TAG) {
+    const char *args[] = {"switch", "--detach", ref->full, NULL};
+    snprintf(what, sizeof what, "on %.100s (detached)", ref->name);
     ctui_wm_git_op_start(ui, what, args, NULL, 1);
-  } else {
-    const char *slash = strchr(r->name, '/');
-    const char *local = slash ? slash + 1 : r->name;
+  }
+
+  else {
+    const char *slash = strchr(ref->name, '/');
+    const char *local = slash ? slash + 1 : ref->name;
+
     snprintf(what, sizeof what, "on %.100s", local);
     if (br_local(ui, local)) {
       const char *args[] = {"switch", "--no-guess", "--", local, NULL};
       ctui_wm_git_op_start(ui, what, args, NULL, 1);
-    } else {
-      const char *args[] = {"switch", "-c", local, "--track", r->name, NULL};
+    }
+
+    else {
+      const char *args[] = {"switch", "-c", local, "--track", ref->name, NULL};
       ctui_wm_git_op_start(ui, what, args, NULL, 1);
     }
   }
@@ -229,115 +264,144 @@ void ctui_wm_git_name_done(GIT_UI *ui, int pick) {
   while (*name == ' ') {
     name++;
   }
+
   if (ui->dlg_kind == DLG_STASH) {
     const char *args[8];
-    int n = 0;
-    args[n++] = "stash";
-    args[n++] = "push";
+    int count = 0;
+
+    args[count++] = "stash";
+    args[count++] = "push";
+
     if (pick == 1) {
-      args[n++] = "--include-untracked";
+      args[count++] = "--include-untracked";
     }
+
     if (*name) {
-      args[n++] = "-m";
-      args[n++] = name;
+      args[count++] = "-m";
+      args[count++] = name;
     }
-    args[n] = NULL;
+
+    args[count] = NULL;
     ctui_wm_git_op_start(ui, "stashed", args, NULL, 0);
     return;
   }
+
   if (ui->dlg_kind == DLG_RENAME && pick != 0) {
     return;
   }
+
   if (ui->dlg_kind == DLG_TAG && pick != 0) {
     return;
   }
+
   if (!*name) {
     ctui_wm_git_status(ui, 1, "a name, please");
     return;
   }
+
   char what[160];
   if (ui->dlg_kind == DLG_BRANCH) {
     snprintf(what, sizeof what, "%s %.100s", pick == 0 ? "on new" : "made",
              name);
-    const char *sw[] = {"switch", "-c", name, ui->name_at, NULL};
-    const char *br[] = {"branch", "--", name, ui->name_at, NULL};
-    ctui_wm_git_op_start(ui, what, pick == 0 ? sw : br, NULL, 1);
-  } else if (ui->dlg_kind == DLG_TAG) {
+    const char *switch_args[] = {"switch", "-c", name, ui->name_at, NULL};
+    const char *branch_args[] = {"branch", "--", name, ui->name_at, NULL};
+
+    ctui_wm_git_op_start(ui, what, pick == 0 ? switch_args : branch_args, NULL,
+                         1);
+  }
+
+  else if (ui->dlg_kind == DLG_TAG) {
     snprintf(what, sizeof what, "tagged %.100s", name);
     const char *args[] = {"tag", "--", name, ui->name_at, NULL};
+
     ctui_wm_git_op_start(ui, what, args, NULL, 1);
-  } else if (ui->dlg_kind == DLG_RENAME) {
+  }
+
+  else if (ui->dlg_kind == DLG_RENAME) {
     snprintf(what, sizeof what, "renamed to %.100s", name);
     const char *args[] = {"branch", "-m", "--", ui->name_at, name, NULL};
+
     ctui_wm_git_op_start(ui, what, args, NULL, 1);
   }
 }
 
 /* where n and t start: the selected ref (a stash: HEAD) */
 void ctui_wm_git_br_at(GIT_UI *ui) {
-  const CTUI_WM_GIT_REF *r = ctui_wm_git_br_ref(ui, ui->br_sel);
+  const CTUI_WM_GIT_REF *ref = ctui_wm_git_br_ref(ui, ui->br_sel);
   snprintf(ui->name_at, sizeof ui->name_at, "%s",
-           r && r->kind != CTUI_WM_GIT_R_STASH ? r->full : "HEAD");
+           ref && ref->kind != CTUI_WM_GIT_R_STASH ? ref->full : "HEAD");
 }
 
 void ctui_wm_git_force_ask(GIT_UI *ui, const char *branch) {
-  int n = 0;
+  int count = 0;
   snprintf(ui->confirm_arg, sizeof ui->confirm_arg, "%s", branch);
-  ui->confirm_args[n++] = "branch";
-  ui->confirm_args[n++] = "-D";
-  ui->confirm_args[n++] = "--";
-  ui->confirm_args[n++] = ui->confirm_arg;
-  ui->confirm_args[n] = NULL;
-  char q[700];
-  snprintf(q, sizeof q,
+  ui->confirm_args[count++] = "branch";
+  ui->confirm_args[count++] = "-D";
+  ui->confirm_args[count++] = "--";
+  ui->confirm_args[count++] = ui->confirm_arg;
+  ui->confirm_args[count] = NULL;
+  char query[700];
+
+  snprintf(query, sizeof query,
            "%.500s isn't merged into HEAD or its upstream: "
            "its commits may then only be in the reflog. Delete it anyway?",
            branch);
-  ctui_wm_git_confirm_ask(ui, "Delete", "Delete", "deleted", 1, q);
+  ctui_wm_git_confirm_ask(ui, "Delete", "Delete", "deleted", 1, query);
 }
 
 /* d: the branch, tag or stash, asked first; remote branches are the
  * remote's (local-only: nothing is pushed) */
 void ctui_wm_git_br_delete(GIT_UI *ui) {
-  const CTUI_WM_GIT_REF *r = ctui_wm_git_br_ref(ui, ui->br_sel);
-  if (!r) {
+  const CTUI_WM_GIT_REF *ref = ctui_wm_git_br_ref(ui, ui->br_sel);
+  if (!ref) {
     return;
   }
-  if (r->kind == CTUI_WM_GIT_R_REMOTE) {
+
+  if (ref->kind == CTUI_WM_GIT_R_REMOTE) {
     ctui_wm_git_status(
         ui, 1, "a remote branch: only the remote deletes it (git push)");
     return;
   }
-  if (r->head) {
+
+  if (ref->head) {
     ctui_wm_git_status(ui, 1, "HEAD is on %s: switch to another branch first",
-                       r->name);
+                       ref->name);
     return;
   }
-  char q[700];
-  int n = 0;
-  snprintf(ui->confirm_arg, sizeof ui->confirm_arg, "%s", r->name);
+
+  char query[700];
+  int count = 0;
+
+  snprintf(ui->confirm_arg, sizeof ui->confirm_arg, "%s", ref->name);
   free(ui->confirm_patch.s);
   ui->confirm_patch = (CTUI_BUF){0};
-  if (r->kind == CTUI_WM_GIT_R_LOCAL) {
-    ui->confirm_args[n++] = "branch";
-    ui->confirm_args[n++] = "-d";
-    ui->confirm_args[n++] = "--";
-    snprintf(q, sizeof q, "Delete the branch %.500s?", r->name);
-  } else if (r->kind == CTUI_WM_GIT_R_TAG) {
-    ui->confirm_args[n++] = "tag";
-    ui->confirm_args[n++] = "-d";
-    ui->confirm_args[n++] = "--";
-    snprintf(q, sizeof q, "Delete the tag %.500s?", r->name);
-  } else {
-    ui->confirm_args[n++] = "stash";
-    ui->confirm_args[n++] = "drop";
-    snprintf(q, sizeof q, "Drop %.100s (%.400s)? Its changes are then gone.",
-             r->name, r->subject);
+
+  if (ref->kind == CTUI_WM_GIT_R_LOCAL) {
+    ui->confirm_args[count++] = "branch";
+    ui->confirm_args[count++] = "-d";
+    ui->confirm_args[count++] = "--";
+    snprintf(query, sizeof query, "Delete the branch %.500s?", ref->name);
   }
-  ui->confirm_args[n++] = ui->confirm_arg;
-  ui->confirm_args[n] = NULL;
+
+  else if (ref->kind == CTUI_WM_GIT_R_TAG) {
+    ui->confirm_args[count++] = "tag";
+    ui->confirm_args[count++] = "-d";
+    ui->confirm_args[count++] = "--";
+    snprintf(query, sizeof query, "Delete the tag %.500s?", ref->name);
+  }
+
+  else {
+    ui->confirm_args[count++] = "stash";
+    ui->confirm_args[count++] = "drop";
+    snprintf(query, sizeof query,
+             "Drop %.100s (%.400s)? Its changes are then gone.", ref->name,
+             ref->subject);
+  }
+
+  ui->confirm_args[count++] = ui->confirm_arg;
+  ui->confirm_args[count] = NULL;
   ctui_wm_git_confirm_ask(
-      ui, r->kind == CTUI_WM_GIT_R_STASH ? "Drop" : "Delete",
-      r->kind == CTUI_WM_GIT_R_STASH ? "Drop" : "Delete",
-      r->kind == CTUI_WM_GIT_R_STASH ? "dropped" : "deleted", 1, q);
+      ui, ref->kind == CTUI_WM_GIT_R_STASH ? "Drop" : "Delete",
+      ref->kind == CTUI_WM_GIT_R_STASH ? "Drop" : "Delete",
+      ref->kind == CTUI_WM_GIT_R_STASH ? "dropped" : "deleted", 1, query);
 }

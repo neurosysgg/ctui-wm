@@ -62,36 +62,36 @@ typedef struct {
 
 /* the app's screen, after init: over the link of the ctui-term pane it
  * runs in when there's one ($CTUI_TERM_LINK: its cells drawn as they are,
- * input as events -- notes/terminal.md t4; the look drawn, *gfx
- * CTUI_GFX_KITTY), else the terminal (ctui_init(verbosity, gfx)); its
+ * input as events -- notes/terminal.md t4; the look drawn, *mode
+ * CTUI_GFX_KITTY), else the terminal (ctui_init(verbosity, `mode`)); its
  * size into rows x cols. 0, or -1 (no terminal either) */
-int ctui_wm_appshell_start(CTUI_WM_APPSHELL *sh, int verbosity,
-                           CTUI_GFX_MODE *gfx, int *rows, int *cols);
+int ctui_wm_appshell_start(CTUI_WM_APPSHELL *shell, int verbosity,
+                           CTUI_GFX_MODE *mode, int *rows, int *cols);
 /* screen's frames to the pane's link (nothing on a terminal): after
  * ctui_app_init(), before ctui_app_run() */
-void ctui_wm_appshell_attach(CTUI_WM_APPSHELL *sh, CTUI_SCREEN *screen);
+void ctui_wm_appshell_attach(CTUI_WM_APPSHELL *shell, CTUI_SCREEN *screen);
 /* after ctui_app_run(), before the screen's freed: the link closed */
-void ctui_wm_appshell_stop(CTUI_WM_APPSHELL *sh);
+void ctui_wm_appshell_stop(CTUI_WM_APPSHELL *shell);
 /* 1 while the app draws over a pane's link */
 int ctui_wm_appshell_linked(void);
 /* an OSC escape (whole: ESC ] ... ST or BEL) to the terminal, or over
  * the link when there's one (OSC 52's copy, kitty's 72) */
-void ctui_wm_appshell_osc(const char *bytes, size_t n);
-/* s (n bytes) onto the clipboard: OSC 52, as above */
-void ctui_wm_appshell_copy(const char *s, size_t n);
+void ctui_wm_appshell_osc(const char *bytes, size_t len);
+/* `text` (`len` bytes) onto the clipboard: OSC 52, as above */
+void ctui_wm_appshell_copy(const char *text, size_t len);
 
 /* before ctui_init(): takes the shell flags out of argv, loads the colours,
  * points ctui's log at the state dir (creating it). 0, or -1 for a bad
  * flag (a message on stderr) */
-int ctui_wm_appshell_init(CTUI_WM_APPSHELL *sh, const char *name, int *argc,
+int ctui_wm_appshell_init(CTUI_WM_APPSHELL *shell, const char *name, int *argc,
                           char **argv);
 
 /* a control of the app's own (a meter, a bar in a table's row) over cols
  * cells of row at col, the way the app widgets' are: non-zero when drawn
  * in the look, 0 = draw the glyphs */
-int ctui_wm_appshell_control(const CTUI_WM_APPSHELL *sh, CTUI_WIDGET *self,
+int ctui_wm_appshell_control(const CTUI_WM_APPSHELL *shell, CTUI_WIDGET *self,
                              CTUI_COMPOSITOR *comp, int row, int col, int cols,
-                             const CTUI_CONTROL *c, unsigned char bg);
+                             const CTUI_CONTROL *control, unsigned char bg);
 
 /* a status line's panel (95's status bar) under cols cells of rows of
  * self's rows from row, at col: 1 when it's drawn (in the look, in kitty) --
@@ -107,7 +107,7 @@ int ctui_wm_appshell_panel(CTUI_WIDGET *self, int row, int col, int cols,
  * the text over a button / field / panel in the look's ink. Setup does it
  * where controls are drawn; ctui_wm_appshell_under_shown(): how many are
  * shown after the last frame. */
-void ctui_wm_appshell_under_hooks(const CTUI_WM_APPSHELL *sh, CTUI_APP *app);
+void ctui_wm_appshell_under_hooks(const CTUI_WM_APPSHELL *shell, CTUI_APP *app);
 int ctui_wm_appshell_under_shown(void);
 
 /* The apps' own chrome in the look (appshell_look.c): each is drawn in
@@ -125,14 +125,14 @@ int ctui_wm_appshell_splitter(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
  * cleared: 95's window in the look (a dialog's frame, the face inside),
  * else drawn ╭─╮; title (or NULL) on its top edge, hint (or NULL) at the
  * right of its last row inside. Always drawn; 1 in the look. */
-int ctui_wm_appshell_box(const CTUI_WM_APPSHELL *sh, CTUI_WIDGET *self,
+int ctui_wm_appshell_box(const CTUI_WM_APPSHELL *shell, CTUI_WIDGET *self,
                          CTUI_COMPOSITOR *comp, int row, int col, int cols,
                          int rows, const char *title, const char *hint);
 
-/* st (a copy of the shell's style) as an unfocused pane's: its tables'
+/* `style` (a copy of the shell's style) as an unfocused pane's: its tables'
  * and sidebars' selection in the look's face, not the accent (95's list
  * that hasn't the focus) */
-void ctui_wm_appshell_unfocused(CTUI_STYLE *st);
+void ctui_wm_appshell_unfocused(CTUI_STYLE *style);
 
 /* a panel sunk into the face round rows rows of cols cells from (row,
  * col): its first row and outer columns the face (a heading there in the
@@ -151,7 +151,7 @@ int ctui_wm_appshell_listbox(CTUI_WIDGET *self, int row, int col, int cols,
 /* a list's line: text over cols cells of row from col (a column in); the
  * selected one a bar across them, the look's accent (else the style's
  * selection). Always drawn. */
-void ctui_wm_appshell_list_row(const CTUI_WM_APPSHELL *sh, CTUI_WIDGET *self,
+void ctui_wm_appshell_list_row(const CTUI_WM_APPSHELL *shell, CTUI_WIDGET *self,
                                CTUI_COMPOSITOR *comp, int row, int col,
                                int cols, const char *text, int sel);
 
@@ -159,16 +159,16 @@ void ctui_wm_appshell_list_row(const CTUI_WM_APPSHELL *sh, CTUI_WIDGET *self,
  * message's headers and its text): the caller leaves the cells blank */
 int ctui_wm_appshell_groove(CTUI_WIDGET *self, int row, int col, int cols);
 
-/* pictogram p (value of max its state; off: greyed) over the 2 cells of
- * row from col on the cells' own background, its accent part in tint
- * (0xRRGGBB, or -1 for the look's accent): 2, or
- * when it isn't drawn here (no look, outside kitty, max_w < 2) text in
- * fg / bg cut to max_w, and its width (0 for NULL: a table's cell_icon,
- * whose cell then shows its text) */
+/* pictogram `look_picto` (value of max its state; off: greyed) over the 2
+ * cells of row from col on the cells' own background, its accent part in tint
+ * (0xRRGGBB, or -1 for the look's accent): 2, or when it isn't drawn here (no
+ * look, outside kitty, max_w < 2) text in fg / bg cut to max_w, and its width
+ * (0 for NULL: a table's cell_icon, whose cell then shows its text) */
 int ctui_wm_appshell_picto(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
-                           int col, int max_w, CTUI_LOOK_PICTO p, int value,
-                           int max, int off, long tint, const char *text,
-                           unsigned char fg, unsigned char bg);
+                           int col, int max_w, CTUI_LOOK_PICTO look_picto,
+                           int value, int max, int off, long tint,
+                           const char *text, unsigned char fg,
+                           unsigned char bg);
 
 /* the face behind a row of tabs (or buttons), cols cells of row from col */
 int ctui_wm_appshell_bar(CTUI_WIDGET *self, int row, int col, int cols);
@@ -188,16 +188,16 @@ typedef struct {
 } CTUI_WM_APPSHELL_SPLIT;
 
 /* its column: the dragged one kept within [lo, hi], else def */
-int ctui_wm_appshell_split_at(const CTUI_WM_APPSHELL_SPLIT *s, int def, int lo,
-                              int hi);
+int ctui_wm_appshell_split_at(const CTUI_WM_APPSHELL_SPLIT *split, int def,
+                              int lo, int hi);
 
 /* a mouse report for the splitter shown at absolute column col, over the
  * rows [row0, row1), its panes from column x0: the resize arrows over it
  * (and while it's held); a left press on it takes it, a motion moves it
  * (at = the pointer's column - x0), a release lets go. 1 when it took the
  * report: the app lays its panes out again (ctui_wm_appshell_relayout) */
-int ctui_wm_appshell_split_mouse(CTUI_WM_APPSHELL_SPLIT *s,
-                                 const CTUI_MOUSE_EVENT_DATA *m, int x0,
+int ctui_wm_appshell_split_mouse(CTUI_WM_APPSHELL_SPLIT *split,
+                                 const CTUI_MOUSE_EVENT_DATA *mouse, int x0,
                                  int col, int row0, int row1);
 
 /* every widget of app laid out again (ctui lays out on a resize only): a
@@ -215,7 +215,7 @@ static inline int ctui_wm_appshell_hovering(const CTUI_MOUSE_EVENT_DATA *m) {
  * keyboard protocol (ctrl/shift+Enter), and in a popup focus reports, closing
  * it on focus loss (a focus handler registered on owner). Esc stops being
  * ctui's quit key: apps have dialogs to cancel first. */
-void ctui_wm_appshell_setup(CTUI_WM_APPSHELL *sh, CTUI_APP *app,
+void ctui_wm_appshell_setup(CTUI_WM_APPSHELL *shell, CTUI_APP *app,
                             CTUI_WIDGET *owner);
 
 /* the terminal's window title (kitty's tab title too, in the terminal
@@ -226,16 +226,16 @@ void ctui_wm_appshell_setup(CTUI_WM_APPSHELL *sh, CTUI_APP *app,
 void ctui_wm_appshell_title(const char *title);
 
 /* whether Esc with nothing else to cancel should quit: in a popup */
-int ctui_wm_appshell_esc_quits(const CTUI_WM_APPSHELL *sh);
+int ctui_wm_appshell_esc_quits(const CTUI_WM_APPSHELL *shell);
 
 /* after the run, before ctui_app_free(): what setup started that holds on
  * to the app (its ui/ nodes) let go of */
-void ctui_wm_appshell_done(CTUI_WM_APPSHELL *sh);
+void ctui_wm_appshell_done(CTUI_WM_APPSHELL *shell);
 
 /* opens path (made absolute) with its default app: through the hub, else
  * here (mime.h): a terminal app in this terminal, others detached. 0, or
  * -1 if nothing could be started */
-int ctui_wm_appshell_open(const CTUI_WM_APPSHELL *sh, const char *path);
+int ctui_wm_appshell_open(const CTUI_WM_APPSHELL *shell, const char *path);
 
 /* runs argv in this terminal, in cwd (NULL = ours), ctui suspended
  * meanwhile (the app redraws once it's back); its exit status, or -1 if
@@ -244,13 +244,13 @@ int ctui_wm_appshell_run_here(const char *cwd, char *const argv[]);
 
 /* a terminal program (an editor): in a tab when the hub answers, else
  * here. 0, or -1 */
-int ctui_wm_appshell_terminal(const CTUI_WM_APPSHELL *sh, const char *cwd,
+int ctui_wm_appshell_terminal(const CTUI_WM_APPSHELL *shell, const char *cwd,
                               char *const argv[]);
 
 /* runs argv in a new tab of the terminal zone, in cwd (made absolute;
  * NULL = the app's cwd): 0, or -1 without a hub (the caller runs it some
  * other way) */
-int ctui_wm_appshell_tab(const CTUI_WM_APPSHELL *sh, const char *cwd,
+int ctui_wm_appshell_tab(const CTUI_WM_APPSHELL *shell, const char *cwd,
                          char *const argv[]);
 
 /* a file picked with ctui-files' chooser, run in this terminal (ctui
@@ -260,14 +260,14 @@ int ctui_wm_appshell_tab(const CTUI_WM_APPSHELL *sh, const char *cwd,
  * title: the chooser's header (or NULL); filters: NULL-terminated
  * "NAME\tglob:*.wav\tglob:*.flac" specs (or NULL). The path into out:
  * 1 picked, 0 cancelled, -1 ctui-files couldn't be run. */
-int ctui_wm_appshell_choose(const CTUI_WM_APPSHELL *sh, const char *mode,
+int ctui_wm_appshell_choose(const CTUI_WM_APPSHELL *shell, const char *mode,
                             const char *dir, const char *name,
                             const char *title, const char *const *filters,
                             char *out, size_t cap);
 
 /* the argv choose() runs (for the tests): ctui-files beside our own binary
  * (a build tree, an install), else PATH's; freed with free() (one block) */
-char **ctui_wm_appshell_choose_argv(const CTUI_WM_APPSHELL *sh,
+char **ctui_wm_appshell_choose_argv(const CTUI_WM_APPSHELL *shell,
                                     const char *mode, const char *dir,
                                     const char *name, const char *title,
                                     const char *const *filters,

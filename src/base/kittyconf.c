@@ -35,98 +35,115 @@ static const char SCRIPT[] =
     "print(json.dumps(out))\n";
 
 static long now_ms(void) {
-  struct timespec ts;
-  clock_gettime(CLOCK_MONOTONIC, &ts);
-  return ts.tv_sec * 1000L + ts.tv_nsec / 1000000L;
+  struct timespec now;
+  clock_gettime(CLOCK_MONOTONIC, &now);
+  return now.tv_sec * 1000L + now.tv_nsec / 1000000L;
 }
 
 /* everything p writes to its stdout, until EOF or the deadline; 0 on EOF */
-static int read_all(int fd, CTUI_BUF *b, long deadline) {
+static int read_all(int fd, CTUI_BUF *out_buf, long deadline) {
   char buf[4096];
   for (;;) {
     long left = deadline - now_ms();
     if (left <= 0) {
       return -1;
     }
-    struct pollfd pfd = {.fd = fd, .events = POLLIN};
-    int r = poll(&pfd, 1, (int)left);
-    if (r < 0 && errno == EINTR) {
+
+    struct pollfd poll_fd = {.fd = fd, .events = POLLIN};
+    int ready = poll(&poll_fd, 1, (int)left);
+
+    if (ready < 0 && errno == EINTR) {
       continue;
     }
-    if (r <= 0) {
+
+    if (ready <= 0) {
       return -1;
     }
-    ssize_t n = read(fd, buf, sizeof buf);
-    if (n == 0) {
+
+    ssize_t got = read(fd, buf, sizeof buf);
+    if (got == 0) {
       return 0;
     }
-    if (n < 0 && errno != EINTR && errno != EAGAIN) {
+
+    if (got < 0 && errno != EINTR && errno != EAGAIN) {
       return -1;
     }
-    if (n > 0) {
-      ctui_buf_add(b, buf, (size_t)n);
+
+    if (got > 0) {
+      ctui_buf_add(out_buf, buf, (size_t)got);
     }
   }
 }
 
-int ctui_wm_kitty_conf_check(const char *const *lines, int n, char **why) {
-  for (int i = 0; i < n; i++) {
+int ctui_wm_kitty_conf_check(const char *const *lines, int total, char **why) {
+  for (int i = 0; i < total; i++) {
     why[i] = NULL;
   }
+
   CTUI_BUF in = {0};
   ctui_buf_add(&in, "[", 1);
-  for (int i = 0; i < n; i++) {
+
+  for (int i = 0; i < total; i++) {
     if (i) {
       ctui_buf_add(&in, ",", 1);
     }
+
     ctui_json_quote(&in, lines[i]);
   }
+
   ctui_buf_add(&in, "]", 1);
 
   const char *argv[] = {"kitty", "+runpy", SCRIPT, NULL};
-  CTUI_WM_SPAWN s = {.argv = argv,
-                     .in = CTUI_WM_SPAWN_PIPE,
-                     .out = CTUI_WM_SPAWN_PIPE,
-                     .flags = CTUI_WM_SPAWN_GROUP};
-  CTUI_WM_PROC p;
-  if (ctui_wm_spawn(&s, &p) != 0) {
+  CTUI_WM_SPAWN spawn = {.argv = argv,
+                         .in = CTUI_WM_SPAWN_PIPE,
+                         .out = CTUI_WM_SPAWN_PIPE,
+                         .flags = CTUI_WM_SPAWN_GROUP};
+  CTUI_WM_PROC proc;
+
+  if (ctui_wm_spawn(&spawn, &proc) != 0) {
     ctui_logf(E_WRN, "[CTUI_WM:KITTY] - can't run kitty to check options: %s\n",
               strerror(errno));
     free(in.s);
     return -1;
   }
+
   /* a few hundred bytes: the pipe takes them without blocking */
-  ssize_t w = write(p.in, in.s, in.len);
-  close(p.in);
-  p.in = -1;
+  ssize_t w = write(proc.in, in.s, in.len);
+  close(proc.in);
+  proc.in = -1;
   free(in.s);
 
   CTUI_BUF out = {0};
   int rc = w == (ssize_t)in.len
-               ? read_all(p.out, &out, now_ms() + KITTY_CONF_TIMEOUT_MS)
+               ? read_all(proc.out, &out, now_ms() + KITTY_CONF_TIMEOUT_MS)
                : -1;
-  int status = ctui_wm_spawn_wait(&p, 0);
+  int status = ctui_wm_spawn_wait(&proc, 0);
   CTUI_JSON *doc = NULL;
   char err[128];
+
   if (rc == 0 && status == 0 && out.s) {
     doc = ctui_json_parse(out.s, err, sizeof err);
   }
-  if (doc == NULL || doc->type != CTUI_JSON_ARRAY || doc->count != n) {
+
+  if (doc == NULL || doc->type != CTUI_JSON_ARRAY || doc->count != total) {
     ctui_logf(E_WRN,
               "[CTUI_WM:KITTY] - kitty didn't check the options (exit %d): "
               "%.200s\n",
               status, out.s ? out.s : "no output");
     ctui_json_free(doc);
     free(out.s);
+
     return -1;
   }
-  for (int i = 0; i < n; i++) {
+
+  for (int i = 0; i < total; i++) {
     const CTUI_JSON *msgs = &doc->items[i];
     if (msgs->type == CTUI_JSON_ARRAY && msgs->count > 0) {
-      const char *m = ctui_json_str(&msgs->items[0], "?");
-      why[i] = strdup(m);
+      const char *value = ctui_json_str(&msgs->items[0], "?");
+      why[i] = strdup(value);
     }
   }
+
   ctui_json_free(doc);
   free(out.s);
   return 0;
@@ -142,53 +159,62 @@ static const char PALETTE_PY[] =
     "    c = getattr(o, n)\n"
     "    print('#%02x%02x%02x' % (c.red, c.green, c.blue))\n";
 
-static int hex(char c) {
-  return c >= '0' && c <= '9'   ? c - '0'
-         : c >= 'a' && c <= 'f' ? c - 'a' + 10
-         : c >= 'A' && c <= 'F' ? c - 'A' + 10
-                                : -1;
+static int hex(char ch) {
+  return ch >= '0' && ch <= '9'   ? ch - '0'
+         : ch >= 'a' && ch <= 'f' ? ch - 'a' + 10
+         : ch >= 'A' && ch <= 'F' ? ch - 'A' + 10
+                                  : -1;
 }
 
-int ctui_wm_kitty_palette_parse(const char *out, size_t n,
+int ctui_wm_kitty_palette_parse(const char *out, size_t len,
                                 uint32_t pal[CTUI_WM_KITTY_COLOURS]) {
-  uint32_t p[CTUI_WM_KITTY_COLOURS];
+  uint32_t palette[CTUI_WM_KITTY_COLOURS];
   size_t at = 0;
+
   for (int i = 0; i < CTUI_WM_KITTY_COLOURS; i++) {
-    if (n - at < 8 || out[at] != '#' || out[at + 7] != '\n') {
+    if (len - at < 8 || out[at] != '#' || out[at + 7] != '\n') {
       return -1;
     }
-    uint32_t v = 0;
+
+    uint32_t value = 0;
     for (int k = 1; k <= 6; k++) {
-      int d = hex(out[at + k]);
-      if (d < 0) {
+      int number = hex(out[at + k]);
+      if (number < 0) {
         return -1;
       }
-      v = v << 4 | (uint32_t)d;
+
+      value = value << 4 | (uint32_t)number;
     }
-    p[i] = v;
+
+    palette[i] = value;
     at += 8;
   }
-  if (at != n) {
+
+  if (at != len) {
     return -1;
   }
-  memcpy(pal, p, sizeof p);
+
+  memcpy(pal, palette, sizeof palette);
   return 0;
 }
 
 int ctui_wm_kitty_palette(uint32_t pal[CTUI_WM_KITTY_COLOURS]) {
   const char *argv[] = {"kitty", "+runpy", PALETTE_PY, NULL};
-  CTUI_WM_SPAWN s = {
+  CTUI_WM_SPAWN spawn = {
       .argv = argv, .out = CTUI_WM_SPAWN_PIPE, .flags = CTUI_WM_SPAWN_GROUP};
-  CTUI_WM_PROC p;
-  if (ctui_wm_spawn(&s, &p) != 0) {
+  CTUI_WM_PROC proc;
+
+  if (ctui_wm_spawn(&spawn, &proc) != 0) {
     ctui_logf(E_WRN, "[CTUI_WM:KITTY] - can't run kitty for its colours: %s\n",
               strerror(errno));
     return -1;
   }
+
   CTUI_BUF out = {0};
-  int rc = read_all(p.out, &out, now_ms() + KITTY_CONF_TIMEOUT_MS);
+  int rc = read_all(proc.out, &out, now_ms() + KITTY_CONF_TIMEOUT_MS);
   /* its stdout closed is not quite its exit: a moment for that */
-  int status = ctui_wm_spawn_wait(&p, rc == 0 ? 1000 : 0);
+  int status = ctui_wm_spawn_wait(&proc, rc == 0 ? 1000 : 0);
+
   rc = rc == 0 && status == 0 && out.s
            ? ctui_wm_kitty_palette_parse(out.s, out.len, pal)
            : -1;
@@ -197,6 +223,7 @@ int ctui_wm_kitty_palette(uint32_t pal[CTUI_WM_KITTY_COLOURS]) {
               "[CTUI_WM:KITTY] - no colours from kitty (exit %d): %.200s\n",
               status, out.s ? out.s : "no output");
   }
+
   free(out.s);
   return rc;
 }

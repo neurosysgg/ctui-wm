@@ -8,33 +8,44 @@
 #include <string.h>
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
-  CTUI_WM_BOOKMARKS bm = {0}, again = {0};
-  int n = ctui_wm_bookmarks_parse(&bm, (const char *)data, size);
-  FUZZ_CHECK(n == bm.n, "%d read, %d kept", n, bm.n);
-  for (int i = 0; i < bm.n; i++) {
-    FUZZ_CHECK(bm.b[i].title && (!bm.b[i].url || bm.b[i].url[0]) &&
-                   bm.b[i].depth >= 0 &&
-                   bm.b[i].depth <=
-                       (i ? bm.b[i - 1].depth + !bm.b[i - 1].url : 0),
-               "bookmark %d empty, or deeper than it can be", i);
+  CTUI_WM_BOOKMARKS bookmarks = {0};
+  CTUI_WM_BOOKMARKS again = {0};
+  int count = ctui_wm_bookmarks_parse(&bookmarks, (const char *)data, size);
+
+  FUZZ_CHECK(count == bookmarks.n, "%d read, %d kept", count, bookmarks.n);
+  for (int i = 0; i < bookmarks.n; i++) {
+    FUZZ_CHECK(
+        bookmarks.b[i].title &&
+            (!bookmarks.b[i].url || bookmarks.b[i].url[0]) &&
+            bookmarks.b[i].depth >= 0 &&
+            bookmarks.b[i].depth <=
+                (i ? bookmarks.b[i - 1].depth + !bookmarks.b[i - 1].url : 0),
+        "bookmark %d empty, or deeper than it can be", i);
   }
+
   size_t len;
-  char *s = ctui_wm_bookmarks_format(&bm, &len);
-  if (s) {
-    ctui_wm_bookmarks_parse(&again, s, len);
-    FUZZ_CHECK(again.n == bm.n, "written %d, read back %d", bm.n, again.n);
-    for (int i = 0; i < bm.n && i < again.n; i++) {
-      FUZZ_CHECK(!bm.b[i].url == !again.b[i].url &&
-                     (!bm.b[i].url || !strcmp(bm.b[i].url, again.b[i].url)) &&
-                     !strcmp(bm.b[i].title, again.b[i].title) &&
-                     bm.b[i].depth == again.b[i].depth,
+  char *text = ctui_wm_bookmarks_format(&bookmarks, &len);
+
+  if (text) {
+    ctui_wm_bookmarks_parse(&again, text, len);
+    FUZZ_CHECK(again.n == bookmarks.n, "written %d, read back %d", bookmarks.n,
+               again.n);
+
+    for (int i = 0; i < bookmarks.n && i < again.n; i++) {
+      FUZZ_CHECK(!bookmarks.b[i].url == !again.b[i].url &&
+                     (!bookmarks.b[i].url ||
+                      !strcmp(bookmarks.b[i].url, again.b[i].url)) &&
+                     !strcmp(bookmarks.b[i].title, again.b[i].title) &&
+                     bookmarks.b[i].depth == again.b[i].depth,
                  "bookmark %d changed on the way: '%s' '%s'", i,
                  again.b[i].url ? again.b[i].url : "(folder)",
                  again.b[i].title);
     }
   }
-  free(s);
-  ctui_wm_bookmarks_free(&bm);
+
+  free(text);
+  ctui_wm_bookmarks_free(&bookmarks);
   ctui_wm_bookmarks_free(&again);
+
   return 0;
 }

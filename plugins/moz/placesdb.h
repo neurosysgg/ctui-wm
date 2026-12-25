@@ -14,11 +14,11 @@
  * way. */
 
 int ctui_wm_moz_places_bookmarks(const char *dir, CTUI_WM_PLACES_MARK **out,
-                                 int *n, char *err, size_t err_cap);
-void ctui_wm_moz_places_marks_free(CTUI_WM_PLACES_MARK *m, int n);
+                                 int *count, char *err, size_t err_cap);
+void ctui_wm_moz_places_marks_free(CTUI_WM_PLACES_MARK *mark, int count);
 int ctui_wm_moz_places_history(const char *dir, long long since, int max,
-                               CTUI_WM_PLACES_VISIT **out, int *n, char *err,
-                               size_t err_cap);
-void ctui_wm_moz_places_visits_free(CTUI_WM_PLACES_VISIT *v, int n);
+                               CTUI_WM_PLACES_VISIT **out, int *count,
+                               char *err, size_t err_cap);
+void ctui_wm_moz_places_visits_free(CTUI_WM_PLACES_VISIT *visit, int count);
 
 #endif

@@ -82,11 +82,11 @@ typedef struct {
 } CTUI_WM_WIZVIEW;
 
 CTUI_WM_WIZVIEW ctui_wm_wizview_make(void);
-void ctui_wm_wizview_clear(CTUI_WM_WIZVIEW *v);
+void ctui_wm_wizview_clear(CTUI_WM_WIZVIEW *view);
 
 /* the light rows ("kind": "light") of a {"battery": {"displays": [...]}}
  * snapshot; 1 if it was one */
-int ctui_wm_wizview_load(CTUI_WM_WIZVIEW *v, const CTUI_JSON *msg);
+int ctui_wm_wizview_load(CTUI_WM_WIZVIEW *view, const CTUI_JSON *msg);
 
 void ctui_wm_wizview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 
@@ -94,14 +94,14 @@ void ctui_wm_wizview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
  * (row, col), or a drag (action CTUI_MOUSE_MOTION/RELEASE after a press
  * on a bar): 1 and a hub command in out, 0 if none (the view may still
  * have changed: redraw). Uses the last render's layout. */
-int ctui_wm_wizview_mouse(CTUI_WM_WIZVIEW *v, int action, int row, int col,
+int ctui_wm_wizview_mouse(CTUI_WM_WIZVIEW *view, int action, int row, int col,
                           int wheel, char *out, size_t cap);
 /* a key (CTUI_KEY_*, ch for a character): the same */
-int ctui_wm_wizview_key(CTUI_WM_WIZVIEW *v, int type, uint32_t ch, char *out,
+int ctui_wm_wizview_key(CTUI_WM_WIZVIEW *view, int type, uint32_t ch, char *out,
                         size_t cap);
 
 /* the widget, for the plugin's `widget` slot */
-CTUI_WIDGET *ctui_wm_wizview_build(const CTUI_JSON *settings, char *err,
+CTUI_WIDGET *ctui_wm_wizview_build(const CTUI_JSON *section, char *err,
                                    size_t cap);
 
 #endif

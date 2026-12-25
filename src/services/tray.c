@@ -22,41 +22,45 @@
 
 /* --- string lists --- */
 
-static int strlist_find(const CTUI_WM_STRLIST *l, const char *s) {
-  for (int i = 0; i < l->count; i++) {
-    if (strcmp(l->items[i], s) == 0) {
+static int strlist_find(const CTUI_WM_STRLIST *strings, const char *text) {
+  for (int i = 0; i < strings->count; i++) {
+    if (strcmp(strings->items[i], text) == 0) {
       return i;
     }
   }
+
   return -1;
 }
 
-static void strlist_add(CTUI_WM_STRLIST *l, const char *s) {
-  if (l->count == l->cap) {
-    l->cap = l->cap ? l->cap * 2 : 8;
-    l->items = realloc(l->items, (size_t)l->cap * sizeof *l->items);
+static void strlist_add(CTUI_WM_STRLIST *strings, const char *text) {
+  if (strings->count == strings->cap) {
+    strings->cap = strings->cap ? strings->cap * 2 : 8;
+    strings->items =
+        realloc(strings->items, (size_t)strings->cap * sizeof *strings->items);
   }
-  l->items[l->count++] = strdup(s);
+
+  strings->items[strings->count++] = strdup(text);
 }
 
-static void strlist_remove_at(CTUI_WM_STRLIST *l, int i) {
-  free(l->items[i]);
-  memmove(&l->items[i], &l->items[i + 1],
-          (size_t)(l->count - i - 1) * sizeof *l->items);
-  l->count--;
+static void strlist_remove_at(CTUI_WM_STRLIST *strings, int i) {
+  free(strings->items[i]);
+  memmove(&strings->items[i], &strings->items[i + 1],
+          (size_t)(strings->count - i - 1) * sizeof *strings->items);
+  strings->count--;
 }
 
-static void strlist_free(CTUI_WM_STRLIST *l) {
-  while (l->count) {
-    strlist_remove_at(l, l->count - 1);
+static void strlist_free(CTUI_WM_STRLIST *strings) {
+  while (strings->count) {
+    strlist_remove_at(strings, strings->count - 1);
   }
-  free(l->items);
-  *l = (CTUI_WM_STRLIST){0};
+
+  free(strings->items);
+  *strings = (CTUI_WM_STRLIST){0};
 }
 
 /* --- the store --- */
 
-void ctui_wm_tray_init(CTUI_WM_TRAY *t) { *t = (CTUI_WM_TRAY){0}; }
+void ctui_wm_tray_init(CTUI_WM_TRAY *tray) { *tray = (CTUI_WM_TRAY){0}; }
 
 static void item_free(CTUI_WM_TRAY_ITEM *item) {
   free(item->key);
@@ -75,26 +79,29 @@ static void item_free(CTUI_WM_TRAY_ITEM *item) {
   free(item->icon_path);
 }
 
-void ctui_wm_tray_clear(CTUI_WM_TRAY *t) {
-  for (int i = 0; i < t->count; i++) {
-    item_free(&t->items[i]);
+void ctui_wm_tray_clear(CTUI_WM_TRAY *tray) {
+  for (int i = 0; i < tray->count; i++) {
+    item_free(&tray->items[i]);
   }
-  t->count = 0;
+
+  tray->count = 0;
 }
 
-void ctui_wm_tray_free(CTUI_WM_TRAY *t) {
-  if (t->bus) {
-    sd_bus_release_name(t->bus, t->host_name);
-    sd_bus_release_name(t->bus, CTUI_WM_WATCHER_NAME);
+void ctui_wm_tray_free(CTUI_WM_TRAY *tray) {
+  if (tray->bus) {
+    sd_bus_release_name(tray->bus, tray->host_name);
+    sd_bus_release_name(tray->bus, CTUI_WM_WATCHER_NAME);
   }
+
   for (int i = 0; i < CTUI_WM_TRAY_SLOTS; i++) {
-    t->slots[i] = sd_bus_slot_unref(t->slots[i]);
+    tray->slots[i] = sd_bus_slot_unref(tray->slots[i]);
   }
-  ctui_wm_tray_clear(t);
-  free(t->items);
-  strlist_free(&t->watched);
-  strlist_free(&t->hosts);
-  *t = (CTUI_WM_TRAY){0};
+
+  ctui_wm_tray_clear(tray);
+  free(tray->items);
+  strlist_free(&tray->watched);
+  strlist_free(&tray->hosts);
+  *tray = (CTUI_WM_TRAY){0};
 }
 
 void ctui_wm_tray_split_key(const char *key, char **service, char **path) {
@@ -104,50 +111,57 @@ void ctui_wm_tray_split_key(const char *key, char **service, char **path) {
     *path = strdup(CTUI_WM_ITEM_PATH);
     return;
   }
+
   *service = strndup(key, (size_t)(slash - key));
   *path = strdup(slash);
 }
 
-CTUI_WM_TRAY_ITEM *ctui_wm_tray_find(CTUI_WM_TRAY *t, const char *key) {
-  for (int i = 0; i < t->count; i++) {
-    if (strcmp(t->items[i].key, key) == 0) {
-      return &t->items[i];
+CTUI_WM_TRAY_ITEM *ctui_wm_tray_find(CTUI_WM_TRAY *tray, const char *key) {
+  for (int i = 0; i < tray->count; i++) {
+    if (strcmp(tray->items[i].key, key) == 0) {
+      return &tray->items[i];
     }
   }
+
   return NULL;
 }
 
-static void changed(CTUI_WM_TRAY *t) {
-  if (t->changed) {
-    t->changed(t, t->userdata);
+static void changed(CTUI_WM_TRAY *tray) {
+  if (tray->changed) {
+    tray->changed(tray, tray->userdata);
   }
 }
 
-CTUI_WM_TRAY_ITEM *ctui_wm_tray_add(CTUI_WM_TRAY *t, const char *key) {
-  CTUI_WM_TRAY_ITEM *item = ctui_wm_tray_find(t, key);
+CTUI_WM_TRAY_ITEM *ctui_wm_tray_add(CTUI_WM_TRAY *tray, const char *key) {
+  CTUI_WM_TRAY_ITEM *item = ctui_wm_tray_find(tray, key);
   if (item) {
     return item;
   }
-  if (t->count == t->cap) {
-    t->cap = t->cap ? t->cap * 2 : 8;
-    t->items = realloc(t->items, (size_t)t->cap * sizeof *t->items);
+
+  if (tray->count == tray->cap) {
+    tray->cap = tray->cap ? tray->cap * 2 : 8;
+    tray->items = realloc(tray->items, (size_t)tray->cap * sizeof *tray->items);
   }
-  item = &t->items[t->count++];
+
+  item = &tray->items[tray->count++];
   *item = (CTUI_WM_TRAY_ITEM){.key = strdup(key)};
   ctui_wm_tray_split_key(key, &item->service, &item->path);
+
   return item;
 }
 
-int ctui_wm_tray_remove(CTUI_WM_TRAY *t, const char *key) {
-  for (int i = 0; i < t->count; i++) {
-    if (strcmp(t->items[i].key, key) == 0) {
-      item_free(&t->items[i]);
-      memmove(&t->items[i], &t->items[i + 1],
-              (size_t)(t->count - i - 1) * sizeof *t->items);
-      t->count--;
+int ctui_wm_tray_remove(CTUI_WM_TRAY *tray, const char *key) {
+  for (int i = 0; i < tray->count; i++) {
+    if (strcmp(tray->items[i].key, key) == 0) {
+      item_free(&tray->items[i]);
+      memmove(&tray->items[i], &tray->items[i + 1],
+              (size_t)(tray->count - i - 1) * sizeof *tray->items);
+      tray->count--;
+
       return 0;
     }
   }
+
   return -1;
 }
 
@@ -171,14 +185,15 @@ void ctui_wm_tray_set(CTUI_WM_TRAY_ITEM *item, const char *prop,
       char **field = (char **)((char *)item + props[i].offset);
       free(*field);
       *field = strdup(value ? value : "");
+
       return;
     }
   }
 }
 
-static void json_field(CTUI_BUF *out, const char *name, const char *v) {
+static void json_field(CTUI_BUF *out, const char *name, const char *value) {
   ctui_buf_printf(out, ",\"%s\":", name);
-  ctui_json_quote(out, v ? v : "");
+  ctui_json_quote(out, value ? value : "");
 }
 
 int ctui_wm_tray_has_menu(const CTUI_WM_TRAY_ITEM *item) {
@@ -187,14 +202,16 @@ int ctui_wm_tray_has_menu(const CTUI_WM_TRAY_ITEM *item) {
          strcmp(item->menu, "/NO_DBUSMENU") != 0;
 }
 
-void ctui_wm_tray_json(const CTUI_WM_TRAY *t, CTUI_BUF *out) {
+void ctui_wm_tray_json(const CTUI_WM_TRAY *tray, CTUI_BUF *out) {
   ctui_buf_add(out, "{\"tray\":[", 9);
   int first = 1;
-  for (int i = 0; i < t->count; i++) {
-    const CTUI_WM_TRAY_ITEM *item = &t->items[i];
+
+  for (int i = 0; i < tray->count; i++) {
+    const CTUI_WM_TRAY_ITEM *item = &tray->items[i];
     if (!item->loaded) {
       continue;
     }
+
     ctui_buf_add(out, first ? "{\"key\":" : ",{\"key\":", first ? 7 : 8);
     first = 0;
     ctui_json_quote(out, item->key);
@@ -208,6 +225,7 @@ void ctui_wm_tray_json(const CTUI_WM_TRAY *t, CTUI_BUF *out) {
     ctui_buf_printf(out, ",\"menu\":%s}",
                     ctui_wm_tray_has_menu(item) ? "true" : "false");
   }
+
   ctui_buf_add(out, "]}", 2);
 }
 
@@ -228,266 +246,325 @@ typedef struct {
  * kept in it would start over and match a late reply from before */
 static unsigned g_generation;
 
-static CALL *call_new(CTUI_WM_TRAY *t, const char *key) {
+static CALL *call_new(CTUI_WM_TRAY *tray, const char *key) {
   size_t len = key ? strlen(key) : 0;
-  CALL *c = malloc(sizeof(*c) + len + 1);
-  c->t = t;
-  c->generation = g_generation;
-  c->activate = 0;
-  memcpy(c->key, key ? key : "", len + 1);
-  return c;
+  CALL *call = malloc(sizeof(*call) + len + 1);
+
+  call->t = tray;
+  call->generation = g_generation;
+  call->activate = 0;
+  memcpy(call->key, key ? key : "", len + 1);
+
+  return call;
 }
 
 /* the call is still wanted: same bus session, same watcher */
-static int call_live(const CALL *c) {
-  return c->t->bus && c->generation == g_generation;
+static int call_live(const CALL *call) {
+  return call->t->bus && call->generation == g_generation;
 }
 
 /* IconPixmap: a(iiay), each ARGB32 in network byte order. Keeps the
  * biggest up to 64 px (else the smallest) as RGBA. */
-static int read_pixmaps(sd_bus_message *m, CTUI_WM_TRAY_ITEM *item) {
+static int read_pixmaps(sd_bus_message *msg, CTUI_WM_TRAY_ITEM *item) {
   free(item->pixmap);
   item->pixmap = NULL;
   item->pixmap_w = item->pixmap_h = 0;
-  int r = sd_bus_message_enter_container(m, 'v', "a(iiay)");
-  if (r >= 0) {
-    r = sd_bus_message_enter_container(m, 'a', "(iiay)");
+  int rc = sd_bus_message_enter_container(msg, 'v', "a(iiay)");
+
+  if (rc >= 0) {
+    rc = sd_bus_message_enter_container(msg, 'a', "(iiay)");
   }
-  while (r >= 0 && (r = sd_bus_message_enter_container(m, 'r', "iiay")) > 0) {
-    int32_t w, h;
+
+  while (rc >= 0 &&
+         (rc = sd_bus_message_enter_container(msg, 'r', "iiay")) > 0) {
+    int32_t w;
+    int32_t h;
     const void *argb;
     size_t len;
-    if ((r = sd_bus_message_read(m, "ii", &w, &h)) < 0 ||
-        (r = sd_bus_message_read_array(m, 'y', &argb, &len)) < 0) {
+
+    if ((rc = sd_bus_message_read(msg, "ii", &w, &h)) < 0 ||
+        (rc = sd_bus_message_read_array(msg, 'y', &argb, &len)) < 0) {
       break;
     }
+
     int better = !item->pixmap || (w <= 64 && w > item->pixmap_w) ||
                  (item->pixmap_w > 64 && w < item->pixmap_w);
     if (w > 0 && h > 0 && w <= 1024 && h <= 1024 &&
         len == (size_t)w * (size_t)h * 4 && better) {
       const unsigned char *src = argb;
       unsigned char *rgba = malloc(len);
+
       for (size_t i = 0; i < len; i += 4) {
         rgba[i] = src[i + 1];
         rgba[i + 1] = src[i + 2];
         rgba[i + 2] = src[i + 3];
         rgba[i + 3] = src[i];
       }
+
       free(item->pixmap);
       item->pixmap = rgba;
       item->pixmap_w = w;
       item->pixmap_h = h;
     }
-    r = sd_bus_message_exit_container(m);
+
+    rc = sd_bus_message_exit_container(msg);
   }
-  if (r >= 0 && (r = sd_bus_message_exit_container(m)) >= 0) {
-    r = sd_bus_message_exit_container(m);
+
+  if (rc >= 0 && (rc = sd_bus_message_exit_container(msg)) >= 0) {
+    rc = sd_bus_message_exit_container(msg);
   }
-  return r;
+
+  return rc;
 }
 
 /* reads a GetAll a{sv} reply into item; returns <0 on a malformed one */
-static int read_props(sd_bus_message *m, CTUI_WM_TRAY_ITEM *item) {
-  int r = sd_bus_message_enter_container(m, 'a', "{sv}");
-  if (r < 0) {
-    return r;
+static int read_props(sd_bus_message *msg, CTUI_WM_TRAY_ITEM *item) {
+  int rc = sd_bus_message_enter_container(msg, 'a', "{sv}");
+  if (rc < 0) {
+    return rc;
   }
-  while ((r = sd_bus_message_enter_container(m, 'e', "sv")) > 0) {
-    const char *key, *contents;
+
+  while ((rc = sd_bus_message_enter_container(msg, 'e', "sv")) > 0) {
+    const char *key;
+    const char *contents;
     char type;
-    if ((r = sd_bus_message_read(m, "s", &key)) < 0 ||
-        (r = sd_bus_message_peek_type(m, &type, &contents)) < 0) {
-      return r;
+
+    if ((rc = sd_bus_message_read(msg, "s", &key)) < 0 ||
+        (rc = sd_bus_message_peek_type(msg, &type, &contents)) < 0) {
+      return rc;
     }
+
     if (strcmp(contents, "s") == 0 || strcmp(contents, "o") == 0) {
-      const char *v;
-      if ((r = sd_bus_message_read(m, "v", contents, &v)) >= 0) {
-        ctui_wm_tray_set(item, key, v);
+      const char *value;
+      if ((rc = sd_bus_message_read(msg, "v", contents, &value)) >= 0) {
+        ctui_wm_tray_set(item, key, value);
       }
-    } else if (strcmp(key, "IconPixmap") == 0 &&
-               strcmp(contents, "a(iiay)") == 0) {
-      r = read_pixmaps(m, item);
-    } else if (strcmp(key, "ItemIsMenu") == 0 && strcmp(contents, "b") == 0) {
-      r = sd_bus_message_read(m, "v", "b", &item->item_is_menu);
-    } else if (strcmp(key, "ToolTip") == 0 &&
-               strcmp(contents, "(sa(iiay)ss)") == 0) {
+    }
+
+    else if (strcmp(key, "IconPixmap") == 0 &&
+             strcmp(contents, "a(iiay)") == 0) {
+      rc = read_pixmaps(msg, item);
+    }
+
+    else if (strcmp(key, "ItemIsMenu") == 0 && strcmp(contents, "b") == 0) {
+      rc = sd_bus_message_read(msg, "v", "b", &item->item_is_menu);
+    }
+
+    else if (strcmp(key, "ToolTip") == 0 &&
+             strcmp(contents, "(sa(iiay)ss)") == 0) {
       /* (icon name, icon pixmaps, title, description): the title, or the
        * description if there's no title */
-      const char *title, *desc;
-      if ((r = sd_bus_message_enter_container(m, 'v', contents)) >= 0 &&
-          (r = sd_bus_message_enter_container(m, 'r', "sa(iiay)ss")) >= 0 &&
-          (r = sd_bus_message_skip(m, "sa(iiay)")) >= 0 &&
-          (r = sd_bus_message_read(m, "ss", &title, &desc)) >= 0) {
+      const char *title;
+      const char *desc;
+
+      if ((rc = sd_bus_message_enter_container(msg, 'v', contents)) >= 0 &&
+          (rc = sd_bus_message_enter_container(msg, 'r', "sa(iiay)ss")) >= 0 &&
+          (rc = sd_bus_message_skip(msg, "sa(iiay)")) >= 0 &&
+          (rc = sd_bus_message_read(msg, "ss", &title, &desc)) >= 0) {
         ctui_wm_tray_set(item, "ToolTip", title[0] ? title : desc);
-        if ((r = sd_bus_message_exit_container(m)) >= 0) {
-          r = sd_bus_message_exit_container(m);
+        if ((rc = sd_bus_message_exit_container(msg)) >= 0) {
+          rc = sd_bus_message_exit_container(msg);
         }
       }
-    } else {
-      r = sd_bus_message_skip(m, "v");
     }
-    if (r < 0 || (r = sd_bus_message_exit_container(m)) < 0) {
-      return r;
+
+    else {
+      rc = sd_bus_message_skip(msg, "v");
+    }
+
+    if (rc < 0 || (rc = sd_bus_message_exit_container(msg)) < 0) {
+      return rc;
     }
   }
-  return r < 0 ? r : sd_bus_message_exit_container(m);
+
+  return rc < 0 ? rc : sd_bus_message_exit_container(msg);
 }
 
-static int props_reply(sd_bus_message *m, void *userdata, sd_bus_error *err) {
+static int props_reply(sd_bus_message *msg, void *userdata, sd_bus_error *err) {
   (void)err;
-  CALL *c = userdata;
+  CALL *call = userdata;
   CTUI_WM_TRAY_ITEM *item =
-      call_live(c) ? ctui_wm_tray_find(c->t, c->key) : NULL;
-  const sd_bus_error *e = sd_bus_message_get_error(m);
-  if (item && e) {
-    ctui_logf(E_WRN, "[CTUI_WM:TRAY] - can't read %s: %s\n", c->key,
-              e->message);
-  } else if (item) {
-    const char *owner = sd_bus_message_get_sender(m);
+      call_live(call) ? ctui_wm_tray_find(call->t, call->key) : NULL;
+  const sd_bus_error *bus_err = sd_bus_message_get_error(msg);
+
+  if (item && bus_err) {
+    ctui_logf(E_WRN, "[CTUI_WM:TRAY] - can't read %s: %s\n", call->key,
+              bus_err->message);
+  }
+
+  else if (item) {
+    const char *owner = sd_bus_message_get_sender(msg);
     if (item->service[0] != ':' && owner &&
         (!item->owner || strcmp(item->owner, owner) != 0)) {
       free(item->owner);
       item->owner = strdup(owner);
     }
-    int r = read_props(m, item);
-    if (r < 0) {
+
+    int rc = read_props(msg, item);
+    if (rc < 0) {
       ctui_logf(E_WRN, "[CTUI_WM:TRAY] - %s sent malformed properties: %s\n",
-                c->key, strerror(-r));
-    } else {
+                call->key, strerror(-rc));
+    }
+
+    else {
       if (!item->loaded) {
         ctui_logf(E_INF, "[CTUI_WM:TRAY] - item %s: \"%s\" (%s) @ tick %d\n",
-                  c->key, item->title ? item->title : "",
+                  call->key, item->title ? item->title : "",
                   item->id ? item->id : "", ctui_tick_advance());
       }
+
       item->loaded = 1;
-      changed(c->t);
+      changed(call->t);
     }
   }
-  free(c);
+
+  free(call);
   return 0;
 }
 
-static void fetch_props(CTUI_WM_TRAY *t, CTUI_WM_TRAY_ITEM *item) {
-  CALL *c = call_new(t, item->key);
-  int r = sd_bus_call_method_async(t->bus, NULL, item->service, item->path,
-                                   "org.freedesktop.DBus.Properties", "GetAll",
-                                   props_reply, c, "s", CTUI_WM_ITEM_IFACE);
-  if (r < 0) {
+static void fetch_props(CTUI_WM_TRAY *tray, CTUI_WM_TRAY_ITEM *item) {
+  CALL *call = call_new(tray, item->key);
+  int rc = sd_bus_call_method_async(tray->bus, NULL, item->service, item->path,
+                                    "org.freedesktop.DBus.Properties", "GetAll",
+                                    props_reply, call, "s", CTUI_WM_ITEM_IFACE);
+
+  if (rc < 0) {
     ctui_logf(E_WRN, "[CTUI_WM:TRAY] - can't ask %s: %s\n", item->key,
-              strerror(-r));
-    free(c);
+              strerror(-rc));
+    free(call);
   }
 }
 
-static void item_registered(CTUI_WM_TRAY *t, const char *key) {
-  if (ctui_wm_tray_find(t, key)) {
+static void item_registered(CTUI_WM_TRAY *tray, const char *key) {
+  if (ctui_wm_tray_find(tray, key)) {
     return;
   }
-  fetch_props(t, ctui_wm_tray_add(t, key));
+
+  fetch_props(tray, ctui_wm_tray_add(tray, key));
 }
 
 /* key may be the item's own key, freed by the removal: log first */
-static void item_unregistered(CTUI_WM_TRAY *t, const char *key) {
-  if (!ctui_wm_tray_find(t, key)) {
+static void item_unregistered(CTUI_WM_TRAY *tray, const char *key) {
+  if (!ctui_wm_tray_find(tray, key)) {
     return;
   }
+
   ctui_logf(E_INF, "[CTUI_WM:TRAY] - item %s gone @ tick %d\n", key,
             ctui_tick_advance());
-  ctui_wm_tray_remove(t, key);
-  changed(t);
+  ctui_wm_tray_remove(tray, key);
+  changed(tray);
 }
 
-static int items_reply(sd_bus_message *m, void *userdata, sd_bus_error *err) {
+static int items_reply(sd_bus_message *msg, void *userdata, sd_bus_error *err) {
   (void)err;
-  CALL *c = userdata;
-  CTUI_WM_TRAY *t = c->t;
-  int live = call_live(c);
-  free(c);
+  CALL *call = userdata;
+  CTUI_WM_TRAY *tray = call->t;
+  int live = call_live(call);
+
+  free(call);
   if (!live) {
     return 0;
   }
-  const sd_bus_error *e = sd_bus_message_get_error(m);
+
+  const sd_bus_error *bus_err = sd_bus_message_get_error(msg);
   char **keys = NULL;
-  if (e) {
-    ctui_logf(E_WRN, "[CTUI_WM:TRAY] - can't list items: %s\n", e->message);
+
+  if (bus_err) {
+    ctui_logf(E_WRN, "[CTUI_WM:TRAY] - can't list items: %s\n",
+              bus_err->message);
     return 0;
   }
-  if (sd_bus_message_enter_container(m, 'v', "as") < 0 ||
-      sd_bus_message_read_strv(m, &keys) < 0) {
+
+  if (sd_bus_message_enter_container(msg, 'v', "as") < 0 ||
+      sd_bus_message_read_strv(msg, &keys) < 0) {
     ctui_log(E_WRN, "[CTUI_WM:TRAY] - malformed item list\n");
     return 0;
   }
-  int n = 0;
-  for (char **k = keys; k && *k; k++, n++) {
-    item_registered(t, *k);
+
+  int count = 0;
+  for (char **k = keys; k && *k; k++, count++) {
+    item_registered(tray, *k);
     free(*k);
   }
+
   free(keys);
-  ctui_logf(E_INF, "[CTUI_WM:TRAY] - watcher lists %d item(s) @ tick %d\n", n,
-            ctui_tick_advance());
+  ctui_logf(E_INF, "[CTUI_WM:TRAY] - watcher lists %d item(s) @ tick %d\n",
+            count, ctui_tick_advance());
   return 0;
 }
 
-static int host_reply(sd_bus_message *m, void *userdata, sd_bus_error *err) {
+static int host_reply(sd_bus_message *msg, void *userdata, sd_bus_error *err) {
   (void)err;
-  CALL *c = userdata;
-  CTUI_WM_TRAY *t = c->t;
-  int live = call_live(c);
-  free(c);
+  CALL *call = userdata;
+  CTUI_WM_TRAY *tray = call->t;
+  int live = call_live(call);
+
+  free(call);
   if (!live) {
     return 0;
   }
-  const sd_bus_error *e = sd_bus_message_get_error(m);
-  if (e) {
+
+  const sd_bus_error *bus_err = sd_bus_message_get_error(msg);
+  if (bus_err) {
     /* no watcher yet: NameOwnerChanged brings us back once there is one
      * (ours, if nobody else shows up) */
     ctui_logf(E_INF, "[CTUI_WM:TRAY] - no watcher to register with (%s)\n",
-              e->message);
+              bus_err->message);
     return 0;
   }
+
   ctui_logf(E_INF, "[CTUI_WM:TRAY] - registered as %s @ tick %d\n",
-            t->host_name, ctui_tick_advance());
-  c = call_new(t, NULL);
+            tray->host_name, ctui_tick_advance());
+  call = call_new(tray, NULL);
+
   if (sd_bus_call_method_async(
-          t->bus, NULL, CTUI_WM_WATCHER_NAME, CTUI_WM_WATCHER_PATH,
-          "org.freedesktop.DBus.Properties", "Get", items_reply, c, "ss",
+          tray->bus, NULL, CTUI_WM_WATCHER_NAME, CTUI_WM_WATCHER_PATH,
+          "org.freedesktop.DBus.Properties", "Get", items_reply, call, "ss",
           CTUI_WM_WATCHER_IFACE, "RegisteredStatusNotifierItems") < 0) {
-    free(c);
+    free(call);
   }
+
   return 0;
 }
 
 /* (re)starts talking to whoever the watcher is now: every item from the
  * previous one is dropped, since a new watcher starts empty and items
  * re-register with it */
-static void host_connect(CTUI_WM_TRAY *t) {
+static void host_connect(CTUI_WM_TRAY *tray) {
   g_generation++;
-  if (t->count) {
-    ctui_wm_tray_clear(t);
-    changed(t);
+  if (tray->count) {
+    ctui_wm_tray_clear(tray);
+    changed(tray);
   }
-  CALL *c = call_new(t, NULL);
-  if (sd_bus_call_method_async(t->bus, NULL, CTUI_WM_WATCHER_NAME,
+
+  CALL *call = call_new(tray, NULL);
+  if (sd_bus_call_method_async(tray->bus, NULL, CTUI_WM_WATCHER_NAME,
                                CTUI_WM_WATCHER_PATH, CTUI_WM_WATCHER_IFACE,
-                               "RegisterStatusNotifierHost", host_reply, c, "s",
-                               t->host_name) < 0) {
-    free(c);
+                               "RegisterStatusNotifierHost", host_reply, call,
+                               "s", tray->host_name) < 0) {
+    free(call);
   }
 }
 
-static int on_watcher_signal(sd_bus_message *m, void *userdata,
+static int on_watcher_signal(sd_bus_message *msg, void *userdata,
                              sd_bus_error *err) {
   (void)err;
-  CTUI_WM_TRAY *t = userdata;
-  const char *member = sd_bus_message_get_member(m), *key;
-  if (sd_bus_message_read(m, "s", &key) < 0) {
+  CTUI_WM_TRAY *tray = userdata;
+  const char *member = sd_bus_message_get_member(msg);
+  const char *key;
+
+  if (sd_bus_message_read(msg, "s", &key) < 0) {
     return 0;
   }
+
   if (strcmp(member, "StatusNotifierItemRegistered") == 0) {
-    item_registered(t, key);
-  } else if (strcmp(member, "StatusNotifierItemUnregistered") == 0) {
-    item_unregistered(t, key);
+    item_registered(tray, key);
   }
+
+  else if (strcmp(member, "StatusNotifierItemUnregistered") == 0) {
+    item_unregistered(tray, key);
+  }
+
   return 0;
 }
 
@@ -499,70 +576,79 @@ int ctui_wm_tray_item_sent(const CTUI_WM_TRAY_ITEM *item, const char *sender,
 }
 
 /* NewTitle, NewIcon, NewStatus, ...: re-read the item */
-static int on_item_signal(sd_bus_message *m, void *userdata,
+static int on_item_signal(sd_bus_message *msg, void *userdata,
                           sd_bus_error *err) {
   (void)err;
-  CTUI_WM_TRAY *t = userdata;
-  const char *sender = sd_bus_message_get_sender(m);
-  const char *path = sd_bus_message_get_path(m);
-  for (int i = 0; sender && path && i < t->count; i++) {
-    CTUI_WM_TRAY_ITEM *item = &t->items[i];
+  CTUI_WM_TRAY *tray = userdata;
+  const char *sender = sd_bus_message_get_sender(msg);
+  const char *path = sd_bus_message_get_path(msg);
+
+  for (int i = 0; sender && path && i < tray->count; i++) {
+    CTUI_WM_TRAY_ITEM *item = &tray->items[i];
     if (ctui_wm_tray_item_sent(item, sender, path)) {
-      fetch_props(t, item);
+      fetch_props(tray, item);
       break;
     }
   }
+
   return 0;
 }
 
 /* --- the fallback watcher --- */
 
-static void watcher_changed(CTUI_WM_TRAY *t, const char *prop) {
-  sd_bus_emit_properties_changed(t->bus, CTUI_WM_WATCHER_PATH,
+static void watcher_changed(CTUI_WM_TRAY *tray, const char *prop) {
+  sd_bus_emit_properties_changed(tray->bus, CTUI_WM_WATCHER_PATH,
                                  CTUI_WM_WATCHER_IFACE, prop, NULL);
 }
 
-static int method_register_item(sd_bus_message *m, void *userdata,
+static int method_register_item(sd_bus_message *msg, void *userdata,
                                 sd_bus_error *err) {
   (void)err;
-  CTUI_WM_TRAY *t = userdata;
+  CTUI_WM_TRAY *tray = userdata;
   const char *arg;
-  int r = sd_bus_message_read(m, "s", &arg);
-  if (r < 0) {
-    return r;
+  int rc = sd_bus_message_read(msg, "s", &arg);
+
+  if (rc < 0) {
+    return rc;
   }
+
   /* "/path" or a bus name; either way the item lives on the sender, and
    * keying it by the sender's unique name is what lets on_item_signal()
    * and a vanished owner find it */
-  const char *sender = sd_bus_message_get_sender(m);
+  const char *sender = sd_bus_message_get_sender(msg);
   char key[512];
+
   snprintf(key, sizeof key, "%s%s", sender ? sender : arg,
            arg[0] == '/' ? arg : CTUI_WM_ITEM_PATH);
-  if (strlist_find(&t->watched, key) < 0) {
-    strlist_add(&t->watched, key);
+  if (strlist_find(&tray->watched, key) < 0) {
+    strlist_add(&tray->watched, key);
     ctui_logf(E_INF, "[CTUI_WM:TRAY] - watcher: %s registered @ tick %d\n", key,
               ctui_tick_advance());
-    sd_bus_emit_signal(t->bus, CTUI_WM_WATCHER_PATH, CTUI_WM_WATCHER_IFACE,
+    sd_bus_emit_signal(tray->bus, CTUI_WM_WATCHER_PATH, CTUI_WM_WATCHER_IFACE,
                        "StatusNotifierItemRegistered", "s", key);
-    watcher_changed(t, "RegisteredStatusNotifierItems");
+    watcher_changed(tray, "RegisteredStatusNotifierItems");
   }
-  return sd_bus_reply_method_return(m, "");
+
+  return sd_bus_reply_method_return(msg, "");
 }
 
-static int method_register_host(sd_bus_message *m, void *userdata,
+static int method_register_host(sd_bus_message *msg, void *userdata,
                                 sd_bus_error *err) {
   (void)err;
-  CTUI_WM_TRAY *t = userdata;
-  const char *sender = sd_bus_message_get_sender(m);
-  if (sender && strlist_find(&t->hosts, sender) < 0) {
-    strlist_add(&t->hosts, sender);
-    sd_bus_emit_signal(t->bus, CTUI_WM_WATCHER_PATH, CTUI_WM_WATCHER_IFACE,
+  CTUI_WM_TRAY *tray = userdata;
+  const char *sender = sd_bus_message_get_sender(msg);
+
+  if (sender && strlist_find(&tray->hosts, sender) < 0) {
+    strlist_add(&tray->hosts, sender);
+    sd_bus_emit_signal(tray->bus, CTUI_WM_WATCHER_PATH, CTUI_WM_WATCHER_IFACE,
                        "StatusNotifierHostRegistered", "");
-    if (t->hosts.count == 1) {
-      watcher_changed(t, "IsStatusNotifierHostRegistered");
+
+    if (tray->hosts.count == 1) {
+      watcher_changed(tray, "IsStatusNotifierHostRegistered");
     }
   }
-  return sd_bus_reply_method_return(m, "");
+
+  return sd_bus_reply_method_return(msg, "");
 }
 
 static int get_items(sd_bus *bus, const char *path, const char *iface,
@@ -573,12 +659,14 @@ static int get_items(sd_bus *bus, const char *path, const char *iface,
   (void)iface;
   (void)prop;
   (void)err;
-  CTUI_WM_TRAY *t = userdata;
-  int r = sd_bus_message_open_container(reply, 'a', "s");
-  for (int i = 0; r >= 0 && i < t->watched.count; i++) {
-    r = sd_bus_message_append(reply, "s", t->watched.items[i]);
+  CTUI_WM_TRAY *tray = userdata;
+  int rc = sd_bus_message_open_container(reply, 'a', "s");
+
+  for (int i = 0; rc >= 0 && i < tray->watched.count; i++) {
+    rc = sd_bus_message_append(reply, "s", tray->watched.items[i]);
   }
-  return r < 0 ? r : sd_bus_message_close_container(reply);
+
+  return rc < 0 ? rc : sd_bus_message_close_container(reply);
 }
 
 static int get_host_registered(sd_bus *bus, const char *path, const char *iface,
@@ -589,8 +677,9 @@ static int get_host_registered(sd_bus *bus, const char *path, const char *iface,
   (void)iface;
   (void)prop;
   (void)err;
-  CTUI_WM_TRAY *t = userdata;
-  return sd_bus_message_append(reply, "b", t->hosts.count > 0);
+  CTUI_WM_TRAY *tray = userdata;
+
+  return sd_bus_message_append(reply, "b", tray->hosts.count > 0);
 }
 
 static int get_version(sd_bus *bus, const char *path, const char *iface,
@@ -602,6 +691,7 @@ static int get_version(sd_bus *bus, const char *path, const char *iface,
   (void)prop;
   (void)userdata;
   (void)err;
+
   return sd_bus_message_append(reply, "i", 0);
 }
 
@@ -625,210 +715,261 @@ static const sd_bus_vtable WATCHER_VTABLE[] = {
 
 /* a unique name left the bus: whatever it registered with our watcher
  * goes with it */
-static void watcher_forget(CTUI_WM_TRAY *t, const char *owner) {
+static void watcher_forget(CTUI_WM_TRAY *tray, const char *owner) {
   size_t len = strlen(owner);
-  for (int i = 0; i < t->watched.count;) {
-    const char *key = t->watched.items[i];
+  for (int i = 0; i < tray->watched.count;) {
+    const char *key = tray->watched.items[i];
     if (strncmp(key, owner, len) == 0 && key[len] == '/') {
       ctui_logf(E_INF, "[CTUI_WM:TRAY] - watcher: %s gone @ tick %d\n", key,
                 ctui_tick_advance());
-      sd_bus_emit_signal(t->bus, CTUI_WM_WATCHER_PATH, CTUI_WM_WATCHER_IFACE,
+      sd_bus_emit_signal(tray->bus, CTUI_WM_WATCHER_PATH, CTUI_WM_WATCHER_IFACE,
                          "StatusNotifierItemUnregistered", "s", key);
-      strlist_remove_at(&t->watched, i);
-      watcher_changed(t, "RegisteredStatusNotifierItems");
-    } else {
+      strlist_remove_at(&tray->watched, i);
+      watcher_changed(tray, "RegisteredStatusNotifierItems");
+    }
+
+    else {
       i++;
     }
   }
-  int h = strlist_find(&t->hosts, owner);
+
+  int h = strlist_find(&tray->hosts, owner);
   if (h >= 0) {
-    strlist_remove_at(&t->hosts, h);
-    sd_bus_emit_signal(t->bus, CTUI_WM_WATCHER_PATH, CTUI_WM_WATCHER_IFACE,
+    strlist_remove_at(&tray->hosts, h);
+    sd_bus_emit_signal(tray->bus, CTUI_WM_WATCHER_PATH, CTUI_WM_WATCHER_IFACE,
                        "StatusNotifierHostUnregistered", "");
-    if (!t->hosts.count) {
-      watcher_changed(t, "IsStatusNotifierHostRegistered");
+
+    if (!tray->hosts.count) {
+      watcher_changed(tray, "IsStatusNotifierHostRegistered");
     }
   }
 }
 
-static int on_owner_changed(sd_bus_message *m, void *userdata,
+static int on_owner_changed(sd_bus_message *msg, void *userdata,
                             sd_bus_error *err) {
   (void)err;
-  CTUI_WM_TRAY *t = userdata;
-  const char *name, *old, *owner;
-  if (sd_bus_message_read(m, "sss", &name, &old, &owner) < 0) {
+  CTUI_WM_TRAY *tray = userdata;
+  const char *name;
+  const char *old;
+  const char *owner;
+
+  if (sd_bus_message_read(msg, "sss", &name, &old, &owner) < 0) {
     return 0;
   }
+
   if (strcmp(name, CTUI_WM_WATCHER_NAME) == 0) {
     ctui_logf(E_INF, "[CTUI_WM:TRAY] - watcher is now %s @ tick %d\n",
               owner[0] ? owner : "(nobody)", ctui_tick_advance());
     if (owner[0]) {
-      host_connect(t);
-    } else {
-      g_generation++;
-      ctui_wm_tray_clear(t);
-      changed(t);
+      host_connect(tray);
     }
+
+    else {
+      g_generation++;
+      ctui_wm_tray_clear(tray);
+      changed(tray);
+    }
+
     return 0;
   }
+
   if (name[0] == ':' && !owner[0]) {
-    if (t->watching) {
-      watcher_forget(t, name);
+    if (tray->watching) {
+      watcher_forget(tray, name);
     }
+
     /* don't wait for the watcher's word: an item whose owner left is gone */
-    for (int i = t->count - 1; i >= 0; i--) {
-      if (strcmp(t->items[i].service, name) == 0) {
-        item_unregistered(t, t->items[i].key);
+    for (int i = tray->count - 1; i >= 0; i--) {
+      if (strcmp(tray->items[i].service, name) == 0) {
+        item_unregistered(tray, tray->items[i].key);
       }
     }
   }
+
   return 0;
 }
 
 /* NameAcquired/NameLost for the watcher name */
-static int on_name(sd_bus_message *m, void *userdata, sd_bus_error *err) {
+static int on_name(sd_bus_message *msg, void *userdata, sd_bus_error *err) {
   (void)err;
-  CTUI_WM_TRAY *t = userdata;
+  CTUI_WM_TRAY *tray = userdata;
   const char *name;
-  if (sd_bus_message_read(m, "s", &name) < 0 ||
+
+  if (sd_bus_message_read(msg, "s", &name) < 0 ||
       strcmp(name, CTUI_WM_WATCHER_NAME) != 0) {
     return 0;
   }
-  int acquired = strcmp(sd_bus_message_get_member(m), "NameAcquired") == 0;
+
+  int acquired = strcmp(sd_bus_message_get_member(msg), "NameAcquired") == 0;
   ctui_logf(E_INF, "[CTUI_WM:TRAY] - %s the fallback watcher @ tick %d\n",
             acquired ? "now" : "no longer", ctui_tick_advance());
-  t->watching = acquired;
+  tray->watching = acquired;
+
   if (!acquired) {
-    strlist_free(&t->watched);
-    strlist_free(&t->hosts);
+    strlist_free(&tray->watched);
+    strlist_free(&tray->hosts);
   }
+
   return 0;
 }
 
-int ctui_wm_tray_bus(CTUI_WM_TRAY *t, sd_bus *bus) {
-  t->bus = bus;
+int ctui_wm_tray_bus(CTUI_WM_TRAY *tray, sd_bus *bus) {
+  tray->bus = bus;
   g_generation++;
-  snprintf(t->host_name, sizeof t->host_name, "org.kde.StatusNotifierHost-%d",
-           (int)getpid());
-  int r = 0, s = 0;
-  if (r >= 0) {
-    r = sd_bus_add_match(bus, &t->slots[s++],
-                         "type='signal',sender='org.freedesktop.DBus',"
-                         "interface='org.freedesktop.DBus',"
-                         "member='NameOwnerChanged'",
-                         on_owner_changed, t);
+  snprintf(tray->host_name, sizeof tray->host_name,
+           "org.kde.StatusNotifierHost-%d", (int)getpid());
+  int result = 0;
+  int slot_at = 0;
+
+  if (result >= 0) {
+    result = sd_bus_add_match(bus, &tray->slots[slot_at++],
+                              "type='signal',sender='org.freedesktop.DBus',"
+                              "interface='org.freedesktop.DBus',"
+                              "member='NameOwnerChanged'",
+                              on_owner_changed, tray);
   }
-  if (r >= 0) {
-    r = sd_bus_match_signal(bus, &t->slots[s++], NULL, NULL,
-                            CTUI_WM_WATCHER_IFACE, NULL, on_watcher_signal, t);
+
+  if (result >= 0) {
+    result = sd_bus_match_signal(bus, &tray->slots[slot_at++], NULL, NULL,
+                                 CTUI_WM_WATCHER_IFACE, NULL, on_watcher_signal,
+                                 tray);
   }
-  if (r >= 0) {
-    r = sd_bus_match_signal(bus, &t->slots[s++], NULL, NULL, CTUI_WM_ITEM_IFACE,
-                            NULL, on_item_signal, t);
+
+  if (result >= 0) {
+    result =
+        sd_bus_match_signal(bus, &tray->slots[slot_at++], NULL, NULL,
+                            CTUI_WM_ITEM_IFACE, NULL, on_item_signal, tray);
   }
-  if (r >= 0) {
-    r = sd_bus_match_signal(bus, &t->slots[s++], "org.freedesktop.DBus",
-                            "/org/freedesktop/DBus", "org.freedesktop.DBus",
-                            "NameAcquired", on_name, t);
+
+  if (result >= 0) {
+    result = sd_bus_match_signal(
+        bus, &tray->slots[slot_at++], "org.freedesktop.DBus",
+        "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameAcquired",
+        on_name, tray);
   }
-  if (r >= 0) {
-    r = sd_bus_match_signal(bus, &t->slots[s++], "org.freedesktop.DBus",
-                            "/org/freedesktop/DBus", "org.freedesktop.DBus",
-                            "NameLost", on_name, t);
+
+  if (result >= 0) {
+    result =
+        sd_bus_match_signal(bus, &tray->slots[slot_at++],
+                            "org.freedesktop.DBus", "/org/freedesktop/DBus",
+                            "org.freedesktop.DBus", "NameLost", on_name, tray);
   }
-  if (r >= 0) {
-    r = sd_bus_add_object_vtable(bus, &t->slots[s++], CTUI_WM_WATCHER_PATH,
-                                 CTUI_WM_WATCHER_IFACE, WATCHER_VTABLE, t);
+
+  if (result >= 0) {
+    result = sd_bus_add_object_vtable(
+        bus, &tray->slots[slot_at++], CTUI_WM_WATCHER_PATH,
+        CTUI_WM_WATCHER_IFACE, WATCHER_VTABLE, tray);
   }
-  if (r >= 0) {
-    r = sd_bus_request_name_async(bus, NULL, t->host_name, 0, NULL, NULL);
+
+  if (result >= 0) {
+    result =
+        sd_bus_request_name_async(bus, NULL, tray->host_name, 0, NULL, NULL);
   }
-  if (r >= 0) {
+
+  if (result >= 0) {
     /* queued like the notification name: kded6 keeps serving while it's
      * there, and gets the name back (replace) if it restarts */
-    r = sd_bus_request_name_async(
+    result = sd_bus_request_name_async(
         bus, NULL, CTUI_WM_WATCHER_NAME,
         SD_BUS_NAME_QUEUE | SD_BUS_NAME_ALLOW_REPLACEMENT, NULL, NULL);
   }
-  if (r < 0) {
-    ctui_logf(E_ERR, "[CTUI_WM:TRAY] - can't join the bus: %s\n", strerror(-r));
-    ctui_wm_tray_free(t);
+
+  if (result < 0) {
+    ctui_logf(E_ERR, "[CTUI_WM:TRAY] - can't join the bus: %s\n",
+              strerror(-result));
+    ctui_wm_tray_free(tray);
     return -1;
   }
-  host_connect(t);
+
+  host_connect(tray);
   return 0;
 }
 
 /* --- clicks --- */
 
-static void want_menu(CTUI_WM_TRAY *t, CTUI_WM_TRAY_ITEM *item) {
+static void want_menu(CTUI_WM_TRAY *tray, CTUI_WM_TRAY_ITEM *item) {
   ctui_logf(E_INF, "[CTUI_WM:TRAY] - menu of %s @ tick %d\n", item->key,
             ctui_tick_advance());
-  if (t->menu) {
-    t->menu(t, item, t->userdata);
+  if (tray->menu) {
+    tray->menu(tray, item, tray->userdata);
   }
 }
 
-static int action_reply(sd_bus_message *m, void *userdata, sd_bus_error *err) {
+static int action_reply(sd_bus_message *msg, void *userdata,
+                        sd_bus_error *err) {
   (void)err;
-  CALL *c = userdata;
-  const sd_bus_error *e = sd_bus_message_get_error(m);
+  CALL *call = userdata;
+  const sd_bus_error *bus_err = sd_bus_message_get_error(msg);
   CTUI_WM_TRAY_ITEM *item =
-      e && call_live(c) ? ctui_wm_tray_find(c->t, c->key) : NULL;
-  if (item && c->activate && ctui_wm_tray_has_menu(item)) {
+      bus_err && call_live(call) ? ctui_wm_tray_find(call->t, call->key) : NULL;
+
+  if (item && call->activate && ctui_wm_tray_has_menu(item)) {
     /* libayatana items have no Activate: their menu is all there is */
-    want_menu(c->t, item);
-  } else if (e) {
-    ctui_logf(E_WRN, "[CTUI_WM:TRAY] - %s refused: %s\n", c->key, e->message);
+    want_menu(call->t, item);
   }
-  free(c);
+
+  else if (bus_err) {
+    ctui_logf(E_WRN, "[CTUI_WM:TRAY] - %s refused: %s\n", call->key,
+              bus_err->message);
+  }
+
+  free(call);
   return 0;
 }
 
-int ctui_wm_tray_action(CTUI_WM_TRAY *t, const char *key, const char *action,
+int ctui_wm_tray_action(CTUI_WM_TRAY *tray, const char *key, const char *action,
                         int delta) {
-  CTUI_WM_TRAY_ITEM *item = t->bus ? ctui_wm_tray_find(t, key) : NULL;
+  CTUI_WM_TRAY_ITEM *item = tray->bus ? ctui_wm_tray_find(tray, key) : NULL;
   if (!item) {
     return -1;
   }
+
   /* an ItemIsMenu item wants its menu on a plain click, not Activate */
   if (strcmp(action, "activate") == 0 && item->item_is_menu) {
     action = "context";
   }
+
   if (strcmp(action, "context") == 0 && ctui_wm_tray_has_menu(item)) {
-    want_menu(t, item);
+    want_menu(tray, item);
     return 0;
   }
+
   static const struct {
     const char *action, *method;
   } methods[] = {{"activate", "Activate"},
                  {"secondary", "SecondaryActivate"},
                  {"context", "ContextMenu"}};
   const char *method = NULL;
+
   for (size_t i = 0; i < sizeof methods / sizeof *methods; i++) {
     if (strcmp(action, methods[i].action) == 0) {
       method = methods[i].method;
     }
   }
+
   if (!method && strcmp(action, "scroll") != 0) {
     return -1;
   }
+
   ctui_logf(E_INF, "[CTUI_WM:TRAY] - %s %s @ tick %d\n", action, key,
             ctui_tick_advance());
-  CALL *c = call_new(t, key);
-  c->activate = strcmp(action, "activate") == 0;
+  CALL *call = call_new(tray, key);
+  call->activate = strcmp(action, "activate") == 0;
   /* x/y are where a menu/window would open; a cell grid has no good
    * answer, and Wayland clients mostly ignore them anyway */
-  int r = method ? sd_bus_call_method_async(t->bus, NULL, item->service,
-                                            item->path, CTUI_WM_ITEM_IFACE,
-                                            method, action_reply, c, "ii", 0, 0)
-                 : sd_bus_call_method_async(t->bus, NULL, item->service,
-                                            item->path, CTUI_WM_ITEM_IFACE,
-                                            "Scroll", action_reply, c, "is",
-                                            delta, "vertical");
-  if (r < 0) {
-    free(c);
+  int rc =
+      method
+          ? sd_bus_call_method_async(tray->bus, NULL, item->service, item->path,
+                                     CTUI_WM_ITEM_IFACE, method, action_reply,
+                                     call, "ii", 0, 0)
+          : sd_bus_call_method_async(tray->bus, NULL, item->service, item->path,
+                                     CTUI_WM_ITEM_IFACE, "Scroll", action_reply,
+                                     call, "is", delta, "vertical");
+
+  if (rc < 0) {
+    free(call);
     return -1;
   }
+
   return 0;
 }

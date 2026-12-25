@@ -57,30 +57,31 @@ typedef struct {
   int error; /* errno of the last load, else 0 */
   /* optional: which files (never folders) the view shows, e.g. a file
    * chooser's filter */
-  int (*keep)(const CTUI_WM_FILE *f, void *ctx);
+  int (*keep)(const CTUI_WM_FILE *file, void *ctx);
   void *keep_ctx;
   /* optional: the filter's fields beyond fields.h's (meta's, read from
    * the files below path) */
   struct CTUI_WM_FILES_FIELDS *fields;
 } CTUI_WM_FILES_DIR;
 
-/* reads path (made absolute and tidied) into d, keeping d's view settings;
- * 0, or -1 with d->error set (d then holds nothing, path kept) */
-int ctui_wm_files_load(CTUI_WM_FILES_DIR *d, const char *path);
+/* reads path (made absolute and tidied) into `files_dir`, keeping
+ * `files_dir`'s view settings; 0, or -1 with files_dir->error set
+ * (`files_dir` then holds nothing, path kept) */
+int ctui_wm_files_load(CTUI_WM_FILES_DIR *files_dir, const char *path);
 
-/* name (in the folder dirfd) into *f, the way a listing reads it: lstat,
- * then stat through a link (broken when that fails); f->name left NULL.
+/* name (in the folder dirfd) into *file, the way a listing reads it: lstat,
+ * then stat through a link (broken when that fails); file->name left NULL.
  * 0, or -1 when it's gone */
-int ctui_wm_files_stat_at(int dirfd, const char *name, CTUI_WM_FILE *f);
+int ctui_wm_files_stat_at(int dirfd, const char *name, CTUI_WM_FILE *file);
 
-/* f appended to d's entries (its name copied; shown grows with them):
+/* `file` appended to d's entries (its name copied; shown grows with them):
  * the view needs a ctui_wm_files_view() after. 0, or -1 (no memory) */
-int ctui_wm_files_add(CTUI_WM_FILES_DIR *d, const CTUI_WM_FILE *f);
+int ctui_wm_files_add(CTUI_WM_FILES_DIR *dir, const CTUI_WM_FILE *file);
 
 /* recomputes shown from all and the view settings */
-void ctui_wm_files_view(CTUI_WM_FILES_DIR *d);
+void ctui_wm_files_view(CTUI_WM_FILES_DIR *dir);
 
-void ctui_wm_files_free(CTUI_WM_FILES_DIR *d);
+void ctui_wm_files_free(CTUI_WM_FILES_DIR *dir);
 
 /* the entry at view row i */
 static inline CTUI_WM_FILE *ctui_wm_files_at(const CTUI_WM_FILES_DIR *d,
@@ -88,20 +89,20 @@ static inline CTUI_WM_FILE *ctui_wm_files_at(const CTUI_WM_FILES_DIR *d,
   return &d->all[d->shown[i]];
 }
 
-/* marks old's marked names in d (d: the same directory read again);
+/* marks old's marked names in `dir` (`dir`: the same directory read again);
  * returns how many it found */
-int ctui_wm_files_marks_carry(CTUI_WM_FILES_DIR *d,
+int ctui_wm_files_marks_carry(CTUI_WM_FILES_DIR *dir,
                               const CTUI_WM_FILES_DIR *old);
 
 /* how many entries the view shows marked */
-int ctui_wm_files_marked(const CTUI_WM_FILES_DIR *d);
+int ctui_wm_files_marked(const CTUI_WM_FILES_DIR *dir);
 
 /* the view row showing name, or -1 */
-int ctui_wm_files_find(const CTUI_WM_FILES_DIR *d, const char *name);
+int ctui_wm_files_find(const CTUI_WM_FILES_DIR *dir, const char *name);
 
 /* d's path joined with name into out; 0, or -1 if it doesn't fit */
-int ctui_wm_files_join(const CTUI_WM_FILES_DIR *d, const char *name, char *out,
-                       size_t cap);
+int ctui_wm_files_join(const CTUI_WM_FILES_DIR *dir, const char *name,
+                       char *out, size_t cap);
 
 /* path tidied: absolute (from the cwd), "." and ".." resolved by name
  * (not through links, like a shell's cd), no doubled or trailing '/'.
@@ -112,7 +113,7 @@ int ctui_wm_files_tidy(const char *path, char *out, size_t cap);
 void ctui_wm_files_size(long long size, char *out, size_t cap);
 
 /* "18:40" today, "Sep 24 18:40" this year, "2025-12-01" before */
-void ctui_wm_files_time(time_t t, time_t now, char *out, size_t cap);
+void ctui_wm_files_time(time_t when, time_t now, char *out, size_t cap);
 
 /* natural, case-insensitive name order ("a2" before "a10", "B" after "a") */
 int ctui_wm_files_natcmp(const char *a, const char *b);

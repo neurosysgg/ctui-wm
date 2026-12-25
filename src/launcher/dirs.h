@@ -37,39 +37,39 @@ typedef struct {
 
 #define CTUI_WM_DIRS_MAX 100
 
-void ctui_wm_dirs_free(CTUI_WM_DIRS *ds);
+void ctui_wm_dirs_free(CTUI_WM_DIRS *dirs);
 
 /* a directory's weight now: the launcher's (0..999) */
-int ctui_wm_dirs_weight(const CTUI_WM_DIR *d, long now);
+int ctui_wm_dirs_weight(const CTUI_WM_DIR *dir, long now);
 
 /* one more visit of path at now (home and / ignored, a trailing /
  * dropped); 1 if kept */
-int ctui_wm_dirs_add(CTUI_WM_DIRS *ds, const char *path, long now);
+int ctui_wm_dirs_add(CTUI_WM_DIRS *dirs, const char *path, long now);
 /* the same for prog run in path (one entry per program and folder; a
  * program's are kept, at most, as many as the file's) */
-int ctui_wm_dirs_add_prog(CTUI_WM_DIRS *ds, const char *prog, const char *path,
-                          long now);
+int ctui_wm_dirs_add_prog(CTUI_WM_DIRS *dirs, const char *prog,
+                          const char *path, long now);
 /* the indices of prog's entries (in ds' order: rank first), at most max;
  * how many */
-int ctui_wm_dirs_of_prog(const CTUI_WM_DIRS *ds, const char *prog, int *out,
+int ctui_wm_dirs_of_prog(const CTUI_WM_DIRS *dirs, const char *prog, int *out,
                          int max);
 
 /* sorted best first at now */
-void ctui_wm_dirs_rank(CTUI_WM_DIRS *ds, long now);
+void ctui_wm_dirs_rank(CTUI_WM_DIRS *dirs, long now);
 
 /* drops the entries exists() says are gone (NULL: stat()'s a directory);
  * how many went */
-int ctui_wm_dirs_prune(CTUI_WM_DIRS *ds, int (*exists)(const char *path));
+int ctui_wm_dirs_prune(CTUI_WM_DIRS *dirs, int (*exists)(const char *path));
 
 /* {"dirs":[{"path","prog"?,"count","last"},...]}; load replaces ds'
  * entries with such an object's (1 if it had them) */
-void ctui_wm_dirs_json(const CTUI_WM_DIRS *ds, CTUI_BUF *out);
-int ctui_wm_dirs_load(CTUI_WM_DIRS *ds, const CTUI_JSON *obj);
+void ctui_wm_dirs_json(const CTUI_WM_DIRS *dirs, CTUI_BUF *out);
+int ctui_wm_dirs_load(CTUI_WM_DIRS *dirs, const CTUI_JSON *obj);
 
 /* the file: missing = empty (0), unreadable = empty (-1); written via a
  * temp file */
-int ctui_wm_dirs_read(CTUI_WM_DIRS *ds, const char *file);
-int ctui_wm_dirs_write(const CTUI_WM_DIRS *ds, const char *file);
+int ctui_wm_dirs_read(CTUI_WM_DIRS *dirs, const char *file);
+int ctui_wm_dirs_write(const CTUI_WM_DIRS *dirs, const char *file);
 
 /* the shared file's path into out ($XDG_STATE_HOME/ctui-wm/dirs.json,
  * else ~/.local/state/...); its directory made */

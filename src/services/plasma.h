@@ -41,7 +41,7 @@ typedef struct {
   /* which shortcuts to take over (ctui_wm_plasma_set()) */
   int launcher, clipboard;
   /* called for every press that counts */
-  void (*action)(CTUI_WM_PLASMA_ACTION a, void *userdata);
+  void (*action)(CTUI_WM_PLASMA_ACTION action, void *userdata);
   void *userdata;
   long last_ms[3]; /* per action: its last press, monotonic ms */
   /* set by ctui_wm_plasma_bus() */
@@ -54,25 +54,25 @@ typedef struct {
   int held[3];         /* per action: registered with kglobalaccel */
 } CTUI_WM_PLASMA;
 
-void ctui_wm_plasma_init(CTUI_WM_PLASMA *p);
+void ctui_wm_plasma_init(CTUI_WM_PLASMA *plasma);
 
 /* which of plasmashell's shortcuts to take over; (un)registers them right
  * away while we hold the name */
-void ctui_wm_plasma_set(CTUI_WM_PLASMA *p, int launcher, int clipboard);
+void ctui_wm_plasma_set(CTUI_WM_PLASMA *plasma, int launcher, int clipboard);
 
 /* a press of a kglobalaccel shortcut (component, action) or a Meta
  * (activateLauncherMenu: "plasmashell", CTUI_WM_PLASMA_LAUNCHER_ACTION) at
  * now_ms -> what to do: NONE for someone else's, one not taken over, or a
  * repeat. Doesn't call the action callback (the bus side does). */
-CTUI_WM_PLASMA_ACTION ctui_wm_plasma_pressed(CTUI_WM_PLASMA *p,
+CTUI_WM_PLASMA_ACTION ctui_wm_plasma_pressed(CTUI_WM_PLASMA *plasma,
                                              const char *component,
                                              const char *action, long now_ms);
 
 /* exports /PlasmaShell and starts following plasmashell's unit to know
  * when to (un)claim org.kde.plasmashell. 0 on success. */
-int ctui_wm_plasma_bus(CTUI_WM_PLASMA *p, sd_bus *bus);
+int ctui_wm_plasma_bus(CTUI_WM_PLASMA *plasma, sd_bus *bus);
 
 /* gives the shortcuts back and drops the name/object/matches (if any) */
-void ctui_wm_plasma_free(CTUI_WM_PLASMA *p);
+void ctui_wm_plasma_free(CTUI_WM_PLASMA *plasma);
 
 #endif

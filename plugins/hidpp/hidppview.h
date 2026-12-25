@@ -95,25 +95,25 @@ typedef struct {
 } CTUI_WM_HIDPPVIEW;
 
 CTUI_WM_HIDPPVIEW ctui_wm_hidppview_make(void);
-void ctui_wm_hidppview_clear(CTUI_WM_HIDPPVIEW *v);
+void ctui_wm_hidppview_clear(CTUI_WM_HIDPPVIEW *view);
 
 /* the mice (extras with "widget": "hidpp") of a {"battery": {"extras":
  * [...]}} snapshot; 1 if it was one */
-int ctui_wm_hidppview_load(CTUI_WM_HIDPPVIEW *v, const CTUI_JSON *msg);
+int ctui_wm_hidppview_load(CTUI_WM_HIDPPVIEW *view, const CTUI_JSON *msg);
 
 void ctui_wm_hidppview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 
 /* a press (button 0) or the wheel (+1 up, -1 down) at widget-relative
  * (row, col): 1 and a hub command in out, 0 if none (the view may still
  * have changed: redraw). Uses the last render's layout. */
-int ctui_wm_hidppview_mouse(CTUI_WM_HIDPPVIEW *v, int row, int col, int wheel,
-                            char *out, size_t cap);
+int ctui_wm_hidppview_mouse(CTUI_WM_HIDPPVIEW *view, int row, int col,
+                            int wheel, char *out, size_t cap);
 /* a key (CTUI_KEY_*, ch for a character): the same */
-int ctui_wm_hidppview_key(CTUI_WM_HIDPPVIEW *v, int type, uint32_t ch,
+int ctui_wm_hidppview_key(CTUI_WM_HIDPPVIEW *view, int type, uint32_t ch,
                           char *out, size_t cap);
 
 /* the widget, for the plugin's `widget` slot */
-CTUI_WIDGET *ctui_wm_hidppview_build(const CTUI_JSON *settings, char *err,
+CTUI_WIDGET *ctui_wm_hidppview_build(const CTUI_JSON *section, char *err,
                                      size_t cap);
 
 #endif

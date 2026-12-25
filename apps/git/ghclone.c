@@ -14,27 +14,31 @@
 #define BIG_KB (256ll << 10) /* 256 MB */
 
 void ctui_wm_gh_clone_root(char *out, size_t cap) {
-  const char *rt = getenv("XDG_RUNTIME_DIR");
-  if (rt && rt[0] == '/') {
-    snprintf(out, cap, "%s/ctui-git", rt);
-  } else {
+  const char *value = getenv("XDG_RUNTIME_DIR");
+  if (value && value[0] == '/') {
+    snprintf(out, cap, "%s/ctui-git", value);
+  }
+
+  else {
     snprintf(out, cap, "/tmp/ctui-git-%u", (unsigned)getuid());
   }
 }
 
 /* an owner's or a repo's name: GitHub's letters, digits, - _ . */
-static int name_ok(const char *s, size_t n) {
-  if (n == 0 || n > 100 || (n == 1 && s[0] == '.') ||
-      (n == 2 && s[0] == '.' && s[1] == '.')) {
+static int name_ok(const char *text, size_t len) {
+  if (len == 0 || len > 100 || (len == 1 && text[0] == '.') ||
+      (len == 2 && text[0] == '.' && text[1] == '.')) {
     return 0;
   }
-  for (size_t i = 0; i < n; i++) {
-    char c = s[i];
-    if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-          (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.')) {
+
+  for (size_t i = 0; i < len; i++) {
+    char ch = text[i];
+    if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+          (ch >= '0' && ch <= '9') || ch == '-' || ch == '_' || ch == '.')) {
       return 0;
     }
   }
+
   return 1;
 }
 
@@ -45,47 +49,56 @@ int ctui_wm_gh_clone_dir(const char *root, long pid, const char *full_name,
       !name_ok(slash + 1, strlen(slash + 1))) {
     return -1;
   }
-  int n = snprintf(out, cap, "%s/%ld/%s", root, pid, full_name);
-  return n > 0 && (size_t)n < cap ? 0 : -1;
+
+  int written = snprintf(out, cap, "%s/%ld/%s", root, pid, full_name);
+  return written > 0 && (size_t)written < cap ? 0 : -1;
 }
 
-static int rm_one(const char *path, const struct stat *st, int flag,
-                  struct FTW *f) {
-  (void)st;
-  (void)f;
-  int r = flag == FTW_DP ? rmdir(path) : unlink(path);
-  return r != 0 && errno != ENOENT ? -1 : 0;
+static int rm_one(const char *path, const struct stat *file_info, int flag,
+                  struct FTW *walk) {
+  (void)file_info;
+  (void)walk;
+  int rc = flag == FTW_DP ? rmdir(path) : unlink(path);
+
+  return rc != 0 && errno != ENOENT ? -1 : 0;
 }
 
 int ctui_wm_gh_rmtree(const char *dir) {
   if (access(dir, F_OK) != 0 && errno == ENOENT) {
     return 0;
   }
+
   return nftw(dir, rm_one, 16, FTW_DEPTH | FTW_PHYS | FTW_MOUNT) == 0 ? 0 : -1;
 }
 
 int ctui_wm_gh_clone_sweep(const char *root, int (*alive)(long pid)) {
-  DIR *d = opendir(root);
-  if (!d) {
+  DIR *folder = opendir(root);
+  if (!folder) {
     return 0;
   }
+
   int removed = 0;
-  struct dirent *e;
-  while ((e = readdir(d))) {
+  struct dirent *entry;
+
+  while ((entry = readdir(folder))) {
     char *end;
     errno = 0;
-    long pid = strtol(e->d_name, &end, 10);
-    if (e->d_name[0] < '0' || e->d_name[0] > '9' || *end || errno || pid <= 0 ||
-        alive(pid)) {
+    long pid = strtol(entry->d_name, &end, 10);
+
+    if (entry->d_name[0] < '0' || entry->d_name[0] > '9' || *end || errno ||
+        pid <= 0 || alive(pid)) {
       continue;
     }
-    char p[4096];
-    if (snprintf(p, sizeof p, "%s/%s", root, e->d_name) < (int)sizeof p &&
-        ctui_wm_gh_rmtree(p) == 0) {
+
+    char path[4096];
+    if (snprintf(path, sizeof path, "%s/%s", root, entry->d_name) <
+            (int)sizeof path &&
+        ctui_wm_gh_rmtree(path) == 0) {
       removed++;
     }
   }
-  closedir(d);
+
+  closedir(folder);
   return removed;
 }
 
@@ -93,15 +106,17 @@ int ctui_wm_gh_clone_args(const char *url, const char *dir, const char **argv) {
   if (!url || strncmp(url, "https://", 8) != 0 || !dir || !dir[0]) {
     return -1;
   }
-  int n = 0;
-  argv[n++] = "clone";
-  argv[n++] = "--filter=blob:none";
-  argv[n++] = "--no-checkout";
-  argv[n++] = "--progress";
-  argv[n++] = "--";
-  argv[n++] = url;
-  argv[n++] = dir;
-  argv[n] = NULL;
+
+  int count = 0;
+  argv[count++] = "clone";
+  argv[count++] = "--filter=blob:none";
+  argv[count++] = "--no-checkout";
+  argv[count++] = "--progress";
+  argv[count++] = "--";
+  argv[count++] = url;
+  argv[count++] = dir;
+  argv[count] = NULL;
+
   return 0;
 }
 
@@ -111,17 +126,19 @@ int ctui_wm_gh_keep_args(const char *url, const char *from, const char *dest,
       !dest[0]) {
     return -1;
   }
-  int n = 0;
-  argv[n++] = "clone";
-  argv[n++] = "--filter=blob:none";
-  argv[n++] = "--reference-if-able";
-  argv[n++] = from;
-  argv[n++] = "--dissociate";
-  argv[n++] = "--progress";
-  argv[n++] = "--";
-  argv[n++] = url;
-  argv[n++] = dest;
-  argv[n] = NULL;
+
+  int count = 0;
+  argv[count++] = "clone";
+  argv[count++] = "--filter=blob:none";
+  argv[count++] = "--reference-if-able";
+  argv[count++] = from;
+  argv[count++] = "--dissociate";
+  argv[count++] = "--progress";
+  argv[count++] = "--";
+  argv[count++] = url;
+  argv[count++] = dest;
+  argv[count] = NULL;
+
   return 0;
 }
 
@@ -131,48 +148,56 @@ int ctui_wm_gh_clone_big(long long size_kb, unsigned long long free_bytes) {
              free_bytes / 2;
 }
 
-/* the line of s that ends before end (a \r or \n, or s's end), skipping
- * empty ones: its start and length, 0 = none */
-static size_t line_before(const char *s, size_t end, const char **start) {
-  while (end > 0 && (s[end - 1] == '\r' || s[end - 1] == '\n')) {
+/* the line of `text` that ends before end (a \r or \n, or `text`'s end),
+ * skipping empty ones: its start and length, 0 = none */
+static size_t line_before(const char *text, size_t end, const char **start) {
+  while (end > 0 && (text[end - 1] == '\r' || text[end - 1] == '\n')) {
     end--;
   }
-  size_t b = end;
-  while (b > 0 && s[b - 1] != '\r' && s[b - 1] != '\n') {
-    b--;
+
+  size_t begin = end;
+  while (begin > 0 && text[begin - 1] != '\r' && text[begin - 1] != '\n') {
+    begin--;
   }
-  *start = s + b;
-  return end - b;
+
+  *start = text + begin;
+  return end - begin;
 }
 
-static void put_line(const char *s, size_t n, char *out, size_t cap) {
-  size_t o = 0;
-  for (size_t i = 0; i < n && o + 1 < cap; i++) {
-    unsigned char c = (unsigned char)s[i];
-    out[o++] = c < 0x20 || c == 0x7f ? ' ' : (char)c;
+static void put_line(const char *text, size_t len, char *out, size_t cap) {
+  size_t off = 0;
+  for (size_t i = 0; i < len && off + 1 < cap; i++) {
+    unsigned char ch = (unsigned char)text[i];
+    out[off++] = ch < 0x20 || ch == 0x7f ? ' ' : (char)ch;
   }
-  while (o > 0 && out[o - 1] == ' ') {
-    o--;
+
+  while (off > 0 && out[off - 1] == ' ') {
+    off--;
   }
-  out[o] = '\0';
+
+  out[off] = '\0';
 }
 
 void ctui_wm_git_last_line(const char *tail, char *out, size_t cap) {
-  const char *p;
-  size_t n = line_before(tail, strlen(tail), &p);
-  put_line(p, n, out, cap);
+  const char *cur;
+  size_t len = line_before(tail, strlen(tail), &cur);
+
+  put_line(cur, len, out, cap);
 }
 
 void ctui_wm_git_fail_line(const char *tail, char *out, size_t cap) {
   size_t end = strlen(tail);
-  const char *p;
-  size_t n;
-  while ((n = line_before(tail, end, &p)) > 0) {
-    if (!strncmp(p, "fatal: ", 7) || !strncmp(p, "error: ", 7)) {
-      put_line(p + 7, n - 7, out, cap);
+  const char *cur;
+  size_t len;
+
+  while ((len = line_before(tail, end, &cur)) > 0) {
+    if (!strncmp(cur, "fatal: ", 7) || !strncmp(cur, "error: ", 7)) {
+      put_line(cur + 7, len - 7, out, cap);
       return;
     }
-    end = (size_t)(p - tail);
+
+    end = (size_t)(cur - tail);
   }
+
   ctui_wm_git_last_line(tail, out, cap);
 }

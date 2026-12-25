@@ -46,18 +46,18 @@ void ctui_wm_files_tags_edit(const char *list, const char *add,
 /* what n files share: the tags all of them have, the rating and comment
  * if they all agree. *mixed: CTUI_WM_FILES_MIXED_* where they don't */
 enum { CTUI_WM_FILES_MIXED_RATING = 1, CTUI_WM_FILES_MIXED_COMMENT = 2 };
-void ctui_wm_files_xattrs_shared(char *const *paths, int n,
+void ctui_wm_files_xattrs_shared(char *const *paths, int count,
                                  CTUI_WM_FILES_XATTRS *out, int *mixed);
-/* before (what they shared) edited into after, onto each of n files: the
+/* before (what they shared) edited into after, onto each of `count` files: the
  * tags added and removed (each file's others kept), the rating and
  * comment where after changed them. done(path, its attributes now) for
  * each written. How many were, -1 when the first failed (errno) */
-int ctui_wm_files_xattrs_apply(char *const *paths, int n,
+int ctui_wm_files_xattrs_apply(char *const *paths, int count,
                                const CTUI_WM_FILES_XATTRS *before,
                                const CTUI_WM_FILES_XATTRS *after,
-                               void (*done)(void *ud, const char *path,
-                                            const CTUI_WM_FILES_XATTRS *x),
-                               void *ud);
+                               void (*done)(void *userdata, const char *path,
+                                            const CTUI_WM_FILES_XATTRS *xattrs),
+                               void *ctx);
 
 /* every user.* attribute of the file at from onto to (both open fds):
  * best effort, a target without attributes keeps none */

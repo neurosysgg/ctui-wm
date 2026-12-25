@@ -35,77 +35,83 @@ static const char CTUI_WM_VPN_FETCH[] =
 
 /* --- the store --- */
 
-void ctui_wm_vpn_init(CTUI_WM_VPN *v) {
-  *v = (CTUI_WM_VPN){.listen_pidfd = -1,
-                     .listen_fd = -1,
-                     .fetch_pidfd = -1,
-                     .fetch_fd = -1,
-                     .act_pidfd = -1,
-                     .act_fd = -1};
-  snprintf(v->relay_country, sizeof v->relay_country, "any");
+void ctui_wm_vpn_init(CTUI_WM_VPN *vpn) {
+  *vpn = (CTUI_WM_VPN){.listen_pidfd = -1,
+                       .listen_fd = -1,
+                       .fetch_pidfd = -1,
+                       .fetch_fd = -1,
+                       .act_pidfd = -1,
+                       .act_fd = -1};
+  snprintf(vpn->relay_country, sizeof vpn->relay_country, "any");
 }
 
-static const char *str(const char *s) { return s ? s : ""; }
+static const char *str(const char *text) { return text ? text : ""; }
 
 static void set(char **field, const char *value) {
   free(*field);
   *field = strdup(str(value));
 }
 
-static void notify(CTUI_WM_VPN *v) {
-  if (v->changed) {
-    v->changed(v, v->userdata);
+static void notify(CTUI_WM_VPN *vpn) {
+  if (vpn->changed) {
+    vpn->changed(vpn, vpn->userdata);
   }
 }
 
 /* the message the widget shows: a refusal, a failure ("" clears it) */
-static void say(CTUI_WM_VPN *v, const char *msg) {
-  if (strcmp(str(v->message), msg) != 0) {
-    set(&v->message, msg);
+static void say(CTUI_WM_VPN *vpn, const char *msg) {
+  if (strcmp(str(vpn->message), msg) != 0) {
+    set(&vpn->message, msg);
   }
+
   if (*msg) {
     ctui_logf(E_INF, "[CTUI_WM:VPN] - %s\n", msg);
   }
 }
 
-static void countries_free(CTUI_WM_VPN_COUNTRY *c, int count) {
+static void countries_free(CTUI_WM_VPN_COUNTRY *country, int count) {
   for (int i = 0; i < count; i++) {
-    for (int j = 0; j < c[i].city_count; j++) {
-      for (int k = 0; k < c[i].cities[j].relay_count; k++) {
-        free(c[i].cities[j].relays[k].hostname);
-        free(c[i].cities[j].relays[k].provider);
+    for (int j = 0; j < country[i].city_count; j++) {
+      for (int k = 0; k < country[i].cities[j].relay_count; k++) {
+        free(country[i].cities[j].relays[k].hostname);
+        free(country[i].cities[j].relays[k].provider);
       }
-      free(c[i].cities[j].relays);
-      free(c[i].cities[j].code);
-      free(c[i].cities[j].name);
+
+      free(country[i].cities[j].relays);
+      free(country[i].cities[j].code);
+      free(country[i].cities[j].name);
     }
-    free(c[i].cities);
-    free(c[i].code);
-    free(c[i].name);
+
+    free(country[i].cities);
+    free(country[i].code);
+    free(country[i].name);
   }
-  free(c);
+
+  free(country);
 }
 
 /* the tunnel forgotten: the daemon went down (or isn't up yet) */
-static void tunnel_clear(CTUI_WM_VPN *v) {
-  v->state[0] = '\0';
-  set(&v->country, "");
-  set(&v->city, "");
-  set(&v->hostname, "");
-  set(&v->cause, "");
-  v->locked_down = 0;
+static void tunnel_clear(CTUI_WM_VPN *vpn) {
+  vpn->state[0] = '\0';
+  set(&vpn->country, "");
+  set(&vpn->city, "");
+  set(&vpn->hostname, "");
+  set(&vpn->cause, "");
+  vpn->locked_down = 0;
 }
 
-int ctui_wm_vpn_status(CTUI_WM_VPN *v, const char *line) {
+int ctui_wm_vpn_status(CTUI_WM_VPN *vpn, const char *line) {
   char err[128];
   CTUI_JSON *doc = ctui_json_parse(line, err, sizeof err);
   const char *state = ctui_json_str(ctui_json_get(doc, "state"), NULL);
   static const char *const known[] = {"connected", "connecting", "disconnected",
                                       "disconnecting", "error"};
   int ok = 0;
+
   for (size_t i = 0; state && i < sizeof known / sizeof *known; i++) {
     ok = ok || strcmp(state, known[i]) == 0;
   }
+
   if (ok) {
     /* details: an object for most states, a string for disconnecting
      * ("nothing", "reconnect", "block") */
@@ -113,193 +119,251 @@ int ctui_wm_vpn_status(CTUI_WM_VPN *v, const char *line) {
     const CTUI_JSON *loc = details && details->type == CTUI_JSON_OBJECT
                                ? ctui_json_get(details, "location")
                                : NULL;
-    snprintf(v->state, sizeof v->state, "%s", state);
+    snprintf(vpn->state, sizeof vpn->state, "%s", state);
     /* the location of a disconnected tunnel is the machine's own (its
      * ISP's city): not an exit, not shown */
     int exit = strcmp(state, "disconnected") != 0 &&
                ctui_json_bool(ctui_json_get(loc, "mullvad_exit_ip"), 1);
-    set(&v->country,
+
+    set(&vpn->country,
         exit ? ctui_json_str(ctui_json_get(loc, "country"), "") : "");
-    set(&v->city, exit ? ctui_json_str(ctui_json_get(loc, "city"), "") : "");
-    set(&v->hostname,
+    set(&vpn->city, exit ? ctui_json_str(ctui_json_get(loc, "city"), "") : "");
+    set(&vpn->hostname,
         exit ? ctui_json_str(ctui_json_get(loc, "hostname"), "") : "");
-    set(&v->cause,
+    set(&vpn->cause,
         ctui_json_str(ctui_json_get(ctui_json_get(details, "cause"), "reason"),
                       ""));
+
     if (details && details->type == CTUI_JSON_OBJECT) {
-      v->locked_down = ctui_json_bool(ctui_json_get(details, "locked_down"), 0);
+      vpn->locked_down =
+          ctui_json_bool(ctui_json_get(details, "locked_down"), 0);
     }
   }
+
   ctui_json_free(doc);
   return ok ? 0 : -1;
 }
 
-/* "Name (code)" at s (up to end): the name and code cut out, 0; -1 if it
+/* "Name (code)" at `text` (up to end): the name and code cut out, 0; -1 if it
  * isn't that */
-static int named(const char *s, const char *end, char **name, char **code) {
+static int named(const char *text, const char *end, char **name, char **code) {
   const char *close = end;
-  while (close > s && close[-1] == ' ') {
+  while (close > text && close[-1] == ' ') {
     close--;
   }
-  if (close == s || close[-1] != ')') {
+
+  if (close == text || close[-1] != ')') {
     return -1;
   }
+
   close--;
   const char *open = close;
-  while (open > s && open[-1] != '(') {
+
+  while (open > text && open[-1] != '(') {
     open--;
   }
+
   /* "Name (", and a code of letters/digits/dashes */
-  if (open - s < 3 || open[-2] != ' ' || close == open || close - open > 7) {
+  if (open - text < 3 || open[-2] != ' ' || close == open || close - open > 7) {
     return -1;
   }
+
   for (const char *c = open; c < close; c++) {
     if (!(*c >= 'a' && *c <= 'z') && !(*c >= '0' && *c <= '9') && *c != '-') {
       return -1;
     }
   }
-  *name = strndup(s, (size_t)(open - 2 - s));
+
+  *name = strndup(text, (size_t)(open - 2 - text));
   *code = strndup(open, (size_t)(close - open));
   return 0;
 }
 
 /* "Location: any | country CC | city CC CTY | hostname CC CTY HOST" */
-static void constraint(CTUI_WM_VPN *v, const char *s) {
-  char kind[16] = "", cc[8] = "", city[8] = "", host[32] = "";
-  int n = sscanf(s, "%15s %7s %7s %31s", kind, cc, city, host);
-  if (n >= 2 && strcmp(kind, "country") != 0 && strcmp(kind, "city") != 0 &&
+static void constraint(CTUI_WM_VPN *vpn, const char *text) {
+  char kind[16] = "";
+  char cc[8] = "";
+  char city[8] = "";
+  char host[32] = "";
+  int count = sscanf(text, "%15s %7s %7s %31s", kind, cc, city, host);
+
+  if (count >= 2 && strcmp(kind, "country") != 0 && strcmp(kind, "city") != 0 &&
       strcmp(kind, "hostname") != 0) {
-    n = 0; /* a custom list, ...: shown as any */
+    count = 0; /* a custom list, ...: shown as any */
   }
-  snprintf(v->relay_country, sizeof v->relay_country, "%s",
-           n >= 2 ? cc : "any");
-  snprintf(v->relay_city, sizeof v->relay_city, "%s",
-           n >= 3 && strcmp(kind, "country") != 0 ? city : "");
-  snprintf(v->relay_host, sizeof v->relay_host, "%s",
-           n >= 4 && strcmp(kind, "hostname") == 0 ? host : "");
+
+  snprintf(vpn->relay_country, sizeof vpn->relay_country, "%s",
+           count >= 2 ? cc : "any");
+  snprintf(vpn->relay_city, sizeof vpn->relay_city, "%s",
+           count >= 3 && strcmp(kind, "country") != 0 ? city : "");
+  snprintf(vpn->relay_host, sizeof vpn->relay_host, "%s",
+           count >= 4 && strcmp(kind, "hostname") == 0 ? host : "");
 }
 
 /* "\t\tch-zrh-wg-001 (193.32.127.71, ...) - hosted by 31173
  * (Mullvad-owned)": the hostname (letters, digits, dashes up to the space)
  * under the last city, its provider and whether Mullvad owns it */
-static void relay_line(CTUI_WM_VPN_COUNTRY *c, const char *s, const char *end) {
-  if (!c->city_count) {
+static void relay_line(CTUI_WM_VPN_COUNTRY *country, const char *text,
+                       const char *end) {
+  if (!country->city_count) {
     return;
   }
-  const char *e = s;
-  while (e < end &&
-         ((*e >= 'a' && *e <= 'z') || (*e >= '0' && *e <= '9') || *e == '-')) {
-    e++;
+
+  const char *line_end = text;
+  while (line_end < end &&
+         ((*line_end >= 'a' && *line_end <= 'z') ||
+          (*line_end >= '0' && *line_end <= '9') || *line_end == '-')) {
+    line_end++;
   }
-  if (e == s || e - s > 31 || (e < end && *e != ' ')) {
+
+  if (line_end == text || line_end - text > 31 ||
+      (line_end < end && *line_end != ' ')) {
     return;
   }
-  CTUI_WM_VPN_CITY *city = &c->cities[c->city_count - 1];
-  CTUI_WM_VPN_RELAY *r =
-      realloc(city->relays, (size_t)(city->relay_count + 1) * sizeof *r);
-  if (!r) {
+
+  CTUI_WM_VPN_CITY *city = &country->cities[country->city_count - 1];
+  CTUI_WM_VPN_RELAY *relay =
+      realloc(city->relays, (size_t)(city->relay_count + 1) * sizeof *relay);
+
+  if (!relay) {
     return;
   }
-  city->relays = r;
-  r = &city->relays[city->relay_count++];
-  r->hostname = strndup(s, (size_t)(e - s));
+
+  city->relays = relay;
+  relay = &city->relays[city->relay_count++];
+  relay->hostname = strndup(text, (size_t)(line_end - text));
   /* "hosted by NAME (ownership)": the name up to " (" */
-  static const char BY[] = " - hosted by ";
+  static const char HOSTED_BY[] = " - hosted by ";
   const char *by = NULL;
-  for (const char *p = e; p + sizeof BY - 1 <= end && !by; p++) {
-    by = strncmp(p, BY, sizeof BY - 1) == 0 ? p + sizeof BY - 1 : NULL;
+
+  for (const char *cur = line_end; cur + sizeof HOSTED_BY - 1 <= end && !by;
+       cur++) {
+    by = strncmp(cur, HOSTED_BY, sizeof HOSTED_BY - 1) == 0
+             ? cur + sizeof HOSTED_BY - 1
+             : NULL;
   }
+
   if (!by) {
-    r->provider = strdup("");
-    r->owned = 0;
+    relay->provider = strdup("");
+    relay->owned = 0;
     return;
   }
+
   const char *open = by;
   while (open < end && strncmp(open, " (", 2) != 0) {
     open++;
   }
-  r->provider = strndup(by, (size_t)(open - by));
-  r->owned = end - open > 15 && strncmp(open, " (Mullvad-owned)", 16) == 0;
+
+  relay->provider = strndup(by, (size_t)(open - by));
+  relay->owned = end - open > 15 && strncmp(open, " (Mullvad-owned)", 16) == 0;
 }
 
-int ctui_wm_vpn_relays(CTUI_WM_VPN *v, const char *text) {
+int ctui_wm_vpn_relays(CTUI_WM_VPN *vpn, const char *text) {
   CTUI_WM_VPN_COUNTRY *list = NULL;
-  int count = 0, cap = 0, located = 0;
-  for (const char *s = text; s && *s;) {
-    const char *eol = strchr(s, '\n');
-    const char *end = eol ? eol : s + strlen(s);
-    const char *at = s;
+  int count = 0;
+  int cap = 0;
+  int located = 0;
+
+  for (const char *input = text; input && *input;) {
+    const char *eol = strchr(input, '\n');
+    const char *end = eol ? eol : input + strlen(input);
+    const char *at = input;
+
     while (at < end && *at == ' ') {
       at++;
     }
+
     if (!located && end - at > 9 && strncmp(at, "Location:", 9) == 0) {
       char buf[128];
       snprintf(buf, sizeof buf, "%.*s", (int)(end - at - 9), at + 9);
-      constraint(v, buf);
+      constraint(vpn, buf);
       located = 1;
-    } else if (s < end && *s != '\t' && *s != ' ') {
-      char *name, *code;
-      if (named(s, end, &name, &code) == 0) {
+    }
+
+    else if (input < end && *input != '\t' && *input != ' ') {
+      char *name;
+      char *code;
+
+      if (named(input, end, &name, &code) == 0) {
         if (count == cap) {
           cap = cap ? cap * 2 : 64;
           list = realloc(list, (size_t)cap * sizeof *list);
         }
+
         list[count++] = (CTUI_WM_VPN_COUNTRY){.code = code, .name = name};
       }
-    } else if (count && end - s > 2 && s[0] == '\t' && s[1] == '\t') {
-      relay_line(&list[count - 1], s + 2, end);
-    } else if (count && *s == '\t' && end - s > 1 && s[1] != '\t') {
+    }
+
+    else if (count && end - input > 2 && input[0] == '\t' && input[1] == '\t') {
+      relay_line(&list[count - 1], input + 2, end);
+    }
+
+    else if (count && *input == '\t' && end - input > 1 && input[1] != '\t') {
       /* "\tZurich (zrh) @ 47.37°N, ..." */
-      const char *pos = strstr(s, " @ ");
-      char *name, *code;
-      if (pos && pos < end && named(s + 1, pos, &name, &code) == 0) {
-        CTUI_WM_VPN_COUNTRY *c = &list[count - 1];
-        c->cities =
-            realloc(c->cities, (size_t)(c->city_count + 1) * sizeof *c->cities);
-        c->cities[c->city_count++] =
+      const char *pos = strstr(input, " @ ");
+      char *name;
+      char *code;
+
+      if (pos && pos < end && named(input + 1, pos, &name, &code) == 0) {
+        CTUI_WM_VPN_COUNTRY *country = &list[count - 1];
+        country->cities =
+            realloc(country->cities, (size_t)(country->city_count + 1) *
+                                         sizeof *country->cities);
+        country->cities[country->city_count++] =
             (CTUI_WM_VPN_CITY){.code = code, .name = name};
       }
     }
-    s = eol ? eol + 1 : end;
+
+    input = eol ? eol + 1 : end;
   }
+
   if (count) {
-    countries_free(v->countries, v->country_count);
-    v->countries = list;
-    v->country_count = count;
-  } else {
+    countries_free(vpn->countries, vpn->country_count);
+    vpn->countries = list;
+    vpn->country_count = count;
+  }
+
+  else {
     free(list);
   }
+
   return count;
 }
 
-static const CTUI_WM_VPN_COUNTRY *country_of(const CTUI_WM_VPN *v,
+static const CTUI_WM_VPN_COUNTRY *country_of(const CTUI_WM_VPN *vpn,
                                              const char *code) {
-  for (int i = 0; i < v->country_count; i++) {
-    if (strcmp(v->countries[i].code, code) == 0) {
-      return &v->countries[i];
+  for (int i = 0; i < vpn->country_count; i++) {
+    if (strcmp(vpn->countries[i].code, code) == 0) {
+      return &vpn->countries[i];
     }
   }
+
   return NULL;
 }
 
-const char *ctui_wm_vpn_shown(const CTUI_WM_VPN *v) {
-  if (strcmp(v->daemon, "missing") == 0) {
+const char *ctui_wm_vpn_shown(const CTUI_WM_VPN *vpn) {
+  if (strcmp(vpn->daemon, "missing") == 0) {
     return "missing";
   }
-  if (strcmp(v->daemon, "activating") == 0 ||
-      strcmp(v->daemon, "reloading") == 0) {
+
+  if (strcmp(vpn->daemon, "activating") == 0 ||
+      strcmp(vpn->daemon, "reloading") == 0) {
     return "starting";
   }
-  if (strcmp(v->daemon, "deactivating") == 0) {
+
+  if (strcmp(vpn->daemon, "deactivating") == 0) {
     return "stopping";
   }
-  if (strcmp(v->daemon, "active") != 0) {
+
+  if (strcmp(vpn->daemon, "active") != 0) {
     return "off";
   }
-  if (v->stop_after) {
+
+  if (vpn->stop_after) {
     return "stopping";
   }
-  return v->state[0] ? v->state : "waiting";
+
+  return vpn->state[0] ? vpn->state : "waiting";
 }
 
 static void json_str(CTUI_BUF *out, const char *key, const char *value) {
@@ -307,106 +371,119 @@ static void json_str(CTUI_BUF *out, const char *key, const char *value) {
   ctui_json_quote(out, str(value));
 }
 
-void ctui_wm_vpn_json(const CTUI_WM_VPN *v, CTUI_BUF *out) {
-  ctui_wm_vpn_json_with(v, NULL, out);
+void ctui_wm_vpn_json(const CTUI_WM_VPN *vpn, CTUI_BUF *out) {
+  ctui_wm_vpn_json_with(vpn, NULL, out);
 }
 
-void ctui_wm_vpn_json_with(const CTUI_WM_VPN *v, const char *extra,
+void ctui_wm_vpn_json_with(const CTUI_WM_VPN *vpn, const char *extra,
                            CTUI_BUF *out) {
   ctui_buf_printf(out, "{\"vpn\":{\"loaded\":%s,",
-                  v->loaded ? "true" : "false");
-  json_str(out, "shown", ctui_wm_vpn_shown(v));
+                  vpn->loaded ? "true" : "false");
+  json_str(out, "shown", ctui_wm_vpn_shown(vpn));
   ctui_buf_add(out, ",", 1);
-  json_str(out, "daemon", v->daemon);
+  json_str(out, "daemon", vpn->daemon);
   ctui_buf_add(out, ",", 1);
-  json_str(out, "state", v->state);
+  json_str(out, "state", vpn->state);
   ctui_buf_add(out, ",\"location\":{", 13);
-  json_str(out, "country", v->country);
+  json_str(out, "country", vpn->country);
   ctui_buf_add(out, ",", 1);
-  json_str(out, "city", v->city);
+  json_str(out, "city", vpn->city);
   ctui_buf_add(out, ",", 1);
-  json_str(out, "hostname", v->hostname);
+  json_str(out, "hostname", vpn->hostname);
   ctui_buf_add(out, "},", 2);
-  json_str(out, "cause", v->cause);
+  json_str(out, "cause", vpn->cause);
   ctui_buf_printf(out, ",\"locked_down\":%s,\"relay\":{",
-                  v->locked_down ? "true" : "false");
-  json_str(out, "country", v->relay_country);
+                  vpn->locked_down ? "true" : "false");
+  json_str(out, "country", vpn->relay_country);
   ctui_buf_add(out, ",", 1);
-  json_str(out, "city", v->relay_city);
+  json_str(out, "city", vpn->relay_city);
   ctui_buf_add(out, ",", 1);
-  json_str(out, "hostname", v->relay_host);
+  json_str(out, "hostname", vpn->relay_host);
   ctui_buf_add(out, "},\"countries\":[", 15);
-  for (int i = 0; i < v->country_count; i++) {
-    const CTUI_WM_VPN_COUNTRY *c = &v->countries[i];
+
+  for (int i = 0; i < vpn->country_count; i++) {
+    const CTUI_WM_VPN_COUNTRY *vpn_country = &vpn->countries[i];
     ctui_buf_add(out, i ? ",{" : "{", i ? 2 : 1);
-    json_str(out, "code", c->code);
+    json_str(out, "code", vpn_country->code);
     ctui_buf_add(out, ",", 1);
-    json_str(out, "name", c->name);
+    json_str(out, "name", vpn_country->name);
     ctui_buf_add(out, ",\"cities\":[", 11);
-    for (int j = 0; j < c->city_count; j++) {
+
+    for (int j = 0; j < vpn_country->city_count; j++) {
       ctui_buf_add(out, j ? ",{" : "{", j ? 2 : 1);
-      json_str(out, "code", c->cities[j].code);
+      json_str(out, "code", vpn_country->cities[j].code);
       ctui_buf_add(out, ",", 1);
-      json_str(out, "name", c->cities[j].name);
+      json_str(out, "name", vpn_country->cities[j].name);
       ctui_buf_add(out, ",\"relays\":[", 11);
-      for (int k = 0; k < c->cities[j].relay_count; k++) {
-        const CTUI_WM_VPN_RELAY *r = &c->cities[j].relays[k];
+
+      for (int k = 0; k < vpn_country->cities[j].relay_count; k++) {
+        const CTUI_WM_VPN_RELAY *relay = &vpn_country->cities[j].relays[k];
         ctui_buf_add(out, k ? ",{" : "{", k ? 2 : 1);
-        json_str(out, "hostname", r->hostname);
+        json_str(out, "hostname", relay->hostname);
         ctui_buf_add(out, ",", 1);
-        json_str(out, "provider", r->provider);
-        ctui_buf_printf(out, ",\"owned\":%s}", r->owned ? "true" : "false");
+        json_str(out, "provider", relay->provider);
+        ctui_buf_printf(out, ",\"owned\":%s}", relay->owned ? "true" : "false");
       }
+
       ctui_buf_add(out, "]}", 2);
     }
+
     ctui_buf_add(out, "]}", 2);
   }
+
   ctui_buf_add(out, "],", 2);
-  json_str(out, "message", v->message);
+  json_str(out, "message", vpn->message);
+
   if (extra && extra[0]) {
     ctui_buf_printf(out, ",%s", extra);
   }
+
   ctui_buf_add(out, "}}", 2);
 }
 
 /* --- the CLI's children --- */
 
 static long now_ms(void) {
-  struct timespec ts;
-  clock_gettime(CLOCK_MONOTONIC, &ts);
-  return (long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+  struct timespec now;
+  clock_gettime(CLOCK_MONOTONIC, &now);
+  return (long)now.tv_sec * 1000 + now.tv_nsec / 1000000;
 }
 
 /* argv with stdout (and stderr: err_too) on a non-blocking pipe, in *fd;
  * a pidfd for it, or -1 */
 static int run(const char *const argv[], int err_too, int *fd) {
-  CTUI_WM_SPAWN s = {.argv = argv,
-                     .env = (const char *[]){"LC_ALL=C", NULL},
-                     .out = CTUI_WM_SPAWN_PIPE,
-                     .err = err_too ? CTUI_WM_SPAWN_OUT : CTUI_WM_SPAWN_NULL,
-                     .flags = CTUI_WM_SPAWN_TIED | CTUI_WM_SPAWN_PIDFD |
-                              CTUI_WM_SPAWN_NONBLOCK};
-  CTUI_WM_PROC p;
-  if (ctui_wm_spawn(&s, &p) != 0) {
+  CTUI_WM_SPAWN spawn = {.argv = argv,
+                         .env = (const char *[]){"LC_ALL=C", NULL},
+                         .out = CTUI_WM_SPAWN_PIPE,
+                         .err =
+                             err_too ? CTUI_WM_SPAWN_OUT : CTUI_WM_SPAWN_NULL,
+                         .flags = CTUI_WM_SPAWN_TIED | CTUI_WM_SPAWN_PIDFD |
+                                  CTUI_WM_SPAWN_NONBLOCK};
+  CTUI_WM_PROC proc;
+
+  if (ctui_wm_spawn(&spawn, &proc) != 0) {
     *fd = -1;
     return -1;
   }
-  *fd = p.out;
-  return p.pidfd;
+
+  *fd = proc.out;
+  return proc.pidfd;
 }
 
 /* reads what's there into b (NULL: throw it away); 1 once it's EOF */
-static int drain(int fd, CTUI_BUF *b) {
+static int drain(int fd, CTUI_BUF *out_buf) {
   char buf[4096];
   for (;;) {
-    ssize_t n = read(fd, buf, sizeof buf);
-    if (n > 0) {
-      if (b) {
-        ctui_buf_add(b, buf, (size_t)n);
+    ssize_t got = read(fd, buf, sizeof buf);
+    if (got > 0) {
+      if (out_buf) {
+        ctui_buf_add(out_buf, buf, (size_t)got);
       }
+
       continue;
     }
-    return n == 0 || (errno != EAGAIN && errno != EINTR);
+
+    return got == 0 || (errno != EAGAIN && errno != EINTR);
   }
 }
 
@@ -417,399 +494,477 @@ static void stop(int *pidfd, int *fd, int term) {
     close(*fd);
     *fd = -1;
   }
+
   if (*pidfd >= 0) {
     if (term) {
-      siginfo_t si;
+      siginfo_t info;
       syscall(SYS_pidfd_send_signal, *pidfd, SIGTERM, NULL, 0);
-      waitid(P_PIDFD, (id_t)*pidfd, &si, WEXITED);
+      waitid(P_PIDFD, (id_t)*pidfd, &info, WEXITED);
     }
+
     close(*pidfd);
     *pidfd = -1;
   }
 }
 
-static void queue_drop(CTUI_WM_VPN *v) {
-  for (int i = 0; i < v->queued; i++) {
+static void queue_drop(CTUI_WM_VPN *vpn) {
+  for (int i = 0; i < vpn->queued; i++) {
     for (int j = 0; j < CTUI_WM_VPN_ARGS; j++) {
-      free(v->queue[i][j]);
+      free(vpn->queue[i][j]);
     }
   }
-  memset(v->queue, 0, sizeof v->queue);
-  v->queued = 0;
+
+  memset(vpn->queue, 0, sizeof vpn->queue);
+  vpn->queued = 0;
 }
 
 /* queues `mullvad args...` (NULL-terminated), replacing a queued run of
  * the same first word (connect/disconnect/reconnect are one kind: the
  * last asked wins) */
-static int enqueue(CTUI_WM_VPN *v, const char *const *args) {
+static int enqueue(CTUI_WM_VPN *vpn, const char *const *args) {
   static const char *const tunnel[] = {"connect", "disconnect", "reconnect"};
-  int at = v->queued;
-  for (int i = 0; i < v->queued; i++) {
-    int same = strcmp(v->queue[i][1], args[0]) == 0;
-    for (int t = 0; !same && t < 3; t++) {
-      for (int u = 0; u < 3; u++) {
-        same = same || (strcmp(v->queue[i][1], tunnel[t]) == 0 &&
-                        strcmp(args[0], tunnel[u]) == 0);
+  int at = vpn->queued;
+
+  for (int i = 0; i < vpn->queued; i++) {
+    int same = strcmp(vpn->queue[i][1], args[0]) == 0;
+    for (int tail_at = 0; !same && tail_at < 3; tail_at++) {
+      for (int used_at = 0; used_at < 3; used_at++) {
+        same = same || (strcmp(vpn->queue[i][1], tunnel[tail_at]) == 0 &&
+                        strcmp(args[0], tunnel[used_at]) == 0);
       }
     }
+
     if (same) {
       at = i;
       for (int j = 0; j < CTUI_WM_VPN_ARGS; j++) {
-        free(v->queue[i][j]);
-        v->queue[i][j] = NULL;
+        free(vpn->queue[i][j]);
+        vpn->queue[i][j] = NULL;
       }
+
       break;
     }
   }
+
   if (at == CTUI_WM_VPN_QUEUE) {
     ctui_logf(E_WRN, "[CTUI_WM:VPN] - queue full, dropping %s\n", args[0]);
     return -1;
   }
-  v->queue[at][0] = strdup(CTUI_WM_VPN_CLI);
-  for (int n = 0; args[n] && n + 1 < CTUI_WM_VPN_ARGS - 1; n++) {
-    v->queue[at][n + 1] = strdup(args[n]);
+
+  vpn->queue[at][0] = strdup(CTUI_WM_VPN_CLI);
+  for (int count = 0; args[count] && count + 1 < CTUI_WM_VPN_ARGS - 1;
+       count++) {
+    vpn->queue[at][count + 1] = strdup(args[count]);
   }
-  if (at == v->queued) {
-    v->queued++;
+
+  if (at == vpn->queued) {
+    vpn->queued++;
   }
+
   return 0;
 }
 
 /* the daemon is up and has told us the tunnel's state: the CLI can work */
-static int tunnel_ready(const CTUI_WM_VPN *v) {
-  return v->started && v->have_cli && strcmp(v->daemon, "active") == 0 &&
-         v->state[0];
+static int tunnel_ready(const CTUI_WM_VPN *vpn) {
+  return vpn->started && vpn->have_cli && strcmp(vpn->daemon, "active") == 0 &&
+         vpn->state[0];
 }
 
-static void unit_call(CTUI_WM_VPN *v, const char *method);
+static void unit_call(CTUI_WM_VPN *vpn, const char *method);
 
-static void act_next(CTUI_WM_VPN *v) {
-  if (v->act_fd >= 0) {
+static void act_next(CTUI_WM_VPN *vpn) {
+  if (vpn->act_fd >= 0) {
     return;
   }
-  if (!v->queued) {
-    if (v->stop_after &&
-        (v->state[0] == '\0' || strcmp(v->state, "disconnected") == 0)) {
-      v->stop_after = 0;
-      unit_call(v, "StopUnit");
+
+  if (!vpn->queued) {
+    if (vpn->stop_after &&
+        (vpn->state[0] == '\0' || strcmp(vpn->state, "disconnected") == 0)) {
+      vpn->stop_after = 0;
+      unit_call(vpn, "StopUnit");
     }
+
     return;
   }
-  if (!tunnel_ready(v)) {
+
+  if (!tunnel_ready(vpn)) {
     return;
   }
-  char **args = v->queue[0];
+
+  char **args = vpn->queue[0];
   ctui_logf(E_INF, "[CTUI_WM:VPN] - mullvad %s %s %s %s\n", args[1],
             str(args[2]), str(args[3]), str(args[4]));
-  v->act_relay = strcmp(args[1], "relay") == 0;
-  v->act_out.len = 0;
-  v->act_pidfd = run((const char *const *)args, 1, &v->act_fd);
-  if (v->act_pidfd < 0) {
+  vpn->act_relay = strcmp(args[1], "relay") == 0;
+  vpn->act_out.len = 0;
+  vpn->act_pidfd = run((const char *const *)args, 1, &vpn->act_fd);
+
+  if (vpn->act_pidfd < 0) {
     ctui_logf(E_WRN, "[CTUI_WM:VPN] - can't run mullvad %s\n", args[1]);
   }
+
   for (int j = 0; j < CTUI_WM_VPN_ARGS; j++) {
     free(args[j]);
   }
-  memmove(v->queue[0], v->queue[1],
-          (size_t)(v->queued - 1) * sizeof v->queue[0]);
-  v->queued--;
-  memset(v->queue[v->queued], 0, sizeof v->queue[0]);
+
+  memmove(vpn->queue[0], vpn->queue[1],
+          (size_t)(vpn->queued - 1) * sizeof vpn->queue[0]);
+  vpn->queued--;
+  memset(vpn->queue[vpn->queued], 0, sizeof vpn->queue[0]);
 }
 
 /* a run ended: its "Error: ..." line, if it printed one, for the widget */
-static void act_done(CTUI_WM_VPN *v, long now) {
-  stop(&v->act_pidfd, &v->act_fd, 0);
-  ctui_buf_add(&v->act_out, "", 1);
-  const char *e = strstr(v->act_out.s, "Error: ");
-  if (e && (e == v->act_out.s || e[-1] == '\n')) {
+static void act_done(CTUI_WM_VPN *vpn, long now) {
+  stop(&vpn->act_pidfd, &vpn->act_fd, 0);
+  ctui_buf_add(&vpn->act_out, "", 1);
+  const char *end = strstr(vpn->act_out.s, "Error: ");
+
+  if (end && (end == vpn->act_out.s || end[-1] == '\n')) {
     char line[200];
-    snprintf(line, sizeof line, "mullvad: %.*s", (int)strcspn(e + 7, "\n"),
-             e + 7);
-    say(v, line);
-    v->stop_after = 0; /* the disconnect before a stop failed: stay up */
-    notify(v);
+    snprintf(line, sizeof line, "mullvad: %.*s", (int)strcspn(end + 7, "\n"),
+             end + 7);
+    say(vpn, line);
+    vpn->stop_after = 0; /* the disconnect before a stop failed: stay up */
+    notify(vpn);
   }
-  if (v->act_relay && !v->fetch_at_ms) {
-    v->fetch_at_ms = now; /* the new constraint */
+
+  if (vpn->act_relay && !vpn->fetch_at_ms) {
+    vpn->fetch_at_ms = now; /* the new constraint */
   }
 }
 
-static void listen_stop(CTUI_WM_VPN *v) {
-  stop(&v->listen_pidfd, &v->listen_fd, 1);
-  v->listen_line.len = 0;
+static void listen_stop(CTUI_WM_VPN *vpn) {
+  stop(&vpn->listen_pidfd, &vpn->listen_fd, 1);
+  vpn->listen_line.len = 0;
 }
 
-static void listen_spawn(CTUI_WM_VPN *v) {
+static void listen_spawn(CTUI_WM_VPN *vpn) {
   static const char *const argv[] = {CTUI_WM_VPN_CLI, "status", "-j", "listen",
                                      NULL};
-  v->listen_at_ms = 0;
-  v->listen_line.len = 0;
-  v->listen_pidfd = run(argv, 0, &v->listen_fd);
+  vpn->listen_at_ms = 0;
+  vpn->listen_line.len = 0;
+  vpn->listen_pidfd = run(argv, 0, &vpn->listen_fd);
 }
 
-static void listen_read(CTUI_WM_VPN *v, long now) {
-  int eof = drain(v->listen_fd, &v->listen_line);
-  char *s = v->listen_line.s;
+static void listen_read(CTUI_WM_VPN *vpn, long now) {
+  int eof = drain(vpn->listen_fd, &vpn->listen_line);
+  char *text = vpn->listen_line.s;
   size_t used = 0;
   int changed = 0;
-  for (char *nl; s && (nl = memchr(s + used, '\n', v->listen_line.len - used));
-       used = (size_t)(nl - s) + 1) {
-    *nl = '\0';
-    if (ctui_wm_vpn_status(v, s + used) == 0) {
-      v->listen_fails = 0;
+
+  for (char *newline; text && (newline = memchr(text + used, '\n',
+                                                vpn->listen_line.len - used));
+       used = (size_t)(newline - text) + 1) {
+    *newline = '\0';
+    if (ctui_wm_vpn_status(vpn, text + used) == 0) {
+      vpn->listen_fails = 0;
       changed = 1;
     }
   }
+
   if (used) {
-    memmove(s, s + used, v->listen_line.len - used);
-    v->listen_line.len -= used;
-    s[v->listen_line.len] = '\0';
+    memmove(text, text + used, vpn->listen_line.len - used);
+    vpn->listen_line.len -= used;
+    text[vpn->listen_line.len] = '\0';
   }
+
   if (eof) {
     /* the daemon isn't listening yet, or restarted, or went */
-    stop(&v->listen_pidfd, &v->listen_fd, 0);
+    stop(&vpn->listen_pidfd, &vpn->listen_fd, 0);
     long delay = (long)CTUI_WM_VPN_RESPAWN_MS
-                 << (v->listen_fails < 6 ? v->listen_fails : 6);
+                 << (vpn->listen_fails < 6 ? vpn->listen_fails : 6);
+
     if (delay > CTUI_WM_VPN_RESPAWN_MAX_MS) {
       delay = CTUI_WM_VPN_RESPAWN_MAX_MS;
     }
-    v->listen_fails++;
-    if (strcmp(v->daemon, "active") == 0) {
-      v->listen_at_ms = now + delay;
-      ctui_logf(v->listen_fails > 2 ? E_WRN : E_DBG,
+
+    vpn->listen_fails++;
+    if (strcmp(vpn->daemon, "active") == 0) {
+      vpn->listen_at_ms = now + delay;
+      ctui_logf(vpn->listen_fails > 2 ? E_WRN : E_DBG,
                 "[CTUI_WM:VPN] - mullvad status listen ended; again in "
                 "%ldms\n",
                 delay);
     }
-    if (v->state[0]) {
-      tunnel_clear(v);
+
+    if (vpn->state[0]) {
+      tunnel_clear(vpn);
       changed = 1;
     }
   }
+
   if (changed) {
-    notify(v);
+    notify(vpn);
   }
 }
 
-static void fetch_done(CTUI_WM_VPN *v, long now) {
-  stop(&v->fetch_pidfd, &v->fetch_fd, 0);
-  ctui_buf_add(&v->fetch_out, "", 1);
-  if (ctui_wm_vpn_relays(v, v->fetch_out.s) > 0) {
-    notify(v);
-  } else if (strcmp(v->daemon, "active") == 0) {
-    v->fetch_at_ms = now + CTUI_WM_VPN_FETCH_RETRY_MS;
+static void fetch_done(CTUI_WM_VPN *vpn, long now) {
+  stop(&vpn->fetch_pidfd, &vpn->fetch_fd, 0);
+  ctui_buf_add(&vpn->fetch_out, "", 1);
+
+  if (ctui_wm_vpn_relays(vpn, vpn->fetch_out.s) > 0) {
+    notify(vpn);
+  }
+
+  else if (strcmp(vpn->daemon, "active") == 0) {
+    vpn->fetch_at_ms = now + CTUI_WM_VPN_FETCH_RETRY_MS;
   }
 }
 
 /* --- the daemon (systemd) --- */
 
-void ctui_wm_vpn_daemon(CTUI_WM_VPN *v, const char *state, long now) {
-  int was = strcmp(v->daemon, "active") == 0;
-  int first = !v->loaded;
-  v->loaded = 1;
-  if (strcmp(v->daemon, "missing") == 0 || strcmp(state, v->daemon) == 0) {
+void ctui_wm_vpn_daemon(CTUI_WM_VPN *vpn, const char *state, long now) {
+  int was = strcmp(vpn->daemon, "active") == 0;
+  int first = !vpn->loaded;
+
+  vpn->loaded = 1;
+  if (strcmp(vpn->daemon, "missing") == 0 || strcmp(state, vpn->daemon) == 0) {
     if (first) {
-      notify(v);
+      notify(vpn);
     }
+
     return;
   }
+
   ctui_logf(E_INF, "[CTUI_WM:VPN] - %s is %s\n", CTUI_WM_VPN_UNIT, state);
-  snprintf(v->daemon, sizeof v->daemon, "%s", state);
+  snprintf(vpn->daemon, sizeof vpn->daemon, "%s", state);
   int up = strcmp(state, "active") == 0;
+
   if (up && !was) {
-    v->listen_fails = 0;
-    v->listen_at_ms = now;
-    v->fetch_at_ms = now;
-    say(v, "");
-  } else if (!up && was) {
-    listen_stop(v);
-    stop(&v->fetch_pidfd, &v->fetch_fd, 1);
-    v->listen_at_ms = v->fetch_at_ms = 0;
-    queue_drop(v);
-    v->stop_after = 0;
-    tunnel_clear(v);
+    vpn->listen_fails = 0;
+    vpn->listen_at_ms = now;
+    vpn->fetch_at_ms = now;
+    say(vpn, "");
   }
-  notify(v);
+
+  else if (!up && was) {
+    listen_stop(vpn);
+    stop(&vpn->fetch_pidfd, &vpn->fetch_fd, 1);
+    vpn->listen_at_ms = vpn->fetch_at_ms = 0;
+    queue_drop(vpn);
+    vpn->stop_after = 0;
+    tunnel_clear(vpn);
+  }
+
+  notify(vpn);
 }
 
-static int unit_reply_done(sd_bus_message *m, void *userdata,
+static int unit_reply_done(sd_bus_message *msg, void *userdata,
                            sd_bus_error *err) {
   (void)err;
-  CTUI_WM_VPN *v = userdata;
-  const sd_bus_error *e = sd_bus_message_get_error(m);
-  v->slots[3] = sd_bus_slot_unref(v->slots[3]);
-  if (e) {
+  CTUI_WM_VPN *vpn = userdata;
+  const sd_bus_error *bus_err = sd_bus_message_get_error(msg);
+
+  vpn->slots[3] = sd_bus_slot_unref(vpn->slots[3]);
+  if (bus_err) {
     char line[200];
     int denied =
-        sd_bus_error_has_name(e, "org.freedesktop.DBus.Error.AccessDenied") ||
+        sd_bus_error_has_name(bus_err,
+                              "org.freedesktop.DBus.Error.AccessDenied") ||
         sd_bus_error_has_name(
-            e, "org.freedesktop.DBus.Error.InteractiveAuthorizationRequired");
-    snprintf(line, sizeof line, "%s", denied ? "not authorized" : e->message);
-    say(v, line);
-    notify(v);
+            bus_err,
+            "org.freedesktop.DBus.Error.InteractiveAuthorizationRequired");
+
+    snprintf(line, sizeof line, "%s",
+             denied ? "not authorized" : bus_err->message);
+    say(vpn, line);
+    notify(vpn);
   }
+
   return 0;
 }
 
 /* StartUnit/StopUnit, polkit asking through our agent */
-static void unit_call(CTUI_WM_VPN *v, const char *method) {
-  sd_bus_message *m = NULL;
-  int r =
-      v->bus ? sd_bus_message_new_method_call(v->bus, &m, SYSTEMD, SYSTEMD_PATH,
-                                              SYSTEMD_MANAGER, method)
-             : -ENOTCONN;
-  if (r >= 0) {
-    sd_bus_message_set_allow_interactive_authorization(m, 1);
-    r = sd_bus_message_append(m, "ss", CTUI_WM_VPN_UNIT, "replace");
+static void unit_call(CTUI_WM_VPN *vpn, const char *method) {
+  sd_bus_message *msg = NULL;
+  int rc = vpn->bus ? sd_bus_message_new_method_call(vpn->bus, &msg, SYSTEMD,
+                                                     SYSTEMD_PATH,
+                                                     SYSTEMD_MANAGER, method)
+                    : -ENOTCONN;
+
+  if (rc >= 0) {
+    sd_bus_message_set_allow_interactive_authorization(msg, 1);
+    rc = sd_bus_message_append(msg, "ss", CTUI_WM_VPN_UNIT, "replace");
   }
-  if (r >= 0) {
-    v->slots[3] = sd_bus_slot_unref(v->slots[3]);
+
+  if (rc >= 0) {
+    vpn->slots[3] = sd_bus_slot_unref(vpn->slots[3]);
     /* the password prompt waits for the user: give it time */
-    r = sd_bus_call_async(v->bus, &v->slots[3], m, unit_reply_done, v,
-                          120 * 1000000ULL);
+    rc = sd_bus_call_async(vpn->bus, &vpn->slots[3], msg, unit_reply_done, vpn,
+                           120 * 1000000ULL);
   }
-  sd_bus_message_unref(m);
-  if (r < 0) {
+
+  sd_bus_message_unref(msg);
+  if (rc < 0) {
     ctui_logf(E_WRN, "[CTUI_WM:VPN] - can't send %s: %s\n", method,
-              strerror(-r));
+              strerror(-rc));
     return;
   }
+
   ctui_logf(E_INF, "[CTUI_WM:VPN] - %s %s\n", method, CTUI_WM_VPN_UNIT);
 }
 
 /* a{sv} of the Unit interface: LoadState, ActiveState */
-static void unit_props(CTUI_WM_VPN *v, sd_bus_message *m) {
-  if (sd_bus_message_enter_container(m, 'a', "{sv}") < 0) {
+static void unit_props(CTUI_WM_VPN *vpn, sd_bus_message *msg) {
+  if (sd_bus_message_enter_container(msg, 'a', "{sv}") < 0) {
     return;
   }
+
   char active[16] = "";
   int missing = 0;
-  while (sd_bus_message_enter_container(m, 'e', "sv") > 0) {
-    const char *key, *value;
-    if (sd_bus_message_read(m, "s", &key) < 0) {
+
+  while (sd_bus_message_enter_container(msg, 'e', "sv") > 0) {
+    const char *key;
+    const char *value;
+
+    if (sd_bus_message_read(msg, "s", &key) < 0) {
       return;
     }
+
     int load = strcmp(key, "LoadState") == 0;
     if ((load || strcmp(key, "ActiveState") == 0) &&
-        sd_bus_message_read(m, "v", "s", &value) >= 0) {
+        sd_bus_message_read(msg, "v", "s", &value) >= 0) {
       if (load) {
         missing =
             strcmp(value, "not-found") == 0 || strcmp(value, "masked") == 0 ||
             strcmp(value, "bad-setting") == 0 || strcmp(value, "error") == 0;
-      } else {
+      }
+
+      else {
         snprintf(active, sizeof active, "%s", value);
       }
-    } else if (sd_bus_message_skip(m, "v") < 0) {
+    }
+
+    else if (sd_bus_message_skip(msg, "v") < 0) {
       return;
     }
-    sd_bus_message_exit_container(m);
+
+    sd_bus_message_exit_container(msg);
   }
+
   if (missing) {
     ctui_logf(E_INF, "[CTUI_WM:VPN] - no %s here\n", CTUI_WM_VPN_UNIT);
-    ctui_wm_vpn_daemon(v, "missing", now_ms());
-  } else if (active[0]) {
-    ctui_wm_vpn_daemon(v, active, now_ms());
+    ctui_wm_vpn_daemon(vpn, "missing", now_ms());
+  }
+
+  else if (active[0]) {
+    ctui_wm_vpn_daemon(vpn, active, now_ms());
   }
 }
 
-static int on_unit_changed(sd_bus_message *m, void *userdata,
+static int on_unit_changed(sd_bus_message *msg, void *userdata,
                            sd_bus_error *err) {
   (void)err;
   const char *iface;
-  if (sd_bus_message_read(m, "s", &iface) >= 0 &&
+
+  if (sd_bus_message_read(msg, "s", &iface) >= 0 &&
       strcmp(iface, SYSTEMD_UNIT) == 0) {
-    unit_props(userdata, m);
+    unit_props(userdata, msg);
   }
+
   return 0;
 }
 
-static int props_reply(sd_bus_message *m, void *userdata, sd_bus_error *err) {
+static int props_reply(sd_bus_message *msg, void *userdata, sd_bus_error *err) {
   (void)err;
-  CTUI_WM_VPN *v = userdata;
-  v->slots[2] = sd_bus_slot_unref(v->slots[2]);
-  if (!sd_bus_message_is_method_error(m, NULL)) {
-    unit_props(v, m);
+  CTUI_WM_VPN *vpn = userdata;
+
+  vpn->slots[2] = sd_bus_slot_unref(vpn->slots[2]);
+  if (!sd_bus_message_is_method_error(msg, NULL)) {
+    unit_props(vpn, msg);
   }
+
   return 0;
 }
 
-static int load_reply(sd_bus_message *m, void *userdata, sd_bus_error *err) {
+static int load_reply(sd_bus_message *msg, void *userdata, sd_bus_error *err) {
   (void)err;
-  CTUI_WM_VPN *v = userdata;
-  v->slots[0] = sd_bus_slot_unref(v->slots[0]);
-  const sd_bus_error *e = sd_bus_message_get_error(m);
+  CTUI_WM_VPN *vpn = userdata;
+  vpn->slots[0] = sd_bus_slot_unref(vpn->slots[0]);
+  const sd_bus_error *bus_err = sd_bus_message_get_error(msg);
   const char *path;
-  if (e || sd_bus_message_read(m, "o", &path) < 0) {
+
+  if (bus_err || sd_bus_message_read(msg, "o", &path) < 0) {
     ctui_logf(E_INF, "[CTUI_WM:VPN] - no systemd to ask (%s)\n",
-              e ? e->message : "bad reply");
-    ctui_wm_vpn_daemon(v, "missing", now_ms());
+              bus_err ? bus_err->message : "bad reply");
+    ctui_wm_vpn_daemon(vpn, "missing", now_ms());
     return 0;
   }
-  snprintf(v->unit_path, sizeof v->unit_path, "%s", path);
+
+  snprintf(vpn->unit_path, sizeof vpn->unit_path, "%s", path);
   /* unit PropertiesChanged only go to subscribers */
-  sd_bus_call_method_async(v->bus, NULL, SYSTEMD, SYSTEMD_PATH, SYSTEMD_MANAGER,
-                           "Subscribe", NULL, NULL, "");
-  sd_bus_match_signal(v->bus, &v->slots[1], SYSTEMD, v->unit_path,
+  sd_bus_call_method_async(vpn->bus, NULL, SYSTEMD, SYSTEMD_PATH,
+                           SYSTEMD_MANAGER, "Subscribe", NULL, NULL, "");
+  sd_bus_match_signal(vpn->bus, &vpn->slots[1], SYSTEMD, vpn->unit_path,
                       "org.freedesktop.DBus.Properties", "PropertiesChanged",
-                      on_unit_changed, v);
-  sd_bus_call_method_async(v->bus, &v->slots[2], SYSTEMD, v->unit_path,
+                      on_unit_changed, vpn);
+  sd_bus_call_method_async(vpn->bus, &vpn->slots[2], SYSTEMD, vpn->unit_path,
                            "org.freedesktop.DBus.Properties", "GetAll",
-                           props_reply, v, "s", SYSTEMD_UNIT);
+                           props_reply, vpn, "s", SYSTEMD_UNIT);
+
   return 0;
 }
 
-int ctui_wm_vpn_bus(CTUI_WM_VPN *v, sd_bus *bus) {
-  v->bus = bus;
-  if (strcmp(v->daemon, "missing") == 0) {
+int ctui_wm_vpn_bus(CTUI_WM_VPN *vpn, sd_bus *bus) {
+  vpn->bus = bus;
+  if (strcmp(vpn->daemon, "missing") == 0) {
     return 0; /* no CLI: nothing to start */
   }
+
   /* LoadUnit rather than GetUnit: it answers for a unit that isn't
    * loaded right now, too */
-  int r = sd_bus_call_method_async(bus, &v->slots[0], SYSTEMD, SYSTEMD_PATH,
-                                   SYSTEMD_MANAGER, "LoadUnit", load_reply, v,
-                                   "s", CTUI_WM_VPN_UNIT);
-  if (r < 0) {
-    ctui_logf(E_ERR, "[CTUI_WM:VPN] - can't ask systemd: %s\n", strerror(-r));
-    v->bus = NULL;
+  int rc = sd_bus_call_method_async(bus, &vpn->slots[0], SYSTEMD, SYSTEMD_PATH,
+                                    SYSTEMD_MANAGER, "LoadUnit", load_reply,
+                                    vpn, "s", CTUI_WM_VPN_UNIT);
+  if (rc < 0) {
+    ctui_logf(E_ERR, "[CTUI_WM:VPN] - can't ask systemd: %s\n", strerror(-rc));
+    vpn->bus = NULL;
     return -1;
   }
+
   return 0;
 }
 
 /* --- the user's commands --- */
 
-static int valid_code(const char *s, size_t max) {
-  size_t n = strlen(s);
-  for (size_t i = 0; i < n; i++) {
-    if (!(s[i] >= 'a' && s[i] <= 'z') && !(s[i] >= '0' && s[i] <= '9')) {
+static int valid_code(const char *text, size_t max) {
+  size_t len = strlen(text);
+  for (size_t i = 0; i < len; i++) {
+    if (!(text[i] >= 'a' && text[i] <= 'z') &&
+        !(text[i] >= '0' && text[i] <= '9')) {
       return 0;
     }
   }
-  return n > 0 && n <= max;
+
+  return len > 0 && len <= max;
 }
 
-static int location(CTUI_WM_VPN *v, const char *country, const char *city,
+static int location(CTUI_WM_VPN *vpn, const char *country, const char *city,
                     const char *host) {
   if (strcmp(country, "any") == 0) {
     city = host = "";
-  } else {
-    const CTUI_WM_VPN_COUNTRY *c =
-        valid_code(country, 3) ? country_of(v, country) : NULL;
-    int found = c && !*city && !*host;
-    for (int i = 0; c && *city && i < c->city_count; i++) {
-      const CTUI_WM_VPN_CITY *t = &c->cities[i];
-      if (strcmp(t->code, city) != 0) {
+  }
+
+  else {
+    const CTUI_WM_VPN_COUNTRY *vpn_country =
+        valid_code(country, 3) ? country_of(vpn, country) : NULL;
+    int found = vpn_country && !*city && !*host;
+
+    for (int i = 0; vpn_country && *city && i < vpn_country->city_count; i++) {
+      const CTUI_WM_VPN_CITY *vpn_city = &vpn_country->cities[i];
+      if (strcmp(vpn_city->code, city) != 0) {
         continue;
       }
+
       found = found || !*host;
-      for (int k = 0; *host && k < t->relay_count; k++) {
-        found = found || strcmp(t->relays[k].hostname, host) == 0;
+      for (int k = 0; *host && k < vpn_city->relay_count; k++) {
+        found = found || strcmp(vpn_city->relays[k].hostname, host) == 0;
       }
     }
+
     if (!found) {
       return -1;
     }
   }
+
   const char *args[] = {"relay",
                         "set",
                         "location",
@@ -817,57 +972,76 @@ static int location(CTUI_WM_VPN *v, const char *country, const char *city,
                         *city ? city : NULL,
                         *city && *host ? host : NULL,
                         NULL};
-  if (enqueue(v, args) != 0) {
+  if (enqueue(vpn, args) != 0) {
     return -1;
   }
+
   /* shown at once; the fetch after the run says what Mullvad made of it */
-  snprintf(v->relay_country, sizeof v->relay_country, "%s", country);
-  snprintf(v->relay_city, sizeof v->relay_city, "%s", city);
-  snprintf(v->relay_host, sizeof v->relay_host, "%s", host);
+  snprintf(vpn->relay_country, sizeof vpn->relay_country, "%s", country);
+  snprintf(vpn->relay_city, sizeof vpn->relay_city, "%s", city);
+  snprintf(vpn->relay_host, sizeof vpn->relay_host, "%s", host);
+
   return 0;
 }
 
-int ctui_wm_vpn_command(CTUI_WM_VPN *v, const char *action, const char *country,
-                        const char *city, const char *host) {
-  int active = strcmp(v->daemon, "active") == 0;
+int ctui_wm_vpn_command(CTUI_WM_VPN *vpn, const char *action,
+                        const char *country, const char *city,
+                        const char *host) {
+  int active = strcmp(vpn->daemon, "active") == 0;
   /* a connect while it starts waits for it (act_next) */
-  int up = active || strcmp(v->daemon, "activating") == 0;
-  int r = -1;
-  say(v, "");
-  if (strcmp(v->daemon, "missing") == 0 || !v->loaded) {
-    r = -1;
-  } else if (strcmp(action, "on") == 0) {
-    if (!active && strcmp(v->daemon, "activating") != 0) {
-      unit_call(v, "StartUnit");
-      r = 0;
+  int up = active || strcmp(vpn->daemon, "activating") == 0;
+  int result = -1;
+
+  say(vpn, "");
+  if (strcmp(vpn->daemon, "missing") == 0 || !vpn->loaded) {
+    result = -1;
+  }
+
+  else if (strcmp(action, "on") == 0) {
+    if (!active && strcmp(vpn->daemon, "activating") != 0) {
+      unit_call(vpn, "StartUnit");
+      result = 0;
     }
-  } else if (strcmp(action, "off") == 0) {
-    if (v->locked_down) {
-      say(v, "lockdown mode is on: the daemon stays up (its firewall "
-             "rules would outlive it)");
-    } else if (active && v->state[0] && strcmp(v->state, "disconnected") != 0) {
+  }
+
+  else if (strcmp(action, "off") == 0) {
+    if (vpn->locked_down) {
+      say(vpn, "lockdown mode is on: the daemon stays up (its firewall "
+               "rules would outlive it)");
+    }
+
+    else if (active && vpn->state[0] &&
+             strcmp(vpn->state, "disconnected") != 0) {
       /* as Mullvad's own shutdown does: the tunnel down first */
       static const char *const args[] = {"disconnect", NULL};
-      r = enqueue(v, args);
-      v->stop_after = r == 0;
-    } else if (active || strcmp(v->daemon, "activating") == 0) {
-      queue_drop(v);
-      unit_call(v, "StopUnit");
-      r = 0;
+      result = enqueue(vpn, args);
+      vpn->stop_after = result == 0;
     }
-  } else if (strcmp(action, "connect") == 0 ||
-             strcmp(action, "disconnect") == 0 ||
-             strcmp(action, "reconnect") == 0) {
+
+    else if (active || strcmp(vpn->daemon, "activating") == 0) {
+      queue_drop(vpn);
+      unit_call(vpn, "StopUnit");
+      result = 0;
+    }
+  }
+
+  else if (strcmp(action, "connect") == 0 ||
+           strcmp(action, "disconnect") == 0 ||
+           strcmp(action, "reconnect") == 0) {
     const char *args[] = {action, NULL};
-    r = up && !v->stop_after ? enqueue(v, args) : -1;
-  } else if (strcmp(action, "location") == 0) {
-    r = up && !v->stop_after ? location(v, country, city, host) : -1;
+    result = up && !vpn->stop_after ? enqueue(vpn, args) : -1;
   }
-  if (r == 0) {
-    act_next(v);
+
+  else if (strcmp(action, "location") == 0) {
+    result = up && !vpn->stop_after ? location(vpn, country, city, host) : -1;
   }
-  notify(v);
-  return r;
+
+  if (result == 0) {
+    act_next(vpn);
+  }
+
+  notify(vpn);
+  return result;
 }
 
 /* --- the loop --- */
@@ -875,118 +1049,138 @@ int ctui_wm_vpn_command(CTUI_WM_VPN *v, const char *action, const char *country,
 /* whether CTUI_WM_VPN_CLI is an executable on $PATH */
 static int have_cli(void) {
   const char *path = getenv("PATH");
-  for (const char *p = path ? path : "/usr/bin:/bin"; *p;) {
-    size_t len = strcspn(p, ":");
+  for (const char *cur = path ? path : "/usr/bin:/bin"; *cur;) {
+    size_t len = strcspn(cur, ":");
     char file[4200];
-    snprintf(file, sizeof file, "%.*s/%s", (int)len, p, CTUI_WM_VPN_CLI);
+
+    snprintf(file, sizeof file, "%.*s/%s", (int)len, cur, CTUI_WM_VPN_CLI);
     if (len && access(file, X_OK) == 0) {
       return 1;
     }
-    p += len + (p[len] == ':');
+
+    cur += len + (cur[len] == ':');
   }
+
   return 0;
 }
 
-int ctui_wm_vpn_start(CTUI_WM_VPN *v) {
-  v->started = 1;
-  v->have_cli = have_cli();
-  if (!v->have_cli) {
+int ctui_wm_vpn_start(CTUI_WM_VPN *vpn) {
+  vpn->started = 1;
+  vpn->have_cli = have_cli();
+
+  if (!vpn->have_cli) {
     ctui_logf(E_INF, "[CTUI_WM:VPN] - no %s on PATH: the VPN stays off\n",
               CTUI_WM_VPN_CLI);
-    ctui_wm_vpn_daemon(v, "missing", 0);
+    ctui_wm_vpn_daemon(vpn, "missing", 0);
     return -1;
   }
+
   return 0;
 }
 
-void ctui_wm_vpn_free(CTUI_WM_VPN *v) {
-  for (size_t i = 0; i < sizeof v->slots / sizeof *v->slots; i++) {
-    v->slots[i] = sd_bus_slot_unref(v->slots[i]);
+void ctui_wm_vpn_free(CTUI_WM_VPN *vpn) {
+  for (size_t i = 0; i < sizeof vpn->slots / sizeof *vpn->slots; i++) {
+    vpn->slots[i] = sd_bus_slot_unref(vpn->slots[i]);
   }
-  listen_stop(v);
-  stop(&v->fetch_pidfd, &v->fetch_fd, 1);
-  stop(&v->act_pidfd, &v->act_fd, 1);
-  free(v->listen_line.s);
-  free(v->fetch_out.s);
-  free(v->act_out.s);
-  queue_drop(v);
-  countries_free(v->countries, v->country_count);
-  free(v->country);
-  free(v->city);
-  free(v->hostname);
-  free(v->cause);
-  free(v->message);
-  ctui_wm_vpn_init(v);
+
+  listen_stop(vpn);
+  stop(&vpn->fetch_pidfd, &vpn->fetch_fd, 1);
+  stop(&vpn->act_pidfd, &vpn->act_fd, 1);
+  free(vpn->listen_line.s);
+  free(vpn->fetch_out.s);
+  free(vpn->act_out.s);
+  queue_drop(vpn);
+  countries_free(vpn->countries, vpn->country_count);
+  free(vpn->country);
+  free(vpn->city);
+  free(vpn->hostname);
+  free(vpn->cause);
+  free(vpn->message);
+  ctui_wm_vpn_init(vpn);
 }
 
-int ctui_wm_vpn_prepare(CTUI_WM_VPN *v, struct pollfd *pfds, int cap) {
-  int n = 0;
-  int fds[] = {v->listen_fd, v->fetch_fd, v->act_fd};
-  for (int i = 0; i < 3 && n < cap; i++) {
+int ctui_wm_vpn_prepare(CTUI_WM_VPN *vpn, struct pollfd *pfds, int cap) {
+  int count = 0;
+  int fds[] = {vpn->listen_fd, vpn->fetch_fd, vpn->act_fd};
+
+  for (int i = 0; i < 3 && count < cap; i++) {
     if (fds[i] >= 0) {
-      pfds[n++] = (struct pollfd){.fd = fds[i], .events = POLLIN};
+      pfds[count++] = (struct pollfd){.fd = fds[i], .events = POLLIN};
     }
   }
-  return n;
+
+  return count;
 }
 
-void ctui_wm_vpn_dispatch(CTUI_WM_VPN *v, const struct pollfd *pfds, int n,
-                          long now) {
-  for (int i = 0; i < n; i++) {
+void ctui_wm_vpn_dispatch(CTUI_WM_VPN *vpn, const struct pollfd *pfds,
+                          int count, long now) {
+  for (int i = 0; i < count; i++) {
     if (!pfds[i].revents) {
       continue;
     }
-    if (pfds[i].fd == v->listen_fd) {
-      listen_read(v, now);
-    } else if (pfds[i].fd == v->fetch_fd) {
-      if (drain(v->fetch_fd, &v->fetch_out)) {
-        fetch_done(v, now);
+
+    if (pfds[i].fd == vpn->listen_fd) {
+      listen_read(vpn, now);
+    }
+
+    else if (pfds[i].fd == vpn->fetch_fd) {
+      if (drain(vpn->fetch_fd, &vpn->fetch_out)) {
+        fetch_done(vpn, now);
       }
-    } else if (pfds[i].fd == v->act_fd && drain(v->act_fd, &v->act_out)) {
-      act_done(v, now);
+    }
+
+    else if (pfds[i].fd == vpn->act_fd && drain(vpn->act_fd, &vpn->act_out)) {
+      act_done(vpn, now);
     }
   }
-  act_next(v);
+
+  act_next(vpn);
 }
 
 /* the timers tick() would act on now, as the loop must see them */
-long ctui_wm_vpn_next_ms(const CTUI_WM_VPN *v, long now) {
+long ctui_wm_vpn_next_ms(const CTUI_WM_VPN *vpn, long now) {
   long next = -1;
-  if (!v->started || !v->have_cli || strcmp(v->daemon, "active") != 0) {
+  if (!vpn->started || !vpn->have_cli || strcmp(vpn->daemon, "active") != 0) {
     return -1;
   }
-  long at[] = {v->listen_fd < 0 ? v->listen_at_ms : 0,
-               v->fetch_fd < 0 && v->state[0] ? v->fetch_at_ms : 0};
+
+  long at[] = {vpn->listen_fd < 0 ? vpn->listen_at_ms : 0,
+               vpn->fetch_fd < 0 && vpn->state[0] ? vpn->fetch_at_ms : 0};
   for (int i = 0; i < 2; i++) {
     if (at[i]) {
       long in = at[i] > now ? at[i] - now : 0;
       next = next < 0 || in < next ? in : next;
     }
   }
+
   return next;
 }
 
-void ctui_wm_vpn_tick(CTUI_WM_VPN *v, long now) {
-  if (!v->started || !v->have_cli || strcmp(v->daemon, "active") != 0) {
+void ctui_wm_vpn_tick(CTUI_WM_VPN *vpn, long now) {
+  if (!vpn->started || !vpn->have_cli || strcmp(vpn->daemon, "active") != 0) {
     return;
   }
-  if (v->listen_fd < 0 && v->listen_at_ms && now >= v->listen_at_ms) {
-    listen_spawn(v);
-    if (v->listen_pidfd < 0) {
-      v->listen_at_ms = now + CTUI_WM_VPN_RESPAWN_MAX_MS;
+
+  if (vpn->listen_fd < 0 && vpn->listen_at_ms && now >= vpn->listen_at_ms) {
+    listen_spawn(vpn);
+    if (vpn->listen_pidfd < 0) {
+      vpn->listen_at_ms = now + CTUI_WM_VPN_RESPAWN_MAX_MS;
     }
   }
+
   /* the list waits for the socket: the listener having said something */
-  if (v->fetch_fd < 0 && v->fetch_at_ms && now >= v->fetch_at_ms &&
-      v->state[0]) {
+  if (vpn->fetch_fd < 0 && vpn->fetch_at_ms && now >= vpn->fetch_at_ms &&
+      vpn->state[0]) {
     static const char *const argv[] = {"/bin/sh", "-c", CTUI_WM_VPN_FETCH,
                                        NULL};
-    v->fetch_at_ms = 0;
-    v->fetch_out.len = 0;
-    v->fetch_pidfd = run(argv, 0, &v->fetch_fd);
-    if (v->fetch_pidfd < 0) {
-      v->fetch_at_ms = now + CTUI_WM_VPN_FETCH_RETRY_MS;
+    vpn->fetch_at_ms = 0;
+    vpn->fetch_out.len = 0;
+    vpn->fetch_pidfd = run(argv, 0, &vpn->fetch_fd);
+
+    if (vpn->fetch_pidfd < 0) {
+      vpn->fetch_at_ms = now + CTUI_WM_VPN_FETCH_RETRY_MS;
     }
   }
-  act_next(v);
+
+  act_next(vpn);
 }

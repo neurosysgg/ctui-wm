@@ -4,45 +4,54 @@
 
 #include <stdio.h>
 
-void ctui_wm_top_graphs_add(CTUI_WM_TOP_GRAPH_SET *s,
-                            const CTUI_WM_TOP_GRAPH *g) {
-  if (s->n < CTUI_WM_TOP_GRAPHS) {
-    s->g[s->n++] = *g;
+void ctui_wm_top_graphs_add(CTUI_WM_TOP_GRAPH_SET *set,
+                            const CTUI_WM_TOP_GRAPH *graph) {
+  if (set->n < CTUI_WM_TOP_GRAPHS) {
+    set->g[set->n++] = *graph;
   }
 }
 
-const CTUI_WM_TOP_GRAPH *ctui_wm_top_graphs_at(const CTUI_WM_TOP_GRAPH_SET *s,
+const CTUI_WM_TOP_GRAPH *ctui_wm_top_graphs_at(const CTUI_WM_TOP_GRAPH_SET *set,
                                                int row, int col, int big_only) {
-  for (int i = s->n - 1; i >= 0; i--) {
-    const CTUI_WM_TOP_GRAPH *g = &s->g[i];
-    if ((!big_only || g->big) && row >= g->row && row < g->row + g->rows &&
-        col >= g->col && col < g->col + g->cols) {
-      return g;
+  for (int i = set->n - 1; i >= 0; i--) {
+    const CTUI_WM_TOP_GRAPH *graph = &set->g[i];
+    if ((!big_only || graph->big) && row >= graph->row &&
+        row < graph->row + graph->rows && col >= graph->col &&
+        col < graph->col + graph->cols) {
+      return graph;
     }
   }
+
   return NULL;
 }
 
-int ctui_wm_top_graph_sample(const CTUI_WM_TOP_GRAPH *g, int col, int px,
-                             int cw, int ch) {
-  if (!g->drawn || cw <= 0 || ch <= 0) {
+int ctui_wm_top_graph_sample(const CTUI_WM_TOP_GRAPH *graph, int col, int px,
+                             int cell_w, int cell_h) {
+  if (!graph->drawn || cell_w <= 0 || cell_h <= 0) {
     /* text: a column per sample, the newest at the right */
-    int i = g->count - g->cols + (col - g->col);
-    return i >= 0 && i < g->count ? i : -1;
+    int i = graph->count - graph->cols + (col - graph->col);
+    return i >= 0 && i < graph->count ? i : -1;
   }
-  int x = px >= 0 ? px - g->col * cw : (col - g->col) * cw + cw / 2;
-  CTUI_LOOK_CONTROL c = {
-      .kind = CTUI_LOOK_CTL_GRAPH, .count = g->count, .span = g->span};
-  return ctui_look_graph_at(&c, g->cols * cw, g->rows * ch, x);
+
+  int x = px >= 0 ? px - graph->col * cell_w
+                  : (col - graph->col) * cell_w + cell_w / 2;
+  CTUI_LOOK_CONTROL control = {
+      .kind = CTUI_LOOK_CTL_GRAPH, .count = graph->count, .span = graph->span};
+  return ctui_look_graph_at(&control, graph->cols * cell_w,
+                            graph->rows * cell_h, x);
 }
 
 void ctui_wm_top_ago(int back, int every_ms, char *out, size_t cap) {
-  long s = (long)back * every_ms / 1000;
+  long secs = (long)back * every_ms / 1000;
   if (back <= 0) {
     snprintf(out, cap, "now");
-  } else if (s < 60) {
-    snprintf(out, cap, "%ld s ago", s);
-  } else {
-    snprintf(out, cap, "%ld:%02ld ago", s / 60, s % 60);
+  }
+
+  else if (secs < 60) {
+    snprintf(out, cap, "%ld s ago", secs);
+  }
+
+  else {
+    snprintf(out, cap, "%ld:%02ld ago", secs / 60, secs % 60);
   }
 }

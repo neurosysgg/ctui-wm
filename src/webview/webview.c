@@ -15,13 +15,13 @@
 #include <string.h>
 #include <time.h>
 
-/* w draws frames: its panes and iframes are set up */
-static int framed(const CTUI_WM_WEBVIEW *w) { return w->framed; }
+/* `webview` draws frames: its panes and iframes are set up */
+static int framed(const CTUI_WM_WEBVIEW *webview) { return webview->framed; }
 
 static long long now_ms(void) {
-  struct timespec ts;
-  clock_gettime(CLOCK_MONOTONIC, &ts);
-  return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+  struct timespec now;
+  clock_gettime(CLOCK_MONOTONIC, &now);
+  return (long long)now.tv_sec * 1000 + now.tv_nsec / 1000000;
 }
 
 /* the SVG decoder (plugins/svg: librsvg, ~12 MB), loaded the first time a
@@ -33,12 +33,14 @@ static const CTUI_WM_IMAGE_OPS *svg_ops(void *ctx) {
     char err[256];
     const CTUI_WM_PLUGIN *svg =
         ctui_wm_plugin_load("svg", NULL, err, sizeof err);
+
     all->svg = svg ? svg->image : NULL;
     if (!all->svg) {
       ctui_logf(E_WRN, "[CTUI_WM:WEBVIEW] - no SVG pictures: %s\n",
                 svg ? "no image slot" : err);
     }
   }
+
   return all->svg;
 }
 
@@ -52,147 +54,172 @@ static const CTUI_WM_IMAGE_OPS *more_ops(void *ctx) {
     char err[256];
     const CTUI_WM_PLUGIN *pix =
         ctui_wm_plugin_load("pix", NULL, err, sizeof err);
+
     all->more = pix && pix->image && pix->image->kind ? pix->image : NULL;
     if (!all->more) {
       ctui_logf(E_INF, "[CTUI_WM:WEBVIEW] - no TIFF/PSD/JXL/RAW pictures: %s\n",
                 pix ? "no image slot" : err);
     }
   }
+
   return all->more;
 }
 
 /* the view's picture: kept by the page, drawn by pagectl (n5) into the
  * program's files (the page's decoders' ctx: set up here) */
 static unsigned picture(void *ctx, int img, int cols, int rows) {
-  CTUI_WM_PAGE *pp = ctx;
-  CTUI_WM_WEBVIEWS *all = pp->decoders_ctx;
+  CTUI_WM_PAGE *picture_page = ctx;
+  CTUI_WM_WEBVIEWS *all = picture_page->decoders_ctx;
   /* one the filter lists blocked: its stand-in, at the box's pixels */
-  int cw = 0, ch = 0;
-  const CTUI_WM_PAGE_PIC *c =
-      ctui_drawn_cell_px(&cw, &ch) == 0
-          ? ctui_wm_page_standin(pp, img, cols * cw, rows * ch)
+  int cell_w = 0;
+  int cell_h = 0;
+  const CTUI_WM_PAGE_PIC *pic =
+      ctui_drawn_cell_px(&cell_w, &cell_h) == 0
+          ? ctui_wm_page_standin(picture_page, img, cols * cell_w,
+                                 rows * cell_h)
           : NULL;
-  c = c ? c : ctui_wm_page_picture(pp, img);
-  if (!c) {
+
+  pic = pic ? pic : ctui_wm_page_picture(picture_page, img);
+  if (!pic) {
     return 0;
   }
+
   uint64_t key = 0xcbf29ce484222325ULL;
-  for (const unsigned char *s = (const unsigned char *)c->url; *s; s++) {
-    key = (key ^ *s) * 0x100000001b3ULL;
+  for (const unsigned char *bytes = (const unsigned char *)pic->url; *bytes;
+       bytes++) {
+    key = (key ^ *bytes) * 0x100000001b3ULL;
   }
-  const CMARKUP_IMAGE *im;
-  int n = pp->view.doc ? cmarkup_images(pp->view.doc, &im) : 0;
-  int fit = img >= 0 && img < n ? im[img].fit : CMARKUP_CSS_FIT_FILL;
-  unsigned id =
-      ctui_wm_pagectl_animation(&all->pics, c->rgba, c->w, c->h, c->gap0,
-                                c->more, c->nmore, fit, key, cols, rows);
+
+  const CMARKUP_IMAGE *image;
+  int count = picture_page->view.doc
+                  ? cmarkup_images(picture_page->view.doc, &image)
+                  : 0;
+  int fit = img >= 0 && img < count ? image[img].fit : CMARKUP_CSS_FIT_FILL;
+  unsigned id = ctui_wm_pagectl_animation(&all->pics, pic->rgba, pic->w, pic->h,
+                                          pic->gap0, pic->more, pic->nmore, fit,
+                                          key, cols, rows);
   const char *failed = id ? NULL : ctui_wm_pagectl_failed(&all->pics);
+
   if (failed) {
-    ctui_wm_page_msg(pp, CTUI_WM_PAGE_WARN,
-                     "picture %s (%dx%d) can't be drawn: %s", c->url, c->w,
-                     c->h, failed);
+    ctui_wm_page_msg(picture_page, CTUI_WM_PAGE_WARN,
+                     "picture %s (%dx%d) can't be drawn: %s", pic->url, pic->w,
+                     pic->h, failed);
   }
+
   return id;
 }
 
-static void colours(CTUI_WM_WEBVIEW *w, CTUI_WM_PAGE *p) {
-  p->view.style = &w->sh->style;
-  p->view.roles = w->look ? w->roles : NULL;
+static void colours(CTUI_WM_WEBVIEW *webview, CTUI_WM_PAGE *page) {
+  page->view.style = &webview->sh->style;
+  page->view.roles = webview->look ? webview->roles : NULL;
 }
 
-void ctui_wm_webview_init(CTUI_WM_WEBVIEW *w, CTUI_WM_WEBVIEWS *all,
-                          const CTUI_WM_APPSHELL *sh, CTUI_WM_FETCH *fx,
+void ctui_wm_webview_init(CTUI_WM_WEBVIEW *webview, CTUI_WM_WEBVIEWS *all,
+                          const CTUI_WM_APPSHELL *shell, CTUI_WM_FETCH *fetch,
                           int flags) {
-  memset(w, 0, sizeof *w);
-  w->all = all;
-  w->sh = sh;
-  w->flags = flags;
-  w->hover = -1;
-  w->look = sh->has_look;
-  if (w->look) {
-    const CTUI_LOOK *l = &sh->look;
-    ctui_wm_pagelook_roles(l, w->roles);
-    w->face = ctui_wm_pagelook_rgb(l, CTUI_LOOK_FACE);
-    w->paper = ctui_wm_pagelook_rgb(l, CTUI_LOOK_GROOVE);
-    w->text = ctui_wm_pagelook_rgb(l, CTUI_LOOK_TEXT);
-    w->accent = ctui_wm_pagelook_rgb(l, CTUI_LOOK_ACCENT);
-    w->dim = ctui_wm_pagelook_mix(w->text, w->face, 40);
+  memset(webview, 0, sizeof *webview);
+  webview->all = all;
+  webview->sh = shell;
+  webview->flags = flags;
+  webview->hover = -1;
+  webview->look = shell->has_look;
+
+  if (webview->look) {
+    const CTUI_LOOK *look = &shell->look;
+    ctui_wm_pagelook_roles(look, webview->roles);
+    webview->face = ctui_wm_pagelook_rgb(look, CTUI_LOOK_FACE);
+    webview->paper = ctui_wm_pagelook_rgb(look, CTUI_LOOK_GROOVE);
+    webview->text = ctui_wm_pagelook_rgb(look, CTUI_LOOK_TEXT);
+    webview->accent = ctui_wm_pagelook_rgb(look, CTUI_LOOK_ACCENT);
+    webview->dim = ctui_wm_pagelook_mix(webview->text, webview->face, 40);
   }
-  ctui_wm_page_init(&w->page, fx);
-  w->page.decoders_ctx = all;
+
+  ctui_wm_page_init(&webview->page, fetch);
+  webview->page.decoders_ctx = all;
+
   /* the program's pictures made on its fetcher's work thread */
   if (!all->pics.fx) {
-    all->pics.fx = fx;
+    all->pics.fx = fetch;
   }
-  colours(w, &w->page);
+
+  colours(webview, &webview->page);
   if (!all->shown) {
-    all->shown = w;
+    all->shown = webview;
   }
 }
 
 /* the frames' hooks: ctx is their view. A frame's page made like the
  * page's own */
-static void frame_setup(void *ctx, CTUI_WM_PAGE *p) {
-  ctui_wm_webview_setup(ctx, p);
+static void frame_setup(void *ctx, CTUI_WM_PAGE *page) {
+  ctui_wm_webview_setup(ctx, page);
 }
 
 /* a frame's link aimed at the top (_top, a name no frame has): the
  * page's own */
 static void frame_top(void *ctx, const char *url) {
-  CTUI_WM_WEBVIEW *w = ctx;
-  if (ctui_wm_page_open(&w->page, url) != 0) {
+  CTUI_WM_WEBVIEW *webview = ctx;
+  if (ctui_wm_page_open(&webview->page, url) != 0) {
     ctui_logf(E_WRN, "[CTUI_WM:WEBVIEW] - can't open %s\n", url);
   }
 }
 
 /* one aimed at _blank: the app's new window, else the top */
 static void frame_blank(void *ctx, const char *url) {
-  CTUI_WM_WEBVIEW *w = ctx;
-  if (w->blank) {
-    w->blank(w->blank_ctx, url);
-  } else {
+  CTUI_WM_WEBVIEW *webview = ctx;
+  if (webview->blank) {
+    webview->blank(webview->blank_ctx, url);
+  }
+
+  else {
     frame_top(ctx, url);
   }
 }
 
-void ctui_wm_webview_start(CTUI_WM_WEBVIEW *w, int cols, int rows) {
+void ctui_wm_webview_start(CTUI_WM_WEBVIEW *webview, int cols, int rows) {
   /* @media sees the terminal: its cells as px, the paper's darkness */
-  unsigned luma = ((w->paper >> 16 & 255) * 299 + (w->paper >> 8 & 255) * 587 +
-                   (w->paper & 255) * 114) /
-                  1000;
-  w->vp_cols = w->vp_want_cols = cols;
-  w->vp_rows = w->vp_want_rows = rows;
-  w->vp_dark = !w->look || luma < 128;
-  cmarkup_set_viewport(cols, rows, w->vp_dark);
+  unsigned luma =
+      ((webview->paper >> 16 & 255) * 299 + (webview->paper >> 8 & 255) * 587 +
+       (webview->paper & 255) * 114) /
+      1000;
+  webview->vp_cols = webview->vp_want_cols = cols;
+  webview->vp_rows = webview->vp_want_rows = rows;
+  webview->vp_dark = !webview->look || luma < 128;
+  cmarkup_set_viewport(cols, rows, webview->vp_dark);
+
   if (ctui_drawn_on()) {
     /* pictures where the look draws: their decoders only then */
     char err[256];
     const CTUI_WM_PLUGIN *img =
         ctui_wm_plugin_load("img", NULL, err, sizeof err);
+
     if (img && img->image) {
-      w->drawn = 1;
-      w->page.img = img->image;
-      w->page.svg = svg_ops;
-      w->page.more = more_ops;
-      w->page.view.picture = picture;
-      w->page.view.picture_ctx = &w->page;
+      webview->drawn = 1;
+      webview->page.img = img->image;
+      webview->page.svg = svg_ops;
+      webview->page.more = more_ops;
+      webview->page.view.picture = picture;
+      webview->page.view.picture_ctx = &webview->page;
       /* iframes drawn in their boxes, where frames are drawn */
-      w->page.iframes = (w->flags & CTUI_WM_WEBVIEW_FRAMES) != 0;
-    } else {
+      webview->page.iframes = (webview->flags & CTUI_WM_WEBVIEW_FRAMES) != 0;
+    }
+
+    else {
       ctui_logf(E_WRN, "[CTUI_WM:WEBVIEW] - no pictures: %s\n", err);
     }
   }
-  if ((w->flags & CTUI_WM_WEBVIEW_FRAMES) && !w->framed) {
-    CTUI_WM_PANES_OPS ops = {.fx = w->page.fx,
+
+  if ((webview->flags & CTUI_WM_WEBVIEW_FRAMES) && !webview->framed) {
+    CTUI_WM_PANES_OPS ops = {.fx = webview->page.fx,
                              .setup = frame_setup,
                              .top = frame_top,
                              .blank = frame_blank,
-                             .ctx = w};
-    w->framed = 1;
-    ctui_wm_panes_init(&w->panes, &ops);
-    ctui_wm_iframes_init(&w->iframes, &ops);
+                             .ctx = webview};
+    webview->framed = 1;
+    ctui_wm_panes_init(&webview->panes, &ops);
+    ctui_wm_iframes_init(&webview->iframes, &ops);
   }
-  ctui_wm_webview_layout(w);
+
+  ctui_wm_webview_layout(webview);
 }
 
 /* a resize: the pages are laid out at their new width at once (the view
@@ -201,63 +228,75 @@ void ctui_wm_webview_start(CTUI_WM_WEBVIEW *w, int cols, int rows) {
  * window being dragged (a big page parses in a quarter second) */
 #define RESIZE_SETTLE_MS 250
 
-static int resize_settled(CTUI_WIDGET *self, CTUI_EVENT *ev) {
-  (void)ev;
-  CTUI_WM_WEBVIEW *w = self->widget_data;
-  if (now_ms() - w->vp_changed < RESIZE_SETTLE_MS) {
+static int resize_settled(CTUI_WIDGET *self, CTUI_EVENT *event) {
+  (void)event;
+  CTUI_WM_WEBVIEW *webview = self->widget_data;
+
+  if (now_ms() - webview->vp_changed < RESIZE_SETTLE_MS) {
     return 0;
   }
-  ctui_timer_cancel(w->vp_timer);
-  w->vp_timer = NULL;
-  if (w->vp_want_cols == w->vp_cols && w->vp_want_rows == w->vp_rows) {
+
+  ctui_timer_cancel(webview->vp_timer);
+  webview->vp_timer = NULL;
+
+  if (webview->vp_want_cols == webview->vp_cols &&
+      webview->vp_want_rows == webview->vp_rows) {
     return 0;
   }
-  w->vp_cols = w->vp_want_cols;
-  w->vp_rows = w->vp_want_rows;
-  cmarkup_set_viewport(w->vp_cols, w->vp_rows, w->vp_dark);
-  ctui_wm_page_restyle(&w->page);
-  if (framed(w)) {
-    ctui_wm_panes_restyle(&w->panes);
-    ctui_wm_iframes_restyle(&w->iframes);
+
+  webview->vp_cols = webview->vp_want_cols;
+  webview->vp_rows = webview->vp_want_rows;
+  cmarkup_set_viewport(webview->vp_cols, webview->vp_rows, webview->vp_dark);
+  ctui_wm_page_restyle(&webview->page);
+
+  if (framed(webview)) {
+    ctui_wm_panes_restyle(&webview->panes);
+    ctui_wm_iframes_restyle(&webview->iframes);
   }
+
   ctui_logf(E_DBG, "[CTUI_WM:WEBVIEW] - resized to %dx%d: restyled\n",
-            w->vp_cols, w->vp_rows);
+            webview->vp_cols, webview->vp_rows);
   return 1;
 }
 
 /* the terminal's size seen at a draw: a new one waits to settle */
-static void resized(CTUI_WM_WEBVIEW *w, const CTUI_COMPOSITOR *comp) {
-  if (!w->vp_cols ||
-      (comp->cols == w->vp_want_cols && comp->rows == w->vp_want_rows)) {
+static void resized(CTUI_WM_WEBVIEW *webview, const CTUI_COMPOSITOR *comp) {
+  if (!webview->vp_cols || (comp->cols == webview->vp_want_cols &&
+                            comp->rows == webview->vp_want_rows)) {
     return;
   }
-  w->vp_want_cols = comp->cols;
-  w->vp_want_rows = comp->rows;
-  w->vp_changed = now_ms();
-  if (!w->vp_timer) {
-    w->vp_w = ctui_widget_make(0, 0, 0, 0, w, NULL, NULL);
-    w->vp_timer =
-        ctui_timer_register(RESIZE_SETTLE_MS / 2, &w->vp_w, resize_settled);
+
+  webview->vp_want_cols = comp->cols;
+  webview->vp_want_rows = comp->rows;
+  webview->vp_changed = now_ms();
+
+  if (!webview->vp_timer) {
+    webview->vp_w = ctui_widget_make(0, 0, 0, 0, webview, NULL, NULL);
+    webview->vp_timer = ctui_timer_register(RESIZE_SETTLE_MS / 2,
+                                            &webview->vp_w, resize_settled);
   }
 }
 
-void ctui_wm_webview_free(CTUI_WM_WEBVIEW *w) {
-  if (w->vp_timer) {
-    ctui_timer_cancel(w->vp_timer);
-    w->vp_timer = NULL;
+void ctui_wm_webview_free(CTUI_WM_WEBVIEW *webview) {
+  if (webview->vp_timer) {
+    ctui_timer_cancel(webview->vp_timer);
+    webview->vp_timer = NULL;
   }
-  w->pointer_pg = NULL; /* no events told while it goes */
-  ctui_wm_webview_unhover(w);
-  ctui_wm_webview_hide(w);
-  free(w->under.put);
-  free(w->under.next);
-  CTUI_WM_WEBVIEWS *all = w->all;
-  int shown = w == all->shown;
-  if (framed(w)) {
-    ctui_wm_panes_free(&w->panes);
-    ctui_wm_iframes_free(&w->iframes);
+
+  webview->pointer_pg = NULL; /* no events told while it goes */
+  ctui_wm_webview_unhover(webview);
+  ctui_wm_webview_hide(webview);
+  free(webview->under.put);
+  free(webview->under.next);
+  CTUI_WM_WEBVIEWS *all = webview->all;
+  int shown = webview == all->shown;
+
+  if (framed(webview)) {
+    ctui_wm_panes_free(&webview->panes);
+    ctui_wm_iframes_free(&webview->iframes);
   }
-  ctui_wm_page_free(&w->page);
+
+  ctui_wm_page_free(&webview->page);
   /* the pictures' files are the program's: gone with the view shown,
    * freed last */
   if (shown) {
@@ -266,251 +305,301 @@ void ctui_wm_webview_free(CTUI_WM_WEBVIEW *w) {
   }
 }
 
-void ctui_wm_webview_show(CTUI_WM_WEBVIEWS *all, CTUI_WM_WEBVIEW *w) {
+void ctui_wm_webview_show(CTUI_WM_WEBVIEWS *all, CTUI_WM_WEBVIEW *webview) {
   CTUI_WM_WEBVIEW *was = all->shown;
-  if (was == w) {
+  if (was == webview) {
     return;
   }
+
   if (was) {
     ctui_wm_webview_unhover(was);
     ctui_wm_webview_hide(was);
+
     if (was->vp_timer) {
       ctui_timer_cancel(was->vp_timer);
       was->vp_timer = NULL;
     }
   }
-  all->shown = w;
-  if (!was || !w) {
+
+  all->shown = webview;
+  if (!was || !webview) {
     return;
   }
+
   /* laid out for the terminal as it is now: @media's, the cells' */
-  w->vp_want_cols = was->vp_want_cols;
-  w->vp_want_rows = was->vp_want_rows;
-  if (w->vp_cols != was->vp_cols || w->vp_rows != was->vp_rows) {
-    w->vp_cols = was->vp_cols;
-    w->vp_rows = was->vp_rows;
-    ctui_wm_page_restyle(&w->page);
-    if (framed(w)) {
-      ctui_wm_panes_restyle(&w->panes);
-      ctui_wm_iframes_restyle(&w->iframes);
+  webview->vp_want_cols = was->vp_want_cols;
+  webview->vp_want_rows = was->vp_want_rows;
+
+  if (webview->vp_cols != was->vp_cols || webview->vp_rows != was->vp_rows) {
+    webview->vp_cols = was->vp_cols;
+    webview->vp_rows = was->vp_rows;
+    ctui_wm_page_restyle(&webview->page);
+
+    if (framed(webview)) {
+      ctui_wm_panes_restyle(&webview->panes);
+      ctui_wm_iframes_restyle(&webview->iframes);
     }
   }
-  ctui_wm_webview_layout(w);
+
+  ctui_wm_webview_layout(webview);
 }
 
-int ctui_wm_webview_shown(const CTUI_WM_WEBVIEW *w) {
-  return w == w->all->shown;
+int ctui_wm_webview_shown(const CTUI_WM_WEBVIEW *webview) {
+  return webview == webview->all->shown;
 }
 
-void ctui_wm_webview_setup(CTUI_WM_WEBVIEW *w, CTUI_WM_PAGE *p) {
+void ctui_wm_webview_setup(CTUI_WM_WEBVIEW *webview, CTUI_WM_PAGE *page) {
   /* first-party: the top page's site's cookies only */
-  if (!w->page.cur.url ||
-      ctui_wm_cookies_url_site(w->page.cur.url, p->party, sizeof p->party)) {
-    snprintf(p->party, sizeof p->party, "-");
+  if (!webview->page.cur.url ||
+      ctui_wm_cookies_url_site(webview->page.cur.url, page->party,
+                               sizeof page->party)) {
+    snprintf(page->party, sizeof page->party, "-");
   }
-  free(p->top);
-  p->top = w->page.cur.url ? strdup(w->page.cur.url) : NULL;
-  colours(w, p);
-  p->visited = w->page.visited;
-  p->img = w->page.img;
-  p->svg = w->page.svg;
-  p->more = w->page.more;
-  p->decoders_ctx = w->all;
-  p->filters = w->page.filters;
-  p->styles = w->page.styles;
-  p->may = w->page.may;
-  p->may_ctx = w->page.may_ctx;
-  if (w->page.view.picture) {
-    p->view.picture = picture;
-    p->view.picture_ctx = p;
+
+  free(page->top);
+  page->top = webview->page.cur.url ? strdup(webview->page.cur.url) : NULL;
+  colours(webview, page);
+  page->visited = webview->page.visited;
+  page->img = webview->page.img;
+  page->svg = webview->page.svg;
+  page->more = webview->page.more;
+  page->decoders_ctx = webview->all;
+  page->filters = webview->page.filters;
+  page->styles = webview->page.styles;
+  page->may = webview->page.may;
+  page->may_ctx = webview->page.may_ctx;
+
+  if (webview->page.view.picture) {
+    page->view.picture = picture;
+    page->view.picture_ctx = page;
   }
 }
 
-int ctui_wm_webview_layout(CTUI_WM_WEBVIEW *w) {
+int ctui_wm_webview_layout(CTUI_WM_WEBVIEW *webview) {
   /* pictures at their own size in the cells kitty says it has (a font
    * size changed comes with a resize) */
-  int cw = 0, ch = 0;
-  if (ctui_drawn_on() && ctui_drawn_cell_px(&cw, &ch) == 0 &&
-      (cw != w->cw || ch != w->ch)) {
-    w->cw = cw;
-    w->ch = ch;
-    cmarkup_set_cell(cw, ch);
-    ctui_wm_markup_view_relayout(&w->page.view);
+  int cell_w = 0;
+  int cell_h = 0;
+
+  if (ctui_drawn_on() && ctui_drawn_cell_px(&cell_w, &cell_h) == 0 &&
+      (cell_w != webview->cw || cell_h != webview->ch)) {
+    webview->cw = cell_w;
+    webview->ch = cell_h;
+    cmarkup_set_cell(cell_w, cell_h);
+    ctui_wm_markup_view_relayout(&webview->page.view);
+
     return 1;
   }
+
   return 0;
 }
 
-int ctui_wm_webview_draw(CTUI_WM_WEBVIEW *w, CTUI_WIDGET *self,
+int ctui_wm_webview_draw(CTUI_WM_WEBVIEW *webview, CTUI_WIDGET *self,
                          CTUI_COMPOSITOR *comp) {
   /* <blink> and <marquee> move by it */
   long long now = now_ms();
-  resized(w, comp);
-  int frames = framed(w);
-  if (frames && ctui_wm_panes_sync(&w->panes, &w->page)) {
-    ctui_wm_webview_unhover(w);
+  resized(webview, comp);
+  int frames = framed(webview);
+
+  if (frames && ctui_wm_panes_sync(&webview->panes, &webview->page)) {
+    ctui_wm_webview_unhover(webview);
   }
-  if (frames && ctui_wm_panes_count(&w->panes)) {
+
+  if (frames && ctui_wm_panes_count(&webview->panes)) {
     /* a frameset: its frames in panes, the lines between */
-    ctui_drawn_under_clear(&w->under);
-    const CTUI_STYLE *st = &w->sh->style;
-    CTUI_CELL line = w->look ? ctui_wm_pagelook_cell(w->dim, w->face, 0)
-                             : (CTUI_CELL){.fg = st->dim_fg, .bg = st->bg};
-    CTUI_CELL focus = w->look ? ctui_wm_pagelook_cell(w->accent, w->face, 0)
-                              : (CTUI_CELL){.fg = st->title_fg, .bg = st->bg};
-    ctui_wm_panes_draw(&w->panes, self, comp, w->paper, &line, &focus, now);
+    ctui_drawn_under_clear(&webview->under);
+    const CTUI_STYLE *style = &webview->sh->style;
+    CTUI_CELL line = webview->look
+                         ? ctui_wm_pagelook_cell(webview->dim, webview->face, 0)
+                         : (CTUI_CELL){.fg = style->dim_fg, .bg = style->bg};
+    CTUI_CELL focus =
+        webview->look ? ctui_wm_pagelook_cell(webview->accent, webview->face, 0)
+                      : (CTUI_CELL){.fg = style->title_fg, .bg = style->bg};
+
+    ctui_wm_panes_draw(&webview->panes, self, comp, webview->paper, &line,
+                       &focus, now);
     return 1;
   }
-  if (!w->page.view.doc) {
-    ctui_drawn_under_clear(&w->under);
+
+  if (!webview->page.view.doc) {
+    ctui_drawn_under_clear(&webview->under);
     return 0;
   }
-  ctui_wm_page_settle(&w->page);
-  if (frames && ctui_wm_iframes_sync(&w->iframes, &w->page)) {
-    ctui_wm_webview_unhover(w);
+
+  ctui_wm_page_settle(&webview->page);
+  if (frames && ctui_wm_iframes_sync(&webview->iframes, &webview->page)) {
+    ctui_wm_webview_unhover(webview);
   }
-  w->page.view.clock_ms = now;
-  ctui_wm_pagectl_draw(&w->page.view, self, comp, &w->under, w->paper);
+
+  webview->page.view.clock_ms = now;
+  ctui_wm_pagectl_draw(&webview->page.view, self, comp, &webview->under,
+                       webview->paper);
+
   if (frames) {
-    ctui_wm_iframes_draw(&w->iframes, &w->page, self, comp, w->paper, now);
+    ctui_wm_iframes_draw(&webview->iframes, &webview->page, self, comp,
+                         webview->paper, now);
   }
+
   return 1;
 }
 
-void ctui_wm_webview_draw_page(CTUI_WM_WEBVIEW *w, CTUI_WM_PAGE *p,
+void ctui_wm_webview_draw_page(CTUI_WM_WEBVIEW *webview, CTUI_WM_PAGE *page,
                                CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
-                               CTUI_DRAWN_UNDER *u) {
-  p->view.clock_ms = now_ms();
-  resized(w, comp);
-  ctui_wm_page_settle(p);
-  ctui_wm_pagectl_draw(&p->view, self, comp, u, w->paper);
+                               CTUI_DRAWN_UNDER *under) {
+  page->view.clock_ms = now_ms();
+  resized(webview, comp);
+  ctui_wm_page_settle(page);
+  ctui_wm_pagectl_draw(&page->view, self, comp, under, webview->paper);
 }
 
-void ctui_wm_webview_hide(CTUI_WM_WEBVIEW *w) {
-  ctui_drawn_under_clear(&w->under);
-  if (framed(w)) {
-    ctui_wm_iframes_hide(&w->iframes);
-    ctui_wm_panes_hide(&w->panes);
+void ctui_wm_webview_hide(CTUI_WM_WEBVIEW *webview) {
+  ctui_drawn_under_clear(&webview->under);
+  if (framed(webview)) {
+    ctui_wm_iframes_hide(&webview->iframes);
+    ctui_wm_panes_hide(&webview->panes);
   }
 }
 
-CTUI_WM_PAGE *ctui_wm_webview_at(CTUI_WM_WEBVIEW *w, CTUI_WIDGET *self, int row,
-                                 int col, CTUI_WIDGET **pw, int focus) {
-  if (framed(w)) {
-    if (ctui_wm_panes_count(&w->panes)) {
-      CTUI_WM_PAGE *p = ctui_wm_panes_at(&w->panes, row, col, pw, focus);
-      if (p) {
-        return p;
+CTUI_WM_PAGE *ctui_wm_webview_at(CTUI_WM_WEBVIEW *webview, CTUI_WIDGET *self,
+                                 int row, int col, CTUI_WIDGET **widget_out,
+                                 int focus) {
+  if (framed(webview)) {
+    if (ctui_wm_panes_count(&webview->panes)) {
+      CTUI_WM_PAGE *page =
+          ctui_wm_panes_at(&webview->panes, row, col, widget_out, focus);
+      if (page) {
+        return page;
       }
     }
-    CTUI_WM_PAGE *f = ctui_wm_iframes_at(&w->iframes, row, col, pw, focus);
-    if (f) {
-      return f;
+
+    CTUI_WM_PAGE *found_page =
+        ctui_wm_iframes_at(&webview->iframes, row, col, widget_out, focus);
+    if (found_page) {
+      return found_page;
     }
   }
-  *pw = self;
-  return &w->page;
+
+  *widget_out = self;
+  return &webview->page;
 }
 
-int ctui_wm_webview_mouse(CTUI_WM_WEBVIEW *w, CTUI_WIDGET *self,
-                          CTUI_WM_PAGE **p, CTUI_WIDGET *pw,
-                          const CTUI_MOUSE_EVENT_DATA *m) {
-  int what = ctui_wm_page_mouse(*p, pw, m);
-  if (what == CTUI_WM_PAGE_NONE && *p != &w->page &&
-      (m->action == CTUI_MOUSE_SCROLL_UP ||
-       m->action == CTUI_MOUSE_SCROLL_DOWN) &&
-      framed(w) &&
-      ctui_wm_iframes_at(&w->iframes, m->row, m->col, NULL, 0) == *p) {
-    *p = &w->page;
-    what = ctui_wm_page_mouse(*p, self, m);
+int ctui_wm_webview_mouse(CTUI_WM_WEBVIEW *webview, CTUI_WIDGET *self,
+                          CTUI_WM_PAGE **page_out, CTUI_WIDGET *page_widget,
+                          const CTUI_MOUSE_EVENT_DATA *mouse) {
+  int what = ctui_wm_page_mouse(*page_out, page_widget, mouse);
+  if (what == CTUI_WM_PAGE_NONE && *page_out != &webview->page &&
+      (mouse->action == CTUI_MOUSE_SCROLL_UP ||
+       mouse->action == CTUI_MOUSE_SCROLL_DOWN) &&
+      framed(webview) &&
+      ctui_wm_iframes_at(&webview->iframes, mouse->row, mouse->col, NULL, 0) ==
+          *page_out) {
+    *page_out = &webview->page;
+    what = ctui_wm_page_mouse(*page_out, self, mouse);
   }
+
   return what;
 }
 
-CTUI_WM_PAGE *ctui_wm_webview_focus(CTUI_WM_WEBVIEW *w, CTUI_WIDGET **pw) {
-  if (framed(w)) {
-    CTUI_WM_PAGE *f = ctui_wm_panes_focus(&w->panes, pw);
-    f = f ? f : ctui_wm_iframes_focus(&w->iframes, pw);
-    if (f) {
-      return f;
+CTUI_WM_PAGE *ctui_wm_webview_focus(CTUI_WM_WEBVIEW *webview,
+                                    CTUI_WIDGET **widget_out) {
+  if (framed(webview)) {
+    CTUI_WM_PAGE *focus_page = ctui_wm_panes_focus(&webview->panes, widget_out);
+    focus_page = focus_page
+                     ? focus_page
+                     : ctui_wm_iframes_focus(&webview->iframes, widget_out);
+
+    if (focus_page) {
+      return focus_page;
     }
   }
-  return &w->page;
+
+  return &webview->page;
 }
 
-/* the link under the pointer: link (-1 none) on p, the hand over one
+/* the link under the pointer: link (-1 none) on `page`, the hand over one
  * (claimed during a mouse event, else set: a key moved the page) */
-static void hover_set(CTUI_WM_WEBVIEW *w, int link, CTUI_WM_PAGE *p) {
-  w->hover = link;
-  w->hover_pg = link >= 0 && p != &w->page ? p : NULL;
+static void hover_set(CTUI_WM_WEBVIEW *webview, int link, CTUI_WM_PAGE *page) {
+  webview->hover = link;
+  webview->hover_pg = link >= 0 && page != &webview->page ? page : NULL;
   ctui_pointer_shape(link >= 0 ? "pointer" : NULL);
 }
 
-void ctui_wm_webview_unhover(CTUI_WM_WEBVIEW *w) {
+void ctui_wm_webview_unhover(CTUI_WM_WEBVIEW *webview) {
   /* a frame's page may be gone by now (the panes, iframes made again):
    * only the top page is told */
-  if (w->pointer_pg == &w->page) {
-    ctui_wm_page_hover(&w->page, NULL, NULL);
+  if (webview->pointer_pg == &webview->page) {
+    ctui_wm_page_hover(&webview->page, NULL, NULL);
   }
-  w->pointer_pg = NULL;
-  hover_set(w, -1, NULL);
+
+  webview->pointer_pg = NULL;
+  hover_set(webview, -1, NULL);
 }
 
-int ctui_wm_webview_hover(CTUI_WM_WEBVIEW *w, CTUI_WIDGET *self,
-                          const CTUI_MOUSE_EVENT_DATA *m) {
-  CTUI_WIDGET *pw;
-  CTUI_WM_PAGE *p = ctui_wm_webview_at(w, self, m->row, m->col, &pw, 0);
-  int link = ctui_widget_contains(self, m->row, m->col)
-                 ? ctui_wm_markup_view_link_at(&p->view, pw, m->row, m->col)
+int ctui_wm_webview_hover(CTUI_WM_WEBVIEW *webview, CTUI_WIDGET *self,
+                          const CTUI_MOUSE_EVENT_DATA *mouse) {
+  CTUI_WIDGET *page_widget;
+  CTUI_WM_PAGE *page = ctui_wm_webview_at(webview, self, mouse->row, mouse->col,
+                                          &page_widget, 0);
+  int link = ctui_widget_contains(self, mouse->row, mouse->col)
+                 ? ctui_wm_markup_view_link_at(&page->view, page_widget,
+                                               mouse->row, mouse->col)
                  : -1;
-  CTUI_WM_PAGE *on = link >= 0 && p != &w->page ? p : NULL;
+  CTUI_WM_PAGE *on = link >= 0 && page != &webview->page ? page : NULL;
   int restyled = 0;
-  if (w->pointer_pg && w->pointer_pg != p) {
-    restyled |= ctui_wm_page_hover(w->pointer_pg, NULL, NULL);
+
+  if (webview->pointer_pg && webview->pointer_pg != page) {
+    restyled |= ctui_wm_page_hover(webview->pointer_pg, NULL, NULL);
   }
-  w->pointer_pg = p;
+
+  webview->pointer_pg = page;
   restyled |= ctui_wm_page_hover(
-      p, pw, ctui_widget_contains(self, m->row, m->col) ? m : NULL);
-  if (link == w->hover && on == w->hover_pg) {
+      page, page_widget,
+      ctui_widget_contains(self, mouse->row, mouse->col) ? mouse : NULL);
+
+  if (link == webview->hover && on == webview->hover_pg) {
     if (link >= 0) {
       ctui_pointer_shape("pointer"); /* claimed again: each event settles */
     }
+
     return restyled;
   }
-  hover_set(w, link, p);
+
+  hover_set(webview, link, page);
   return 1;
 }
 
-int ctui_wm_webview_take(CTUI_WM_WEBVIEW *w, CTUI_WM_FETCHED *r) {
+int ctui_wm_webview_take(CTUI_WM_WEBVIEW *webview, CTUI_WM_FETCHED *fetched) {
   /* a picture's files made: drawn by the next draw */
-  if (ctui_wm_pagectl_take(&w->all->pics, r) ||
-      ctui_wm_page_take(&w->page, r)) {
+  if (ctui_wm_pagectl_take(&webview->all->pics, fetched) ||
+      ctui_wm_page_take(&webview->page, fetched)) {
     return 1;
   }
-  return framed(w) && (ctui_wm_panes_take(&w->panes, r) ||
-                       ctui_wm_iframes_take(&w->iframes, r));
+
+  return framed(webview) && (ctui_wm_panes_take(&webview->panes, fetched) ||
+                             ctui_wm_iframes_take(&webview->iframes, fetched));
 }
 
-int ctui_wm_webview_loading(CTUI_WM_WEBVIEW *w, long long *got,
+int ctui_wm_webview_loading(CTUI_WM_WEBVIEW *webview, long long *got,
                             long long *total) {
-  int n = ctui_wm_page_loading(&w->page, got, total);
-  if (framed(w)) {
-    n += ctui_wm_panes_loading(&w->panes, got, total);
-    n += ctui_wm_iframes_loading(&w->iframes, got, total);
+  int count = ctui_wm_page_loading(&webview->page, got, total);
+  if (framed(webview)) {
+    count += ctui_wm_panes_loading(&webview->panes, got, total);
+    count += ctui_wm_iframes_loading(&webview->iframes, got, total);
   }
-  return n;
+
+  return count;
 }
 
-int ctui_wm_webview_moving(const CTUI_WM_WEBVIEW *w) {
-  return w->page.view.moving ||
-         (framed(w) && (ctui_wm_panes_moving(&w->panes) ||
-                        ctui_wm_iframes_moving(&w->iframes)));
+int ctui_wm_webview_moving(const CTUI_WM_WEBVIEW *webview) {
+  return webview->page.view.moving ||
+         (framed(webview) && (ctui_wm_panes_moving(&webview->panes) ||
+                              ctui_wm_iframes_moving(&webview->iframes)));
 }
 
-void ctui_wm_webview_stop(CTUI_WM_WEBVIEW *w) {
-  ctui_wm_page_stop_all(&w->page);
-  if (framed(w)) {
-    ctui_wm_panes_stop(&w->panes);
-    ctui_wm_iframes_stop(&w->iframes);
+void ctui_wm_webview_stop(CTUI_WM_WEBVIEW *webview) {
+  ctui_wm_page_stop_all(&webview->page);
+  if (framed(webview)) {
+    ctui_wm_panes_stop(&webview->panes);
+    ctui_wm_iframes_stop(&webview->iframes);
   }
 }

@@ -24,34 +24,42 @@ static void text_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 
 int main(void) {
   ctui_log_init(E_ALL);
-  int rows = 3, cols = 20;
+  int rows = 3;
+  int cols = 20;
   CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
-  CTUI_WIDGET w = ctui_widget_make(0, 0, 0, 0, NULL, text_render, fill_layout);
-  CTUI_WIDGET *widgets[] = {&w};
+  CTUI_WIDGET widget =
+      ctui_widget_make(0, 0, 0, 0, NULL, text_render, fill_layout);
+  CTUI_WIDGET *widgets[] = {&widget};
   CTUI_APP app;
   ctui_app_init(&app, widgets, 1, rows, cols);
-  CTUI_DRAWN_UNDER u = {0};
 
-  ctui_drawn_under_begin(&u);
-  CTUI_TEST_ASSERT(!ctui_wm_look_accent_bar(&u, &w, 0, 0, cols) &&
-                       !ctui_wm_look_groove(&u, &w, 1, 0, cols) &&
-                       !ctui_wm_look_field(&u, &w, 2, 0, cols) &&
-                       !ctui_wm_look_button(&u, &w, 2, 0, 6, 0) && u.nnext == 0,
+  CTUI_DRAWN_UNDER under = {0};
+
+  ctui_drawn_under_begin(&under);
+  CTUI_TEST_ASSERT(!ctui_wm_look_accent_bar(&under, &widget, 0, 0, cols) &&
+                       !ctui_wm_look_groove(&under, &widget, 1, 0, cols) &&
+                       !ctui_wm_look_field(&under, &widget, 2, 0, cols) &&
+                       !ctui_wm_look_button(&under, &widget, 2, 0, 6, 0) &&
+                       under.nnext == 0,
                    "without a look: nothing, the caller's colours instead");
 
   drawn_begin();
-  const unsigned char *rgb = ctui_wm_look_accent_bar(&u, &w, 0, 0, cols);
+  const unsigned char *rgb =
+      ctui_wm_look_accent_bar(&under, &widget, 0, 0, cols);
+
   CTUI_TEST_ASSERT(rgb && rgb[0] == 0xff && rgb[1] == 0xff && rgb[2] == 0xff,
                    "the accent bar: its text in accent_text (95's white)");
-  CTUI_TEST_ASSERT(
-      ctui_wm_look_groove(&u, &w, 1, 2, cols - 4) &&
-          ctui_wm_look_field(&u, &w, 2, 0, 12) &&
-          ctui_wm_look_button(&u, &w, 2, 13, 6, CTUI_LOOK_CTL_FOCUSED) &&
-          u.nnext == 4 && u.next[1].col == 3 && u.next[1].cols == cols - 4 &&
-          u.next[3].col == 14,
-      "a groove, a field and a button where they're asked for");
-  CTUI_TEST_ASSERT(!ctui_wm_look_button(&u, &w, 3, 0, 6, 0) &&
-                       !ctui_wm_look_field(&u, &w, 0, 0, 0) && u.nnext == 4,
+  CTUI_TEST_ASSERT(ctui_wm_look_groove(&under, &widget, 1, 2, cols - 4) &&
+                       ctui_wm_look_field(&under, &widget, 2, 0, 12) &&
+                       ctui_wm_look_button(&under, &widget, 2, 13, 6,
+                                           CTUI_LOOK_CTL_FOCUSED) &&
+                       under.nnext == 4 && under.next[1].col == 3 &&
+                       under.next[1].cols == cols - 4 &&
+                       under.next[3].col == 14,
+                   "a groove, a field and a button where they're asked for");
+  CTUI_TEST_ASSERT(!ctui_wm_look_button(&under, &widget, 3, 0, 6, 0) &&
+                       !ctui_wm_look_field(&under, &widget, 0, 0, 0) &&
+                       under.nnext == 4,
                    "not below the widget, not 0 columns");
 
   ctui_app_render(&app, screen);
@@ -66,10 +74,11 @@ int main(void) {
                        screen->cells[0].bg == CTUI_COLOR_DEFAULT,
                    "with one: a 24-bit fg over the default bg (the bar shows)");
   g_rgb = NULL;
-  ctui_drawn_under_end(&u);
+  ctui_drawn_under_end(&under);
   drawn_end();
-  ctui_drawn_under_clear(&u);
+  ctui_drawn_under_clear(&under);
   ctui_app_free(&app);
   ctui_screen_free(screen);
+
   return ctui_test_summary();
 }

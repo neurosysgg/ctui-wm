@@ -17,56 +17,63 @@
 #define GLYPH_BUSY "…"
 #define GLYPH_CARET "▏"
 
-void ctui_wm_vpnview_wg_clear(CTUI_WM_VPNVIEW *vv) {
-  for (int i = 0; i < vv->ntunnels; i++) {
-    CTUI_WM_VPNVIEW_TUNNEL *t = &vv->tunnels[i];
-    free(t->name);
-    free(t->uuid);
-    free(t->endpoint);
-    free(t->address);
+void ctui_wm_vpnview_wg_clear(CTUI_WM_VPNVIEW *view) {
+  for (int i = 0; i < view->ntunnels; i++) {
+    CTUI_WM_VPNVIEW_TUNNEL *tunnel = &view->tunnels[i];
+    free(tunnel->name);
+    free(tunnel->uuid);
+    free(tunnel->endpoint);
+    free(tunnel->address);
   }
-  free(vv->tunnels);
-  free(vv->wg_message);
-  vv->tunnels = NULL;
-  vv->wg_message = NULL;
-  vv->ntunnels = 0;
-  vv->wg_loaded = 0;
+
+  free(view->tunnels);
+  free(view->wg_message);
+  view->tunnels = NULL;
+  view->wg_message = NULL;
+  view->ntunnels = 0;
+  view->wg_loaded = 0;
 }
 
-static char *dup_str(const CTUI_JSON *v) {
-  return strdup(ctui_json_str(v, ""));
+static char *dup_str(const CTUI_JSON *value) {
+  return strdup(ctui_json_str(value, ""));
 }
 
-void ctui_wm_vpnview_wg_load(CTUI_WM_VPNVIEW *vv, const CTUI_JSON *wg) {
-  if (!wg || wg->type != CTUI_JSON_OBJECT) {
+void ctui_wm_vpnview_wg_load(CTUI_WM_VPNVIEW *view, const CTUI_JSON *wg_json) {
+  if (!wg_json || wg_json->type != CTUI_JSON_OBJECT) {
     return;
   }
-  vv->wg_loaded = ctui_json_bool(ctui_json_get(wg, "loaded"), 0);
-  vv->wg_message = dup_str(ctui_json_get(wg, "message"));
-  const CTUI_JSON *ts = ctui_json_get(wg, "tunnels");
-  if (!ts || ts->type != CTUI_JSON_ARRAY || !ts->count) {
+
+  view->wg_loaded = ctui_json_bool(ctui_json_get(wg_json, "loaded"), 0);
+  view->wg_message = dup_str(ctui_json_get(wg_json, "message"));
+  const CTUI_JSON *tunnels_json = ctui_json_get(wg_json, "tunnels");
+
+  if (!tunnels_json || tunnels_json->type != CTUI_JSON_ARRAY ||
+      !tunnels_json->count) {
     return;
   }
-  vv->tunnels = calloc((size_t)ts->count, sizeof *vv->tunnels);
-  for (int i = 0; vv->tunnels && i < ts->count; i++) {
-    const CTUI_JSON *ti = &ts->items[i];
-    CTUI_WM_VPNVIEW_TUNNEL *t = &vv->tunnels[vv->ntunnels++];
-    t->name = dup_str(ctui_json_get(ti, "name"));
-    t->uuid = dup_str(ctui_json_get(ti, "uuid"));
-    t->endpoint = dup_str(ctui_json_get(ti, "endpoint"));
-    t->address = dup_str(ctui_json_get(ti, "address"));
-    snprintf(t->state, sizeof t->state, "%s",
-             ctui_json_str(ctui_json_get(ti, "state"), ""));
-    t->full = ctui_json_bool(ctui_json_get(ti, "full"), 0);
+
+  view->tunnels = calloc((size_t)tunnels_json->count, sizeof *view->tunnels);
+  for (int i = 0; view->tunnels && i < tunnels_json->count; i++) {
+    const CTUI_JSON *item = &tunnels_json->items[i];
+    CTUI_WM_VPNVIEW_TUNNEL *tunnel = &view->tunnels[view->ntunnels++];
+
+    tunnel->name = dup_str(ctui_json_get(item, "name"));
+    tunnel->uuid = dup_str(ctui_json_get(item, "uuid"));
+    tunnel->endpoint = dup_str(ctui_json_get(item, "endpoint"));
+    tunnel->address = dup_str(ctui_json_get(item, "address"));
+    snprintf(tunnel->state, sizeof tunnel->state, "%s",
+             ctui_json_str(ctui_json_get(item, "state"), ""));
+    tunnel->full = ctui_json_bool(ctui_json_get(item, "full"), 0);
   }
 }
 
-int ctui_wm_vpnview_wg_count(const CTUI_WM_VPNVIEW *vv, const char *state) {
-  int n = 0;
-  for (int i = 0; i < vv->ntunnels; i++) {
-    n += strcmp(vv->tunnels[i].state, state) == 0;
+int ctui_wm_vpnview_wg_count(const CTUI_WM_VPNVIEW *view, const char *state) {
+  int count = 0;
+  for (int i = 0; i < view->ntunnels; i++) {
+    count += strcmp(view->tunnels[i].state, state) == 0;
   }
-  return n;
+
+  return count;
 }
 
 static int tunnel_at(int at) { return CTUI_WM_VPNVIEW_AT_TUNNEL - at; }
@@ -76,189 +83,225 @@ static int tunnel_at(int at) { return CTUI_WM_VPNVIEW_AT_TUNNEL - at; }
 /* WireGuard                              [Import]
  * WireGuard  (the path field open)              ✕ */
 static void render_title(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
-                         CTUI_WM_VPNVIEW *vv, int row, int in) {
+                         CTUI_WM_VPNVIEW *view, int row, int in) {
   int right = self->w - in;
-  ctui_widget_puts_cut(self, comp, row, in, "WireGuard", right - in, vv->fg,
-                       vv->bg);
-  int sel = vv->cur == CTUI_WM_VPNVIEW_AT_IMPORT;
+  ctui_widget_puts_cut(self, comp, row, in, "WireGuard", right - in, view->fg,
+                       view->bg);
+  int sel = view->cur == CTUI_WM_VPNVIEW_AT_IMPORT;
   int from = right;
-  if (vv->importing && right - in >= 14) {
-    ctui_wm_vpnview_chip(self, comp, vv, row, right, CTUI_LOOK_GLYPH_CLOSE,
-                         GLYPH_CLOSE, vv->fg, sel);
+
+  if (view->importing && right - in >= 14) {
+    ctui_wm_vpnview_chip(self, comp, view, row, right, CTUI_LOOK_GLYPH_CLOSE,
+                         GLYPH_CLOSE, view->fg, sel);
     from = right - 2;
-  } else if (!vv->importing) {
-    int bw = ctui_wm_vpnview_button(self, comp, vv, row, right, "Import", sel);
-    from = right - bw;
   }
+
+  else if (!view->importing) {
+    int box_w =
+        ctui_wm_vpnview_button(self, comp, view, row, right, "Import", sel);
+    from = right - box_w;
+  }
+
   if (from < right) {
-    ctui_wm_vpnview_hit(vv, row, from, right, CTUI_WM_VPNVIEW_WG_IMPORT, 0,
+    ctui_wm_vpnview_hit(view, row, from, right, CTUI_WM_VPNVIEW_WG_IMPORT, 0,
                         CTUI_WM_VPNVIEW_AT_IMPORT);
-    vv->has_import = 1;
+    view->has_import = 1;
   }
 }
 
 /* 🛡 work   10.8.0.2/24 · vpn.example.com:51820        ✕
  * 🛡 home   10.9.0.5/32 · 1.2.3.4:51820       [Connect] */
 static void render_tunnel(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
-                          CTUI_WM_VPNVIEW *vv, int i, int row, int in) {
-  const CTUI_WM_VPNVIEW_TUNNEL *t = &vv->tunnels[i];
+                          CTUI_WM_VPNVIEW *view, int i, int row, int in) {
+  const CTUI_WM_VPNVIEW_TUNNEL *tunnel = &view->tunnels[i];
   int right = self->w - in;
   int at = CTUI_WM_VPNVIEW_AT_TUNNEL - i;
-  int sel = vv->cur == at;
-  int up = strcmp(t->state, "connected") == 0;
-  int busy = t->state[0] && !up;
-  unsigned char tone = up ? vv->good_fg : busy ? vv->warn_fg : vv->fg;
+  int sel = view->cur == at;
+  int up = strcmp(tunnel->state, "connected") == 0;
+  int busy = tunnel->state[0] && !up;
+  unsigned char tone = up ? view->good_fg : busy ? view->warn_fg : view->fg;
   int end = right;
-  if (vv->deleting == i) {
-    int bw = ctui_wm_vpnview_button(self, comp, vv, row, end, "Delete", sel);
-    if (bw) {
-      ctui_wm_vpnview_hit(vv, row, end - bw, end, CTUI_WM_VPNVIEW_WG_DELETE, i,
-                          at);
-      end -= bw + 1;
+
+  if (view->deleting == i) {
+    int box_w =
+        ctui_wm_vpnview_button(self, comp, view, row, end, "Delete", sel);
+    if (box_w) {
+      ctui_wm_vpnview_hit(view, row, end - box_w, end,
+                          CTUI_WM_VPNVIEW_WG_DELETE, i, at);
+      end -= box_w + 1;
     }
+
     char ask[160];
-    snprintf(ask, sizeof ask, "Delete %s?", t->name);
-    ctui_widget_puts_cut(self, comp, row, in, ask, end - in, vv->warn_fg,
-                         vv->bg);
+    snprintf(ask, sizeof ask, "Delete %s?", tunnel->name);
+    ctui_widget_puts_cut(self, comp, row, in, ask, end - in, view->warn_fg,
+                         view->bg);
+
     return;
   }
+
   const unsigned char *rgb = NULL;
   if (up || busy) {
     /* ✕ drops it (… on the way: cancels), as network's does */
-    ctui_wm_vpnview_chip(self, comp, vv, row, right,
+    ctui_wm_vpnview_chip(self, comp, view, row, right,
                          busy ? CTUI_LOOK_GLYPH_BUSY : CTUI_LOOK_GLYPH_CLOSE,
                          busy ? GLYPH_BUSY : GLYPH_CLOSE,
-                         busy ? vv->warn_fg : vv->fg, sel);
-    ctui_wm_vpnview_hit(vv, row, right - 2, right, CTUI_WM_VPNVIEW_WG_DOWN, i,
+                         busy ? view->warn_fg : view->fg, sel);
+    ctui_wm_vpnview_hit(view, row, right - 2, right, CTUI_WM_VPNVIEW_WG_DOWN, i,
                         at);
     end -= 3;
-  } else {
-    int bw = ctui_wm_vpnview_button(self, comp, vv, row, end, "Connect", sel);
-    if (bw) {
-      ctui_wm_vpnview_hit(vv, row, end - bw, end, CTUI_WM_VPNVIEW_WG_UP, i, at);
-      end -= bw + 1;
-    } else if (sel) {
-      rgb = ctui_wm_vpnview_cursor(self, comp, vv, row, in, right - in);
+  }
+
+  else {
+    int box_w =
+        ctui_wm_vpnview_button(self, comp, view, row, end, "Connect", sel);
+    if (box_w) {
+      ctui_wm_vpnview_hit(view, row, end - box_w, end, CTUI_WM_VPNVIEW_WG_UP, i,
+                          at);
+      end -= box_w + 1;
+    }
+
+    else if (sel) {
+      rgb = ctui_wm_vpnview_cursor(self, comp, view, row, in, right - in);
     }
   }
+
   ctui_drawn_picto(self, comp, row, in, CTUI_LOOK_PICTO_SHIELD, up, 1, 0,
-                   GLYPH_SHIELD, end - in, tone, vv->bg);
+                   GLYPH_SHIELD, end - in, tone, view->bg);
   int col = in + 3;
-  col += ctui_wm_vpnview_put(self, comp, vv, row, col, t->name, end - col,
-                             up ? vv->good_fg : vv->fg, sel && rgb, rgb);
+  col +=
+      ctui_wm_vpnview_put(self, comp, view, row, col, tunnel->name, end - col,
+                          up ? view->good_fg : view->fg, sel && rgb, rgb);
   char where[200];
-  snprintf(where, sizeof where, "%s%s%s", t->address,
-           t->address[0] && t->endpoint[0] ? " \xc2\xb7 " : "", t->endpoint);
+
+  snprintf(where, sizeof where, "%s%s%s", tunnel->address,
+           tunnel->address[0] && tunnel->endpoint[0] ? " \xc2\xb7 " : "",
+           tunnel->endpoint);
   if (where[0] && end - col > 4) {
     ctui_widget_puts_cut(self, comp, row, col + 2, where, end - col - 2,
-                         vv->dim_fg, vv->bg);
+                         view->dim_fg, view->bg);
   }
+
   /* the row itself: a click connects a tunnel that's down */
   if (!up && !busy) {
-    ctui_wm_vpnview_hit(vv, row, in, end, CTUI_WM_VPNVIEW_WG_UP, i, at);
+    ctui_wm_vpnview_hit(view, row, in, end, CTUI_WM_VPNVIEW_WG_UP, i, at);
   }
 }
 
 /* the path field: a sunken field in a look */
 static void render_field(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
-                         CTUI_WM_VPNVIEW *vv, int row, int in) {
+                         CTUI_WM_VPNVIEW *view, int row, int in) {
   int right = self->w - in;
-  ctui_wm_look_field(&vv->under, self, row, in, right - in);
+  ctui_wm_look_field(&view->under, self, row, in, right - in);
   int col = in + 1;
-  if (!vv->path[0]) {
+
+  if (!view->path[0]) {
     ctui_widget_puts_cut(self, comp, row, col, "path to a wg-quick .conf",
-                         right - col, vv->dim_fg, vv->bg);
+                         right - col, view->dim_fg, view->bg);
     return;
   }
+
   /* the end of a long path: what's being typed */
-  const char *p = vv->path;
+  const char *cur = view->path;
   int room = right - col - 1;
-  while (room > 0 && ctui_utf8_width(p) > room) {
-    p++;
-    while ((*p & 0xc0) == 0x80) {
-      p++;
+
+  while (room > 0 && ctui_utf8_width(cur) > room) {
+    cur++;
+    while ((*cur & 0xc0) == 0x80) {
+      cur++;
     }
   }
-  col += ctui_widget_puts_cut(self, comp, row, col, p, right - col, vv->fg,
-                              vv->bg);
-  ctui_widget_puts_cut(self, comp, row, col, GLYPH_CARET, right - col, vv->fg,
-                       vv->bg);
+
+  col += ctui_widget_puts_cut(self, comp, row, col, cur, right - col, view->fg,
+                              view->bg);
+  ctui_widget_puts_cut(self, comp, row, col, GLYPH_CARET, right - col, view->fg,
+                       view->bg);
 }
 
 int ctui_wm_vpnview_wg_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
-                              CTUI_WM_VPNVIEW *vv, int row, int in) {
+                              CTUI_WM_VPNVIEW *view, int row, int in) {
   int top = row;
-  render_title(self, comp, vv, row++, in);
-  for (int i = 0; i < vv->ntunnels && row < self->h - 1; i++) {
-    render_tunnel(self, comp, vv, i, row++, in);
+  render_title(self, comp, view, row++, in);
+
+  for (int i = 0; i < view->ntunnels && row < self->h - 1; i++) {
+    render_tunnel(self, comp, view, i, row++, in);
   }
-  if (vv->importing && row < self->h) {
-    render_field(self, comp, vv, row++, in);
+
+  if (view->importing && row < self->h) {
+    render_field(self, comp, view, row++, in);
   }
-  ctui_wm_vpnview_card(self, vv, top, row - top, self->w);
+
+  ctui_wm_vpnview_card(self, view, top, row - top, self->w);
   return row;
 }
 
-int ctui_wm_vpnview_wg_stops(const CTUI_WM_VPNVIEW *vv, int *stops, int cap) {
-  int n = 0;
-  if (!vv->has_import) {
+int ctui_wm_vpnview_wg_stops(const CTUI_WM_VPNVIEW *view, int *stops, int cap) {
+  int count = 0;
+  if (!view->has_import) {
     return 0;
   }
-  stops[n++] = CTUI_WM_VPNVIEW_AT_IMPORT;
-  for (int i = 0; i < vv->ntunnels && n < cap; i++) {
-    stops[n++] = CTUI_WM_VPNVIEW_AT_TUNNEL - i;
+
+  stops[count++] = CTUI_WM_VPNVIEW_AT_IMPORT;
+  for (int i = 0; i < view->ntunnels && count < cap; i++) {
+    stops[count++] = CTUI_WM_VPNVIEW_AT_TUNNEL - i;
   }
-  return n;
+
+  return count;
 }
 
 /* --- what clicks and keys do --- */
 
 /* {"cmd":"vpn","action":ACTION,"name":KEY} for tunnel i (by its uuid) */
-static int command(const CTUI_WM_VPNVIEW *vv, const char *action, int i,
+static int command(const CTUI_WM_VPNVIEW *view, const char *action, int i,
                    char *out, size_t cap) {
-  if (i < 0 || i >= vv->ntunnels) {
+  if (i < 0 || i >= view->ntunnels) {
     return 0;
   }
-  const CTUI_WM_VPNVIEW_TUNNEL *t = &vv->tunnels[i];
-  CTUI_BUF b = {0};
-  ctui_buf_printf(&b, "{\"cmd\":\"vpn\",\"action\":\"%s\",\"name\":", action);
-  ctui_json_quote(&b, t->uuid[0] ? t->uuid : t->name);
-  ctui_buf_add(&b, "}", 1);
-  return ctui_buf_move(&b, out, cap);
+
+  const CTUI_WM_VPNVIEW_TUNNEL *tunnel = &view->tunnels[i];
+  CTUI_BUF buf = {0};
+
+  ctui_buf_printf(&buf, "{\"cmd\":\"vpn\",\"action\":\"%s\",\"name\":", action);
+  ctui_json_quote(&buf, tunnel->uuid[0] ? tunnel->uuid : tunnel->name);
+  ctui_buf_add(&buf, "}", 1);
+
+  return ctui_buf_move(&buf, out, cap);
 }
 
 /* the path field sent as an import (closed); 2 if there's nothing in it */
-static int import(CTUI_WM_VPNVIEW *vv, char *out, size_t cap) {
-  if (!vv->path[0] || strcmp(vv->path, "~/") == 0) {
+static int import(CTUI_WM_VPNVIEW *view, char *out, size_t cap) {
+  if (!view->path[0] || strcmp(view->path, "~/") == 0) {
     return 2;
   }
-  CTUI_BUF b = {0};
-  ctui_buf_printf(&b, "{\"cmd\":\"vpn\",\"action\":\"wg-import\",\"path\":");
-  ctui_json_quote(&b, vv->path);
-  ctui_buf_add(&b, "}", 1);
-  vv->importing = 0;
-  vv->path[0] = '\0';
-  return ctui_buf_move(&b, out, cap);
+
+  CTUI_BUF buf = {0};
+  ctui_buf_printf(&buf, "{\"cmd\":\"vpn\",\"action\":\"wg-import\",\"path\":");
+  ctui_json_quote(&buf, view->path);
+  ctui_buf_add(&buf, "}", 1);
+  view->importing = 0;
+  view->path[0] = '\0';
+
+  return ctui_buf_move(&buf, out, cap);
 }
 
-int ctui_wm_vpnview_wg_act(CTUI_WM_VPNVIEW *vv, CTUI_WM_VPNVIEW_WHAT what,
+int ctui_wm_vpnview_wg_act(CTUI_WM_VPNVIEW *view, CTUI_WM_VPNVIEW_WHAT what,
                            int item, char *out, size_t cap) {
   switch (what) {
   case CTUI_WM_VPNVIEW_WG_UP:
-    vv->deleting = -1;
-    return command(vv, "wg-up", item, out, cap);
+    view->deleting = -1;
+    return command(view, "wg-up", item, out, cap);
   case CTUI_WM_VPNVIEW_WG_DOWN:
-    vv->deleting = -1;
-    return command(vv, "wg-down", item, out, cap);
+    view->deleting = -1;
+    return command(view, "wg-down", item, out, cap);
   case CTUI_WM_VPNVIEW_WG_DELETE:
-    vv->deleting = -1;
-    return command(vv, "wg-delete", item, out, cap);
+    view->deleting = -1;
+    return command(view, "wg-delete", item, out, cap);
   case CTUI_WM_VPNVIEW_WG_IMPORT:
-    vv->importing = !vv->importing;
-    if (vv->importing && !vv->path[0]) {
-      snprintf(vv->path, sizeof vv->path, "~/");
+    view->importing = !view->importing;
+    if (view->importing && !view->path[0]) {
+      snprintf(view->path, sizeof view->path, "~/");
     }
-    vv->cur = CTUI_WM_VPNVIEW_AT_IMPORT;
+
+    view->cur = CTUI_WM_VPNVIEW_AT_IMPORT;
     return 2;
   default:
     return 0;
@@ -266,90 +309,111 @@ int ctui_wm_vpnview_wg_act(CTUI_WM_VPNVIEW *vv, CTUI_WM_VPNVIEW_WHAT what,
 }
 
 /* typing into the path field */
-static int type(CTUI_WM_VPNVIEW *vv, const CTUI_KEYPRESS_EVENT_DATA *kp) {
-  size_t len = strlen(vv->path);
-  if (kp->ch == 0x7f || kp->ch == 0x08) {
-    while (len > 0 && ((unsigned char)vv->path[len - 1] & 0xc0) == 0x80) {
+static int type(CTUI_WM_VPNVIEW *view,
+                const CTUI_KEYPRESS_EVENT_DATA *keypress) {
+  size_t len = strlen(view->path);
+  if (keypress->ch == 0x7f || keypress->ch == 0x08) {
+    while (len > 0 && ((unsigned char)view->path[len - 1] & 0xc0) == 0x80) {
       len--;
     }
-    vv->path[len ? len - 1 : 0] = '\0';
+
+    view->path[len ? len - 1 : 0] = '\0';
     return 2;
   }
-  if (kp->ch == 0x15) { /* ctrl+u */
-    vv->path[0] = '\0';
+
+  if (keypress->ch == 0x15) {
+    /* ctrl+u */
+    view->path[0] = '\0';
     return 2;
   }
-  if (kp->ch < 0x20 || (kp->mods & (CTUI_MOD_CTRL | CTUI_MOD_ALT))) {
+
+  if (keypress->ch < 0x20 ||
+      (keypress->mods & (CTUI_MOD_CTRL | CTUI_MOD_ALT))) {
     return -1;
   }
-  char u[8];
-  int n = ctui_utf8_encode(kp->ch, u);
-  if (n > 0 && len + (size_t)n < sizeof vv->path) {
-    memcpy(vv->path + len, u, (size_t)n);
-    vv->path[len + (size_t)n] = '\0';
+
+  char url[8];
+  int char_len = ctui_utf8_encode(keypress->ch, url);
+
+  if (char_len > 0 && len + (size_t)char_len < sizeof view->path) {
+    memcpy(view->path + len, url, (size_t)char_len);
+    view->path[len + (size_t)char_len] = '\0';
   }
+
   return 2;
 }
 
-int ctui_wm_vpnview_wg_key(CTUI_WM_VPNVIEW *vv,
-                           const CTUI_KEYPRESS_EVENT_DATA *kp, char *out,
+int ctui_wm_vpnview_wg_key(CTUI_WM_VPNVIEW *view,
+                           const CTUI_KEYPRESS_EVENT_DATA *keypress, char *out,
                            size_t cap) {
-  int i = tunnel_at(vv->cur);
-  int on_tunnel = vv->cur <= CTUI_WM_VPNVIEW_AT_TUNNEL && i < vv->ntunnels;
-  if (vv->deleting >= 0) {
-    if (kp->type == CTUI_KEY_ENTER && vv->deleting == i) {
-      return ctui_wm_vpnview_wg_act(vv, CTUI_WM_VPNVIEW_WG_DELETE, i, out, cap);
+  int i = tunnel_at(view->cur);
+  int on_tunnel = view->cur <= CTUI_WM_VPNVIEW_AT_TUNNEL && i < view->ntunnels;
+
+  if (view->deleting >= 0) {
+    if (keypress->type == CTUI_KEY_ENTER && view->deleting == i) {
+      return ctui_wm_vpnview_wg_act(view, CTUI_WM_VPNVIEW_WG_DELETE, i, out,
+                                    cap);
     }
+
     /* anything else takes the question back; Esc does nothing more */
-    vv->deleting = -1;
-    if (kp->type == CTUI_KEY_ESC) {
+    view->deleting = -1;
+    if (keypress->type == CTUI_KEY_ESC) {
       return 2;
     }
   }
-  if (vv->importing) {
-    switch (kp->type) {
+
+  if (view->importing) {
+    switch (keypress->type) {
     case CTUI_KEY_ENTER:
-      return import(vv, out, cap);
+      return import(view, out, cap);
     case CTUI_KEY_ESC:
-      vv->importing = 0;
+      view->importing = 0;
       return 2;
     case CTUI_KEY_CHAR:
-      return type(vv, kp);
+      return type(view, keypress);
     default:
       break;
     }
   }
-  if (kp->type == CTUI_KEY_ENTER && vv->cur == CTUI_WM_VPNVIEW_AT_IMPORT &&
-      vv->has_import) {
-    return ctui_wm_vpnview_wg_act(vv, CTUI_WM_VPNVIEW_WG_IMPORT, 0, out, cap);
+
+  if (keypress->type == CTUI_KEY_ENTER &&
+      view->cur == CTUI_WM_VPNVIEW_AT_IMPORT && view->has_import) {
+    return ctui_wm_vpnview_wg_act(view, CTUI_WM_VPNVIEW_WG_IMPORT, 0, out, cap);
   }
+
   if (!on_tunnel) {
     return -1;
   }
-  const char *state = vv->tunnels[i].state;
-  if (kp->type == CTUI_KEY_ENTER) {
+
+  const char *state = view->tunnels[i].state;
+  if (keypress->type == CTUI_KEY_ENTER) {
     return ctui_wm_vpnview_wg_act(
-        vv, state[0] ? CTUI_WM_VPNVIEW_WG_DOWN : CTUI_WM_VPNVIEW_WG_UP, i, out,
-        cap);
+        view, state[0] ? CTUI_WM_VPNVIEW_WG_DOWN : CTUI_WM_VPNVIEW_WG_UP, i,
+        out, cap);
   }
-  if (kp->type == CTUI_KEY_DELETE) {
-    vv->deleting = i;
+
+  if (keypress->type == CTUI_KEY_DELETE) {
+    view->deleting = i;
     return 2;
   }
+
   return -1;
 }
 
-const char *ctui_wm_vpnview_wg_note(const CTUI_WM_VPNVIEW *vv, int mullvad_up,
+const char *ctui_wm_vpnview_wg_note(const CTUI_WM_VPNVIEW *view, int mullvad_up,
                                     char *buf, size_t cap) {
-  if (vv->wg_message && vv->wg_message[0]) {
-    return vv->wg_message;
+  if (view->wg_message && view->wg_message[0]) {
+    return view->wg_message;
   }
-  for (int i = 0; mullvad_up && i < vv->ntunnels; i++) {
-    const CTUI_WM_VPNVIEW_TUNNEL *t = &vv->tunnels[i];
-    if (t->full && strcmp(t->state, "connected") == 0) {
-      snprintf(buf, cap, "%s takes all traffic, inside Mullvad's", t->name);
+
+  for (int i = 0; mullvad_up && i < view->ntunnels; i++) {
+    const CTUI_WM_VPNVIEW_TUNNEL *tunnel = &view->tunnels[i];
+    if (tunnel->full && strcmp(tunnel->state, "connected") == 0) {
+      snprintf(buf, cap, "%s takes all traffic, inside Mullvad's",
+               tunnel->name);
       return buf;
     }
   }
+
   return "";
 }

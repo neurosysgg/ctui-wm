@@ -46,16 +46,16 @@ void ctui_wm_files_uri(const char *path, char *out, size_t cap);
 
 /* the formats, malloc'd: x-special/gnome-copied-files ("copy\nfile://..."),
  * text/uri-list ("file://...\r\n" each) and text/plain (a path a line) */
-char *ctui_wm_files_clip_gnome(const CTUI_WM_FILES_CLIP *c);
-char *ctui_wm_files_clip_uris(const CTUI_WM_FILES_CLIP *c);
-char *ctui_wm_files_clip_text(const CTUI_WM_FILES_CLIP *c);
+char *ctui_wm_files_clip_gnome(const CTUI_WM_FILES_CLIP *clip);
+char *ctui_wm_files_clip_uris(const CTUI_WM_FILES_CLIP *clip);
+char *ctui_wm_files_clip_text(const CTUI_WM_FILES_CLIP *clip);
 
 /* the local files in text: gnome-copied-files (gnome = 1: its first line
- * says copy or cut) or a URI list (op left as it was). 0 with c filled,
+ * says copy or cut) or a URI list (op left as it was). 0 with `clip` filled,
  * -1 if it names no local file */
-int ctui_wm_files_clip_parse(CTUI_WM_FILES_CLIP *c, const char *text,
+int ctui_wm_files_clip_parse(CTUI_WM_FILES_CLIP *clip, const char *text,
                              int gnome);
-void ctui_wm_files_clip_free(CTUI_WM_FILES_CLIP *c);
+void ctui_wm_files_clip_free(CTUI_WM_FILES_CLIP *clip);
 
 /* --- the trash --- */
 

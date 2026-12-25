@@ -17,32 +17,41 @@
 
 /* --- the lines --- */
 
-static int vertical(const CTUI_WM_BD_LINE *l) { return l->x0 == l->x1; }
+static int vertical(const CTUI_WM_BD_LINE *line) {
+  return line->x0 == line->x1;
+}
 
 static double dmax(double a, double b) { return a > b ? a : b; }
 static double dmin(double a, double b) { return a < b ? a : b; }
 
-int ctui_wm_backdrop_lines(const CTUI_WM_RECT *rects, int n, int gap,
+int ctui_wm_backdrop_lines(const CTUI_WM_RECT *rects, int total, int gap,
                            CTUI_WM_BD_LINE *out, int max) {
   int count = 0;
   /* every pair facing across a gap: b right of a, or b below a */
-  for (int i = 0; i < n; i++) {
-    for (int j = 0; j < n && count < max; j++) {
-      const CTUI_WM_RECT *a = &rects[i], *b = &rects[j];
+  for (int i = 0; i < total; i++) {
+    for (int j = 0; j < total && count < max; j++) {
+      const CTUI_WM_RECT *a = &rects[i];
+      const CTUI_WM_RECT *b = &rects[j];
+
       if (i == j) {
         continue;
       }
-      double g = b->x - (a->x + a->w);
-      double lo = dmax(a->y, b->y), hi = dmin(a->y + a->h, b->y + b->h);
-      if (g >= 0 && g <= gap && hi > lo) {
-        double x = a->x + a->w + g / 2;
+
+      double gain = b->x - (a->x + a->w);
+      double lo = dmax(a->y, b->y);
+      double hi = dmin(a->y + a->h, b->y + b->h);
+
+      if (gain >= 0 && gain <= gap && hi > lo) {
+        double x = a->x + a->w + gain / 2;
         out[count++] = (CTUI_WM_BD_LINE){x, lo, x, hi, 0};
       }
-      g = b->y - (a->y + a->h);
+
+      gain = b->y - (a->y + a->h);
       lo = dmax(a->x, b->x);
       hi = dmin(a->x + a->w, b->x + b->w);
-      if (count < max && g >= 0 && g <= gap && hi > lo) {
-        double y = a->y + a->h + g / 2;
+
+      if (count < max && gain >= 0 && gain <= gap && hi > lo) {
+        double y = a->y + a->h + gain / 2;
         out[count++] = (CTUI_WM_BD_LINE){lo, y, hi, y, 0};
       }
     }
@@ -53,20 +62,30 @@ int ctui_wm_backdrop_lines(const CTUI_WM_RECT *rects, int n, int gap,
     merged = 0;
     for (int i = 0; i < count && !merged; i++) {
       for (int j = i + 1; j < count && !merged; j++) {
-        CTUI_WM_BD_LINE *a = &out[i], *b = &out[j];
+        CTUI_WM_BD_LINE *a = &out[i];
+        CTUI_WM_BD_LINE *b = &out[j];
+
         if (vertical(a) != vertical(b)) {
           continue;
         }
-        int v = vertical(a);
-        double pa = v ? a->x0 : a->y0, pb = v ? b->x0 : b->y0;
-        double a0 = v ? a->y0 : a->x0, a1 = v ? a->y1 : a->x1;
-        double b0 = v ? b->y0 : b->x0, b1 = v ? b->y1 : b->x1;
+
+        int value = vertical(a);
+        double pa = value ? a->x0 : a->y0;
+        double pb = value ? b->x0 : b->y0;
+        double a0 = value ? a->y0 : a->x0;
+        double a1 = value ? a->y1 : a->x1;
+        double b0 = value ? b->y0 : b->x0;
+        double b1 = value ? b->y1 : b->x1;
+
         if (fabs(pa - pb) > 0.5 || b0 > a1 + gap || a0 > b1 + gap) {
           continue;
         }
-        double lo = dmin(a0, b0), hi = dmax(a1, b1);
-        *a = v ? (CTUI_WM_BD_LINE){pa, lo, pa, hi, a->hl}
-               : (CTUI_WM_BD_LINE){lo, pa, hi, pa, a->hl};
+
+        double lo = dmin(a0, b0);
+        double hi = dmax(a1, b1);
+
+        *a = value ? (CTUI_WM_BD_LINE){pa, lo, pa, hi, a->hl}
+                   : (CTUI_WM_BD_LINE){lo, pa, hi, pa, a->hl};
         out[j] = out[--count];
         merged = 1;
       }
@@ -77,31 +96,44 @@ int ctui_wm_backdrop_lines(const CTUI_WM_RECT *rects, int n, int gap,
   for (int i = 0; i < count; i++) {
     for (int j = 0; j < count; j++) {
       CTUI_WM_BD_LINE *a = &out[i];
-      const CTUI_WM_BD_LINE *c = &out[j];
-      if (vertical(a) == vertical(c)) {
+      const CTUI_WM_BD_LINE *line = &out[j];
+
+      if (vertical(a) == vertical(line)) {
         continue;
       }
-      if (vertical(a)) { /* c horizontal at c->y0 */
-        if (a->x0 < c->x0 - 0.5 || a->x0 > c->x1 + 0.5) {
+
+      if (vertical(a)) {
+        /* `line` horizontal at line->y0 */
+        if (a->x0 < line->x0 - 0.5 || a->x0 > line->x1 + 0.5) {
           continue;
         }
-        if (c->y0 > a->y1 && c->y0 - a->y1 <= gap) {
-          a->y1 = c->y0;
-        } else if (c->y0 < a->y0 && a->y0 - c->y0 <= gap) {
-          a->y0 = c->y0;
+
+        if (line->y0 > a->y1 && line->y0 - a->y1 <= gap) {
+          a->y1 = line->y0;
         }
-      } else { /* c vertical at c->x0 */
-        if (a->y0 < c->y0 - 0.5 || a->y0 > c->y1 + 0.5) {
+
+        else if (line->y0 < a->y0 && a->y0 - line->y0 <= gap) {
+          a->y0 = line->y0;
+        }
+      }
+
+      else {
+        /* `line` vertical at line->x0 */
+        if (a->y0 < line->y0 - 0.5 || a->y0 > line->y1 + 0.5) {
           continue;
         }
-        if (c->x0 > a->x1 && c->x0 - a->x1 <= gap) {
-          a->x1 = c->x0;
-        } else if (c->x0 < a->x0 && a->x0 - c->x0 <= gap) {
-          a->x0 = c->x0;
+
+        if (line->x0 > a->x1 && line->x0 - a->x1 <= gap) {
+          a->x1 = line->x0;
+        }
+
+        else if (line->x0 < a->x0 && a->x0 - line->x0 <= gap) {
+          a->x0 = line->x0;
         }
       }
     }
   }
+
   return count;
 }
 
@@ -119,111 +151,147 @@ typedef struct {
   int w, h;
 } CANVAS;
 
-static void canvas_fill(CANVAS *cv, int x0, int y0, int x1, int y1,
+static void canvas_fill(CANVAS *canvas, int x0, int y0, int x1, int y1,
                         unsigned char value) {
   x0 = x0 < 0 ? 0 : x0;
   y0 = y0 < 0 ? 0 : y0;
-  x1 = x1 > cv->w ? cv->w : x1;
-  y1 = y1 > cv->h ? cv->h : y1;
+  x1 = x1 > canvas->w ? canvas->w : x1;
+  y1 = y1 > canvas->h ? canvas->h : y1;
+
   for (int y = y0; y < y1; y++) {
-    memset(cv->px + (size_t)y * (size_t)cv->w + (size_t)x0, value,
+    memset(canvas->px + (size_t)y * (size_t)canvas->w + (size_t)x0, value,
            x1 > x0 ? (size_t)(x1 - x0) : 0);
   }
 }
 
-/* one image: the cells device px [px0, px1) x [py0, py1) touch, cw x ch
- * px each, with whatever the canvas has there */
-static void add_image(CTUI_WM_BACKDROP *bd, const CANVAS *cv, int px0, int py0,
-                      int px1, int py1, int cw, int ch) {
-  int n = (int)(sizeof bd->imgs / sizeof *bd->imgs);
-  if (bd->img_count >= n || px1 <= px0 || py1 <= py0) {
+/* one image: the cells device px [px0, px1) x [py0, py1) touch, `cell_w` x
+ * `cell_h` px each, with whatever the canvas has there */
+static void add_image(CTUI_WM_BACKDROP *backdrop, const CANVAS *canvas, int px0,
+                      int py0, int px1, int py1, int cell_w, int cell_h) {
+  int count = (int)(sizeof backdrop->imgs / sizeof *backdrop->imgs);
+  if (backdrop->img_count >= count || px1 <= px0 || py1 <= py0) {
     return;
   }
-  int col = px0 / cw, row = py0 / ch;
-  int cols = (px1 - 1) / cw - col + 1, rows = (py1 - 1) / ch - row + 1;
+
+  int col = px0 / cell_w;
+  int row = py0 / cell_h;
+  int cols = (px1 - 1) / cell_w - col + 1;
+  int rows = (py1 - 1) / cell_h - row + 1;
+
   if (rows > CTUI_GFX_KITTY_MAX_ROWS) {
     return; /* the caller cuts long vertical lines up */
   }
-  int w = cols * cw, h = rows * ch;
+
+  int w = cols * cell_w;
+  int h = rows * cell_h;
   unsigned char *rgba = calloc((size_t)w * (size_t)h, 4);
+
   for (int y = 0; y < h; y++) {
     for (int x = 0; x < w; x++) {
-      int cx = col * cw + x, cy = row * ch + y;
+      int cx = col * cell_w + x;
+      int cy = row * cell_h + y;
       /* a line left or above the screen (a config's rect) has cells
        * there too */
-      unsigned char v = cx >= 0 && cy >= 0 && cx < cv->w && cy < cv->h
-                            ? cv->px[(size_t)cy * (size_t)cv->w + (size_t)cx]
-                            : 0;
-      if (!v) {
+      unsigned char value =
+          cx >= 0 && cy >= 0 && cx < canvas->w && cy < canvas->h
+              ? canvas->px[(size_t)cy * (size_t)canvas->w + (size_t)cx]
+              : 0;
+
+      if (!value) {
         continue;
       }
-      const unsigned char *c = v == 3   ? bd->etch_rgb
-                               : v == 2 ? bd->hl_rgb
-                                        : bd->rgb;
-      unsigned char *p = rgba + ((size_t)y * (size_t)w + (size_t)x) * 4;
-      p[0] = c[0];
-      p[1] = c[1];
-      p[2] = c[2];
-      p[3] = 255;
+
+      const unsigned char *bytes = value == 3   ? backdrop->etch_rgb
+                                   : value == 2 ? backdrop->hl_rgb
+                                                : backdrop->rgb;
+      unsigned char *px_at = rgba + ((size_t)y * (size_t)w + (size_t)x) * 4;
+
+      px_at[0] = bytes[0];
+      px_at[1] = bytes[1];
+      px_at[2] = bytes[2];
+      px_at[3] = 255;
     }
   }
-  int i = bd->img_count++;
+
+  int i = backdrop->img_count++;
   char path[4096 + 256];
-  snprintf(path, sizeof path, "%s/%s-%d.png", bd->dir, bd->name, i);
+
+  snprintf(path, sizeof path, "%s/%s-%d.png", backdrop->dir, backdrop->name, i);
   if (ctui_look_png_write(path, rgba, w, h) == 0) {
-    bd->imgs[i].id = BD_FIRST_ID + (unsigned)i;
-    bd->imgs[i].row = row;
-    bd->imgs[i].col = col;
-    bd->imgs[i].rows = rows;
-    bd->imgs[i].cols = cols;
-    ctui_gfx_kitty_place_file(bd->imgs[i].id, path, cols, rows);
-  } else {
-    ctui_logf(E_WRN, "[CTUI_WM:BACKDROP] - can't write %s\n", path);
-    bd->img_count--;
+    backdrop->imgs[i].id = BD_FIRST_ID + (unsigned)i;
+    backdrop->imgs[i].row = row;
+    backdrop->imgs[i].col = col;
+    backdrop->imgs[i].rows = rows;
+    backdrop->imgs[i].cols = cols;
+    ctui_gfx_kitty_place_file(backdrop->imgs[i].id, path, cols, rows);
   }
+
+  else {
+    ctui_logf(E_WRN, "[CTUI_WM:BACKDROP] - can't write %s\n", path);
+    backdrop->img_count--;
+  }
+
   free(rgba);
 }
 
 /* a line's device px rect: [x0, x1) x [y0, y1), width px across */
-static void line_px(const CTUI_WM_BACKDROP *bd, const CTUI_WM_BD_LINE *l,
-                    int r[4]) {
-  int width = l->hl && bd->hl_width > 0 ? bd->hl_width : bd->width;
+static void line_px(const CTUI_WM_BACKDROP *backdrop,
+                    const CTUI_WM_BD_LINE *line, int rect[4]) {
+  int width =
+      line->hl && backdrop->hl_width > 0 ? backdrop->hl_width : backdrop->width;
   int half = width / 2;
-  int x0 = (int)lround(l->x0 * bd->scale), y0 = (int)lround(l->y0 * bd->scale);
-  int x1 = (int)lround(l->x1 * bd->scale), y1 = (int)lround(l->y1 * bd->scale);
-  if (vertical(l)) {
-    r[0] = x0 - half, r[1] = y0, r[2] = x0 - half + width, r[3] = y1;
-  } else {
-    r[0] = x0, r[1] = y0 - half, r[2] = x1, r[3] = y0 - half + width;
+  int x0 = (int)lround(line->x0 * backdrop->scale);
+  int y0 = (int)lround(line->y0 * backdrop->scale);
+  int x1 = (int)lround(line->x1 * backdrop->scale);
+  int y1 = (int)lround(line->y1 * backdrop->scale);
+
+  if (vertical(line)) {
+    rect[0] = x0 - half;
+    rect[1] = y0;
+    rect[2] = x0 - half + width;
+    rect[3] = y1;
+  }
+
+  else {
+    rect[0] = x0;
+    rect[1] = y0 - half;
+    rect[2] = x1;
+    rect[3] = y0 - half + width;
   }
 }
 
-/* the line images for a cols x rows grid of cw x ch px cells */
-static void make_images(CTUI_WM_BACKDROP *bd, int cols, int rows, int cw,
-                        int ch) {
-  bd->img_count = 0;
-  CANVAS cv = {calloc((size_t)(cols * cw) * (size_t)(rows * ch), 1), cols * cw,
-               rows * ch};
-  int r[4];
+/* the line images for a cols x rows grid of `cell_w` x `cell_h` px cells */
+static void make_images(CTUI_WM_BACKDROP *backdrop, int cols, int rows,
+                        int cell_w, int cell_h) {
+  backdrop->img_count = 0;
+  CANVAS canvas = {calloc((size_t)(cols * cell_w) * (size_t)(rows * cell_h), 1),
+                   cols * cell_w, rows * cell_h};
+  int rect[4];
+
   /* an etched line's highlight first: every line is over it where they
    * cross */
-  for (int i = 0; bd->etched && i < bd->line_count; i++) {
-    if (!bd->lines[i].hl) {
-      line_px(bd, &bd->lines[i], r);
-      int v = vertical(&bd->lines[i]);
-      canvas_fill(&cv, r[0] + (v ? r[2] - r[0] : 0),
-                  r[1] + (v ? 0 : r[3] - r[1]), r[2] + v, r[3] + !v, 3);
+  for (int i = 0; backdrop->etched && i < backdrop->line_count; i++) {
+    if (!backdrop->lines[i].hl) {
+      line_px(backdrop, &backdrop->lines[i], rect);
+      int value = vertical(&backdrop->lines[i]);
+
+      canvas_fill(&canvas, rect[0] + (value ? rect[2] - rect[0] : 0),
+                  rect[1] + (value ? 0 : rect[3] - rect[1]), rect[2] + value,
+                  rect[3] + !value, 3);
     }
   }
+
   /* the highlighted ones last: they win where lines cross */
-  for (int hl = 0; hl < 2; hl++) {
-    for (int i = 0; i < bd->line_count; i++) {
-      if (!bd->lines[i].hl == !hl) {
-        line_px(bd, &bd->lines[i], r);
-        canvas_fill(&cv, r[0], r[1], r[2], r[3], hl ? 2 : 1);
+  for (int highlight = 0; highlight < 2; highlight++) {
+    for (int i = 0; i < backdrop->line_count; i++) {
+      if (!backdrop->lines[i].hl == !highlight) {
+        line_px(backdrop, &backdrop->lines[i], rect);
+        canvas_fill(&canvas, rect[0], rect[1], rect[2], rect[3],
+                    highlight ? 2 : 1);
       }
     }
   }
+
   /* long vertical lines in pieces: placeholders address so many rows.
    * Vertical lines first, so horizontal ones are placed over them where
    * they cross: kitty counts a placeholder's image column along its run
@@ -232,56 +300,63 @@ static void make_images(CTUI_WM_BACKDROP *bd, int cols, int rows, int cw,
    * shifted. A vertical image is a column or two wide with a row
    * diacritic per row, so losing the crossing cell costs it nothing: the
    * horizontal image has the vertical's pixels there too (canvas). */
-  int step = 200 * ch;
+  int step = 200 * cell_h;
   for (int pass = 0; pass < 2; pass++) {
-    for (int i = 0; i < bd->line_count; i++) {
-      if (vertical(&bd->lines[i]) != (pass == 0)) {
+    for (int i = 0; i < backdrop->line_count; i++) {
+      if (vertical(&backdrop->lines[i]) != (pass == 0)) {
         continue;
       }
-      line_px(bd, &bd->lines[i], r);
+
+      line_px(backdrop, &backdrop->lines[i], rect);
       /* with its etched highlight beside it */
-      r[2] += bd->etched && pass == 0;
-      r[3] += bd->etched && pass == 1;
-      for (int y = r[1]; y < r[3]; y += step) {
-        add_image(bd, &cv, r[0], y, r[2], y + step < r[3] ? y + step : r[3], cw,
-                  ch);
+      rect[2] += backdrop->etched && pass == 0;
+      rect[3] += backdrop->etched && pass == 1;
+
+      for (int y = rect[1]; y < rect[3]; y += step) {
+        add_image(backdrop, &canvas, rect[0], y, rect[2],
+                  y + step < rect[3] ? y + step : rect[3], cell_w, cell_h);
       }
     }
   }
-  free(cv.px);
+
+  free(canvas.px);
   ctui_logf(E_INF,
             "[CTUI_WM:BACKDROP] - %d line(s) as %d image(s) on %dx%d "
             "px cells\n",
-            bd->line_count, bd->img_count, cw, ch);
+            backdrop->line_count, backdrop->img_count, cell_w, cell_h);
 }
 
-void ctui_wm_backdrop_invalidate(CTUI_WM_BACKDROP *bd) {
-  bd->grid_cols = bd->grid_rows = 0;
+void ctui_wm_backdrop_invalidate(CTUI_WM_BACKDROP *backdrop) {
+  backdrop->grid_cols = backdrop->grid_rows = 0;
 }
 
 void ctui_wm_backdrop_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   ctui_wm_backdrop_draw(self->widget_data, self, comp);
 }
 
-void ctui_wm_backdrop_draw(CTUI_WM_BACKDROP *bd, CTUI_WIDGET *self,
+void ctui_wm_backdrop_draw(CTUI_WM_BACKDROP *backdrop, CTUI_WIDGET *self,
                            CTUI_COMPOSITOR *comp) {
-  if (!ctui_icon_enabled() || !bd->line_count) {
+  if (!ctui_icon_enabled() || !backdrop->line_count) {
     return; /* no kitty graphics: just the fill */
   }
-  if (bd->grid_cols != comp->cols || bd->grid_rows != comp->rows) {
-    struct winsize ws;
-    if (ctui_wm_winsize(&ws) != 0 || !ws.ws_col || !ws.ws_row ||
-        !ws.ws_xpixel || !ws.ws_ypixel) {
+
+  if (backdrop->grid_cols != comp->cols || backdrop->grid_rows != comp->rows) {
+    struct winsize size;
+    if (ctui_wm_winsize(&size) != 0 || !size.ws_col || !size.ws_row ||
+        !size.ws_xpixel || !size.ws_ypixel) {
       return;
     }
-    bd->grid_cols = comp->cols;
-    bd->grid_rows = comp->rows;
-    make_images(bd, comp->cols, comp->rows, ws.ws_xpixel / ws.ws_col,
-                ws.ws_ypixel / ws.ws_row);
+
+    backdrop->grid_cols = comp->cols;
+    backdrop->grid_rows = comp->rows;
+    make_images(backdrop, comp->cols, comp->rows, size.ws_xpixel / size.ws_col,
+                size.ws_ypixel / size.ws_row);
   }
-  for (int i = 0; i < bd->img_count; i++) {
+
+  for (int i = 0; i < backdrop->img_count; i++) {
     ctui_widget_put_kitty_placeholder(
-        self, comp, bd->imgs[i].row, bd->imgs[i].col, bd->imgs[i].id,
-        bd->imgs[i].cols, bd->imgs[i].rows, CTUI_COLOR_DEFAULT);
+        self, comp, backdrop->imgs[i].row, backdrop->imgs[i].col,
+        backdrop->imgs[i].id, backdrop->imgs[i].cols, backdrop->imgs[i].rows,
+        CTUI_COLOR_DEFAULT);
   }
 }

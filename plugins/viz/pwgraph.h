@@ -29,19 +29,20 @@ int ctui_wm_pw_default_name(const char *json, char *out, size_t cap);
 typedef struct CTUI_WM_PW_GRAPH CTUI_WM_PW_GRAPH;
 struct pw_core;
 
-/* follows core's registry; changed (may be NULL) is called on core's loop
+/* follows core's registry; `on_changed` (may be NULL) is called on core's loop
  * after anything above changes. NULL out of memory */
 CTUI_WM_PW_GRAPH *ctui_wm_pw_graph_new(struct pw_core *core,
-                                       void (*changed)(void *data), void *data);
+                                       void (*on_changed)(void *data),
+                                       void *data);
 /* on core's loop (or under its lock), before the core goes */
-void ctui_wm_pw_graph_free(CTUI_WM_PW_GRAPH *g);
+void ctui_wm_pw_graph_free(CTUI_WM_PW_GRAPH *graph);
 
 /* the nodes known now, up to cap into out: their count */
-int ctui_wm_pw_graph_nodes(const CTUI_WM_PW_GRAPH *g, CTUI_WM_PW_NODE *out,
+int ctui_wm_pw_graph_nodes(const CTUI_WM_PW_GRAPH *graph, CTUI_WM_PW_NODE *out,
                            int cap);
 /* the default sink's (sink) or source's node.name, NULL while unknown */
-const char *ctui_wm_pw_graph_default(const CTUI_WM_PW_GRAPH *g, int sink);
+const char *ctui_wm_pw_graph_default(const CTUI_WM_PW_GRAPH *graph, int sink);
 /* the graph's clock.rate, 0 while unknown */
-int ctui_wm_pw_graph_rate(const CTUI_WM_PW_GRAPH *g);
+int ctui_wm_pw_graph_rate(const CTUI_WM_PW_GRAPH *graph);
 
 #endif

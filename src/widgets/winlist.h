@@ -120,24 +120,24 @@ CTUI_WM_WINLIST ctui_wm_winlist_make(int row_mode);
 /* replaces the items with a {"windows": [...], "pinned": [...]}
  * snapshot, keeping the windows that pass the filters (row mode: pinned
  * apps first); returns 1 if it was one */
-int ctui_wm_winlist_load(CTUI_WM_WINLIST *wl, const CTUI_JSON *msg);
-void ctui_wm_winlist_clear(CTUI_WM_WINLIST *wl);
+int ctui_wm_winlist_load(CTUI_WM_WINLIST *winlist, const CTUI_JSON *msg);
+void ctui_wm_winlist_clear(CTUI_WM_WINLIST *winlist);
 
 void ctui_wm_winlist_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 
 /* the hub command a press of button (0 left, 1 middle, 2 right) at
  * widget-relative (row, col) asks for, written into out; 0 if it hit
  * nothing. Uses the layout of the last render. */
-int ctui_wm_winlist_click(const CTUI_WM_WINLIST *wl, int row, int col,
+int ctui_wm_winlist_click(const CTUI_WM_WINLIST *winlist, int row, int col,
                           int button, char *out, size_t cap);
 
 /* list: scrolls by delta items, clamped; returns 1 if that moved anything */
-int ctui_wm_winlist_scroll(CTUI_WM_WINLIST *wl, int delta);
+int ctui_wm_winlist_scroll(CTUI_WM_WINLIST *winlist, int delta);
 
 /* row mode: the command activating the window delta places after the
  * active one (wrapping; the first/last one if none of ours is active),
  * written into out; 0 if there are no windows */
-int ctui_wm_winlist_cycle(const CTUI_WM_WINLIST *wl, int delta, char *out,
+int ctui_wm_winlist_cycle(const CTUI_WM_WINLIST *winlist, int delta, char *out,
                           size_t cap);
 
 /* registers the hub connection and mouse handling; run after

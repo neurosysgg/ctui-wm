@@ -74,12 +74,12 @@ typedef struct {
  * NULL (logged) if threads or the pipe can't be had */
 CTUI_WM_FETCH *ctui_wm_fetch_new(const CTUI_WM_NET_OPS *net, int workers,
                                  const char *cache_dir);
-void ctui_wm_fetch_free(CTUI_WM_FETCH *f);
+void ctui_wm_fetch_free(CTUI_WM_FETCH *fetch);
 
 /* the gap between requests' starts to host ("example.org", "host:port";
  * NULL: every host without a gap of its own), in ms; 0 = none (the
  * default) */
-void ctui_wm_fetch_pace(CTUI_WM_FETCH *f, const char *host, int gap_ms);
+void ctui_wm_fetch_pace(CTUI_WM_FETCH *fetch, const char *host, int gap_ms);
 /* url's host (lower case, with a port if it names one) into out: 0, or
  * -1 if url has none */
 int ctui_wm_fetch_host(const char *url, char *out, size_t cap);
@@ -87,7 +87,7 @@ int ctui_wm_fetch_host(const char *url, char *out, size_t cap);
 /* req queued (copied: nothing of it needs to outlive the call); cache =
  * whether this one goes through the cache (a GET's). Its id (never 0),
  * or 0 without memory */
-unsigned ctui_wm_fetch_get(CTUI_WM_FETCH *f, const CSERVE_HTTP_REQ *req,
+unsigned ctui_wm_fetch_get(CTUI_WM_FETCH *fetch, const CSERVE_HTTP_REQ *req,
                            int cache, void *ctx);
 /* the same, made for party, with cookies (cookies.h, the jar set with
  * ctui_wm_fetch_cookies()): a site (the page's own, for its sheets and
@@ -95,7 +95,7 @@ unsigned ctui_wm_fetch_get(CTUI_WM_FETCH *f, const CSERVE_HTTP_REQ *req,
  * One carrying a cookie, or taking one, isn't answered from the cache nor
  * kept in it. Said as a browser (CTUI_WM_HTTP_BROWSER, Accept-Language),
  * party NULL too: a page's requests; fetch_get()'s say "ctui-wm". */
-unsigned ctui_wm_fetch_as(CTUI_WM_FETCH *f, const CSERVE_HTTP_REQ *req,
+unsigned ctui_wm_fetch_as(CTUI_WM_FETCH *fetch, const CSERVE_HTTP_REQ *req,
                           int cache, const char *party, void *ctx);
 /* a page's request's redirects judged by its ad lists (filter.h) */
 typedef struct CTUI_WM_FILTER CTUI_WM_FILTER;
@@ -109,15 +109,15 @@ typedef struct {
 /* fetch_as(), each redirect asked of judge's lists before it's followed:
  * one they block ends the request there (CTUI_WM_FETCHED.blocked), one
  * they clean ($removeparam) is asked for cleaned. judge NULL: fetch_as() */
-unsigned ctui_wm_fetch_judged(CTUI_WM_FETCH *f, const CSERVE_HTTP_REQ *req,
+unsigned ctui_wm_fetch_judged(CTUI_WM_FETCH *fetch, const CSERVE_HTTP_REQ *req,
                               int cache, const char *party,
                               const CTUI_WM_FETCH_JUDGE *judge, void *ctx);
 /* the cookie jar the requests made with fetch_as() use (taken over: freed,
  * saved, with the fetcher once its last request has finished); set it
  * before the first request */
-void ctui_wm_fetch_cookies(CTUI_WM_FETCH *f, CTUI_WM_COOKIES *jar);
+void ctui_wm_fetch_cookies(CTUI_WM_FETCH *fetch, CTUI_WM_COOKIES *jar);
 /* that jar (NULL: none set): a page's scripts' document.cookie */
-CTUI_WM_COOKIES *ctui_wm_fetch_jar(const CTUI_WM_FETCH *f);
+CTUI_WM_COOKIES *ctui_wm_fetch_jar(const CTUI_WM_FETCH *fetch);
 /* req's body downloaded into the file path (a GET, never cached, paced
  * like the rest): grown in "PATH.part" and renamed to path once whole; a
  * .part left from before (a failure, a cancel) is resumed with a Range
@@ -126,12 +126,13 @@ CTUI_WM_COOKIES *ctui_wm_fetch_jar(const CTUI_WM_FETCH *f);
  * status if it answered something else (nothing written), 0 with err
  * (the .part kept: the net failed, "stopped" by a cancel or the fetcher's
  * end, cut short). Its id, or 0 (file:// URLs aren't downloaded) */
-unsigned ctui_wm_fetch_download(CTUI_WM_FETCH *f, const CSERVE_HTTP_REQ *req,
-                                const char *path, void *ctx);
+unsigned ctui_wm_fetch_download(CTUI_WM_FETCH *fetch,
+                                const CSERVE_HTTP_REQ *req, const char *path,
+                                void *ctx);
 /* a request's bytes of its body so far and its whole size (0 = not known
  * yet: no Content-Length, or not begun) while it's queued or running: 1,
  * else 0. A download counts what a resumed one had already. */
-int ctui_wm_fetch_progress(CTUI_WM_FETCH *f, unsigned id, long long *got,
+int ctui_wm_fetch_progress(CTUI_WM_FETCH *fetch, unsigned id, long long *got,
                            long long *total);
 
 /* run(arg) on the fetcher's work thread (one, in order; started now if
@@ -141,25 +142,25 @@ int ctui_wm_fetch_progress(CTUI_WM_FETCH *f, unsigned id, long long *got,
  * (cancelled, the fetcher freed, fetched_free()) has drop(arg) called
  * (NULL: free()), on whichever thread lets it go. Its id, or 0 (no
  * memory, no thread: arg not taken) */
-unsigned ctui_wm_fetch_work(CTUI_WM_FETCH *f, void (*run)(void *arg),
+unsigned ctui_wm_fetch_work(CTUI_WM_FETCH *fetch, void (*run)(void *arg),
                             void (*drop)(void *arg), void *arg, void *ctx);
 
 /* the request's result never comes back (a running one still runs out;
  * a running download stops at its next piece, its .part kept) */
-void ctui_wm_fetch_cancel(CTUI_WM_FETCH *f, unsigned id);
+void ctui_wm_fetch_cancel(CTUI_WM_FETCH *fetch, unsigned id);
 /* requests queued or running, not yet taken */
-int ctui_wm_fetch_pending(const CTUI_WM_FETCH *f);
+int ctui_wm_fetch_pending(const CTUI_WM_FETCH *fetch);
 
 /* readable while results wait */
-int ctui_wm_fetch_fd(const CTUI_WM_FETCH *f);
+int ctui_wm_fetch_fd(const CTUI_WM_FETCH *fetch);
 /* the next result into out: 1, or 0 if none waits */
-int ctui_wm_fetch_take(CTUI_WM_FETCH *f, CTUI_WM_FETCHED *out);
+int ctui_wm_fetch_take(CTUI_WM_FETCH *fetch, CTUI_WM_FETCHED *out);
 /* request id's result waited for, at most ms (a synchronous
  * XMLHttpRequest's): 1 with it in out (taken: take() won't see it), 0
  * if it didn't come in time (still running), -1 if there's no such
  * request (cancelled, taken). Others that come meanwhile stay for take() */
-int ctui_wm_fetch_wait(CTUI_WM_FETCH *f, unsigned id, int ms,
+int ctui_wm_fetch_wait(CTUI_WM_FETCH *fetch, unsigned id, int ms,
                        CTUI_WM_FETCHED *out);
-void ctui_wm_fetched_free(CTUI_WM_FETCHED *r);
+void ctui_wm_fetched_free(CTUI_WM_FETCHED *fetched);
 
 #endif

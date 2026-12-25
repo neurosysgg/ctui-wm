@@ -61,35 +61,36 @@ struct CTUI_WM_ICONS {
   CTUI_BUF out;
   CTUI_WM_ICONS_FILTER filter; /* fn NULL: none */
   /* called when a lookup has finished */
-  void (*changed)(CTUI_WM_ICONS *ic, void *userdata);
+  void (*changed)(CTUI_WM_ICONS *icons, void *userdata);
   void *userdata;
 };
 
 /* cache under dir (created) */
-void ctui_wm_icons_init(CTUI_WM_ICONS *ic, const char *dir);
+void ctui_wm_icons_init(CTUI_WM_ICONS *icons, const char *dir);
 /* stops a running lookup and forgets everything */
-void ctui_wm_icons_free(CTUI_WM_ICONS *ic);
+void ctui_wm_icons_free(CTUI_WM_ICONS *icons);
 
 /* the PNG for an icon name (theme_path: an item's own icon dir, "" or NULL
  * for none); NULL while it's looked up or if there's none */
-const char *ctui_wm_icons_name(CTUI_WM_ICONS *ic, const char *name,
+const char *ctui_wm_icons_name(CTUI_WM_ICONS *icons, const char *name,
                                const char *theme_path);
 /* the PNG for an app: its .desktop file (app, else cls) or those names */
-const char *ctui_wm_icons_app(CTUI_WM_ICONS *ic, const char *app,
+const char *ctui_wm_icons_app(CTUI_WM_ICONS *icons, const char *app,
                               const char *cls);
 /* no lookup running or waiting: a NULL answer now means there's none */
-int ctui_wm_icons_idle(const CTUI_WM_ICONS *ic);
+int ctui_wm_icons_idle(const CTUI_WM_ICONS *icons);
 
 /* the filter app icons go through from now on (NULL: none); icons
  * filtered before stay on disk, named by their filter */
-void ctui_wm_icons_set_filter(CTUI_WM_ICONS *ic, const CTUI_WM_ICONS_FILTER *f);
+void ctui_wm_icons_set_filter(CTUI_WM_ICONS *icons,
+                              const CTUI_WM_ICONS_FILTER *icons_filter);
 
 /* path (an answer from the calls above) as the filter makes it: a
  * hand-made icon for name first (NULL: none), else the filtered PNG in the
  * cache, made now (once: kept on disk, named by the source's path, size,
  * mtime and the filter); path itself without a filter or if it can't be
  * read. NULL for NULL. */
-const char *ctui_wm_icons_filtered(CTUI_WM_ICONS *ic, const char *path,
+const char *ctui_wm_icons_filtered(CTUI_WM_ICONS *icons, const char *path,
                                    const char *name);
 
 /* where the bigger sibling of a size px icon at path lives: "X.png" ->
@@ -99,17 +100,17 @@ int ctui_wm_icons_big_path(const char *path, int size, char *out, size_t cap);
 
 /* the PNG for w x h RGBA pixels, written at once (named by their hash);
  * NULL if it can't be written */
-const char *ctui_wm_icons_pixmap(CTUI_WM_ICONS *ic, const unsigned char *rgba,
-                                 int w, int h);
+const char *ctui_wm_icons_pixmap(CTUI_WM_ICONS *icons,
+                                 const unsigned char *rgba, int w, int h);
 
 /* the PNG for a PNG file's bytes (a menu entry's icon-data), written as
  * is (named by their hash); NULL if they aren't a PNG or can't be written */
-const char *ctui_wm_icons_png(CTUI_WM_ICONS *ic, const unsigned char *png,
+const char *ctui_wm_icons_png(CTUI_WM_ICONS *icons, const unsigned char *png,
                               size_t len);
 
 /* the supervisor's poll loop: the running lookup's pipe (0 or 1 fds) */
-int ctui_wm_icons_prepare(CTUI_WM_ICONS *ic, struct pollfd *pfds, int cap);
-void ctui_wm_icons_dispatch(CTUI_WM_ICONS *ic, const struct pollfd *pfds,
-                            int n);
+int ctui_wm_icons_prepare(CTUI_WM_ICONS *icons, struct pollfd *pfds, int cap);
+void ctui_wm_icons_dispatch(CTUI_WM_ICONS *icons, const struct pollfd *pfds,
+                            int count);
 
 #endif

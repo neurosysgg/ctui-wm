@@ -20,6 +20,7 @@ static void check_pairs(CTUI_VT *vt) {
     for (int c = 0; c < ctui_vt_cols(vt); c++) {
       uint32_t ch = ctui_vt_cell(vt, r, c)->ch;
       int lead = c > 0 && ctui_cell_width(ctui_vt_cell(vt, r, c - 1)->ch) == 2;
+
       FUZZ_CHECK((ch == CTUI_CELL_CONT) == lead,
                  "a wide glyph and its right half paired at %d,%d", r, c);
     }
@@ -30,20 +31,25 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   if (size < 3) {
     return 0;
   }
-  int rows = 1 + data[0] % 40, cols = 1 + data[1] % 120;
+
+  int rows = 1 + data[0] % 40;
+  int cols = 1 + data[1] % 120;
   size_t piece = 1 + data[2] % 64;
-  const char *s = (const char *)data + 3;
-  size_t n = size - 3;
+  const char *str = (const char *)data + 3;
+  size_t len = size - 3;
 
   CTUI_VT *whole = ctui_vt_new(rows, cols);
   CTUI_VT *pieces = ctui_vt_new(rows, cols);
+
   ctui_vt_answer_kitty_shm(pieces, 1);
-  ctui_vt_feed(whole, s, n);
-  for (size_t i = 0; i < n; i += piece) {
-    ctui_vt_feed(pieces, s + i, n - i < piece ? n - i : piece);
-    size_t nr;
-    ctui_vt_replies(pieces, &nr);
+  ctui_vt_feed(whole, str, len);
+
+  for (size_t i = 0; i < len; i += piece) {
+    ctui_vt_feed(pieces, str + i, len - i < piece ? len - i : piece);
+    size_t new_row;
+    ctui_vt_replies(pieces, &new_row);
   }
+
   for (int r = 0; r < rows; r++) {
     for (int c = 0; c < cols; c++) {
       FUZZ_CHECK(
@@ -52,17 +58,20 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
           c);
     }
   }
+
   check_pairs(whole);
   char *text = ctui_vt_text(whole);
+
   FUZZ_CHECK(text != NULL, "the text made");
   free(text);
   ctui_vt_find(whole, "a");
 
   ctui_vt_resize(whole, 1 + data[1] % 40, 1 + data[0] % 120);
   check_pairs(whole);
-  ctui_vt_feed(whole, s, n);
+  ctui_vt_feed(whole, str, len);
   check_pairs(whole);
   ctui_vt_free(whole);
   ctui_vt_free(pieces);
+
   return 0;
 }

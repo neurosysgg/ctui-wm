@@ -25,15 +25,15 @@ typedef struct {
   int utf8; /* a string has 8-bit bytes: SEARCH CHARSET UTF-8 */
 } CTUI_WM_QUERY;
 
-/* text into q (zeroed here), dates relative to now (a time_t: "2w" is
- * two weeks before it, in local time): 0, or -1 with why in err (q then
+/* text into `query` (zeroed here), dates relative to now (a time_t: "2w" is
+ * two weeks before it, in local time): 0, or -1 with why in err (`query` then
  * empty) */
-int ctui_wm_mail_query_parse(const char *text, long long now, CTUI_WM_QUERY *q,
-                             char *err, size_t err_cap);
-void ctui_wm_mail_query_free(CTUI_WM_QUERY *q);
+int ctui_wm_mail_query_parse(const char *text, long long now,
+                             CTUI_WM_QUERY *query, char *err, size_t err_cap);
+void ctui_wm_mail_query_free(CTUI_WM_QUERY *query);
 
-/* q as one line, strings quoted (literals as {N} followed by the bytes,
+/* `query` as one line, strings quoted (literals as {N} followed by the bytes,
  * the way a log or a test reads it) */
-void ctui_wm_mail_query_text(const CTUI_WM_QUERY *q, CTUI_BUF *out);
+void ctui_wm_mail_query_text(const CTUI_WM_QUERY *query, CTUI_BUF *out);
 
 #endif

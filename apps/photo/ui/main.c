@@ -24,23 +24,27 @@ void ctui_wm_photo_say(PHOTO_UI *ui, const char *fmt, ...) {
 
 const char *ctui_wm_photo_name(PHOTO_UI *ui) {
   if (ui->doc.path[0]) {
-    const char *s = strrchr(ui->doc.path, '/');
-    return s ? s + 1 : ui->doc.path;
+    const char *text = strrchr(ui->doc.path, '/');
+    return text ? text + 1 : ui->doc.path;
   }
+
   snprintf(ui->untitled_name, sizeof ui->untitled_name, "Untitled-%d",
            ui->untitled ? ui->untitled : 1);
   return ui->untitled_name;
 }
 
 void ctui_wm_photo_title_set(PHOTO_UI *ui) {
-  char t[300];
+  char text[300];
   if (ui->have_doc) {
-    snprintf(t, sizeof t, "%s%s - ctui-photo", ctui_wm_photo_name(ui),
+    snprintf(text, sizeof text, "%s%s - ctui-photo", ctui_wm_photo_name(ui),
              ctui_wm_photo_doc_dirty(&ui->doc) ? "*" : "");
-  } else {
-    snprintf(t, sizeof t, "ctui-photo");
   }
-  ctui_wm_appshell_title(t);
+
+  else {
+    snprintf(text, sizeof text, "ctui-photo");
+  }
+
+  ctui_wm_appshell_title(text);
 }
 
 void ctui_wm_photo_set_doc(PHOTO_UI *ui, unsigned char *px, int w, int h,
@@ -49,12 +53,16 @@ void ctui_wm_photo_set_doc(PHOTO_UI *ui, unsigned char *px, int w, int h,
     ctui_wm_photo_doc_free(&ui->doc);
     ctui_wm_photo_pyramid_free(&ui->pyr);
   }
+
   ctui_wm_photo_doc_init(&ui->doc, px, w, h, first, 0);
   if (path) {
     snprintf(ui->doc.path, sizeof ui->doc.path, "%s", path);
-  } else {
+  }
+
+  else {
     ui->untitled++;
   }
+
   ui->have_doc = 1;
   ui->crop = 0;
   ui->over = PHOTO_OVER_NONE;
@@ -64,27 +72,31 @@ void ctui_wm_photo_set_doc(PHOTO_UI *ui, unsigned char *px, int w, int h,
 
 /* a file's bytes, malloc'd: NULL with errno */
 static unsigned char *slurp(const char *path, size_t *len) {
-  FILE *f = fopen(path, "rb");
-  if (!f) {
+  FILE *file = fopen(path, "rb");
+  if (!file) {
     return NULL;
   }
-  struct stat st;
-  if (fstat(fileno(f), &st) != 0 || !S_ISREG(st.st_mode) ||
-      st.st_size > (off_t)2 << 30) {
-    fclose(f);
+
+  struct stat file_info;
+  if (fstat(fileno(file), &file_info) != 0 || !S_ISREG(file_info.st_mode) ||
+      file_info.st_size > (off_t)2 << 30) {
+    fclose(file);
     errno = EFBIG;
     return NULL;
   }
-  unsigned char *b = malloc((size_t)st.st_size + 1);
-  size_t n = b ? fread(b, 1, (size_t)st.st_size, f) : 0;
-  fclose(f);
-  if (!b || n != (size_t)st.st_size) {
-    free(b);
+
+  unsigned char *buf = malloc((size_t)file_info.st_size + 1);
+  size_t got = buf ? fread(buf, 1, (size_t)file_info.st_size, file) : 0;
+
+  fclose(file);
+  if (!buf || got != (size_t)file_info.st_size) {
+    free(buf);
     errno = EIO;
     return NULL;
   }
-  *len = n;
-  return b;
+
+  *len = got;
+  return buf;
 }
 
 /* opening runs on the worker: a 36 MP JPEG takes half a second */
@@ -100,6 +112,7 @@ typedef struct {
 static void open_work(PHOTO_UI *ui, void *arg, const int *cancel) {
   (void)cancel;
   OPEN_JOB *j = arg;
+
   if (ui->ops->decode(j->data, j->len, 0, &j->px, &j->w, &j->h, j->err,
                       sizeof j->err) != 0) {
     j->px = NULL;
@@ -111,10 +124,13 @@ static void open_done(PHOTO_UI *ui, void *arg) {
   if (j->px) {
     ctui_wm_photo_set_doc(ui, j->px, j->w, j->h, j->path, "Open");
     ctui_wm_photo_say(ui, "%s: %d x %d", ctui_wm_photo_name(ui), j->w, j->h);
-  } else {
+  }
+
+  else {
     ctui_wm_photo_dlg_message(ui, "Open", j->err[0] ? j->err : "can't read it",
                               NULL, NULL, NULL, NULL);
   }
+
   free(j->data);
   free(j);
 }
@@ -122,12 +138,15 @@ static void open_done(PHOTO_UI *ui, void *arg) {
 int ctui_wm_photo_open(PHOTO_UI *ui, const char *path) {
   size_t len = 0;
   unsigned char *data = slurp(path, &len);
+
   if (!data) {
-    char t[CTUI_WM_PHOTO_PATH + 64];
-    snprintf(t, sizeof t, "Can't open %s: %s", path, strerror(errno));
-    ctui_wm_photo_dlg_message(ui, "Open", t, NULL, NULL, NULL, NULL);
+    char text[CTUI_WM_PHOTO_PATH + 64];
+    snprintf(text, sizeof text, "Can't open %s: %s", path, strerror(errno));
+    ctui_wm_photo_dlg_message(ui, "Open", text, NULL, NULL, NULL, NULL);
+
     return -1;
   }
+
   const char *kind = ui->ops->kind(data, len);
   if (!kind) {
     free(data);
@@ -135,18 +154,22 @@ int ctui_wm_photo_open(PHOTO_UI *ui, const char *path) {
                               NULL, NULL, NULL, NULL);
     return -1;
   }
+
   if (!strcmp(kind, "raw")) {
     return ctui_wm_photo_raw_file(ui, path, data, len); /* takes data */
   }
+
   OPEN_JOB *j = calloc(1, sizeof *j);
   if (!j) {
     free(data);
     return -1;
   }
+
   snprintf(j->path, sizeof j->path, "%s", path);
   j->data = data;
   j->len = len;
   ctui_wm_photo_say(ui, "Opening %s...", path);
+
   return ctui_wm_photo_job(ui, open_work, open_done, j, 1);
 }
 
@@ -156,15 +179,19 @@ static const char *format_of(const char *path) {
   if (!dot || strchr(dot, '/')) {
     return NULL;
   }
+
   if (!strcasecmp(dot, ".jpg") || !strcasecmp(dot, ".jpeg")) {
     return "jpeg";
   }
+
   if (!strcasecmp(dot, ".png")) {
     return "png";
   }
+
   if (!strcasecmp(dot, ".tif") || !strcasecmp(dot, ".tiff")) {
     return "tiff";
   }
+
   return NULL;
 }
 
@@ -176,67 +203,83 @@ int ctui_wm_photo_save(PHOTO_UI *ui, const char *path, int quality) {
         NULL, NULL, NULL, NULL);
     return -1;
   }
+
   unsigned char *out = NULL;
   size_t len = 0;
   char err[256] = "";
+
   if (ui->ops->encode(ui->doc.px, ui->doc.w, ui->doc.h, fmt, quality, &out,
                       &len, err, sizeof err) != 0) {
     ctui_wm_photo_dlg_message(ui, "Save", err, NULL, NULL, NULL, NULL);
     return -1;
   }
+
   /* beside it, then over it: a failed write leaves the old file */
   char tmp[CTUI_WM_PHOTO_PATH + 16];
   snprintf(tmp, sizeof tmp, "%s.%d~", path, (int)getpid());
-  FILE *f = fopen(tmp, "wb");
-  int ok = f && fwrite(out, 1, len, f) == len;
-  ok = (f ? fclose(f) == 0 : 0) && ok;
+  FILE *file = fopen(tmp, "wb");
+  int ok = file && fwrite(out, 1, len, file) == len;
+
+  ok = (file ? fclose(file) == 0 : 0) && ok;
   free(out);
+
   if (!ok || rename(tmp, path) != 0) {
     unlink(tmp);
-    char t[CTUI_WM_PHOTO_PATH + 64];
-    snprintf(t, sizeof t, "Can't write %s: %s", path, strerror(errno));
-    ctui_wm_photo_dlg_message(ui, "Save", t, NULL, NULL, NULL, NULL);
+    char text[CTUI_WM_PHOTO_PATH + 64];
+
+    snprintf(text, sizeof text, "Can't write %s: %s", path, strerror(errno));
+    ctui_wm_photo_dlg_message(ui, "Save", text, NULL, NULL, NULL, NULL);
     return -1;
   }
+
   snprintf(ui->doc.path, sizeof ui->doc.path, "%s", path);
   ctui_wm_photo_doc_saved(&ui->doc);
   ctui_wm_photo_title_set(ui);
   ctui_wm_photo_say(ui, "Saved %s (%zu KB)", path, len / 1024);
+
   return 0;
 }
 
 /* --- unsaved changes --- */
 
-static void save_then(int b);
+static void save_then(int button);
 
-static void unsaved_answer(PHOTO_UI *ui, int b) {
-  if (b == 0) { /* Save */
+static void unsaved_answer(PHOTO_UI *ui, int button) {
+  if (button == 0) {
+    /* Save */
     const char *fmt = ui->doc.path[0] ? format_of(ui->doc.path) : NULL;
     if (fmt && strcmp(fmt, "jpeg") != 0) {
       if (ctui_wm_photo_save(ui, ui->doc.path, 92) == 0 && ui->then) {
         ui->then(ui);
       }
-    } else {
+    }
+
+    else {
       ctui_wm_photo_act(ui, CTUI_WM_PHOTO_ACT_SAVE_AS, 0);
     }
-  } else if (b == 1 && ui->then) { /* Don't Save */
+  }
+
+  else if (button == 1 && ui->then) {
+    /* Don't Save */
     ui->then(ui);
   }
 }
 
-static void save_then(int b) { (void)b; }
+static void save_then(int button) { (void)button; }
 
 void ctui_wm_photo_unsaved_then(PHOTO_UI *ui, void (*fn)(PHOTO_UI *ui)) {
   if (!ui->have_doc || !ctui_wm_photo_doc_dirty(&ui->doc)) {
     fn(ui);
     return;
   }
+
   ui->then = fn;
-  char t[300];
-  snprintf(t, sizeof t, "Save changes to \"%s\" before closing it?",
+  char text[300];
+
+  snprintf(text, sizeof text, "Save changes to \"%s\" before closing it?",
            ctui_wm_photo_name(ui));
-  ctui_wm_photo_dlg_message(ui, "ctui-photo", t, "Save", "Don't Save", "Cancel",
-                            unsaved_answer);
+  ctui_wm_photo_dlg_message(ui, "ctui-photo", text, "Save", "Don't Save",
+                            "Cancel", unsaved_answer);
   (void)save_then;
 }
 
@@ -247,11 +290,14 @@ static void layout_cb(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   self->x = self->y = 0;
   self->w = comp->cols;
   self->h = comp->rows;
-  int cw, ch;
-  if (ctui_cell_px(&cw, &ch) == 0) {
-    ui->cw = cw;
-    ui->ch = ch;
+  int cell_w;
+  int cell_h;
+
+  if (ctui_cell_px(&cell_w, &cell_h) == 0) {
+    ui->cw = cell_w;
+    ui->ch = cell_h;
   }
+
   if (self == &ui->root) {
     ctui_wm_photo_layout(ui, comp->rows, comp->cols);
     ctui_wm_photo_canvas_resize(ui);
@@ -259,15 +305,16 @@ static void layout_cb(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   }
 }
 
-static int on_resize(CTUI_WIDGET *self, CTUI_EVENT *ev) {
+static int on_resize(CTUI_WIDGET *self, CTUI_EVENT *event) {
   PHOTO_UI *ui = self->widget_data;
-  (void)ev;
+  (void)event;
   ui->chrome_dirty = ui->pic_dirty = 1;
+
   return 1;
 }
 
-static void usage(FILE *f) {
-  fprintf(f,
+static void usage(FILE *file) {
+  fprintf(file,
           "usage: ctui-photo [--config=PATH] [FILE]\n"
           "A photo editor: Photoshop 5's window in the terminal (kitty), "
           "filters and\nadjustments from photocraft, Camera Raw from "
@@ -280,9 +327,11 @@ static void usage(FILE *f) {
 static void ui_init(PHOTO_UI *ui) {
   ui->fitted = ui->edges = 1;
   ui->bg[0] = ui->bg[1] = ui->bg[2] = 255;
+
   for (int i = 0; i < CTUI_WM_PHOTO_PALS; i++) {
     ui->pal[i] = 1;
   }
+
   ui->info_x = ui->info_y = -1;
   ui->chrome_dirty = ui->pic_dirty = 1;
   ui->tool = PHOTO_TOOL_BRUSH;
@@ -298,34 +347,43 @@ static void ui_init(PHOTO_UI *ui) {
 int main(int argc, char **argv) {
   static PHOTO_UI state;
   PHOTO_UI *ui = &state;
+
   ui_init(ui);
   if (ctui_wm_appshell_init(&ui->sh, "photo", &argc, argv) != 0) {
     return 2;
   }
+
   const char *path = NULL;
   for (int i = 1; i < argc; i++) {
-    const char *a = argv[i];
-    if (!strcmp(a, "-h") || !strcmp(a, "--help")) {
+    const char *arg = argv[i];
+    if (!strcmp(arg, "-h") || !strcmp(arg, "--help")) {
       usage(stdout);
       return 0;
     }
-    if ((a[0] == '-' && a[1]) || path) {
+
+    if ((arg[0] == '-' && arg[1]) || path) {
       usage(stderr);
       return 2;
     }
-    path = a;
+
+    path = arg;
   }
+
   char err[512] = "";
-  const CTUI_WM_PLUGIN *p = ctui_wm_plugin_load("photo", NULL, err, sizeof err);
-  if (!p || !p->photo) {
+  const CTUI_WM_PLUGIN *plugin =
+      ctui_wm_plugin_load("photo", NULL, err, sizeof err);
+
+  if (!plugin || !plugin->photo) {
     fprintf(stderr,
             "ctui-photo: its engine, plugins/photo.so, isn't there (%s); "
             "build ctui-wm with ctui-rs (../ctui-rs)\n",
             err[0] ? err : "no photo slot");
     return 1;
   }
-  ui->ops = p->photo;
+
+  ui->ops = plugin->photo;
   char *cat = ui->ops->catalog();
+
   if (!cat ||
       ctui_wm_photo_catalog_parse(&ui->cat, cat, err, sizeof err) != 0 ||
       ctui_wm_photo_menus_build(&ui->menus, &ui->cat) != 0) {
@@ -333,38 +391,48 @@ int main(int argc, char **argv) {
     free(cat);
     return 1;
   }
+
   free(cat);
   /* the look: the config's, else win95's (Photoshop 5 was on 95) */
   if (ui->sh.has_look) {
     ui->look = ui->sh.look;
-  } else {
+  }
+
+  else {
     ctui_look_builtin("win95", &ui->look);
   }
+
   ctui_wm_photo_tools_init(ui);
   ctui_wm_photo_rgb_sync(ui);
 
-  CTUI_GFX_MODE gfx = CTUI_GFX_KITTY;
-  if (ctui_init(E_WRN | E_ERR, &gfx) != 0) {
+  CTUI_GFX_MODE mode = CTUI_GFX_KITTY;
+  if (ctui_init(E_WRN | E_ERR, &mode) != 0) {
     fprintf(stderr, "ctui-photo: can't set up the terminal\n");
     return 1;
   }
-  if (gfx != CTUI_GFX_KITTY) {
+
+  if (mode != CTUI_GFX_KITTY) {
     ctui_shutdown();
     fprintf(stderr, "ctui-photo: needs kitty's graphics (a kitty terminal)\n");
     return 1;
   }
-  int rows, cols;
+
+  int rows;
+  int cols;
   ctui_get_termsize(&rows, &cols);
+
   CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
   ui->root = ctui_widget_make(0, 0, 0, 0, ui, ctui_wm_photo_render, layout_cb);
   ui->gfx_w = ctui_widget_make(0, 0, 0, 0, ui, ctui_wm_photo_render, layout_cb);
   ctui_widget_set_gfx_renderer(&ui->gfx_w, CTUI_GFX_KITTY, ctui_wm_photo_gfx);
   CTUI_WIDGET *widgets[] = {&ui->root, &ui->gfx_w};
+
   if (ctui_app_init(&ui->app, widgets, 2, rows, cols) != 0) {
     ctui_shutdown();
     fprintf(stderr, "ctui-photo: can't set up the app\n");
     return 1;
   }
+
   ctui_wm_appshell_setup(&ui->sh, &ui->app, &ui->root);
   ctui_mouse_enable(CTUI_MOUSE_TRACK_ANY);
   ctui_mouse_pixels_enable();
@@ -376,6 +444,7 @@ int main(int argc, char **argv) {
   ctui_event_register("timer", CTUI_TICK_EVENT, &ui->root, ctui_wm_photo_tick);
   ctui_wm_photo_jobs_init(ui);
   ctui_wm_photo_title_set(ui);
+
   if (path) {
     ctui_wm_photo_open(ui, path);
   }
@@ -389,11 +458,13 @@ int main(int argc, char **argv) {
     ctui_wm_photo_doc_free(&ui->doc);
     ctui_wm_photo_pyramid_free(&ui->pyr);
   }
+
   ctui_wm_photo_images_free(ui);
   ctui_wm_photo_menus_free(&ui->menus);
   ctui_wm_photo_catalog_free(&ui->cat);
   ctui_app_free(&ui->app);
   ctui_screen_free(screen);
   ctui_shutdown();
+
   return 0;
 }

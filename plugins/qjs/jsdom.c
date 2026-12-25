@@ -36,604 +36,684 @@ struct CTUI_WM_SCRIPT {
 };
 
 static long long now_ms(void) {
-  struct timespec t;
-  clock_gettime(CLOCK_MONOTONIC, &t);
-  return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+  struct timespec now;
+  clock_gettime(CLOCK_MONOTONIC, &now);
+  return (long long)now.tv_sec * 1000 + now.tv_nsec / 1000000;
 }
 
-static CTUI_WM_SCRIPT *of(JSContext *cx) { return JS_GetContextOpaque(cx); }
+static CTUI_WM_SCRIPT *of(JSContext *js) { return JS_GetContextOpaque(js); }
 
 /* --- the host's nodes as numbers --- */
 
-static unsigned hash64(CTUI_WM_SCRIPT_NODE n) {
-  n ^= n >> 33;
-  n *= 0xff51afd7ed558ccdULL;
-  n ^= n >> 33;
-  return (unsigned)n;
+static unsigned hash64(CTUI_WM_SCRIPT_NODE node) {
+  node ^= node >> 33;
+  node *= 0xff51afd7ed558ccdULL;
+  node ^= node >> 33;
+
+  return (unsigned)node;
 }
 
-/* the number standing for host node n (0 for none), -1 without memory */
-static int num_of(CTUI_WM_SCRIPT *s, CTUI_WM_SCRIPT_NODE n) {
-  if (!n) {
+/* the number standing for host `node` (0 for none), -1 without memory */
+static int num_of(CTUI_WM_SCRIPT *script, CTUI_WM_SCRIPT_NODE node) {
+  if (!node) {
     return 0;
   }
-  if (s->setcap && s->setcap > 0) {
-    for (unsigned i = hash64(n) & (unsigned)(s->setcap - 1);;
-         i = (i + 1) & (unsigned)(s->setcap - 1)) {
-      int k = s->set[i];
-      if (!k) {
+
+  if (script->setcap && script->setcap > 0) {
+    for (unsigned i = hash64(node) & (unsigned)(script->setcap - 1);;
+         i = (i + 1) & (unsigned)(script->setcap - 1)) {
+      int number = script->set[i];
+      if (!number) {
         break;
       }
-      if (s->nodes[k - 1] == n) {
-        return k;
+
+      if (script->nodes[number - 1] == node) {
+        return number;
       }
     }
   }
+
   /* a new one: the table at most half full */
-  if ((s->nnodes + 1) * 2 > s->setcap) {
-    int cap = s->setcap ? s->setcap * 2 : 256;
+  if ((script->nnodes + 1) * 2 > script->setcap) {
+    int cap = script->setcap ? script->setcap * 2 : 256;
     int *set = calloc((size_t)cap, sizeof *set);
+
     if (!set) {
       return -1;
     }
-    for (int k = 1; k <= s->nnodes; k++) {
-      unsigned i = hash64(s->nodes[k - 1]) & (unsigned)(cap - 1);
+
+    for (int number = 1; number <= script->nnodes; number++) {
+      unsigned i = hash64(script->nodes[number - 1]) & (unsigned)(cap - 1);
       while (set[i]) {
         i = (i + 1) & (unsigned)(cap - 1);
       }
-      set[i] = k;
+
+      set[i] = number;
     }
-    free(s->set);
-    s->set = set;
-    s->setcap = cap;
+
+    free(script->set);
+    script->set = set;
+    script->setcap = cap;
   }
-  if (s->nnodes == s->cap) {
-    int cap = s->cap ? s->cap * 2 : 256;
-    CTUI_WM_SCRIPT_NODE *x = realloc(s->nodes, sizeof *x * (size_t)cap);
+
+  if (script->nnodes == script->cap) {
+    int cap = script->cap ? script->cap * 2 : 256;
+    CTUI_WM_SCRIPT_NODE *x = realloc(script->nodes, sizeof *x * (size_t)cap);
+
     if (!x) {
       return -1;
     }
-    s->nodes = x;
-    s->cap = cap;
+
+    script->nodes = x;
+    script->cap = cap;
   }
-  s->nodes[s->nnodes++] = n;
-  unsigned i = hash64(n) & (unsigned)(s->setcap - 1);
-  while (s->set[i]) {
-    i = (i + 1) & (unsigned)(s->setcap - 1);
+
+  script->nodes[script->nnodes++] = node;
+  unsigned i = hash64(node) & (unsigned)(script->setcap - 1);
+
+  while (script->set[i]) {
+    i = (i + 1) & (unsigned)(script->setcap - 1);
   }
-  s->set[i] = s->nnodes;
-  return s->nnodes;
+
+  script->set[i] = script->nnodes;
+  return script->nnodes;
 }
 
-static JSValue node_val(JSContext *cx, CTUI_WM_SCRIPT_NODE n) {
-  int k = num_of(of(cx), n);
-  return k < 0 ? JS_ThrowOutOfMemory(cx) : JS_NewInt32(cx, k);
+static JSValue node_val(JSContext *js, CTUI_WM_SCRIPT_NODE node) {
+  int number = num_of(of(js), node);
+  return number < 0 ? JS_ThrowOutOfMemory(js) : JS_NewInt32(js, number);
 }
 
 /* argument i as a host node (0 for none or a number not handed out) */
-static CTUI_WM_SCRIPT_NODE node_arg(JSContext *cx, int argc, JSValueConst *argv,
+static CTUI_WM_SCRIPT_NODE node_arg(JSContext *js, int argc, JSValueConst *argv,
                                     int i) {
-  CTUI_WM_SCRIPT *s = of(cx);
-  int32_t k = 0;
-  if (i >= argc || JS_ToInt32(cx, &k, argv[i]) != 0 || k <= 0 ||
-      k > s->nnodes) {
+  CTUI_WM_SCRIPT *script = of(js);
+  int32_t number = 0;
+
+  if (i >= argc || JS_ToInt32(js, &number, argv[i]) != 0 || number <= 0 ||
+      number > script->nnodes) {
     return 0;
   }
-  return s->nodes[k - 1];
+
+  return script->nodes[number - 1];
 }
 
 /* argument i as a string (JS_FreeCString it), NULL for null / undefined */
-static const char *str_arg(JSContext *cx, int argc, JSValueConst *argv, int i) {
+static const char *str_arg(JSContext *js, int argc, JSValueConst *argv, int i) {
   if (i >= argc || JS_IsNull(argv[i]) || JS_IsUndefined(argv[i])) {
     return NULL;
   }
-  return JS_ToCString(cx, argv[i]);
+
+  return JS_ToCString(js, argv[i]);
 }
 
 /* a malloc'd string from the host as a value (NULL: null), freed */
-static JSValue owned_str(JSContext *cx, char *p) {
-  if (!p) {
+static JSValue owned_str(JSContext *js, char *cur) {
+  if (!cur) {
     return JS_NULL;
   }
-  JSValue v = JS_NewString(cx, p);
-  free(p);
-  return v;
+
+  JSValue value = JS_NewString(js, cur);
+  free(cur);
+  return value;
 }
 
-static int int_arg(JSContext *cx, int argc, JSValueConst *argv, int i) {
-  int32_t v = 0;
+static int int_arg(JSContext *js, int argc, JSValueConst *argv, int i) {
+  int32_t value = 0;
   if (i < argc) {
-    JS_ToInt32(cx, &v, argv[i]);
+    JS_ToInt32(js, &value, argv[i]);
   }
-  return v;
+
+  return value;
 }
 
 /* the time a dialog waits for the user doesn't count against the budget */
-static long long pause_begin(CTUI_WM_SCRIPT *s) {
-  (void)s;
+static long long pause_begin(CTUI_WM_SCRIPT *script) {
+  (void)script;
   return now_ms();
 }
-static void pause_end(CTUI_WM_SCRIPT *s, long long at) {
-  if (s->deadline) {
-    s->deadline += now_ms() - at;
+static void pause_end(CTUI_WM_SCRIPT *script, long long at) {
+  if (script->deadline) {
+    script->deadline += now_ms() - at;
   }
 }
 
 /* --- __host --- */
 
-#define H(fn) of(cx)->host.fn
-#define HCTX of(cx)->host.ctx
+#define H(fn) of(js)->host.fn
+#define HCTX of(js)->host.ctx
 
-static JSValue h_doc(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_doc(JSContext *js, JSValueConst this, int argc,
                      JSValueConst *argv) {
   (void)this, (void)argc, (void)argv;
-  return node_val(cx, H(document)(HCTX));
+  return node_val(js, H(document)(HCTX));
 }
 
-static JSValue h_kind(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_kind(JSContext *js, JSValueConst this, int argc,
                       JSValueConst *argv) {
   (void)this;
-  CTUI_WM_SCRIPT_NODE n = node_arg(cx, argc, argv, 0);
-  return JS_NewInt32(cx, n ? H(kind)(HCTX, n) : 0);
+  CTUI_WM_SCRIPT_NODE node = node_arg(js, argc, argv, 0);
+  return JS_NewInt32(js, node ? H(kind)(HCTX, node) : 0);
 }
 
-static JSValue h_name(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_name(JSContext *js, JSValueConst this, int argc,
                       JSValueConst *argv) {
   (void)this;
-  CTUI_WM_SCRIPT_NODE n = node_arg(cx, argc, argv, 0);
-  return n ? owned_str(cx, H(name)(HCTX, n)) : JS_NULL;
+  CTUI_WM_SCRIPT_NODE node = node_arg(js, argc, argv, 0);
+  return node ? owned_str(js, H(name)(HCTX, node)) : JS_NULL;
 }
 
-static JSValue h_by_id(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_by_id(JSContext *js, JSValueConst this, int argc,
                        JSValueConst *argv) {
   (void)this;
-  const char *id = str_arg(cx, argc, argv, 0);
-  CTUI_WM_SCRIPT_NODE n = id ? H(by_id)(HCTX, id) : 0;
-  JS_FreeCString(cx, id);
-  return node_val(cx, n);
+  const char *id = str_arg(js, argc, argv, 0);
+  CTUI_WM_SCRIPT_NODE node = id ? H(by_id)(HCTX, id) : 0;
+
+  JS_FreeCString(js, id);
+  return node_val(js, node);
 }
 
-static JSValue h_query(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_query(JSContext *js, JSValueConst this, int argc,
                        JSValueConst *argv) {
   (void)this;
-  CTUI_WM_SCRIPT_NODE root = node_arg(cx, argc, argv, 0);
-  const char *sel = str_arg(cx, argc, argv, 1);
-  int max = int_arg(cx, argc, argv, 2);
+  CTUI_WM_SCRIPT_NODE root = node_arg(js, argc, argv, 0);
+  const char *sel = str_arg(js, argc, argv, 1);
+  int max = int_arg(js, argc, argv, 2);
   max = max > 0 && max < QJS_QUERY_MAX ? max : QJS_QUERY_MAX;
   CTUI_WM_SCRIPT_NODE *out = malloc(sizeof *out * (size_t)max);
-  int n = root && sel && out ? H(query)(HCTX, root, sel, out, max) : -1;
-  JS_FreeCString(cx, sel);
-  if (n < 0) {
+  int count = root && sel && out ? H(query)(HCTX, root, sel, out, max) : -1;
+
+  JS_FreeCString(js, sel);
+  if (count < 0) {
     free(out);
     return JS_NULL;
   }
-  JSValue a = JS_NewArray(cx);
-  for (int i = 0; i < n; i++) {
-    JS_SetPropertyUint32(cx, a, (uint32_t)i, node_val(cx, out[i]));
+
+  JSValue value = JS_NewArray(js);
+  for (int i = 0; i < count; i++) {
+    JS_SetPropertyUint32(js, value, (uint32_t)i, node_val(js, out[i]));
   }
+
   free(out);
-  return a;
+  return value;
 }
 
-static JSValue h_rel(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_rel(JSContext *js, JSValueConst this, int argc,
                      JSValueConst *argv) {
   (void)this;
-  CTUI_WM_SCRIPT_NODE n = node_arg(cx, argc, argv, 0);
-  return node_val(cx, n ? H(rel)(HCTX, n, int_arg(cx, argc, argv, 1)) : 0);
+  CTUI_WM_SCRIPT_NODE node = node_arg(js, argc, argv, 0);
+  return node_val(js,
+                  node ? H(rel)(HCTX, node, int_arg(js, argc, argv, 1)) : 0);
 }
 
-static JSValue h_attr(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_attr(JSContext *js, JSValueConst this, int argc,
                       JSValueConst *argv) {
   (void)this;
-  CTUI_WM_SCRIPT_NODE n = node_arg(cx, argc, argv, 0);
-  const char *name = str_arg(cx, argc, argv, 1);
-  JSValue v = n && name ? owned_str(cx, H(attr)(HCTX, n, name)) : JS_NULL;
-  JS_FreeCString(cx, name);
-  return v;
+  CTUI_WM_SCRIPT_NODE node = node_arg(js, argc, argv, 0);
+  const char *name = str_arg(js, argc, argv, 1);
+  JSValue value =
+      node && name ? owned_str(js, H(attr)(HCTX, node, name)) : JS_NULL;
+
+  JS_FreeCString(js, name);
+  return value;
 }
 
-static JSValue h_set_attr(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_set_attr(JSContext *js, JSValueConst this, int argc,
                           JSValueConst *argv) {
   (void)this;
-  CTUI_WM_SCRIPT_NODE n = node_arg(cx, argc, argv, 0);
-  const char *name = str_arg(cx, argc, argv, 1);
-  const char *value = str_arg(cx, argc, argv, 2);
-  int ok = n && name && H(set_attr)(HCTX, n, name, value) == 0;
-  JS_FreeCString(cx, name);
-  JS_FreeCString(cx, value);
-  return JS_NewBool(cx, ok);
+  CTUI_WM_SCRIPT_NODE node = node_arg(js, argc, argv, 0);
+  const char *name = str_arg(js, argc, argv, 1);
+  const char *value = str_arg(js, argc, argv, 2);
+  int ok = node && name && H(set_attr)(HCTX, node, name, value) == 0;
+
+  JS_FreeCString(js, name);
+  JS_FreeCString(js, value);
+  return JS_NewBool(js, ok);
 }
 
-static JSValue h_attr_names(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_attr_names(JSContext *js, JSValueConst this, int argc,
                             JSValueConst *argv) {
   (void)this;
-  CTUI_WM_SCRIPT_NODE n = node_arg(cx, argc, argv, 0);
-  char *names = n ? H(attr_names)(HCTX, n) : NULL;
-  JSValue a = JS_NewArray(cx);
-  uint32_t k = 0;
-  for (const char *p = names; p && *p; p += strlen(p) + 1) {
-    JS_SetPropertyUint32(cx, a, k++, JS_NewString(cx, p));
+  CTUI_WM_SCRIPT_NODE node = node_arg(js, argc, argv, 0);
+  char *names = node ? H(attr_names)(HCTX, node) : NULL;
+  JSValue value = JS_NewArray(js);
+  uint32_t count_at = 0;
+
+  for (const char *cur = names; cur && *cur; cur += strlen(cur) + 1) {
+    JS_SetPropertyUint32(js, value, count_at++, JS_NewString(js, cur));
   }
+
   free(names);
-  return a;
+  return value;
 }
 
 /* text / html read (which 0 / 1) */
-static JSValue read_as(JSContext *cx, int argc, JSValueConst *argv, int html) {
-  CTUI_WM_SCRIPT_NODE n = node_arg(cx, argc, argv, 0);
-  if (!n) {
+static JSValue read_as(JSContext *js, int argc, JSValueConst *argv, int html) {
+  CTUI_WM_SCRIPT_NODE node = node_arg(js, argc, argv, 0);
+  if (!node) {
     return JS_NULL;
   }
-  return owned_str(cx, html ? H(html)(HCTX, n) : H(text)(HCTX, n));
+
+  return owned_str(js, html ? H(html)(HCTX, node) : H(text)(HCTX, node));
 }
 
-static JSValue h_text(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_text(JSContext *js, JSValueConst this, int argc,
                       JSValueConst *argv) {
   (void)this;
-  return read_as(cx, argc, argv, 0);
+  return read_as(js, argc, argv, 0);
 }
 
-static JSValue h_html(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_html(JSContext *js, JSValueConst this, int argc,
                       JSValueConst *argv) {
   (void)this;
-  return read_as(cx, argc, argv, 1);
+  return read_as(js, argc, argv, 1);
 }
 
-static JSValue write_as(JSContext *cx, int argc, JSValueConst *argv, int html) {
-  CTUI_WM_SCRIPT_NODE n = node_arg(cx, argc, argv, 0);
-  const char *t = str_arg(cx, argc, argv, 1);
-  int ok = n && (html ? H(set_html)(HCTX, n, t ? t : "")
-                      : H(set_text)(HCTX, n, t ? t : "")) == 0;
-  JS_FreeCString(cx, t);
-  return JS_NewBool(cx, ok);
+static JSValue write_as(JSContext *js, int argc, JSValueConst *argv, int html) {
+  CTUI_WM_SCRIPT_NODE node = node_arg(js, argc, argv, 0);
+  const char *text = str_arg(js, argc, argv, 1);
+  int ok = node && (html ? H(set_html)(HCTX, node, text ? text : "")
+                         : H(set_text)(HCTX, node, text ? text : "")) == 0;
+
+  JS_FreeCString(js, text);
+  return JS_NewBool(js, ok);
 }
 
-static JSValue h_set_text(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_set_text(JSContext *js, JSValueConst this, int argc,
                           JSValueConst *argv) {
   (void)this;
-  return write_as(cx, argc, argv, 0);
+  return write_as(js, argc, argv, 0);
 }
 
-static JSValue h_set_html(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_set_html(JSContext *js, JSValueConst this, int argc,
                           JSValueConst *argv) {
   (void)this;
-  return write_as(cx, argc, argv, 1);
+  return write_as(js, argc, argv, 1);
 }
 
-static JSValue h_create(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_create(JSContext *js, JSValueConst this, int argc,
                         JSValueConst *argv) {
   (void)this;
-  const char *tag = str_arg(cx, argc, argv, 0);
-  CTUI_WM_SCRIPT_NODE n = tag ? H(create)(HCTX, tag) : 0;
-  JS_FreeCString(cx, tag);
-  return node_val(cx, n);
+  const char *tag = str_arg(js, argc, argv, 0);
+  CTUI_WM_SCRIPT_NODE node = tag ? H(create)(HCTX, tag) : 0;
+
+  JS_FreeCString(js, tag);
+  return node_val(js, node);
 }
 
-static JSValue h_create_text(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_create_text(JSContext *js, JSValueConst this, int argc,
                              JSValueConst *argv) {
   (void)this;
-  const char *t = str_arg(cx, argc, argv, 0);
-  CTUI_WM_SCRIPT_NODE n = H(create_text)(HCTX, t ? t : "");
-  JS_FreeCString(cx, t);
-  return node_val(cx, n);
+  const char *text = str_arg(js, argc, argv, 0);
+  CTUI_WM_SCRIPT_NODE node = H(create_text)(HCTX, text ? text : "");
+
+  JS_FreeCString(js, text);
+  return node_val(js, node);
 }
 
-static JSValue h_insert(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_insert(JSContext *js, JSValueConst this, int argc,
                         JSValueConst *argv) {
   (void)this;
-  CTUI_WM_SCRIPT_NODE n = node_arg(cx, argc, argv, 0);
-  CTUI_WM_SCRIPT_NODE p = node_arg(cx, argc, argv, 1);
-  CTUI_WM_SCRIPT_NODE b = node_arg(cx, argc, argv, 2);
-  return JS_NewBool(cx, n && p && H(insert)(HCTX, n, p, b) == 0);
+  CTUI_WM_SCRIPT_NODE node = node_arg(js, argc, argv, 0);
+  CTUI_WM_SCRIPT_NODE script_node = node_arg(js, argc, argv, 1);
+  CTUI_WM_SCRIPT_NODE before_elem = node_arg(js, argc, argv, 2);
+
+  return JS_NewBool(js,
+                    node && script_node &&
+                        H(insert)(HCTX, node, script_node, before_elem) == 0);
 }
 
-static JSValue h_remove(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_remove(JSContext *js, JSValueConst this, int argc,
                         JSValueConst *argv) {
   (void)this;
-  CTUI_WM_SCRIPT_NODE n = node_arg(cx, argc, argv, 0);
-  return JS_NewBool(cx, n && H(remove)(HCTX, n) == 0);
+  CTUI_WM_SCRIPT_NODE node = node_arg(js, argc, argv, 0);
+  return JS_NewBool(js, node && H(remove)(HCTX, node) == 0);
 }
 
-static JSValue h_listen(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_listen(JSContext *js, JSValueConst this, int argc,
                         JSValueConst *argv) {
   (void)this;
-  CTUI_WM_SCRIPT_NODE n = node_arg(cx, argc, argv, 0);
-  const char *type = str_arg(cx, argc, argv, 1);
-  int cookie = int_arg(cx, argc, argv, 2);
-  int ok = n && type && H(listen)(HCTX, n, type, cookie) == 0;
-  JS_FreeCString(cx, type);
-  return JS_NewBool(cx, ok);
+  CTUI_WM_SCRIPT_NODE node = node_arg(js, argc, argv, 0);
+  const char *type = str_arg(js, argc, argv, 1);
+  int cookie = int_arg(js, argc, argv, 2);
+  int ok = node && type && H(listen)(HCTX, node, type, cookie) == 0;
+
+  JS_FreeCString(js, type);
+  return JS_NewBool(js, ok);
 }
 
-static JSValue h_unlisten(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_unlisten(JSContext *js, JSValueConst this, int argc,
                           JSValueConst *argv) {
   (void)this;
-  CTUI_WM_SCRIPT_NODE n = node_arg(cx, argc, argv, 0);
-  const char *type = str_arg(cx, argc, argv, 1);
-  if (n && type) {
-    H(unlisten)(HCTX, n, type, int_arg(cx, argc, argv, 2));
+  CTUI_WM_SCRIPT_NODE node = node_arg(js, argc, argv, 0);
+  const char *type = str_arg(js, argc, argv, 1);
+
+  if (node && type) {
+    H(unlisten)(HCTX, node, type, int_arg(js, argc, argv, 2));
   }
-  JS_FreeCString(cx, type);
+
+  JS_FreeCString(js, type);
   return JS_UNDEFINED;
 }
 
-static JSValue h_set_timer(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_set_timer(JSContext *js, JSValueConst this, int argc,
                            JSValueConst *argv) {
   (void)this;
-  int ms = int_arg(cx, argc, argv, 0);
-  return JS_NewInt32(cx, H(set_timer)(HCTX, ms < 0 ? 0 : ms,
-                                      int_arg(cx, argc, argv, 1),
-                                      int_arg(cx, argc, argv, 2)));
+  int ms = int_arg(js, argc, argv, 0);
+  return JS_NewInt32(js, H(set_timer)(HCTX, ms < 0 ? 0 : ms,
+                                      int_arg(js, argc, argv, 1),
+                                      int_arg(js, argc, argv, 2)));
 }
 
-static JSValue h_clear_timer(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_clear_timer(JSContext *js, JSValueConst this, int argc,
                              JSValueConst *argv) {
   (void)this;
-  H(clear_timer)(HCTX, int_arg(cx, argc, argv, 0));
+  H(clear_timer)(HCTX, int_arg(js, argc, argv, 0));
   return JS_UNDEFINED;
 }
 
-static JSValue h_alert(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_alert(JSContext *js, JSValueConst this, int argc,
                        JSValueConst *argv) {
   (void)this;
-  const char *m = str_arg(cx, argc, argv, 0);
-  long long at = pause_begin(of(cx));
-  H(alert)(HCTX, m ? m : "");
-  pause_end(of(cx), at);
-  JS_FreeCString(cx, m);
+  const char *value = str_arg(js, argc, argv, 0);
+  long long at = pause_begin(of(js));
+
+  H(alert)(HCTX, value ? value : "");
+  pause_end(of(js), at);
+  JS_FreeCString(js, value);
+
   return JS_UNDEFINED;
 }
 
-static JSValue h_confirm(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_confirm(JSContext *js, JSValueConst this, int argc,
                          JSValueConst *argv) {
   (void)this;
-  const char *m = str_arg(cx, argc, argv, 0);
-  long long at = pause_begin(of(cx));
-  int yes = H(confirm)(HCTX, m ? m : "");
-  pause_end(of(cx), at);
-  JS_FreeCString(cx, m);
-  return JS_NewBool(cx, yes);
+  const char *value = str_arg(js, argc, argv, 0);
+  long long at = pause_begin(of(js));
+  int yes = H(confirm)(HCTX, value ? value : "");
+
+  pause_end(of(js), at);
+  JS_FreeCString(js, value);
+  return JS_NewBool(js, yes);
 }
 
-static JSValue h_prompt(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_prompt(JSContext *js, JSValueConst this, int argc,
                         JSValueConst *argv) {
   (void)this;
-  const char *m = str_arg(cx, argc, argv, 0);
-  const char *def = str_arg(cx, argc, argv, 1);
-  long long at = pause_begin(of(cx));
-  char *r = H(prompt)(HCTX, m ? m : "", def ? def : "");
-  pause_end(of(cx), at);
-  JS_FreeCString(cx, m);
-  JS_FreeCString(cx, def);
-  return owned_str(cx, r);
+  const char *value = str_arg(js, argc, argv, 0);
+  const char *def = str_arg(js, argc, argv, 1);
+  long long at = pause_begin(of(js));
+  char *rest = H(prompt)(HCTX, value ? value : "", def ? def : "");
+
+  pause_end(of(js), at);
+  JS_FreeCString(js, value);
+  JS_FreeCString(js, def);
+
+  return owned_str(js, rest);
 }
 
-static JSValue h_store_get(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_store_get(JSContext *js, JSValueConst this, int argc,
                            JSValueConst *argv) {
   (void)this;
-  const char *k = str_arg(cx, argc, argv, 0);
-  JSValue v = k ? owned_str(cx, H(store_get)(HCTX, k)) : JS_NULL;
-  JS_FreeCString(cx, k);
-  return v;
+  const char *value = str_arg(js, argc, argv, 0);
+  JSValue stored_value =
+      value ? owned_str(js, H(store_get)(HCTX, value)) : JS_NULL;
+
+  JS_FreeCString(js, value);
+  return stored_value;
 }
 
-static JSValue h_store_set(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_store_set(JSContext *js, JSValueConst this, int argc,
                            JSValueConst *argv) {
   (void)this;
-  const char *k = str_arg(cx, argc, argv, 0);
-  const char *v = str_arg(cx, argc, argv, 1);
-  if (k) {
-    H(store_set)(HCTX, k, v);
+  const char *value = str_arg(js, argc, argv, 0);
+  const char *text = str_arg(js, argc, argv, 1);
+
+  if (value) {
+    H(store_set)(HCTX, value, text);
   }
-  JS_FreeCString(cx, k);
-  JS_FreeCString(cx, v);
+
+  JS_FreeCString(js, value);
+  JS_FreeCString(js, text);
   return JS_UNDEFINED;
 }
 
-static JSValue h_log(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_log(JSContext *js, JSValueConst this, int argc,
                      JSValueConst *argv) {
   (void)this;
-  const char *m = str_arg(cx, argc, argv, 1);
-  H(log)(HCTX, int_arg(cx, argc, argv, 0), m ? m : "");
-  JS_FreeCString(cx, m);
+  const char *value = str_arg(js, argc, argv, 1);
+
+  H(log)(HCTX, int_arg(js, argc, argv, 0), value ? value : "");
+  JS_FreeCString(js, value);
   return JS_UNDEFINED;
 }
 
-static JSValue h_go(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_go(JSContext *js, JSValueConst this, int argc,
                     JSValueConst *argv) {
   (void)this;
-  const char *u = str_arg(cx, argc, argv, 0);
-  if (u && H(go)) {
-    H(go)(HCTX, u);
+  const char *value = str_arg(js, argc, argv, 0);
+
+  if (value && H(go)) {
+    H(go)(HCTX, value);
   }
-  JS_FreeCString(cx, u);
+
+  JS_FreeCString(js, value);
   return JS_UNDEFINED;
 }
 
-static JSValue h_open(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_open(JSContext *js, JSValueConst this, int argc,
                       JSValueConst *argv) {
   (void)this;
-  const char *u = str_arg(cx, argc, argv, 0);
-  if (u && H(open)) {
-    H(open)(HCTX, u);
-  } else if (u && H(go)) {
-    H(go)(HCTX, u);
+  const char *value = str_arg(js, argc, argv, 0);
+
+  if (value && H(open)) {
+    H(open)(HCTX, value);
   }
-  JS_FreeCString(cx, u);
+
+  else if (value && H(go)) {
+    H(go)(HCTX, value);
+  }
+
+  JS_FreeCString(js, value);
   return JS_UNDEFINED;
 }
 
-static JSValue h_address(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_address(JSContext *js, JSValueConst this, int argc,
                          JSValueConst *argv) {
   (void)this, (void)argc, (void)argv;
-  char *u = H(address) ? H(address)(HCTX) : NULL;
-  JSValue v = JS_NewString(cx, u ? u : "");
-  free(u);
-  return v;
+  char *url = H(address) ? H(address)(HCTX) : NULL;
+  JSValue value = JS_NewString(js, url ? url : "");
+
+  free(url);
+  return value;
 }
 
-static JSValue h_current(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_current(JSContext *js, JSValueConst this, int argc,
                          JSValueConst *argv) {
   (void)this, (void)argc, (void)argv;
-  return node_val(cx, H(current) ? H(current)(HCTX) : 0);
+  return node_val(js, H(current) ? H(current)(HCTX) : 0);
 }
 
 /* request(method, url, headers, body, cookie): 0 sent, -1 refused */
-static JSValue h_request(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_request(JSContext *js, JSValueConst this, int argc,
                          JSValueConst *argv) {
   (void)this;
-  const char *m = str_arg(cx, argc, argv, 0);
-  const char *u = str_arg(cx, argc, argv, 1);
-  const char *h = str_arg(cx, argc, argv, 2);
-  size_t n = 0;
-  const char *b = argc > 3 && JS_IsString(argv[3])
-                      ? JS_ToCStringLen(cx, &n, argv[3])
-                      : NULL;
-  int r = u && H(request)
-              ? H(request)(HCTX, m, u, h, b, n, int_arg(cx, argc, argv, 4))
-              : -1;
-  JS_FreeCString(cx, m);
-  JS_FreeCString(cx, u);
-  JS_FreeCString(cx, h);
-  JS_FreeCString(cx, b);
-  return JS_NewInt32(cx, r);
+  const char *value = str_arg(js, argc, argv, 0);
+  const char *text = str_arg(js, argc, argv, 1);
+  const char *h = str_arg(js, argc, argv, 2);
+  size_t len = 0;
+  const char *buf = argc > 3 && JS_IsString(argv[3])
+                        ? JS_ToCStringLen(js, &len, argv[3])
+                        : NULL;
+  int result = text && H(request) ? H(request)(HCTX, value, text, h, buf, len,
+                                               int_arg(js, argc, argv, 4))
+                                  : -1;
+
+  JS_FreeCString(js, value);
+  JS_FreeCString(js, text);
+  JS_FreeCString(js, h);
+  JS_FreeCString(js, buf);
+
+  return JS_NewInt32(js, result);
 }
 
-static JSValue h_abort(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_abort(JSContext *js, JSValueConst this, int argc,
                        JSValueConst *argv) {
   (void)this;
   if (H(abort)) {
-    H(abort)(HCTX, int_arg(cx, argc, argv, 0));
+    H(abort)(HCTX, int_arg(js, argc, argv, 0));
   }
+
   return JS_UNDEFINED;
 }
 
-static JSValue h_cookie_get(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_cookie_get(JSContext *js, JSValueConst this, int argc,
                             JSValueConst *argv) {
   (void)this, (void)argc, (void)argv;
-  char *c = H(cookie_get) ? H(cookie_get)(HCTX) : NULL;
-  JSValue v = JS_NewString(cx, c ? c : "");
-  free(c);
-  return v;
+  char *cur = H(cookie_get) ? H(cookie_get)(HCTX) : NULL;
+  JSValue value = JS_NewString(js, cur ? cur : "");
+
+  free(cur);
+  return value;
 }
 
-static JSValue h_cookie_set(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_cookie_set(JSContext *js, JSValueConst this, int argc,
                             JSValueConst *argv) {
   (void)this;
-  const char *v = str_arg(cx, argc, argv, 0);
-  if (v && H(cookie_set)) {
-    H(cookie_set)(HCTX, v);
+  const char *value = str_arg(js, argc, argv, 0);
+
+  if (value && H(cookie_set)) {
+    H(cookie_set)(HCTX, value);
   }
-  JS_FreeCString(cx, v);
+
+  JS_FreeCString(js, value);
   return JS_UNDEFINED;
 }
 
-static JSValue h_set_address(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_set_address(JSContext *js, JSValueConst this, int argc,
                              JSValueConst *argv) {
   (void)this;
-  const char *u = str_arg(cx, argc, argv, 0);
-  int r = u && H(set_address) ? H(set_address)(HCTX, u) : -1;
-  JS_FreeCString(cx, u);
-  return JS_NewInt32(cx, r);
+  const char *value = str_arg(js, argc, argv, 0);
+  int result = value && H(set_address) ? H(set_address)(HCTX, value) : -1;
+
+  JS_FreeCString(js, value);
+  return JS_NewInt32(js, result);
 }
 
-static JSValue h_viewport(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_viewport(JSContext *js, JSValueConst this, int argc,
                           JSValueConst *argv) {
   (void)this, (void)argc, (void)argv;
-  int w = 640, h = 400;
+  int w = 640;
+  int h = 400;
+
   if (H(viewport)) {
     H(viewport)(HCTX, &w, &h);
   }
-  JSValue a = JS_NewArray(cx);
-  JS_SetPropertyUint32(cx, a, 0, JS_NewInt32(cx, w));
-  JS_SetPropertyUint32(cx, a, 1, JS_NewInt32(cx, h));
-  return a;
+
+  JSValue value = JS_NewArray(js);
+  JS_SetPropertyUint32(js, value, 0, JS_NewInt32(js, w));
+  JS_SetPropertyUint32(js, value, 1, JS_NewInt32(js, h));
+
+  return value;
 }
 
-static JSValue h_media(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_media(JSContext *js, JSValueConst this, int argc,
                        JSValueConst *argv) {
   (void)this;
-  const char *q = str_arg(cx, argc, argv, 0);
-  int r = q && H(media) ? H(media)(HCTX, q) : 0;
-  JS_FreeCString(cx, q);
-  return JS_NewBool(cx, r);
+  const char *value = str_arg(js, argc, argv, 0);
+  int result = value && H(media) ? H(media)(HCTX, value) : 0;
+
+  JS_FreeCString(js, value);
+  return JS_NewBool(js, result);
 }
 
-static JSValue h_computed(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_computed(JSContext *js, JSValueConst this, int argc,
                           JSValueConst *argv) {
   (void)this;
-  CTUI_WM_SCRIPT_NODE n = node_arg(cx, argc, argv, 0);
-  return n && H(computed) ? owned_str(cx, H(computed)(HCTX, n)) : JS_NULL;
+  CTUI_WM_SCRIPT_NODE node = node_arg(js, argc, argv, 0);
+  return node && H(computed) ? owned_str(js, H(computed)(HCTX, node)) : JS_NULL;
 }
 
-static JSValue h_copy(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_copy(JSContext *js, JSValueConst this, int argc,
                       JSValueConst *argv) {
   (void)this;
-  const char *t = str_arg(cx, argc, argv, 0);
-  int r = t && H(copy) ? H(copy)(HCTX, t) : -1;
-  JS_FreeCString(cx, t);
-  return JS_NewInt32(cx, r);
+  const char *text = str_arg(js, argc, argv, 0);
+  int result = text && H(copy) ? H(copy)(HCTX, text) : -1;
+
+  JS_FreeCString(js, text);
+  return JS_NewInt32(js, result);
 }
 
 /* a synchronous request's wait: the app's time, not the script's */
-static JSValue h_wait(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_wait(JSContext *js, JSValueConst this, int argc,
                       JSValueConst *argv) {
   (void)this;
   if (!H(wait)) {
-    return JS_NewInt32(cx, -1);
+    return JS_NewInt32(js, -1);
   }
-  long long at = pause_begin(of(cx));
-  int r = H(wait)(HCTX, int_arg(cx, argc, argv, 0), int_arg(cx, argc, argv, 1));
-  pause_end(of(cx), at);
-  return JS_NewInt32(cx, r);
+
+  long long at = pause_begin(of(js));
+  int result =
+      H(wait)(HCTX, int_arg(js, argc, argv, 0), int_arg(js, argc, argv, 1));
+
+  pause_end(of(js), at);
+  return JS_NewInt32(js, result);
 }
 
-static JSValue h_post(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_post(JSContext *js, JSValueConst this, int argc,
                       JSValueConst *argv) {
   (void)this;
-  const char *u = str_arg(cx, argc, argv, 0);
-  const char *t = str_arg(cx, argc, argv, 1);
-  size_t n = 0;
-  const char *b = argc > 2 && JS_IsString(argv[2])
-                      ? JS_ToCStringLen(cx, &n, argv[2])
-                      : NULL;
-  if (u && H(post)) {
-    H(post)(HCTX, u, t, b ? b : "", b ? n : 0);
+  const char *value = str_arg(js, argc, argv, 0);
+  const char *text = str_arg(js, argc, argv, 1);
+  size_t len = 0;
+  const char *buf = argc > 2 && JS_IsString(argv[2])
+                        ? JS_ToCStringLen(js, &len, argv[2])
+                        : NULL;
+
+  if (value && H(post)) {
+    H(post)(HCTX, value, text, buf ? buf : "", buf ? len : 0);
   }
-  JS_FreeCString(cx, u);
-  JS_FreeCString(cx, t);
-  JS_FreeCString(cx, b);
+
+  JS_FreeCString(js, value);
+  JS_FreeCString(js, text);
+  JS_FreeCString(js, buf);
+
   return JS_UNDEFINED;
 }
 
-static JSValue h_history(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_history(JSContext *js, JSValueConst this, int argc,
                          JSValueConst *argv) {
   (void)this;
   if (H(history)) {
-    H(history)(HCTX, int_arg(cx, argc, argv, 0));
+    H(history)(HCTX, int_arg(js, argc, argv, 0));
   }
+
   return JS_UNDEFINED;
 }
 
 /* load(node, src, cookie): 0 on its way, -1 refused */
-static JSValue h_load(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_load(JSContext *js, JSValueConst this, int argc,
                       JSValueConst *argv) {
   (void)this;
-  CTUI_WM_SCRIPT_NODE n = node_arg(cx, argc, argv, 0);
-  const char *u = str_arg(cx, argc, argv, 1);
-  int r =
-      n && u && H(load) ? H(load)(HCTX, n, u, int_arg(cx, argc, argv, 2)) : -1;
-  JS_FreeCString(cx, u);
-  return JS_NewInt32(cx, r);
+  CTUI_WM_SCRIPT_NODE node = node_arg(js, argc, argv, 0);
+  const char *value = str_arg(js, argc, argv, 1);
+  int result = node && value && H(load)
+                   ? H(load)(HCTX, node, value, int_arg(js, argc, argv, 2))
+                   : -1;
+
+  JS_FreeCString(js, value);
+  return JS_NewInt32(js, result);
 }
 
-static JSValue h_focus(JSContext *cx, JSValueConst this, int argc,
+static JSValue h_focus(JSContext *js, JSValueConst this, int argc,
                        JSValueConst *argv) {
   (void)this;
-  CTUI_WM_SCRIPT_NODE n = node_arg(cx, argc, argv, 0);
-  if (n && H(focus)) {
-    H(focus)(HCTX, n);
+  CTUI_WM_SCRIPT_NODE node = node_arg(js, argc, argv, 0);
+
+  if (node && H(focus)) {
+    H(focus)(HCTX, node);
   }
+
   return JS_UNDEFINED;
 }
 
@@ -689,78 +769,92 @@ static const JSCFunctionListEntry HOST[] = {
 
 /* --- running code --- */
 
-static int interrupt(JSContext *cx, void *opaque) {
-  (void)cx;
-  CTUI_WM_SCRIPT *s = opaque;
-  if (s->deadline && now_ms() > s->deadline) {
-    s->stopped = 1;
+static int interrupt(JSContext *js, void *opaque) {
+  (void)js;
+  CTUI_WM_SCRIPT *script = opaque;
+
+  if (script->deadline && now_ms() > script->deadline) {
+    script->stopped = 1;
     return 1;
   }
+
   return 0;
 }
 
 /* the exception pending, told to the host as an error (name: where) */
-static void report(CTUI_WM_SCRIPT *s, const char *name) {
-  JSValue e = JS_GetException(s->cx);
-  const char *msg = JS_ToCString(s->cx, e);
-  JSValue st =
-      JS_IsObject(e) ? JS_GetPropertyStr(s->cx, e, "stack") : JS_UNDEFINED;
-  const char *stack = JS_IsUndefined(st) ? NULL : JS_ToCString(s->cx, st);
+static void report(CTUI_WM_SCRIPT *script, const char *name) {
+  JSValue value = JS_GetException(script->cx);
+  const char *msg = JS_ToCString(script->cx, value);
+  JSValue stack_at = JS_IsObject(value)
+                         ? JS_GetPropertyStr(script->cx, value, "stack")
+                         : JS_UNDEFINED;
+  const char *stack =
+      JS_IsUndefined(stack_at) ? NULL : JS_ToCString(script->cx, stack_at);
   char buf[1024];
-  if (s->stopped) {
+
+  if (script->stopped) {
     snprintf(buf, sizeof buf, "%s: stopped after %d ms (too long)", name,
-             s->budget_ms);
-  } else {
+             script->budget_ms);
+  }
+
+  else {
     snprintf(buf, sizeof buf, "%s: %s%s%s", name, msg ? msg : "an error",
              stack && *stack ? "\n" : "", stack ? stack : "");
   }
-  s->host.log(s->host.ctx, CTUI_WM_SCRIPT_ERROR, buf);
-  JS_FreeCString(s->cx, msg);
-  JS_FreeCString(s->cx, stack);
-  JS_FreeValue(s->cx, st);
-  JS_FreeValue(s->cx, e);
+
+  script->host.log(script->host.ctx, CTUI_WM_SCRIPT_ERROR, buf);
+  JS_FreeCString(script->cx, msg);
+  JS_FreeCString(script->cx, stack);
+  JS_FreeValue(script->cx, stack_at);
+  JS_FreeValue(script->cx, value);
 }
 
 /* code about to run: the budget starts (an outer run's goes on) */
-static void enter(CTUI_WM_SCRIPT *s) {
-  if (s->depth++ == 0) {
-    s->stopped = 0;
-    s->deadline = now_ms() + s->budget_ms;
+static void enter(CTUI_WM_SCRIPT *script) {
+  if (script->depth++ == 0) {
+    script->stopped = 0;
+    script->deadline = now_ms() + script->budget_ms;
   }
 }
 
 /* code done: the promises it settled run too, within the same budget */
-static void leave(CTUI_WM_SCRIPT *s) {
-  if (s->depth == 1) {
+static void leave(CTUI_WM_SCRIPT *script) {
+  if (script->depth == 1) {
     JSContext *pcx;
-    int r;
-    while ((r = JS_ExecutePendingJob(s->rt, &pcx)) != 0) {
-      if (r < 0) {
-        report(s, "a promise");
-        if (s->stopped) {
+    int job_result;
+
+    while ((job_result = JS_ExecutePendingJob(script->rt, &pcx)) != 0) {
+      if (job_result < 0) {
+        report(script, "a promise");
+        if (script->stopped) {
           break;
         }
       }
     }
-    s->deadline = 0;
+
+    script->deadline = 0;
   }
-  s->depth--;
+
+  script->depth--;
 }
 
 /* a global function prelude.js defines, called with argv: its value
  * (JS_FreeValue it), JS_EXCEPTION reported */
-static JSValue call(CTUI_WM_SCRIPT *s, const char *fn, int argc,
+static JSValue call(CTUI_WM_SCRIPT *script, const char *fn, int argc,
                     JSValueConst *argv) {
-  JSValue g = JS_GetGlobalObject(s->cx);
-  JSValue f = JS_GetPropertyStr(s->cx, g, fn);
-  JSValue r =
-      JS_IsFunction(s->cx, f) ? JS_Call(s->cx, f, g, argc, argv) : JS_UNDEFINED;
-  if (JS_IsException(r)) {
-    report(s, fn);
+  JSValue value = JS_GetGlobalObject(script->cx);
+  JSValue callee = JS_GetPropertyStr(script->cx, value, fn);
+  JSValue returned = JS_IsFunction(script->cx, callee)
+                         ? JS_Call(script->cx, callee, value, argc, argv)
+                         : JS_UNDEFINED;
+
+  if (JS_IsException(returned)) {
+    report(script, fn);
   }
-  JS_FreeValue(s->cx, f);
-  JS_FreeValue(s->cx, g);
-  return r;
+
+  JS_FreeValue(script->cx, callee);
+  JS_FreeValue(script->cx, value);
+  return returned;
 }
 
 static const char PRELUDE[] =
@@ -769,156 +863,180 @@ static const char PRELUDE[] =
 
 CTUI_WM_SCRIPT *ctui_wm_qjs_open(const CTUI_WM_SCRIPT_HOST *host,
                                  int budget_ms) {
-  CTUI_WM_SCRIPT *s = calloc(1, sizeof *s);
-  if (!s) {
+  CTUI_WM_SCRIPT *script = calloc(1, sizeof *script);
+  if (!script) {
     return NULL;
   }
-  s->host = *host;
-  s->budget_ms = budget_ms > 0 ? budget_ms : 1000;
-  s->rt = JS_NewRuntime();
-  s->cx = s->rt ? JS_NewContext(s->rt) : NULL;
-  if (!s->cx) {
-    ctui_wm_qjs_close(s);
+
+  script->host = *host;
+  script->budget_ms = budget_ms > 0 ? budget_ms : 1000;
+  script->rt = JS_NewRuntime();
+  script->cx = script->rt ? JS_NewContext(script->rt) : NULL;
+
+  if (!script->cx) {
+    ctui_wm_qjs_close(script);
     return NULL;
   }
-  JS_SetMemoryLimit(s->rt, QJS_MEMORY);
-  JS_SetMaxStackSize(s->rt, QJS_STACK);
-  JS_SetInterruptHandler(s->rt, interrupt, s);
-  JS_SetContextOpaque(s->cx, s);
-  JSValue g = JS_GetGlobalObject(s->cx);
-  JSValue h = JS_NewObject(s->cx);
-  JS_SetPropertyFunctionList(s->cx, h, HOST, sizeof HOST / sizeof *HOST);
-  JS_SetPropertyStr(s->cx, g, "__host", h);
-  JS_FreeValue(s->cx, g);
-  if (ctui_wm_qjs_run(s, PRELUDE, sizeof PRELUDE - 1, "prelude.js") != 0) {
-    ctui_wm_qjs_close(s);
+
+  JS_SetMemoryLimit(script->rt, QJS_MEMORY);
+  JS_SetMaxStackSize(script->rt, QJS_STACK);
+  JS_SetInterruptHandler(script->rt, interrupt, script);
+  JS_SetContextOpaque(script->cx, script);
+  JSValue value = JS_GetGlobalObject(script->cx);
+  JSValue h = JS_NewObject(script->cx);
+
+  JS_SetPropertyFunctionList(script->cx, h, HOST, sizeof HOST / sizeof *HOST);
+  JS_SetPropertyStr(script->cx, value, "__host", h);
+  JS_FreeValue(script->cx, value);
+
+  if (ctui_wm_qjs_run(script, PRELUDE, sizeof PRELUDE - 1, "prelude.js") != 0) {
+    ctui_wm_qjs_close(script);
     return NULL;
   }
-  return s;
+
+  return script;
 }
 
-int ctui_wm_qjs_run(CTUI_WM_SCRIPT *s, const char *src, size_t n,
+int ctui_wm_qjs_run(CTUI_WM_SCRIPT *script, const char *src, size_t len,
                     const char *name) {
   /* the engine wants its input NUL-terminated */
-  char *copy = malloc(n + 1);
+  char *copy = malloc(len + 1);
   if (!copy) {
     return -1;
   }
-  memcpy(copy, src, n);
-  copy[n] = '\0';
-  enter(s);
-  JSValue r =
-      JS_Eval(s->cx, copy, n, name ? name : "<script>", JS_EVAL_TYPE_GLOBAL);
+
+  memcpy(copy, src, len);
+  copy[len] = '\0';
+  enter(script);
+  JSValue value = JS_Eval(script->cx, copy, len, name ? name : "<script>",
+                          JS_EVAL_TYPE_GLOBAL);
   free(copy);
   int rc = 0;
-  if (JS_IsException(r)) {
-    report(s, name ? name : "<script>");
+
+  if (JS_IsException(value)) {
+    report(script, name ? name : "<script>");
     rc = -1;
   }
-  JS_FreeValue(s->cx, r);
-  leave(s);
+
+  JS_FreeValue(script->cx, value);
+  leave(script);
   return rc;
 }
 
-int ctui_wm_qjs_hear(CTUI_WM_SCRIPT *s, int cookie, const char *type,
+int ctui_wm_qjs_hear(CTUI_WM_SCRIPT *script, int cookie, const char *type,
                      CTUI_WM_SCRIPT_NODE target, CTUI_WM_SCRIPT_NODE current,
                      const char *key) {
-  enter(s);
-  JSValue argv[5] = {JS_NewInt32(s->cx, cookie), JS_NewString(s->cx, type),
-                     node_val(s->cx, target), node_val(s->cx, current),
-                     key ? JS_NewString(s->cx, key) : JS_NULL};
-  JSValue r = call(s, "__hear", 5, argv);
+  enter(script);
+  JSValue argv[5] = {
+      JS_NewInt32(script->cx, cookie), JS_NewString(script->cx, type),
+      node_val(script->cx, target), node_val(script->cx, current),
+      key ? JS_NewString(script->cx, key) : JS_NULL};
+  JSValue value = call(script, "__hear", 5, argv);
   int32_t out = 0;
-  if (!JS_IsException(r)) {
-    JS_ToInt32(s->cx, &out, r);
+
+  if (!JS_IsException(value)) {
+    JS_ToInt32(script->cx, &out, value);
   }
-  JS_FreeValue(s->cx, r);
+
+  JS_FreeValue(script->cx, value);
   for (int i = 0; i < 5; i++) {
-    JS_FreeValue(s->cx, argv[i]);
+    JS_FreeValue(script->cx, argv[i]);
   }
-  leave(s);
+
+  leave(script);
   return out & (CTUI_WM_SCRIPT_CANCEL | CTUI_WM_SCRIPT_STOP);
 }
 
-int ctui_wm_qjs_hear_ev(CTUI_WM_SCRIPT *s, int cookie,
-                        const CTUI_WM_SCRIPT_EVENT *ev) {
-  enter(s);
-  JSValue argv[10] = {JS_NewInt32(s->cx, cookie),
-                      JS_NewString(s->cx, ev->type),
-                      node_val(s->cx, ev->target),
-                      node_val(s->cx, ev->current),
-                      ev->key ? JS_NewString(s->cx, ev->key) : JS_NULL,
-                      JS_NewInt32(s->cx, (int32_t)ev->mods),
-                      JS_NewInt32(s->cx, ev->button),
-                      JS_NewInt32(s->cx, ev->x),
-                      JS_NewInt32(s->cx, ev->y),
-                      JS_NewUint32(s->cx, ev->serial)};
-  JSValue r = call(s, "__hear", 10, argv);
+int ctui_wm_qjs_hear_ev(CTUI_WM_SCRIPT *script, int cookie,
+                        const CTUI_WM_SCRIPT_EVENT *event) {
+  enter(script);
+  JSValue argv[10] = {JS_NewInt32(script->cx, cookie),
+                      JS_NewString(script->cx, event->type),
+                      node_val(script->cx, event->target),
+                      node_val(script->cx, event->current),
+                      event->key ? JS_NewString(script->cx, event->key)
+                                 : JS_NULL,
+                      JS_NewInt32(script->cx, (int32_t)event->mods),
+                      JS_NewInt32(script->cx, event->button),
+                      JS_NewInt32(script->cx, event->x),
+                      JS_NewInt32(script->cx, event->y),
+                      JS_NewUint32(script->cx, event->serial)};
+  JSValue value = call(script, "__hear", 10, argv);
   int32_t out = 0;
-  if (!JS_IsException(r)) {
-    JS_ToInt32(s->cx, &out, r);
+
+  if (!JS_IsException(value)) {
+    JS_ToInt32(script->cx, &out, value);
   }
-  JS_FreeValue(s->cx, r);
+
+  JS_FreeValue(script->cx, value);
   for (int i = 0; i < 10; i++) {
-    JS_FreeValue(s->cx, argv[i]);
+    JS_FreeValue(script->cx, argv[i]);
   }
-  leave(s);
+
+  leave(script);
   return out & (CTUI_WM_SCRIPT_CANCEL | CTUI_WM_SCRIPT_STOP);
 }
 
-void ctui_wm_qjs_timer(CTUI_WM_SCRIPT *s, int cookie) {
-  enter(s);
-  JSValue c = JS_NewInt32(s->cx, cookie);
-  JS_FreeValue(s->cx, call(s, "__timer", 1, &c));
-  leave(s);
+void ctui_wm_qjs_timer(CTUI_WM_SCRIPT *script, int cookie) {
+  enter(script);
+  JSValue value = JS_NewInt32(script->cx, cookie);
+
+  JS_FreeValue(script->cx, call(script, "__timer", 1, &value));
+  leave(script);
 }
 
-void ctui_wm_qjs_reply(CTUI_WM_SCRIPT *s, int cookie,
-                       const CTUI_WM_SCRIPT_REPLY *r) {
-  enter(s);
-  JSValue argv[7] = {JS_NewInt32(s->cx, cookie),
-                     JS_NewInt32(s->cx, r->status),
-                     JS_NewString(s->cx, r->type ? r->type : ""),
-                     JS_NewStringLen(s->cx, r->body ? r->body : "", r->n),
-                     JS_NewString(s->cx, r->url ? r->url : ""),
-                     JS_NewString(s->cx, r->err ? r->err : ""),
-                     r->headers ? JS_NewString(s->cx, r->headers) : JS_NULL};
-  JS_FreeValue(s->cx, call(s, "__answer", 7, argv));
+void ctui_wm_qjs_reply(CTUI_WM_SCRIPT *script, int cookie,
+                       const CTUI_WM_SCRIPT_REPLY *reply) {
+  enter(script);
+  JSValue argv[7] = {
+      JS_NewInt32(script->cx, cookie),
+      JS_NewInt32(script->cx, reply->status),
+      JS_NewString(script->cx, reply->type ? reply->type : ""),
+      JS_NewStringLen(script->cx, reply->body ? reply->body : "", reply->n),
+      JS_NewString(script->cx, reply->url ? reply->url : ""),
+      JS_NewString(script->cx, reply->err ? reply->err : ""),
+      reply->headers ? JS_NewString(script->cx, reply->headers) : JS_NULL};
+
+  JS_FreeValue(script->cx, call(script, "__answer", 7, argv));
   for (int i = 0; i < 7; i++) {
-    JS_FreeValue(s->cx, argv[i]);
+    JS_FreeValue(script->cx, argv[i]);
   }
-  leave(s);
+
+  leave(script);
 }
 
-void ctui_wm_qjs_answer(CTUI_WM_SCRIPT *s, int cookie, int status,
-                        const char *type, const char *body, size_t n,
+void ctui_wm_qjs_answer(CTUI_WM_SCRIPT *script, int cookie, int status,
+                        const char *type, const char *body, size_t len,
                         const char *url, const char *err) {
-  CTUI_WM_SCRIPT_REPLY r = {.status = status,
-                            .type = type,
-                            .body = body,
-                            .n = n,
-                            .url = url,
-                            .err = err};
-  ctui_wm_qjs_reply(s, cookie, &r);
+  CTUI_WM_SCRIPT_REPLY reply = {.status = status,
+                                .type = type,
+                                .body = body,
+                                .n = len,
+                                .url = url,
+                                .err = err};
+  ctui_wm_qjs_reply(script, cookie, &reply);
 }
 
-void ctui_wm_qjs_close(CTUI_WM_SCRIPT *s) {
-  if (!s) {
+void ctui_wm_qjs_close(CTUI_WM_SCRIPT *script) {
+  if (!script) {
     return;
   }
-  if (s->cx) {
-    JS_FreeContext(s->cx);
+
+  if (script->cx) {
+    JS_FreeContext(script->cx);
   }
-  if (s->rt) {
-    JS_FreeRuntime(s->rt);
+
+  if (script->rt) {
+    JS_FreeRuntime(script->rt);
   }
-  free(s->nodes);
-  free(s->set);
-  free(s);
+
+  free(script->nodes);
+  free(script->set);
+  free(script);
 }
 
-size_t ctui_wm_qjs_memory(CTUI_WM_SCRIPT *s) {
-  JSMemoryUsage m;
-  JS_ComputeMemoryUsage(s->rt, &m);
-  return m.malloc_size > 0 ? (size_t)m.malloc_size : 0;
+size_t ctui_wm_qjs_memory(CTUI_WM_SCRIPT *script) {
+  JSMemoryUsage usage;
+  JS_ComputeMemoryUsage(script->rt, &usage);
+  return usage.malloc_size > 0 ? (size_t)usage.malloc_size : 0;
 }

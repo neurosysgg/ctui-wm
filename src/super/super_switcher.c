@@ -13,118 +13,145 @@
 #define SWITCHER_DELAY_MS 120
 #define SWITCHER_MAX_LINES 12
 
-static void clear_ids(SUPER *sv) {
-  for (int i = 0; i < sv->sw.count; i++) {
-    free(sv->sw.ids[i]);
+static void clear_ids(SUPER *super) {
+  for (int i = 0; i < super->sw.count; i++) {
+    free(super->sw.ids[i]);
   }
-  free(sv->sw.ids);
-  sv->sw.ids = NULL;
-  sv->sw.count = 0;
+
+  free(super->sw.ids);
+  super->sw.ids = NULL;
+  super->sw.count = 0;
 }
 
-static void take_ids(SUPER *sv, const CTUI_JSON *ids) {
+static void take_ids(SUPER *super, const CTUI_JSON *ids) {
   if (!ids || ids->type != CTUI_JSON_ARRAY) {
     return;
   }
-  clear_ids(sv);
-  sv->sw.ids =
-      calloc((size_t)(ids->count ? ids->count : 1), sizeof *sv->sw.ids);
+
+  clear_ids(super);
+  super->sw.ids =
+      calloc((size_t)(ids->count ? ids->count : 1), sizeof *super->sw.ids);
+
   for (int i = 0; i < ids->count; i++) {
     const char *id = ctui_json_str(&ids->items[i], NULL);
     if (id) {
-      sv->sw.ids[sv->sw.count++] = strdup(id);
+      super->sw.ids[super->sw.count++] = strdup(id);
     }
   }
 }
 
 /* the list to the popup (client), or to every one (-1) */
-void ctui_wm_super_switcher_send(SUPER *sv, int client) {
-  if (!sv->sw.since) {
+void ctui_wm_super_switcher_send(SUPER *super, int client) {
+  if (!super->sw.since) {
     return;
   }
-  ctui_wm_super_windows_icons(sv);
-  const char *sel = sv->sw.sel >= 0 && sv->sw.sel < sv->sw.count
-                        ? sv->sw.ids[sv->sw.sel]
+
+  ctui_wm_super_windows_icons(super);
+  const char *sel = super->sw.sel >= 0 && super->sw.sel < super->sw.count
+                        ? super->sw.ids[super->sw.sel]
                         : "";
-  CTUI_BUF b = {0};
-  ctui_wm_windows_json_pick(&sv->windows, sv->sw.ids, sv->sw.count, sel, &b);
+  CTUI_BUF buf = {0};
+
+  ctui_wm_windows_json_pick(&super->windows, super->sw.ids, super->sw.count,
+                            sel, &buf);
   if (client < 0) {
-    ctui_wm_hub_broadcast(sv->hub, "switcher", b.s);
-  } else {
-    ctui_wm_hub_send(sv->hub, client, b.s);
+    ctui_wm_hub_broadcast(super->hub, "switcher", buf.s);
   }
-  free(b.s);
+
+  else {
+    ctui_wm_hub_send(super->hub, client, buf.s);
+  }
+
+  free(buf.s);
 }
 
-void ctui_wm_super_switcher_hello(SUPER *sv, int client) {
-  if (sv->sw.since) {
-    ctui_wm_super_switcher_send(sv, client);
-  } else {
-    ctui_wm_hub_send(sv->hub, client, "{\"switcher_close\":1}");
+void ctui_wm_super_switcher_hello(SUPER *super, int client) {
+  if (super->sw.since) {
+    ctui_wm_super_switcher_send(super, client);
+  }
+
+  else {
+    ctui_wm_hub_send(super->hub, client, "{\"switcher_close\":1}");
   }
 }
 
-void ctui_wm_super_switcher_gone(SUPER *sv) { sv->sw.launched_at = 0; }
+void ctui_wm_super_switcher_gone(SUPER *super) { super->sw.launched_at = 0; }
 
-void ctui_wm_super_switcher_command(SUPER *sv, int client,
+void ctui_wm_super_switcher_command(SUPER *super, int client,
                                     const CTUI_JSON *msg) {
   (void)client;
   const char *action = ctui_json_str(ctui_json_get(msg, "action"), "");
+
   if (strcmp(action, "hide") == 0) {
-    if (sv->sw.since) {
+    if (super->sw.since) {
       ctui_logf(E_DBG, "[CTUI_WM:SWITCHER] - hide @ tick %d\n",
                 ctui_tick_advance());
     }
-    sv->sw.since = 0;
-    clear_ids(sv);
-    ctui_wm_hub_broadcast(sv->hub, "switcher", "{\"switcher_close\":1}");
+
+    super->sw.since = 0;
+    clear_ids(super);
+    ctui_wm_hub_broadcast(super->hub, "switcher", "{\"switcher_close\":1}");
+
     return;
   }
+
   if (strcmp(action, "show") != 0 && strcmp(action, "select") != 0) {
     return;
   }
-  if (strcmp(action, "show") == 0 || !sv->sw.since) {
-    sv->sw.since = ctui_wm_super_now_ms();
-    snprintf(sv->sw.output, sizeof sv->sw.output, "%s",
+
+  if (strcmp(action, "show") == 0 || !super->sw.since) {
+    super->sw.since = ctui_wm_super_now_ms();
+    snprintf(super->sw.output, sizeof super->sw.output, "%s",
              ctui_json_str(ctui_json_get(msg, "output"), ""));
   }
-  take_ids(sv, ctui_json_get(msg, "ids"));
-  sv->sw.sel = ctui_json_int(ctui_json_get(msg, "sel"), 0);
-  ctui_wm_super_switcher_send(sv, -1);
+
+  take_ids(super, ctui_json_get(msg, "ids"));
+  super->sw.sel = ctui_json_int(ctui_json_get(msg, "sel"), 0);
+  ctui_wm_super_switcher_send(super, -1);
 }
 
-long ctui_wm_super_switcher_next_ms(const SUPER *sv, long now) {
-  if (!sv->sw.since || sv->sw.launched_at) {
+long ctui_wm_super_switcher_next_ms(const SUPER *super, long now) {
+  if (!super->sw.since || super->sw.launched_at) {
     return -1;
   }
+
   /* "wm": {"switcher": {"delay": ms}} */
   double delay = ctui_json_num(
-      ctui_json_get(ctui_json_get(sv->cfg->wm, "switcher"), "delay"),
+      ctui_json_get(ctui_json_get(super->cfg->wm, "switcher"), "delay"),
       SWITCHER_DELAY_MS);
-  long at = sv->sw.since + (delay > 0 ? (long)delay : 0);
+  long at = super->sw.since + (delay > 0 ? (long)delay : 0);
   return at > now ? at - now : 0;
 }
 
 /* centered across, a quarter down the screen the switch started on; never
  * takes the keyboard (the WM's bindings drive it) */
-void ctui_wm_super_switcher_tick(SUPER *sv, long now) {
-  if (ctui_wm_super_switcher_next_ms(sv, now) != 0) {
+void ctui_wm_super_switcher_tick(SUPER *super, long now) {
+  if (ctui_wm_super_switcher_next_ms(super, now) != 0) {
     return;
   }
-  sv->sw.launched_at = now; /* one try per switch */
-  const CHILD *host =
-      ctui_wm_super_overlay_host(sv, sv->sw.output[0] ? sv->sw.output : NULL);
+
+  super->sw.launched_at = now; /* one try per switch */
+  const CHILD *host = ctui_wm_super_overlay_host(
+      super, super->sw.output[0] ? super->sw.output : NULL);
+
   if (!host) {
     ctui_logf(E_WRN, "[CTUI_WM:SWITCHER] - no running zone to show it in\n");
     return;
   }
-  int lines =
-      sv->sw.count < SWITCHER_MAX_LINES ? sv->sw.count : SWITCHER_MAX_LINES;
-  lines = (lines > 1 ? lines : 1) + sv->cfg->popups.rows;
+
+  int lines = super->sw.count < SWITCHER_MAX_LINES ? super->sw.count
+                                                   : SWITCHER_MAX_LINES;
+  lines = (lines > 1 ? lines : 1) + super->cfg->popups.rows;
   int width = host->out_w * 30 / 100;
+
   width = width > 320 ? width : 320;
   width = width < host->out_w ? width : host->out_w;
-  char output[80], left[32], top[32], columns[32], nlines[32];
+  char output[80];
+  char left[32];
+  char top[32];
+  char columns[32];
+  char nlines[32];
+
   snprintf(output, sizeof output, "output-name=%s", host->screen);
   snprintf(left, sizeof left, "margin-left=%d", (host->out_w - width) / 2);
   snprintf(top, sizeof top, "margin-top=%d", host->out_h / 4);
@@ -139,8 +166,9 @@ void ctui_wm_super_switcher_tick(SUPER *sv, long now) {
                          columns,
                          nlines,
                          NULL};
-  ctui_wm_super_overlay_launch(sv, host, "switcher-popup", "switcher", panel,
+
+  ctui_wm_super_overlay_launch(super, host, "switcher-popup", "switcher", panel,
                                1);
 }
 
-void ctui_wm_super_switcher_free(SUPER *sv) { clear_ids(sv); }
+void ctui_wm_super_switcher_free(SUPER *super) { clear_ids(super); }

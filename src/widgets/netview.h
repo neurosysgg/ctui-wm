@@ -83,14 +83,14 @@ typedef struct {
 CTUI_WM_NETVIEW ctui_wm_netview_make(void);
 
 /* replaces the state with a {"network": {...}} snapshot; 1 if it was one */
-int ctui_wm_netview_load(CTUI_WM_NETVIEW *nv, const CTUI_JSON *msg);
-void ctui_wm_netview_clear(CTUI_WM_NETVIEW *nv);
+int ctui_wm_netview_load(CTUI_WM_NETVIEW *view, const CTUI_JSON *msg);
+void ctui_wm_netview_clear(CTUI_WM_NETVIEW *view);
 
 void ctui_wm_netview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 
 /* the hub command a click at widget-relative (row, col) asks for, written
  * into out; 0 if it asks for none. Uses the last render's layout. */
-int ctui_wm_netview_click(const CTUI_WM_NETVIEW *nv, int row, int col,
+int ctui_wm_netview_click(const CTUI_WM_NETVIEW *view, int row, int col,
                           char *out, size_t cap);
 
 /* registers the hub connection and mouse handling; run after

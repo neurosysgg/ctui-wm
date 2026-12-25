@@ -59,8 +59,8 @@ CTUI_WM_TRAYBAR ctui_wm_traybar_make(void);
 
 /* replaces the items with a {"tray": [...]} snapshot; returns 1 if it was
  * one */
-int ctui_wm_traybar_load(CTUI_WM_TRAYBAR *tb, const CTUI_JSON *msg);
-void ctui_wm_traybar_clear(CTUI_WM_TRAYBAR *tb);
+int ctui_wm_traybar_load(CTUI_WM_TRAYBAR *traybar, const CTUI_JSON *msg);
+void ctui_wm_traybar_clear(CTUI_WM_TRAYBAR *traybar);
 
 void ctui_wm_traybar_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 
@@ -68,7 +68,7 @@ void ctui_wm_traybar_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
  * and button as in CTUI_MOUSE_EVENT_DATA), written into out; 0 if it hit
  * nothing. Uses the hit boxes of the last render; "col" in the command is
  * the zone column the item starts at. */
-int ctui_wm_traybar_click(const CTUI_WM_TRAYBAR *tb, int col,
+int ctui_wm_traybar_click(const CTUI_WM_TRAYBAR *traybar, int col,
                           CTUI_MOUSE_ACTION action, int button, char *out,
                           size_t cap);
 

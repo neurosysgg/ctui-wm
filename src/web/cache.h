@@ -23,16 +23,16 @@ typedef struct {
  * if it doesn't fit (or there's no home) */
 int ctui_wm_cache_dir(char *out, size_t cap);
 
-/* url's entry in dir: 1 with c filled (free with cached_free()), 0 if
- * there's none (c empty) */
-int ctui_wm_cache_get(const char *dir, const char *url, CTUI_WM_CACHED *c);
-/* c kept as url's entry in dir (made if missing): 0, or -1 (logged) */
+/* url's entry in dir: 1 with `cached` filled (free with cached_free()), 0 if
+ * there's none (`cached` empty) */
+int ctui_wm_cache_get(const char *dir, const char *url, CTUI_WM_CACHED *cached);
+/* `cached` kept as url's entry in dir (made if missing): 0, or -1 (logged) */
 int ctui_wm_cache_put(const char *dir, const char *url,
-                      const CTUI_WM_CACHED *c);
-void ctui_wm_cache_cached_free(CTUI_WM_CACHED *c);
+                      const CTUI_WM_CACHED *cached);
+void ctui_wm_cache_cached_free(CTUI_WM_CACHED *cached);
 
-/* 1 if c may be used at now without asking the server */
-int ctui_wm_cache_fresh(const CTUI_WM_CACHED *c, long long now);
+/* 1 if `cached` may be used at now without asking the server */
+int ctui_wm_cache_fresh(const CTUI_WM_CACHED *cached, long long now);
 
 /* the least recently used entries removed until dir holds at most cap
  * bytes: how many were */

@@ -46,25 +46,25 @@ typedef struct {
   int bools[CTUI_WM_OSD_MAX_ARGS], bool_count;
 } CTUI_WM_OSD_ARGS;
 
-void ctui_wm_osd_init(CTUI_WM_OSD *o);
+void ctui_wm_osd_init(CTUI_WM_OSD *osd);
 /* drops the object (if any), silently */
-void ctui_wm_osd_free(CTUI_WM_OSD *o);
+void ctui_wm_osd_free(CTUI_WM_OSD *osd);
 
 /* one osdService method (member = its name, e.g. "volumeChanged") ->
  * what the OSD shows. 0 if it showed/hid something, -1 for a method it
  * doesn't know. */
-int ctui_wm_osd_call(CTUI_WM_OSD *o, const char *member,
+int ctui_wm_osd_call(CTUI_WM_OSD *osd, const char *member,
                      const CTUI_WM_OSD_ARGS *args, long now_ms);
 /* hides it once its time is up; returns 1 if that changed anything */
-int ctui_wm_osd_tick(CTUI_WM_OSD *o, long now_ms);
+int ctui_wm_osd_tick(CTUI_WM_OSD *osd, long now_ms);
 /* ms until it hides, or -1 if it isn't showing */
-long ctui_wm_osd_next_ms(const CTUI_WM_OSD *o, long now_ms);
+long ctui_wm_osd_next_ms(const CTUI_WM_OSD *osd, long now_ms);
 
 /* {"osd":{"visible","icon","label","text","value","max","seq"}} */
-void ctui_wm_osd_json(const CTUI_WM_OSD *o, CTUI_BUF *out);
+void ctui_wm_osd_json(const CTUI_WM_OSD *osd, CTUI_BUF *out);
 
 /* exports /org/kde/osdService (on org.kde.plasmashell once plasma.h has
  * it). 0 on success. */
-int ctui_wm_osd_bus(CTUI_WM_OSD *o, sd_bus *bus);
+int ctui_wm_osd_bus(CTUI_WM_OSD *osd, sd_bus *bus);
 
 #endif

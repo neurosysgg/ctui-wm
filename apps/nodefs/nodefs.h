@@ -106,10 +106,10 @@ struct NF_PROC {
 typedef struct {
   void (*reply_write)(void *req, size_t count, void *user);
   void (*reply_err)(void *req, int err, void *user);
-  void (*reply_buf)(void *req, const char *s, size_t len, void *user);
+  void (*reply_buf)(void *req, const char *text, size_t len, void *user);
   /* the poll handle fired: the glue notifies and lets it go */
-  void (*notify_poll)(void *ph, void *user);
-  void (*drop_poll)(void *ph, void *user);
+  void (*notify_poll)(void *poll_handle, void *user);
+  void (*drop_poll)(void *poll_handle, void *user);
 } NF_GLUE;
 
 typedef struct {
@@ -142,59 +142,61 @@ struct NODEFS {
 
 /* the root and its fixed entries; NULL when out of memory */
 NODEFS *nodefs_new(const NF_GLUE *glue, void *glue_user);
-void nodefs_free(NODEFS *fs);
+void nodefs_free(NODEFS *nodefs);
 
 /* --- the apps ------------------------------------------------------------ */
 
 /* a connection accepted (pid and uid from SO_PEERCRED): NULL when it's
  * refused -- another uid, a pid already connected (logged) */
-NF_PROC *nodefs_proc_add(NODEFS *fs, int fd, pid_t pid, uid_t uid);
+NF_PROC *nodefs_proc_add(NODEFS *nodefs, int fd, pid_t pid, uid_t uid);
 /* the connection went: its directory, alias and nodes gone, its pending
  * writes answered EIO */
-void nodefs_proc_remove(NODEFS *fs, NF_PROC *p);
-/* bytes read from p's socket: its lines handled. -1 when p must be
+void nodefs_proc_remove(NODEFS *nodefs, NF_PROC *proc);
+/* bytes read from `proc`'s socket: its lines handled. -1 when `proc` must be
  * dropped (a line too long, too much held in a begin) */
-int nodefs_proc_input(NODEFS *fs, NF_PROC *p, const char *buf, size_t len);
+int nodefs_proc_input(NODEFS *nodefs, NF_PROC *proc, const char *buf,
+                      size_t len);
 /* one line (no newline): what nodefs_proc_input() runs per line; -1
- * when p must be dropped */
-int nodefs_proc_line(NODEFS *fs, NF_PROC *p, const char *line);
-NF_PROC *nodefs_proc_of_fd(const NODEFS *fs, int fd);
+ * when `proc` must be dropped */
+int nodefs_proc_line(NODEFS *nodefs, NF_PROC *proc, const char *line);
+NF_PROC *nodefs_proc_of_fd(const NODEFS *nodefs, int fd);
 /* sends what waits for p's socket; 1 while some still waits (poll it for
  * writing) */
-int nodefs_proc_flush(NODEFS *fs, NF_PROC *p);
+int nodefs_proc_flush(NODEFS *nodefs, NF_PROC *proc);
 
 /* writes past their deadline answered ETIMEDOUT; ms to the next deadline
  * (-1: none) */
-int nodefs_tick(NODEFS *fs);
+int nodefs_tick(NODEFS *nodefs);
 
 /* --- the files ----------------------------------------------------------- */
 
-NF_ENTRY *nodefs_lookup(NODEFS *fs, NF_ENTRY *dir, const char *name);
-void nodefs_forget(NODEFS *fs, NF_ENTRY *e, uint64_t n);
-void nodefs_stat(const NODEFS *fs, const NF_ENTRY *e, struct stat *st);
+NF_ENTRY *nodefs_lookup(NODEFS *nodefs, NF_ENTRY *dir, const char *name);
+void nodefs_forget(NODEFS *nodefs, NF_ENTRY *entry, uint64_t count);
+void nodefs_stat(const NODEFS *nodefs, const NF_ENTRY *entry,
+                 struct stat *file_info);
 /* a directory's i-th entry, NULL past the last */
 NF_ENTRY *nodefs_dir_entry(const NF_ENTRY *dir, int i);
 
 /* 0 with *out, or an errno */
-int nodefs_open(NODEFS *fs, NF_ENTRY *e, int flags, NF_OPEN **out);
-void nodefs_release(NODEFS *fs, NF_OPEN *o);
-/* 1 with *s, *len (pointing into o; len 0 = EOF), 0 when req was kept
- * (an empty events file: answered by reply_buf later), or -errno */
-int nodefs_read(NODEFS *fs, NF_OPEN *o, off_t off, size_t size, void *req,
-                const char **s, size_t *len);
+int nodefs_open(NODEFS *nodefs, NF_ENTRY *entry, int flags, NF_OPEN **out);
+void nodefs_release(NODEFS *nodefs, NF_OPEN *opened);
+/* 1 with *text_at, *len (pointing into `opened`; len 0 = EOF), 0 when req was
+ * kept (an empty events file: answered by reply_buf later), or -errno */
+int nodefs_read(NODEFS *nodefs, NF_OPEN *opened, off_t off, size_t size,
+                void *req, const char **text_at, size_t *len);
 /* 1 when done (reply size: an empty batch), 0 when req was kept (the
  * owner answers), or -errno */
-int nodefs_write(NODEFS *fs, NF_OPEN *o, const char *buf, size_t size,
+int nodefs_write(NODEFS *nodefs, NF_OPEN *opened, const char *buf, size_t size,
                  off_t off, void *req);
-/* what poll(2) reports now; ph kept to fire later when nothing is ready
- * (NULL: only asking) */
-unsigned nodefs_poll(NODEFS *fs, NF_OPEN *o, void *ph);
+/* what poll(2) reports now; `poll_handle` kept to fire later when nothing is
+ * ready (NULL: only asking) */
+unsigned nodefs_poll(NODEFS *nodefs, NF_OPEN *opened, void *poll_handle);
 /* a kept request's caller gave up: answered EINTR */
-void nodefs_interrupt(NODEFS *fs, void *req);
+void nodefs_interrupt(NODEFS *nodefs, void *req);
 
 /* e's xattrs: the names, NUL after each (list), or one's value: 0 or
  * ENODATA */
-void nodefs_xattr_list(const NF_ENTRY *e, CTUI_BUF *b);
-int nodefs_xattr_get(const NF_ENTRY *e, const char *name, CTUI_BUF *b);
+void nodefs_xattr_list(const NF_ENTRY *entry, CTUI_BUF *buf);
+int nodefs_xattr_get(const NF_ENTRY *entry, const char *name, CTUI_BUF *buf);
 
 #endif

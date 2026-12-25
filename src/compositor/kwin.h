@@ -39,10 +39,10 @@ struct CTUI_WM_KWIN {
   char *owner;
 };
 
-/* makes k ws's backend, queueing commands; closing ws zeroes k. k's
- * storage has to outlive that: bus replies still in flight find it zeroed
- * and bail (the supervisor keeps one for good). */
-void ctui_wm_kwin_attach(CTUI_WM_KWIN *k, CTUI_WM_WINDOWS *ws);
+/* makes `kwin` `windows`'s backend, queueing commands; closing `windows`
+ * zeroes kwin. `kwin`'s storage has to outlive that: bus replies still in
+ * flight find it zeroed and bail (the supervisor keeps one for good). */
+void ctui_wm_kwin_attach(CTUI_WM_KWIN *kwin, CTUI_WM_WINDOWS *windows);
 
 /* the bridge script, calling back to bus name service */
 void ctui_wm_kwin_script(CTUI_BUF *out, const char *service);
@@ -50,6 +50,6 @@ void ctui_wm_kwin_script(CTUI_BUF *out, const char *service);
 /* exports the object, writes the script into dir and (re)loads it into
  * KWin, asynchronously. 0 if the object is up; KWin not being there (a
  * private bus) is only logged, and the store just stays empty. */
-int ctui_wm_kwin_bus(CTUI_WM_KWIN *k, sd_bus *bus, const char *dir);
+int ctui_wm_kwin_bus(CTUI_WM_KWIN *kwin, sd_bus *bus, const char *dir);
 
 #endif

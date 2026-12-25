@@ -23,34 +23,34 @@ typedef struct {
   int cur, top; /* the row the cursor is on, the first row shown */
 } CTUI_WM_OUTLINE;
 
-/* d outlined (NULL: none): the top elements (not a head, a script or a
+/* `dom` outlined (NULL: none): the top elements (not a head, a script or a
  * style) and body open, and single children after them; the cursor on
  * the first row */
-void ctui_wm_outline_set(CTUI_WM_OUTLINE *o, const CMARKUP_DOM *d);
-void ctui_wm_outline_free(CTUI_WM_OUTLINE *o);
+void ctui_wm_outline_set(CTUI_WM_OUTLINE *outline, const CMARKUP_DOM *dom);
+void ctui_wm_outline_free(CTUI_WM_OUTLINE *outline);
 /* the same tree changed (dom.h's edits): the rows made again, what was
  * open kept, the cursor on its node while it's shown, else the row it
  * was on */
-void ctui_wm_outline_refresh(CTUI_WM_OUTLINE *o);
+void ctui_wm_outline_refresh(CTUI_WM_OUTLINE *outline);
 /* the node under the cursor, -1 if none */
-int ctui_wm_outline_node(const CTUI_WM_OUTLINE *o);
+int ctui_wm_outline_node(const CTUI_WM_OUTLINE *outline);
 /* node's ancestors opened, the cursor put on it: 1, or 0 if it isn't in
  * the outline (a blank text) */
-int ctui_wm_outline_reveal(CTUI_WM_OUTLINE *o, int node);
+int ctui_wm_outline_reveal(CTUI_WM_OUTLINE *outline, int node);
 /* the cursor's node opened (1) / closed (0) / flipped (-1): 1 if the
  * outline changed. Closing a closed one (or a leaf) goes to its parent,
  * opening an open one to its first child. */
-int ctui_wm_outline_fold(CTUI_WM_OUTLINE *o, int open);
-/* the cursor moved by n rows (clamped): 1 if it moved */
-int ctui_wm_outline_move(CTUI_WM_OUTLINE *o, int n);
+int ctui_wm_outline_fold(CTUI_WM_OUTLINE *outline, int open);
+/* the cursor moved `by` rows (clamped): 1 if it moved */
+int ctui_wm_outline_move(CTUI_WM_OUTLINE *outline, int by);
 /* 1 if node has children the outline would show */
-int ctui_wm_outline_has_kids(const CTUI_WM_OUTLINE *o, int node);
+int ctui_wm_outline_has_kids(const CTUI_WM_OUTLINE *outline, int node);
 
 /* a node as the outline shows it: an element "div#main.card.big" (its
  * other attributes left out), a text node its text in quotes, cut to max
  * bytes; appended to b */
-void ctui_wm_inspect_label(const CMARKUP_DOM *d, int node, size_t max,
-                           CTUI_BUF *b);
+void ctui_wm_inspect_label(const CMARKUP_DOM *dom, int node, size_t max,
+                           CTUI_BUF *buf);
 
 /* --- queries --- */
 
@@ -62,10 +62,10 @@ enum {
   CTUI_WM_QUERY_TREE, /* its subtree outlined, indented */
 };
 
-/* sel over the HTML d, each match written to out as how says (attr: the
+/* sel over the HTML `dom`, each match written to out as how says (attr: the
  * attribute for CTUI_WM_QUERY_ATTR): the number of matches, or -1 with
  * why in err */
-int ctui_wm_inspect_query(const CMARKUP_DOM *d, const char *sel, int how,
+int ctui_wm_inspect_query(const CMARKUP_DOM *dom, const char *sel, int how,
                           const char *attr, CTUI_BUF *out, char *err,
                           size_t cap);
 

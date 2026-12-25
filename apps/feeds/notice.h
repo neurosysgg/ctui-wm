@@ -13,13 +13,13 @@ typedef struct {
 } CTUI_WM_FEEDS_NOTICE;
 
 typedef void (*CTUI_WM_FEEDS_NOTICE_FN)(const char *name, int in_items,
-                                        void *ud);
+                                        void *userdata);
 
-/* dir (and dir/items) watched: 0, or -1 (logged; n->fd -1) */
-int ctui_wm_feeds_notice_open(CTUI_WM_FEEDS_NOTICE *n, const char *dir);
+/* dir (and dir/items) watched: 0, or -1 (logged; notice->fd -1) */
+int ctui_wm_feeds_notice_open(CTUI_WM_FEEDS_NOTICE *notice, const char *dir);
 /* what came, each file renamed in handed to fn (a name may come twice) */
-void ctui_wm_feeds_notice_read(CTUI_WM_FEEDS_NOTICE *n,
-                               CTUI_WM_FEEDS_NOTICE_FN fn, void *ud);
-void ctui_wm_feeds_notice_close(CTUI_WM_FEEDS_NOTICE *n);
+void ctui_wm_feeds_notice_read(CTUI_WM_FEEDS_NOTICE *notice,
+                               CTUI_WM_FEEDS_NOTICE_FN fn, void *ctx);
+void ctui_wm_feeds_notice_close(CTUI_WM_FEEDS_NOTICE *notice);
 
 #endif

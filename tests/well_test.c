@@ -22,14 +22,15 @@ static void text_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 
 int main(void) {
   ctui_log_init(E_ALL);
-  int rows = 3, cols = 12;
+  int rows = 3;
+  int cols = 12;
   CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
   CTUI_WIDGET text = ctui_widget_make(0, 0, 0, 0, NULL, text_render, NULL);
-  CTUI_WIDGET *w = ctui_wm_well_wrap(&text);
-  w->layout = NULL; /* the test's own: the whole screen, then the well's */
-  CTUI_WIDGET root = ctui_widget_make(0, 0, 0, 0, w->widget_data,
+  CTUI_WIDGET *widget = ctui_wm_well_wrap(&text);
+  widget->layout = NULL; /* the test's own: the whole screen, then the well's */
+  CTUI_WIDGET root = ctui_widget_make(0, 0, 0, 0, widget->widget_data,
                                       ctui_wm_well_render, fill_layout);
-  CTUI_WM_WELL *wl = w->widget_data;
+  CTUI_WM_WELL *well = widget->widget_data;
   CTUI_WIDGET *widgets[] = {&root};
   CTUI_APP app;
 
@@ -37,7 +38,7 @@ int main(void) {
   ctui_wm_well_layout(&root, app.comp);
   ctui_app_render(&app, screen);
   CTUI_TEST_ASSERT(text.x == 0 && text.w == cols && text.h == rows &&
-                       wl->under.nput == 0 &&
+                       well->under.nput == 0 &&
                        ctui_test_cell(screen, 0, 0) == 'v',
                    "without a look: the whole box, nothing drawn");
   ctui_app_free(&app);
@@ -50,18 +51,19 @@ int main(void) {
                        ctui_test_cell(screen, 0, 1) == 'v' &&
                        ctui_test_cell(screen, 0, 0) == ' ',
                    "in a look: a column in from each side, every row");
-  CTUI_TEST_ASSERT(wl->under.nput == 1 && wl->under.put[0].row == 1 &&
-                       wl->under.put[0].col == 1 &&
-                       wl->under.put[0].cols == cols &&
-                       wl->under.put[0].rows == rows &&
-                       wl->under.put[0].z < CTUI_DRAWN_UNDER_Z,
+  CTUI_TEST_ASSERT(well->under.nput == 1 && well->under.put[0].row == 1 &&
+                       well->under.put[0].col == 1 &&
+                       well->under.put[0].cols == cols &&
+                       well->under.put[0].rows == rows &&
+                       well->under.put[0].z < CTUI_DRAWN_UNDER_Z,
                    "the edge under the whole well, below the content's "
                    "controls");
   ctui_app_free(&app);
   drawn_end();
-  ctui_drawn_under_clear(&wl->under);
-  free(wl);
-  free(w);
+  ctui_drawn_under_clear(&well->under);
+  free(well);
+  free(widget);
   ctui_screen_free(screen);
+
   return ctui_test_summary();
 }

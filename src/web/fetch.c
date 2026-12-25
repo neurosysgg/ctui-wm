@@ -89,40 +89,44 @@ struct CTUI_WM_FETCH {
   CTUI_WM_COOKIES *jar; /* NULL: no cookies */
 };
 
-static void job_free(JOB *j) {
-  free(j->method);
-  free(j->url);
-  free(j->content_type);
-  free(j->body);
-  free(j->path);
-  free(j->party);
-  free(j->judge_page);
-  ctui_wm_filter_free(j->judge);
-  for (char **h = j->headers; h && *h; h++) {
+static void job_free(JOB *job) {
+  free(job->method);
+  free(job->url);
+  free(job->content_type);
+  free(job->body);
+  free(job->path);
+  free(job->party);
+  free(job->judge_page);
+  ctui_wm_filter_free(job->judge);
+
+  for (char **h = job->headers; h && *h; h++) {
     free(*h);
   }
-  free(j->headers);
-  ctui_wm_fetched_free(&j->res);
-  ctui_wm_cache_cached_free(&j->c);
-  free(j);
+
+  free(job->headers);
+  ctui_wm_fetched_free(&job->res);
+  ctui_wm_cache_cached_free(&job->c);
+  free(job);
 }
 
-static void push(JOB **list, JOB *j) {
-  j->next = NULL;
+static void push(JOB **list, JOB *job) {
+  job->next = NULL;
   while (*list) {
     list = &(*list)->next;
   }
-  *list = j;
+
+  *list = job;
 }
 
-/* j out of list: 1 if it was in it */
-static int unlink_job(JOB **list, JOB *j) {
+/* `job` out of list: 1 if it was in it */
+static int unlink_job(JOB **list, JOB *job) {
   for (; *list; list = &(*list)->next) {
-    if (*list == j) {
-      *list = j->next;
+    if (*list == job) {
+      *list = job->next;
       return 1;
     }
   }
+
   return 0;
 }
 
@@ -130,29 +134,32 @@ static JOB *by_id(JOB *list, unsigned id) {
   while (list && list->id != id) {
     list = list->next;
   }
+
   return list;
 }
 
-static void destroy(CTUI_WM_FETCH *f) {
-  close(f->rfd);
-  close(f->wfd);
-  pthread_mutex_destroy(&f->mu);
-  pthread_cond_destroy(&f->cv);
-  free(f->cache_dir);
-  ctui_wm_cookies_free(f->jar);
-  for (HOST *h = f->hosts, *next; h; h = next) {
-    next = h->next;
-    free(h);
+static void destroy(CTUI_WM_FETCH *fetch) {
+  close(fetch->rfd);
+  close(fetch->wfd);
+  pthread_mutex_destroy(&fetch->mu);
+  pthread_cond_destroy(&fetch->cv);
+  free(fetch->cache_dir);
+  ctui_wm_cookies_free(fetch->jar);
+
+  for (HOST *host = fetch->hosts, *next; host; host = next) {
+    next = host->next;
+    free(host);
   }
-  free(f);
+
+  free(fetch);
 }
 
 /* --- a worker's request --- */
 
-static int header(CTUI_WM_FETCH *f, const CSERVE_HTTP_REPLY *rep,
+static int header(CTUI_WM_FETCH *fetch, const CSERVE_HTTP_REPLY *reply,
                   const char *name, char *val, size_t cap) {
   val[0] = '\0';
-  return f->net->header && f->net->header(rep, name, val, cap);
+  return fetch->net->header && fetch->net->header(reply, name, val, cap);
 }
 
 /* Cache-Control: -1 if it says nothing, 0 for no-cache, max-age's seconds;
@@ -162,86 +169,99 @@ static long long max_age(const char *cc, int *store) {
   if (strstr(cc, "no-cache")) {
     return 0;
   }
-  const char *m = strstr(cc, "max-age=");
-  return m ? strtoll(m + 8, NULL, 10) : -1;
+
+  const char *found = strstr(cc, "max-age=");
+  return found ? strtoll(found + 8, NULL, 10) : -1;
 }
 
-static void answer_cached(CTUI_WM_FETCHED *r, CTUI_WM_CACHED *c, int from) {
-  r->status = 200;
-  r->body = c->body;
-  r->len = c->len;
-  c->body = NULL;
-  snprintf(r->type, sizeof r->type, "%s", c->type);
-  free(r->url);
-  r->url = c->where;
-  c->where = NULL;
-  r->from = from;
+static void answer_cached(CTUI_WM_FETCHED *fetched, CTUI_WM_CACHED *cached,
+                          int from) {
+  fetched->status = 200;
+  fetched->body = cached->body;
+  fetched->len = cached->len;
+  cached->body = NULL;
+  snprintf(fetched->type, sizeof fetched->type, "%s", cached->type);
+  free(fetched->url);
+  fetched->url = cached->where;
+  cached->where = NULL;
+  fetched->from = from;
 }
 
 static long long mono_ms(void) {
-  struct timespec t;
-  clock_gettime(CLOCK_MONOTONIC, &t);
-  return t.tv_sec * 1000LL + t.tv_nsec / 1000000;
+  struct timespec now;
+  clock_gettime(CLOCK_MONOTONIC, &now);
+  return now.tv_sec * 1000LL + now.tv_nsec / 1000000;
 }
 
-/* the cache looked at: 1 if a fresh copy answered (j->c and j->have keep
+/* the cache looked at: 1 if a fresh copy answered (job->c and job->have keep
  * what it had otherwise) */
-static int look(CTUI_WM_FETCH *f, JOB *j) {
+static int look(CTUI_WM_FETCH *fetch, JOB *job) {
   /* a request carrying cookies is someone's own: not from the cache (nor
    * into it) */
-  char ck[64];
-  if (j->cache && j->party && f->jar &&
-      ctui_wm_cookies_header(f->jar, j->url, j->party[0] ? j->party : NULL,
-                             (long long)time(NULL), ck, sizeof ck)) {
-    j->cache = 0;
+  char cookie_key[64];
+  if (job->cache && job->party && fetch->jar &&
+      ctui_wm_cookies_header(
+          fetch->jar, job->url, job->party[0] ? job->party : NULL,
+          (long long)time(NULL), cookie_key, sizeof cookie_key)) {
+    job->cache = 0;
   }
-  j->have = j->cache && f->cache_dir &&
-            ctui_wm_cache_get(f->cache_dir, j->url, &j->c);
-  if (j->have && ctui_wm_cache_fresh(&j->c, (long long)time(NULL))) {
-    answer_cached(&j->res, &j->c, CTUI_WM_FETCH_CACHED);
+
+  job->have = job->cache && fetch->cache_dir &&
+              ctui_wm_cache_get(fetch->cache_dir, job->url, &job->c);
+  if (job->have && ctui_wm_cache_fresh(&job->c, (long long)time(NULL))) {
+    answer_cached(&job->res, &job->c, CTUI_WM_FETCH_CACHED);
     return 1;
   }
+
   return 0;
 }
 
-/* j's host left alone for now: refused at once (the cache's copy, stale) */
-static void refuse(JOB *j, long long left) {
-  CTUI_WM_FETCHED *r = &j->res;
-  snprintf(r->err, sizeof r->err, "%s asked to wait (%lld s left)", j->host,
-           left);
-  r->retry_after = left;
-  if (j->have) {
-    answer_cached(r, &j->c, CTUI_WM_FETCH_STALE);
-  } else {
-    r->status = 429;
+/* `job`'s host left alone for now: refused at once (the cache's copy, stale) */
+static void refuse(JOB *job, long long left) {
+  CTUI_WM_FETCHED *fetched = &job->res;
+  snprintf(fetched->err, sizeof fetched->err, "%s asked to wait (%lld s left)",
+           job->host, left);
+  fetched->retry_after = left;
+
+  if (job->have) {
+    answer_cached(fetched, &job->c, CTUI_WM_FETCH_STALE);
+  }
+
+  else {
+    fetched->status = 429;
   }
 }
 
 /* a file:// URL's path, %XX decoded, into out (no query, no fragment):
  * 0, or -1 (too long, a NUL in it) */
 static int file_path(const char *url, char *out, size_t cap) {
-  const char *s = url + 7;
-  size_t n = strcspn(s, "?#"), o = 0;
-  for (size_t i = 0; i < n; i++) {
-    int c = (unsigned char)s[i];
-    if (c == '%' && i + 2 < n && isxdigit((unsigned char)s[i + 1]) &&
-        isxdigit((unsigned char)s[i + 2])) {
-      char hex[3] = {s[i + 1], s[i + 2], '\0'};
-      c = (int)strtol(hex, NULL, 16);
+  const char *text = url + 7;
+  size_t len = strcspn(text, "?#");
+  size_t off = 0;
+
+  for (size_t i = 0; i < len; i++) {
+    int ch = (unsigned char)text[i];
+    if (ch == '%' && i + 2 < len && isxdigit((unsigned char)text[i + 1]) &&
+        isxdigit((unsigned char)text[i + 2])) {
+      char hex[3] = {text[i + 1], text[i + 2], '\0'};
+      ch = (int)strtol(hex, NULL, 16);
       i += 2;
     }
-    if (c == 0 || o + 1 >= cap) {
+
+    if (ch == 0 || off + 1 >= cap) {
       return -1;
     }
-    out[o++] = (char)c;
+
+    out[off++] = (char)ch;
   }
-  out[o] = '\0';
+
+  out[off] = '\0';
   return 0;
 }
 
 /* a local file's type by its name's extension ("" for HTML's, which is
  * what a page with no type is taken as); text that isn't HTML is plain */
-static const char *file_type(const char *path, const char *body, size_t n) {
+static const char *file_type(const char *path, const char *body, size_t len) {
   static const char *const types[][2] = {{"html", ""},
                                          {"htm", ""},
                                          {"xhtml", ""},
@@ -260,25 +280,28 @@ static const char *file_type(const char *path, const char *body, size_t n) {
                                          {"pdf", "application/pdf"}};
   const char *slash = strrchr(path, '/');
   const char *dot = strrchr(slash ? slash : path, '.');
+
   for (size_t i = 0; dot && i < sizeof types / sizeof *types; i++) {
     if (!strcasecmp(dot + 1, types[i][0])) {
       return types[i][1];
     }
   }
+
   /* no telling name: a NUL early on is a binary's */
-  return memchr(body, '\0', n < 4096 ? n : 4096) ? "application/octet-stream"
-                                                 : "text/plain";
+  return memchr(body, '\0', len < 4096 ? len : 4096)
+             ? "application/octet-stream"
+             : "text/plain";
 }
 
-/* s into b, escaped for HTML text and attributes */
-static void html_esc(CTUI_BUF *b, const char *s) {
-  for (; *s; s++) {
-    const char *e = *s == '&'   ? "&amp;"
-                    : *s == '<' ? "&lt;"
-                    : *s == '>' ? "&gt;"
-                    : *s == '"' ? "&quot;"
-                                : NULL;
-    ctui_buf_add(b, e ? e : s, e ? strlen(e) : 1);
+/* `text` into b, escaped for HTML text and attributes */
+static void html_esc(CTUI_BUF *buf, const char *text) {
+  for (; *text; text++) {
+    const char *end = *text == '&'   ? "&amp;"
+                      : *text == '<' ? "&lt;"
+                      : *text == '>' ? "&gt;"
+                      : *text == '"' ? "&quot;"
+                                     : NULL;
+    ctui_buf_add(buf, end ? end : text, end ? strlen(end) : 1);
   }
 }
 
@@ -289,134 +312,168 @@ static int name_cmp(const void *a, const void *b) {
 /* a folder as a page, the old browsers' "Index of": its parent, then the
  * folders, then the files, by name (dot files left out, as ls does); 0,
  * or -1 (can't be read) */
-static int folder_page(const char *path, CTUI_BUF *b) {
-  DIR *d = opendir(path);
-  if (!d) {
+static int folder_page(const char *path, CTUI_BUF *buf) {
+  DIR *folder = opendir(path);
+  if (!folder) {
     return -1;
   }
+
   char **names = NULL;
-  size_t n = 0, cap = 0;
-  for (struct dirent *de; (de = readdir(d));) {
-    if (de->d_name[0] == '.') {
+  size_t len = 0;
+  size_t cap = 0;
+
+  for (struct dirent *entry; (entry = readdir(folder));) {
+    if (entry->d_name[0] == '.') {
       continue;
     }
-    if (n == cap) {
+
+    if (len == cap) {
       cap = cap ? cap * 2 : 64;
-      char **g = realloc(names, cap * sizeof *g);
-      if (!g) {
+      char **groups = realloc(names, cap * sizeof *groups);
+
+      if (!groups) {
         break;
       }
-      names = g;
+
+      names = groups;
     }
+
     /* a folder's name ends in '/': they sort apart below */
     char full[4096];
-    struct stat st;
-    int dir = snprintf(full, sizeof full, "%s/%s", path, de->d_name) <
+    struct stat file_info;
+    int dir = snprintf(full, sizeof full, "%s/%s", path, entry->d_name) <
                   (int)sizeof full &&
-              stat(full, &st) == 0 && S_ISDIR(st.st_mode);
-    size_t l = strlen(de->d_name);
-    char *nm = malloc(l + 2);
-    if (!nm) {
+              stat(full, &file_info) == 0 && S_ISDIR(file_info.st_mode);
+    size_t text_len = strlen(entry->d_name);
+    char *bytes = malloc(text_len + 2);
+
+    if (!bytes) {
       break;
     }
-    memcpy(nm, de->d_name, l);
-    nm[l] = dir ? '/' : '\0';
-    nm[l + dir] = '\0';
-    names[n++] = nm;
+
+    memcpy(bytes, entry->d_name, text_len);
+    bytes[text_len] = dir ? '/' : '\0';
+    bytes[text_len + dir] = '\0';
+    names[len++] = bytes;
   }
-  closedir(d);
+
+  closedir(folder);
   if (names) {
-    qsort(names, n, sizeof *names, name_cmp);
+    qsort(names, len, sizeof *names, name_cmp);
   }
-  ctui_buf_printf(b, "<!doctype html><title>Index of ");
-  html_esc(b, path);
-  ctui_buf_printf(b, "</title><h1>Index of ");
-  html_esc(b, path);
-  ctui_buf_printf(b, "</h1><hr><ul>");
+
+  ctui_buf_printf(buf, "<!doctype html><title>Index of ");
+  html_esc(buf, path);
+  ctui_buf_printf(buf, "</title><h1>Index of ");
+  html_esc(buf, path);
+  ctui_buf_printf(buf, "</h1><hr><ul>");
+
   if (strcmp(path, "/")) {
-    ctui_buf_printf(b, "<li><a href=\"../\">Parent folder</a></li>");
+    ctui_buf_printf(buf, "<li><a href=\"../\">Parent folder</a></li>");
   }
+
   for (int pass = 0; pass < 2; pass++) {
-    for (size_t i = 0; i < n; i++) {
-      size_t l = strlen(names[i]);
-      if ((names[i][l - 1] == '/') != (pass == 0)) {
+    for (size_t i = 0; i < len; i++) {
+      size_t name_len = strlen(names[i]);
+      if ((names[i][name_len - 1] == '/') != (pass == 0)) {
         continue;
       }
-      ctui_buf_printf(b, "<li><a href=\"./");
+
+      ctui_buf_printf(buf, "<li><a href=\"./");
       for (const char *c = names[i]; *c; c++) {
-        unsigned char u = (unsigned char)*c;
-        if (isalnum(u) || strchr("-._~/", u)) {
-          ctui_buf_add(b, c, 1);
-        } else {
-          ctui_buf_printf(b, "%%%02X", u);
+        unsigned char byte = (unsigned char)*c;
+        if (isalnum(byte) || strchr("-._~/", byte)) {
+          ctui_buf_add(buf, c, 1);
+        }
+
+        else {
+          ctui_buf_printf(buf, "%%%02X", byte);
         }
       }
-      ctui_buf_printf(b, "\">");
-      html_esc(b, names[i]);
-      ctui_buf_printf(b, "</a></li>");
+
+      ctui_buf_printf(buf, "\">");
+      html_esc(buf, names[i]);
+      ctui_buf_printf(buf, "</a></li>");
     }
   }
-  ctui_buf_printf(b, "</ul><hr>\n");
-  for (size_t i = 0; i < n; i++) {
+
+  ctui_buf_printf(buf, "</ul><hr>\n");
+  for (size_t i = 0; i < len; i++) {
     free(names[i]);
   }
+
   free(names);
-  return b->s ? 0 : -1;
+  return buf->s ? 0 : -1;
 }
 
 /* a file:// URL's file read: 200 with its bytes (a folder: its index),
  * 404 if it isn't there, 0 (err) if it can't be read */
-static void local(JOB *j) {
-  CTUI_WM_FETCHED *r = &j->res;
+static void local(JOB *job) {
+  CTUI_WM_FETCHED *fetched = &job->res;
   char path[4096];
-  size_t max = j->max ? j->max : 8u << 20;
-  if (file_path(j->url, path, sizeof path) != 0) {
-    snprintf(r->err, sizeof r->err, "not a file's name: %.200s", j->url);
+  size_t max = job->max ? job->max : 8u << 20;
+
+  if (file_path(job->url, path, sizeof path) != 0) {
+    snprintf(fetched->err, sizeof fetched->err, "not a file's name: %.200s",
+             job->url);
     return;
   }
-  struct stat st;
-  if (stat(path, &st) == 0 && S_ISDIR(st.st_mode)) {
-    CTUI_BUF b = {0};
-    if (folder_page(path, &b) != 0) {
-      free(b.s);
-      snprintf(r->err, sizeof r->err, "%s: %s", path, strerror(errno));
+
+  struct stat file_info;
+  if (stat(path, &file_info) == 0 && S_ISDIR(file_info.st_mode)) {
+    CTUI_BUF buf = {0};
+    if (folder_page(path, &buf) != 0) {
+      free(buf.s);
+      snprintf(fetched->err, sizeof fetched->err, "%s: %s", path,
+               strerror(errno));
       return;
     }
-    r->status = 200;
-    r->body = b.s;
-    r->len = b.len;
+
+    fetched->status = 200;
+    fetched->body = buf.s;
+    fetched->len = buf.len;
     /* its names are relative to the folder: the URL ends in '/', as a
      * server's redirect to it would */
-    size_t ul = strcspn(j->url, "?#");
-    if (ul && j->url[ul - 1] != '/' && (r->url = malloc(ul + 2))) {
-      memcpy(r->url, j->url, ul);
-      memcpy(r->url + ul, "/", 2);
+    size_t text_len = strcspn(job->url, "?#");
+
+    if (text_len && job->url[text_len - 1] != '/' &&
+        (fetched->url = malloc(text_len + 2))) {
+      memcpy(fetched->url, job->url, text_len);
+      memcpy(fetched->url + text_len, "/", 2);
     }
+
     return;
   }
-  FILE *fp = fopen(path, "rb");
-  if (!fp) {
+
+  FILE *file = fopen(path, "rb");
+  if (!file) {
     if (errno == ENOENT || errno == ENOTDIR) {
-      r->status = 404;
+      fetched->status = 404;
     }
-    snprintf(r->err, sizeof r->err, "%s: %s", path, strerror(errno));
+
+    snprintf(fetched->err, sizeof fetched->err, "%s: %s", path,
+             strerror(errno));
     return;
   }
+
   char *buf = malloc(max + 1);
-  size_t n = buf ? fread(buf, 1, max + 1, fp) : 0;
-  int bad = !buf || ferror(fp);
-  fclose(fp);
-  if (bad || n > max) {
+  size_t got = buf ? fread(buf, 1, max + 1, file) : 0;
+  int bad = !buf || ferror(file);
+
+  fclose(file);
+  if (bad || got > max) {
     free(buf);
-    snprintf(r->err, sizeof r->err, "%s: %s", path,
+    snprintf(fetched->err, sizeof fetched->err, "%s: %s", path,
              bad ? "can't be read" : "too big");
     return;
   }
-  buf[n] = '\0';
-  r->status = 200;
-  r->body = buf;
-  r->len = n;
-  snprintf(r->type, sizeof r->type, "%s", file_type(path, buf, n));
+
+  buf[got] = '\0';
+  fetched->status = 200;
+  fetched->body = buf;
+  fetched->len = got;
+  snprintf(fetched->type, sizeof fetched->type, "%s",
+           file_type(path, buf, got));
 }
 
 /* --- a download: the body into a file as it arrives --- */
@@ -431,135 +488,177 @@ typedef struct {
   int status, stopped, failed;
 } DOWN;
 
-static int down_head(void *ctx, const CSERVE_HTTP_REPLY *rep) {
-  DOWN *d = ctx;
-  d->status = rep->status;
-  char v[128];
+static int down_head(void *ctx, const CSERVE_HTTP_REPLY *reply) {
+  DOWN *down = ctx;
+  down->status = reply->status;
+  char value[128];
   long long at = 0;
-  if (rep->status == 206 && d->from > 0) {
+
+  if (reply->status == 206 && down->from > 0) {
     /* "bytes FROM-LAST/TOTAL": only a piece starting where ours ends */
-    if (!d->net->header(rep, "Content-Range", v, sizeof v) ||
-        sscanf(v, "bytes %lld-", &at) != 1 || at != d->from) {
-      d->status = 0;
-      snprintf(d->j->res.err, sizeof d->j->res.err,
-               "the server resumed elsewhere (%s)", v);
+    if (!down->net->header(reply, "Content-Range", value, sizeof value) ||
+        sscanf(value, "bytes %lld-", &at) != 1 || at != down->from) {
+      down->status = 0;
+      snprintf(down->j->res.err, sizeof down->j->res.err,
+               "the server resumed elsewhere (%s)", value);
       return 1;
     }
-  } else if (rep->status != 200) {
+  }
+
+  else if (reply->status != 200) {
     return 1; /* nothing written: the status says why */
   }
-  d->fp = fopen(d->part, at ? "ab" : "wb");
-  if (!d->fp) {
-    d->failed = 1;
-    snprintf(d->j->res.err, sizeof d->j->res.err, "%s: %s", d->part,
+
+  down->fp = fopen(down->part, at ? "ab" : "wb");
+  if (!down->fp) {
+    down->failed = 1;
+    snprintf(down->j->res.err, sizeof down->j->res.err, "%s: %s", down->part,
              strerror(errno));
     return 1;
   }
-  long long len = d->net->header(rep, "Content-Length", v, sizeof v)
-                      ? strtoll(v, NULL, 10)
-                      : 0;
-  d->net->header(rep, "Content-Type", d->j->res.type, sizeof d->j->res.type);
-  pthread_mutex_lock(&d->f->mu);
-  d->j->got = at;
-  d->j->total = len > 0 ? at + len : 0;
-  pthread_mutex_unlock(&d->f->mu);
+
+  long long len =
+      down->net->header(reply, "Content-Length", value, sizeof value)
+          ? strtoll(value, NULL, 10)
+          : 0;
+  down->net->header(reply, "Content-Type", down->j->res.type,
+                    sizeof down->j->res.type);
+  pthread_mutex_lock(&down->f->mu);
+  down->j->got = at;
+  down->j->total = len > 0 ? at + len : 0;
+  pthread_mutex_unlock(&down->f->mu);
+
   return 0;
 }
 
-static int down_body(void *ctx, const char *buf, size_t n) {
-  DOWN *d = ctx;
-  if (fwrite(buf, 1, n, d->fp) != n) {
-    d->failed = 1;
-    snprintf(d->j->res.err, sizeof d->j->res.err, "%s: %s", d->part,
+static int down_body(void *ctx, const char *buf, size_t len) {
+  DOWN *down = ctx;
+  if (fwrite(buf, 1, len, down->fp) != len) {
+    down->failed = 1;
+    snprintf(down->j->res.err, sizeof down->j->res.err, "%s: %s", down->part,
              strerror(errno));
     return 1;
   }
-  pthread_mutex_lock(&d->f->mu);
-  d->j->got += (long long)n;
-  int stop = d->j->canceled || d->f->quit;
-  pthread_mutex_unlock(&d->f->mu);
+
+  pthread_mutex_lock(&down->f->mu);
+  down->j->got += (long long)len;
+  int stop = down->j->canceled || down->f->quit;
+
+  pthread_mutex_unlock(&down->f->mu);
   if (stop) {
-    d->stopped = 1;
+    down->stopped = 1;
   }
+
   return stop;
 }
 
-/* j's body into j->path: grown in PATH.part (resumed from there with a
+/* `job`'s body into job->path: grown in PATH.part (resumed from there with a
  * Range if one is left), renamed in once whole */
-static void download(CTUI_WM_FETCH *f, JOB *j) {
-  CTUI_WM_FETCHED *r = &j->res;
-  size_t pl = strlen(j->path) + 6;
-  char *part = malloc(pl);
-  if (!part || !f->net->http_stream || !f->net->header) {
+static void download(CTUI_WM_FETCH *fetch, JOB *job) {
+  CTUI_WM_FETCHED *fetched = &job->res;
+  size_t prefix_len = strlen(job->path) + 6;
+  char *part = malloc(prefix_len);
+
+  if (!part || !fetch->net->http_stream || !fetch->net->header) {
     free(part);
-    snprintf(r->err, sizeof r->err,
+    snprintf(fetched->err, sizeof fetched->err,
              part ? "no streaming client" : "out of memory");
     return;
   }
-  snprintf(part, pl, "%s.part", j->path);
-  struct stat st;
-  DOWN d = {.f = f, .j = j, .net = f->net, .part = part};
-  if (stat(part, &st) == 0 && S_ISREG(st.st_mode)) {
-    d.from = (long long)st.st_size;
+
+  snprintf(part, prefix_len, "%s.part", job->path);
+  struct stat file_info;
+  DOWN down = {.f = fetch, .j = job, .net = fetch->net, .part = part};
+
+  if (stat(part, &file_info) == 0 && S_ISREG(file_info.st_mode)) {
+    down.from = (long long)file_info.st_size;
   }
-  size_t nh = 0;
-  while (j->headers && j->headers[nh]) {
-    nh++;
+
+  size_t new_h = 0;
+  while (job->headers && job->headers[new_h]) {
+    new_h++;
   }
-  const char **hs = calloc(nh + 2, sizeof *hs);
+
+  const char **headers = calloc(new_h + 2, sizeof *headers);
   char range[64];
-  if (!hs) {
+
+  if (!headers) {
     free(part);
-    snprintf(r->err, sizeof r->err, "out of memory");
+    snprintf(fetched->err, sizeof fetched->err, "out of memory");
     return;
   }
-  if (nh) {
-    memcpy(hs, j->headers, nh * sizeof *hs);
+
+  if (new_h) {
+    memcpy(headers, job->headers, new_h * sizeof *headers);
   }
-  if (d.from > 0) {
-    snprintf(range, sizeof range, "Range: bytes=%lld-", d.from);
-    hs[nh++] = range;
+
+  if (down.from > 0) {
+    snprintf(range, sizeof range, "Range: bytes=%lld-", down.from);
+    headers[new_h++] = range;
   }
+
   CSERVE_HTTP_REQ req = {
-      .url = j->url, .headers = hs, .timeout_ms = j->timeout_ms};
-  CSERVE_HTTP_SINK sink = {.head = down_head, .body = down_body, .ctx = &d};
-  CSERVE_HTTP_REPLY rep = {0};
-  char err[sizeof r->err] = "";
-  int rc = f->net->http_stream(&req, &sink, &rep, err, sizeof err);
-  free(hs);
-  free(rep.body);
-  int wrote = d.fp != NULL;
-  if (d.fp && fclose(d.fp) != 0 && !d.failed) {
-    d.failed = 1;
-    snprintf(r->err, sizeof r->err, "%s: %s", part, strerror(errno));
+      .url = job->url, .headers = headers, .timeout_ms = job->timeout_ms};
+  CSERVE_HTTP_SINK sink = {.head = down_head, .body = down_body, .ctx = &down};
+  CSERVE_HTTP_REPLY reply = {0};
+  char err[sizeof fetched->err] = "";
+  int rc = fetch->net->http_stream(&req, &sink, &reply, err, sizeof err);
+
+  free(headers);
+  free(reply.body);
+  int wrote = down.fp != NULL;
+
+  if (down.fp && fclose(down.fp) != 0 && !down.failed) {
+    down.failed = 1;
+    snprintf(fetched->err, sizeof fetched->err, "%s: %s", part,
+             strerror(errno));
   }
-  pthread_mutex_lock(&f->mu);
-  long long got = j->got, total = j->total;
-  pthread_mutex_unlock(&f->mu);
-  if (rc != 0 && !d.failed && !r->err[0]) {
-    snprintf(r->err, sizeof r->err, "%s", err);
+
+  pthread_mutex_lock(&fetch->mu);
+  long long got = job->got;
+  long long total = job->total;
+
+  pthread_mutex_unlock(&fetch->mu);
+  if (rc != 0 && !down.failed && !fetched->err[0]) {
+    snprintf(fetched->err, sizeof fetched->err, "%s", err);
   }
-  if (d.status == 416 && d.from > 0 && !wrote) {
+
+  if (down.status == 416 && down.from > 0 && !wrote) {
     /* the .part is all there is (or more): start over next time */
     unlink(part);
-    snprintf(r->err, sizeof r->err, "the server has no more of it");
-  } else if (d.stopped) {
-    snprintf(r->err, sizeof r->err, "stopped");
-  } else if (rc == 0 && wrote && !d.failed) {
+    snprintf(fetched->err, sizeof fetched->err, "the server has no more of it");
+  }
+
+  else if (down.stopped) {
+    snprintf(fetched->err, sizeof fetched->err, "stopped");
+  }
+
+  else if (rc == 0 && wrote && !down.failed) {
     if (total > 0 && got != total) {
-      snprintf(r->err, sizeof r->err, "%lld of %lld bytes came", got, total);
-    } else if (rename(part, j->path) != 0) {
-      snprintf(r->err, sizeof r->err, "%s: %s", j->path, strerror(errno));
-    } else {
-      r->status = 200;
-      r->len = (size_t)got;
+      snprintf(fetched->err, sizeof fetched->err, "%lld of %lld bytes came",
+               got, total);
     }
-  } else if (!wrote && !d.failed && d.status) {
-    r->status = d.status; /* a 404, ...: nothing kept */
+
+    else if (rename(part, job->path) != 0) {
+      snprintf(fetched->err, sizeof fetched->err, "%s: %s", job->path,
+               strerror(errno));
+    }
+
+    else {
+      fetched->status = 200;
+      fetched->len = (size_t)got;
+    }
   }
-  if (r->err[0]) {
-    ctui_logf(E_INF, "[CTUI_WM:WEB] - download %s: %s\n", j->url, r->err);
+
+  else if (!wrote && !down.failed && down.status) {
+    fetched->status = down.status; /* a 404, ...: nothing kept */
   }
+
+  if (fetched->err[0]) {
+    ctui_logf(E_INF, "[CTUI_WM:WEB] - download %s: %s\n", job->url,
+              fetched->err);
+  }
+
   free(part);
 }
 
@@ -571,770 +670,939 @@ typedef struct {
 
 /* the jar's, for a job made for a party */
 static size_t job_cookie(void *ctx, const char *url, char *out, size_t cap) {
-  GOT *g = ctx;
-  size_t n = ctui_wm_cookies_header(g->f->jar, url,
-                                    g->j->party[0] ? g->j->party : NULL,
-                                    (long long)time(NULL), out, cap);
-  g->j->cookied |= n > 0;
-  return n;
+  GOT *reply = ctx;
+  size_t len = ctui_wm_cookies_header(
+      reply->f->jar, url, reply->j->party[0] ? reply->j->party : NULL,
+      (long long)time(NULL), out, cap);
+
+  reply->j->cookied |= len > 0;
+  return len;
 }
 
-static void job_replied(void *ctx, const char *url, const char *h, size_t n) {
-  GOT *g = ctx;
-  g->j->cookied |=
-      ctui_wm_cookies_take(g->f->jar, url, g->j->party[0] ? g->j->party : NULL,
-                           h, n, (long long)time(NULL)) > 0;
+static void job_replied(void *ctx, const char *url, const char *h, size_t len) {
+  GOT *reply = ctx;
+  reply->j->cookied |=
+      ctui_wm_cookies_take(reply->f->jar, url,
+                           reply->j->party[0] ? reply->j->party : NULL, h, len,
+                           (long long)time(NULL)) > 0;
 }
 
 /* a judged job's redirect: the lists' word on url (a document's own
  * page, else the job's), then its tracking parameters taken off */
 static int job_hop(void *ctx, const char *url, char *out, size_t cap, char *why,
                    size_t why_cap) {
-  JOB *j = ((GOT *)ctx)->j;
-  const char *page = j->judge_page ? j->judge_page : url;
-  char rule[sizeof j->res.blocked_why];
-  if (ctui_wm_filter_match(j->judge, url, page, j->judge_type, rule,
+  JOB *job = ((GOT *)ctx)->j;
+  const char *page = job->judge_page ? job->judge_page : url;
+  char rule[sizeof job->res.blocked_why];
+
+  if (ctui_wm_filter_match(job->judge, url, page, job->judge_type, rule,
                            sizeof rule)) {
-    free(j->res.blocked);
-    j->res.blocked = strdup(url);
-    memcpy(j->res.blocked_why, rule, sizeof rule);
+    free(job->res.blocked);
+    job->res.blocked = strdup(url);
+    memcpy(job->res.blocked_why, rule, sizeof rule);
     snprintf(why, why_cap, "redirected to %.120s: blocked (filter %.60s)", url,
              rule);
+
     return -1;
   }
-  if (ctui_wm_filter_clean(j->judge, url, page, j->judge_type, out, cap, NULL,
-                           0) <= 0) {
+
+  if (ctui_wm_filter_clean(job->judge, url, page, job->judge_type, out, cap,
+                           NULL, 0) <= 0) {
     out[0] = '\0';
   }
+
   return 0;
 }
 
 static void got_more(void *ctx, size_t got, size_t total) {
-  GOT *g = ctx;
-  pthread_mutex_lock(&g->f->mu);
-  g->j->got = (long long)got;
-  g->j->total = (long long)total;
-  pthread_mutex_unlock(&g->f->mu);
+  GOT *reply = ctx;
+  pthread_mutex_lock(&reply->f->mu);
+  reply->j->got = (long long)got;
+  reply->j->total = (long long)total;
+  pthread_mutex_unlock(&reply->f->mu);
 }
 
-/* j's request over the net, the cache revalidated or filled */
-static void net(CTUI_WM_FETCH *f, JOB *j) {
-  CTUI_WM_FETCHED *r = &j->res;
-  if (j->path) {
-    download(f, j);
+/* `job`'s request over the net, the cache revalidated or filled */
+static void net(CTUI_WM_FETCH *fetch, JOB *job) {
+  CTUI_WM_FETCHED *fetched = &job->res;
+  if (job->path) {
+    download(fetch, job);
     return;
   }
-  if (!strncmp(j->url, "file:///", 8)) {
-    local(j);
+
+  if (!strncmp(job->url, "file:///", 8)) {
+    local(job);
     return;
   }
-  CTUI_WM_CACHED *c = &j->c;
+
+  CTUI_WM_CACHED *cached = &job->c;
   long long now = (long long)time(NULL);
-  int cache = j->cache && f->cache_dir, have = j->have;
+  int cache = job->cache && fetch->cache_dir;
+  int have = job->have;
   /* the caller's headers, then the validators */
-  size_t nh = 0;
-  while (j->headers && j->headers[nh]) {
-    nh++;
+  size_t new_h = 0;
+
+  while (job->headers && job->headers[new_h]) {
+    new_h++;
   }
-  const char **hs = calloc(nh + 4, sizeof *hs);
-  char inm[160], ims[96];
-  if (!hs) {
-    snprintf(r->err, sizeof r->err, "out of memory");
+
+  const char **headers = calloc(new_h + 4, sizeof *headers);
+  char inm[160];
+  char ims[96];
+
+  if (!headers) {
+    snprintf(fetched->err, sizeof fetched->err, "out of memory");
     return;
   }
-  if (nh) {
-    memcpy(hs, j->headers, nh * sizeof *hs);
+
+  if (new_h) {
+    memcpy(headers, job->headers, new_h * sizeof *headers);
   }
-  if (j->browser) {
-    hs[nh++] = "Accept-Language: " CTUI_WM_HTTP_LANGUAGE;
+
+  if (job->browser) {
+    headers[new_h++] = "Accept-Language: " CTUI_WM_HTTP_LANGUAGE;
   }
-  if (have && c->etag[0]) {
-    snprintf(inm, sizeof inm, "If-None-Match: %s", c->etag);
-    hs[nh++] = inm;
+
+  if (have && cached->etag[0]) {
+    snprintf(inm, sizeof inm, "If-None-Match: %s", cached->etag);
+    headers[new_h++] = inm;
   }
-  if (have && c->modified[0]) {
-    snprintf(ims, sizeof ims, "If-Modified-Since: %s", c->modified);
-    hs[nh++] = ims;
+
+  if (have && cached->modified[0]) {
+    snprintf(ims, sizeof ims, "If-Modified-Since: %s", cached->modified);
+    headers[new_h++] = ims;
   }
-  CSERVE_HTTP_REQ req = {.method = j->method,
-                         .url = j->url,
-                         .content_type = j->content_type,
-                         .body = j->body,
-                         .body_len = j->body_len,
-                         .headers = hs,
-                         .timeout_ms = j->timeout_ms,
-                         .max = j->max,
-                         .agent = j->browser ? CTUI_WM_HTTP_BROWSER : NULL};
-  GOT g = {f, j};
+
+  CSERVE_HTTP_REQ req = {.method = job->method,
+                         .url = job->url,
+                         .content_type = job->content_type,
+                         .body = job->body,
+                         .body_len = job->body_len,
+                         .headers = headers,
+                         .timeout_ms = job->timeout_ms,
+                         .max = job->max,
+                         .agent = job->browser ? CTUI_WM_HTTP_BROWSER : NULL};
+  GOT reply = {fetch, job};
+
   req.progress = got_more;
-  req.progress_ctx = &g;
-  if (f->jar && j->party) {
+  req.progress_ctx = &reply;
+
+  if (fetch->jar && job->party) {
     req.cookie = job_cookie;
     req.replied = job_replied;
-    req.cookie_ctx = &g;
+    req.cookie_ctx = &reply;
   }
-  if (j->judge) {
+
+  if (job->judge) {
     req.hop = job_hop;
-    req.hop_ctx = &g;
+    req.hop_ctx = &reply;
   }
-  CSERVE_HTTP_REPLY rep;
-  int rc = f->net->http(&req, &rep, r->err, sizeof r->err);
-  free(hs);
+
+  CSERVE_HTTP_REPLY http_reply;
+  int rc =
+      fetch->net->http(&req, &http_reply, fetched->err, sizeof fetched->err);
+
+  free(headers);
   if (rc != 0) {
-    ctui_logf(E_INF, "[CTUI_WM:WEB] - %s: %s\n", j->url, r->err);
-    if (have && !r->blocked) {
-      answer_cached(r, c, CTUI_WM_FETCH_STALE);
+    ctui_logf(E_INF, "[CTUI_WM:WEB] - %s: %s\n", job->url, fetched->err);
+    if (have && !fetched->blocked) {
+      answer_cached(fetched, cached, CTUI_WM_FETCH_STALE);
     }
+
     return;
   }
-  char cc[256], ra[64];
+
+  char cc[256];
+  char retry_after[64];
   int store = 1;
-  header(f, &rep, "Cache-Control", cc, sizeof cc);
+  header(fetch, &http_reply, "Cache-Control", cc, sizeof cc);
   long long age = max_age(cc, &store);
-  if (header(f, &rep, "Retry-After", ra, sizeof ra)) {
-    long long t = isdigit((unsigned char)ra[0]) ? strtoll(ra, NULL, 10)
-                                                : ctui_wm_feed_date(ra) - now;
-    r->retry_after = t > 0 ? t : 0;
+
+  if (header(fetch, &http_reply, "Retry-After", retry_after,
+             sizeof retry_after)) {
+    long long number = isdigit((unsigned char)retry_after[0])
+                           ? strtoll(retry_after, NULL, 10)
+                           : ctui_wm_feed_date(retry_after) - now;
+    fetched->retry_after = number > 0 ? number : 0;
   }
-  if (rep.status == 304 && have) {
+
+  if (http_reply.status == 304 && have) {
     /* still good: kept for as long as the server says now */
-    c->fetched = now;
-    c->max_age = age;
-    char etag[sizeof c->etag];
-    if (header(f, &rep, "ETag", etag, sizeof etag)) {
-      memcpy(c->etag, etag, sizeof c->etag);
+    cached->fetched = now;
+    cached->max_age = age;
+    char etag[sizeof cached->etag];
+
+    if (header(fetch, &http_reply, "ETag", etag, sizeof etag)) {
+      memcpy(cached->etag, etag, sizeof cached->etag);
     }
-    ctui_wm_cache_put(f->cache_dir, j->url, c);
-    answer_cached(r, c, CTUI_WM_FETCH_CACHED);
-    free(rep.body);
+
+    ctui_wm_cache_put(fetch->cache_dir, job->url, cached);
+    answer_cached(fetched, cached, CTUI_WM_FETCH_CACHED);
+    free(http_reply.body);
+
     return;
   }
-  r->status = rep.status;
-  r->body = rep.body;
-  r->len = rep.len;
-  if (rep.url && strcmp(rep.url, j->url) != 0) {
-    r->url = strdup(rep.url);
+
+  fetched->status = http_reply.status;
+  fetched->body = http_reply.body;
+  fetched->len = http_reply.len;
+
+  if (http_reply.url && strcmp(http_reply.url, job->url) != 0) {
+    fetched->url = strdup(http_reply.url);
   }
-  header(f, &rep, "Content-Type", r->type, sizeof r->type);
-  if (rep.headers) {
-    r->headers = strndup(rep.headers, rep.headers_len);
+
+  header(fetch, &http_reply, "Content-Type", fetched->type,
+         sizeof fetched->type);
+  if (http_reply.headers) {
+    fetched->headers = strndup(http_reply.headers, http_reply.headers_len);
   }
-  if (cache && store && rep.status == 200 && !j->cookied) {
-    CTUI_WM_CACHED n = {.body = rep.body,
-                        .len = rep.len,
-                        .fetched = now,
-                        .max_age = age,
-                        .where = r->url};
-    header(f, &rep, "ETag", n.etag, sizeof n.etag);
-    header(f, &rep, "Last-Modified", n.modified, sizeof n.modified);
-    snprintf(n.type, sizeof n.type, "%s", r->type);
-    ctui_wm_cache_put(f->cache_dir, j->url, &n);
+
+  if (cache && store && http_reply.status == 200 && !job->cookied) {
+    CTUI_WM_CACHED new_cached = {.body = http_reply.body,
+                                 .len = http_reply.len,
+                                 .fetched = now,
+                                 .max_age = age,
+                                 .where = fetched->url};
+    header(fetch, &http_reply, "ETag", new_cached.etag, sizeof new_cached.etag);
+    header(fetch, &http_reply, "Last-Modified", new_cached.modified,
+           sizeof new_cached.modified);
+    snprintf(new_cached.type, sizeof new_cached.type, "%s", fetched->type);
+    ctui_wm_cache_put(fetch->cache_dir, job->url, &new_cached);
   }
 }
 
 /* --- pacing (under the lock) --- */
 
-static HOST *host_get(CTUI_WM_FETCH *f, const char *name) {
-  for (HOST *h = f->hosts; h; h = h->next) {
-    if (!strcmp(h->name, name)) {
-      return h;
+static HOST *host_get(CTUI_WM_FETCH *fetch, const char *name) {
+  for (HOST *host = fetch->hosts; host; host = host->next) {
+    if (!strcmp(host->name, name)) {
+      return host;
     }
   }
-  HOST *h = calloc(1, sizeof *h);
-  if (h) {
-    snprintf(h->name, sizeof h->name, "%s", name);
-    h->gap_ms = f->gap_ms;
-    h->next = f->hosts;
-    f->hosts = h;
+
+  HOST *host = calloc(1, sizeof *host);
+  if (host) {
+    snprintf(host->name, sizeof host->name, "%s", name);
+    host->gap_ms = fetch->gap_ms;
+    host->next = fetch->hosts;
+    fetch->hosts = host;
   }
-  return h;
+
+  return host;
 }
 
 enum { GO, REFUSED, WAIT, ANSWERED };
 
-/* whether j's request may start now, its host's slot taken if so; WAIT
+/* whether `job`'s request may start now, its host's slot taken if so; WAIT
  * brings *wake (monotonic ms, -1 none) down to when it may */
-static int claim(CTUI_WM_FETCH *f, JOB *j, long long *wake, long long *left) {
-  HOST *h = j->host[0] ? host_get(f, j->host) : NULL;
-  if (!h) {
+static int claim(CTUI_WM_FETCH *fetch, JOB *job, long long *wake,
+                 long long *left) {
+  HOST *host = job->host[0] ? host_get(fetch, job->host) : NULL;
+  if (!host) {
     return GO;
   }
+
   long long now_s = (long long)time(NULL);
-  if (h->until > now_s) {
-    *left = h->until - now_s;
+  if (host->until > now_s) {
+    *left = host->until - now_s;
     return REFUSED;
   }
+
   long long now = mono_ms();
-  if (h->next_ms > now) {
-    if (*wake < 0 || h->next_ms < *wake) {
-      *wake = h->next_ms;
+  if (host->next_ms > now) {
+    if (*wake < 0 || host->next_ms < *wake) {
+      *wake = host->next_ms;
     }
+
     return WAIT;
   }
-  if (h->gap_ms > 0) {
-    h->next_ms = now + h->gap_ms;
+
+  if (host->gap_ms > 0) {
+    host->next_ms = now + host->gap_ms;
   }
+
   return GO;
 }
 
 /* the first queued job that can go, out of the queue: a new one (its cache
  * looked at first), or one whose host is ready or refusing */
-static JOB *pick(CTUI_WM_FETCH *f, long long *wake, int *verdict,
+static JOB *pick(CTUI_WM_FETCH *fetch, long long *wake, int *verdict,
                  long long *left) {
   *wake = -1;
-  for (JOB **p = &f->queue; *p; p = &(*p)->next) {
-    JOB *j = *p;
-    int v = j->looked ? claim(f, j, wake, left) : GO;
-    if (v != WAIT) {
-      *p = j->next;
-      *verdict = v;
-      return j;
+  for (JOB **link = &fetch->queue; *link; link = &(*link)->next) {
+    JOB *job = *link;
+    int value = job->looked ? claim(fetch, job, wake, left) : GO;
+
+    if (value != WAIT) {
+      *link = job->next;
+      *verdict = value;
+      return job;
     }
   }
+
   return NULL;
 }
 
 /* a reply asking to be left alone: its host is, until then */
-static void heed(CTUI_WM_FETCH *f, const JOB *j) {
-  const CTUI_WM_FETCHED *r = &j->res;
-  long long wait = r->retry_after;
-  if (!j->host[0] || r->from != CTUI_WM_FETCH_NET ||
-      !(r->status == 429 || (r->status == 503 && wait > 0))) {
+static void heed(CTUI_WM_FETCH *fetch, const JOB *job) {
+  const CTUI_WM_FETCHED *fetched = &job->res;
+  long long wait = fetched->retry_after;
+
+  if (!job->host[0] || fetched->from != CTUI_WM_FETCH_NET ||
+      !(fetched->status == 429 || (fetched->status == 503 && wait > 0))) {
     return;
   }
+
   if (wait <= 0) {
     wait = 60;
   }
-  HOST *h = host_get(f, j->host);
-  if (h) {
-    h->until = (long long)time(NULL) + (wait < 86400 ? wait : 86400);
-    ctui_logf(E_INF, "[CTUI_WM:WEB] - %s: left alone for %lld s\n", h->name,
+
+  HOST *host = host_get(fetch, job->host);
+  if (host) {
+    host->until = (long long)time(NULL) + (wait < 86400 ? wait : 86400);
+    ctui_logf(E_INF, "[CTUI_WM:WEB] - %s: left alone for %lld s\n", host->name,
               wait);
   }
 }
 
-static void wait_work(CTUI_WM_FETCH *f, long long wake) {
+static void wait_work(CTUI_WM_FETCH *fetch, long long wake) {
   if (wake < 0) {
-    pthread_cond_wait(&f->cv, &f->mu);
+    pthread_cond_wait(&fetch->cv, &fetch->mu);
     return;
   }
-  struct timespec ts = {.tv_sec = wake / 1000,
-                        .tv_nsec = (wake % 1000) * 1000000};
-  pthread_cond_timedwait(&f->cv, &f->mu, &ts);
+
+  struct timespec now = {.tv_sec = wake / 1000,
+                         .tv_nsec = (wake % 1000) * 1000000};
+  pthread_cond_timedwait(&fetch->cv, &fetch->mu, &now);
 }
 
 /* a result in: anyone waiting for it hears so, the owner's fd is readable
  * (a byte per result). Under the lock */
-static void done(CTUI_WM_FETCH *f, JOB *j) {
-  push(&f->done, j);
+static void done(CTUI_WM_FETCH *fetch, JOB *job) {
+  push(&fetch->done, job);
   /* one waiting for it (ctui_wm_fetch_wait()) hears so */
-  pthread_cond_broadcast(&f->cv);
+  pthread_cond_broadcast(&fetch->cv);
   ssize_t w;
+
   do {
-    w = write(f->wfd, "r", 1);
+    w = write(fetch->wfd, "r", 1);
   } while (w < 0 && errno == EINTR);
 }
 
 static void *worker(void *arg) {
-  CTUI_WM_FETCH *f = arg;
-  pthread_mutex_lock(&f->mu);
+  CTUI_WM_FETCH *fetch = arg;
+  pthread_mutex_lock(&fetch->mu);
+
   for (;;) {
-    JOB *j = NULL;
-    long long wake = -1, left = 0;
-    int v = GO;
-    while (!f->quit && !(j = pick(f, &wake, &v, &left))) {
-      wait_work(f, wake);
+    JOB *job = NULL;
+    long long wake = -1;
+    long long left = 0;
+    int value = GO;
+
+    while (!fetch->quit && !(job = pick(fetch, &wake, &value, &left))) {
+      wait_work(fetch, wake);
     }
-    if (f->quit) {
+
+    if (fetch->quit) {
       break;
     }
-    push(&f->running, j);
-    if (!j->looked) {
-      pthread_mutex_unlock(&f->mu);
-      int answered = look(f, j);
-      pthread_mutex_lock(&f->mu);
-      j->looked = 1;
-      v = answered ? ANSWERED : claim(f, j, &wake, &left);
-      if (v == WAIT) {
+
+    push(&fetch->running, job);
+    if (!job->looked) {
+      pthread_mutex_unlock(&fetch->mu);
+      int answered = look(fetch, job);
+
+      pthread_mutex_lock(&fetch->mu);
+      job->looked = 1;
+      value = answered ? ANSWERED : claim(fetch, job, &wake, &left);
+
+      if (value == WAIT) {
         /* back to the queue's front: its turn comes with its host's */
-        unlink_job(&f->running, j);
-        if (j->canceled || f->quit) {
-          job_free(j);
-        } else {
-          j->next = f->queue;
-          f->queue = j;
-          pthread_cond_broadcast(&f->cv);
+        unlink_job(&fetch->running, job);
+        if (job->canceled || fetch->quit) {
+          job_free(job);
         }
+
+        else {
+          job->next = fetch->queue;
+          fetch->queue = job;
+          pthread_cond_broadcast(&fetch->cv);
+        }
+
         continue;
       }
     }
-    pthread_mutex_unlock(&f->mu);
-    if (v == GO) {
-      net(f, j);
-    } else if (v == REFUSED) {
-      refuse(j, left);
+
+    pthread_mutex_unlock(&fetch->mu);
+    if (value == GO) {
+      net(fetch, job);
     }
-    pthread_mutex_lock(&f->mu);
-    unlink_job(&f->running, j);
-    if (v == GO) {
-      heed(f, j);
+
+    else if (value == REFUSED) {
+      refuse(job, left);
     }
-    if (j->canceled || f->quit) {
-      job_free(j);
+
+    pthread_mutex_lock(&fetch->mu);
+    unlink_job(&fetch->running, job);
+
+    if (value == GO) {
+      heed(fetch, job);
+    }
+
+    if (job->canceled || fetch->quit) {
+      job_free(job);
       continue;
     }
-    done(f, j);
+
+    done(fetch, job);
   }
-  int last = --f->refs == 0;
-  pthread_mutex_unlock(&f->mu);
+
+  int last = --fetch->refs == 0;
+  pthread_mutex_unlock(&fetch->mu);
+
   if (last) {
-    destroy(f);
+    destroy(fetch);
   }
+
   return NULL;
 }
 
 /* the work thread: the work jobs one by one, oldest first */
 static void *work_thread(void *arg) {
-  CTUI_WM_FETCH *f = arg;
-  pthread_mutex_lock(&f->mu);
+  CTUI_WM_FETCH *fetch = arg;
+  pthread_mutex_lock(&fetch->mu);
+
   for (;;) {
-    while (!f->quit && !f->works) {
-      pthread_cond_wait(&f->cv, &f->mu);
+    while (!fetch->quit && !fetch->works) {
+      pthread_cond_wait(&fetch->cv, &fetch->mu);
     }
-    if (f->quit) {
+
+    if (fetch->quit) {
       break;
     }
-    JOB *j = f->works;
-    f->works = j->next;
-    push(&f->running, j);
-    pthread_mutex_unlock(&f->mu);
-    j->run(j->res.work);
-    pthread_mutex_lock(&f->mu);
-    unlink_job(&f->running, j);
-    if (j->canceled || f->quit) {
-      job_free(j); /* its drop() under the lock: a free, an unlink */
+
+    JOB *job = fetch->works;
+    fetch->works = job->next;
+    push(&fetch->running, job);
+    pthread_mutex_unlock(&fetch->mu);
+    job->run(job->res.work);
+    pthread_mutex_lock(&fetch->mu);
+    unlink_job(&fetch->running, job);
+
+    if (job->canceled || fetch->quit) {
+      job_free(job); /* its drop() under the lock: a free, an unlink */
       continue;
     }
-    done(f, j);
+
+    done(fetch, job);
   }
-  int last = --f->refs == 0;
-  pthread_mutex_unlock(&f->mu);
+
+  int last = --fetch->refs == 0;
+  pthread_mutex_unlock(&fetch->mu);
+
   if (last) {
-    destroy(f);
+    destroy(fetch);
   }
+
   return NULL;
 }
 
 int ctui_wm_fetch_host(const char *url, char *out, size_t cap) {
-  const char *p = strstr(url, "://");
-  if (!p || cap == 0) {
+  const char *found = strstr(url, "://");
+  if (!found || cap == 0) {
     return -1;
   }
-  p += 3;
-  size_t n = strcspn(p, "/?#");
+
+  found += 3;
+  size_t len = strcspn(found, "/?#");
+
   /* userinfo@ dropped */
-  for (size_t i = n; i > 0; i--) {
-    if (p[i - 1] == '@') {
-      p += i;
-      n -= i;
+  for (size_t i = len; i > 0; i--) {
+    if (found[i - 1] == '@') {
+      found += i;
+      len -= i;
       break;
     }
   }
-  if (n == 0 || n >= cap) {
+
+  if (len == 0 || len >= cap) {
     return -1;
   }
-  for (size_t i = 0; i < n; i++) {
-    out[i] = (char)tolower((unsigned char)p[i]);
+
+  for (size_t i = 0; i < len; i++) {
+    out[i] = (char)tolower((unsigned char)found[i]);
   }
-  out[n] = '\0';
+
+  out[len] = '\0';
   return 0;
 }
 
-void ctui_wm_fetch_pace(CTUI_WM_FETCH *f, const char *host, int gap_ms) {
-  pthread_mutex_lock(&f->mu);
+void ctui_wm_fetch_pace(CTUI_WM_FETCH *fetch, const char *host, int gap_ms) {
+  pthread_mutex_lock(&fetch->mu);
   if (!host) {
-    f->gap_ms = gap_ms;
-    for (HOST *h = f->hosts; h; h = h->next) {
-      if (!h->own) {
-        h->gap_ms = gap_ms;
+    fetch->gap_ms = gap_ms;
+    for (HOST *paced = fetch->hosts; paced; paced = paced->next) {
+      if (!paced->own) {
+        paced->gap_ms = gap_ms;
       }
     }
-  } else {
+  }
+
+  else {
     char name[256];
     snprintf(name, sizeof name, "%s", host);
+
     for (char *c = name; *c; c++) {
       *c = (char)tolower((unsigned char)*c);
     }
-    HOST *h = host_get(f, name);
-    if (h) {
-      h->gap_ms = gap_ms;
-      h->own = 1;
+
+    HOST *paced = host_get(fetch, name);
+    if (paced) {
+      paced->gap_ms = gap_ms;
+      paced->own = 1;
     }
   }
-  pthread_mutex_unlock(&f->mu);
+
+  pthread_mutex_unlock(&fetch->mu);
 }
 
 /* --- the owner's side --- */
 
 CTUI_WM_FETCH *ctui_wm_fetch_new(const CTUI_WM_NET_OPS *net, int workers,
                                  const char *cache_dir) {
-  CTUI_WM_FETCH *f = calloc(1, sizeof *f);
-  int p[2];
-  if (!f || pipe(p) != 0) {
-    free(f);
+  CTUI_WM_FETCH *fetch = calloc(1, sizeof *fetch);
+  int pipe_fds[2];
+
+  if (!fetch || pipe(pipe_fds) != 0) {
+    free(fetch);
     ctui_logf(E_ERR, "[CTUI_WM:WEB] - fetch: no pipe: %s\n", strerror(errno));
     return NULL;
   }
+
   for (int i = 0; i < 2; i++) {
-    fcntl(p[i], F_SETFD, FD_CLOEXEC);
-    fcntl(p[i], F_SETFL, O_NONBLOCK);
+    fcntl(pipe_fds[i], F_SETFD, FD_CLOEXEC);
+    fcntl(pipe_fds[i], F_SETFL, O_NONBLOCK);
   }
-  f->rfd = p[0];
-  f->wfd = p[1];
-  f->net = net;
-  f->refs = 1;
-  f->cache_dir = cache_dir ? strdup(cache_dir) : NULL;
-  pthread_mutex_init(&f->mu, NULL);
-  pthread_condattr_t ca;
-  pthread_condattr_init(&ca);
-  pthread_condattr_setclock(&ca, CLOCK_MONOTONIC);
-  pthread_cond_init(&f->cv, &ca);
-  pthread_condattr_destroy(&ca);
+
+  fetch->rfd = pipe_fds[0];
+  fetch->wfd = pipe_fds[1];
+  fetch->net = net;
+  fetch->refs = 1;
+  fetch->cache_dir = cache_dir ? strdup(cache_dir) : NULL;
+  pthread_mutex_init(&fetch->mu, NULL);
+  pthread_condattr_t cond_attr;
+  pthread_condattr_init(&cond_attr);
+  pthread_condattr_setclock(&cond_attr, CLOCK_MONOTONIC);
+  pthread_cond_init(&fetch->cv, &cond_attr);
+  pthread_condattr_destroy(&cond_attr);
   /* signals stay the owner's (the supervisor's signalfd, ctui's SIGWINCH) */
-  sigset_t all, old;
+  sigset_t all;
+  sigset_t old;
+
   sigfillset(&all);
   pthread_sigmask(SIG_SETMASK, &all, &old);
+
   for (int i = 0; i < (workers > 0 ? workers : 1); i++) {
-    pthread_t t;
-    pthread_mutex_lock(&f->mu);
-    int rc = pthread_create(&t, NULL, worker, f);
+    pthread_t thread;
+    pthread_mutex_lock(&fetch->mu);
+    int rc = pthread_create(&thread, NULL, worker, fetch);
+
     if (rc == 0) {
-      f->refs++;
-      pthread_detach(t);
+      fetch->refs++;
+      pthread_detach(thread);
     }
-    pthread_mutex_unlock(&f->mu);
+
+    pthread_mutex_unlock(&fetch->mu);
     if (rc != 0) {
       ctui_logf(E_ERR, "[CTUI_WM:WEB] - fetch: no thread: %s\n", strerror(rc));
       break;
     }
   }
+
   pthread_sigmask(SIG_SETMASK, &old, NULL);
-  if (f->refs == 1) {
-    destroy(f);
+  if (fetch->refs == 1) {
+    destroy(fetch);
     return NULL;
   }
-  return f;
+
+  return fetch;
 }
 
-void ctui_wm_fetch_free(CTUI_WM_FETCH *f) {
-  if (!f) {
+void ctui_wm_fetch_free(CTUI_WM_FETCH *fetch) {
+  if (!fetch) {
     return;
   }
-  pthread_mutex_lock(&f->mu);
-  f->quit = 1;
-  for (JOB *j = f->queue, *next; j; j = next) {
-    next = j->next;
-    job_free(j);
+
+  pthread_mutex_lock(&fetch->mu);
+  fetch->quit = 1;
+
+  for (JOB *job = fetch->queue, *next; job; job = next) {
+    next = job->next;
+    job_free(job);
   }
-  for (JOB *j = f->done, *next; j; j = next) {
-    next = j->next;
-    job_free(j);
+
+  for (JOB *job = fetch->done, *next; job; job = next) {
+    next = job->next;
+    job_free(job);
   }
-  for (JOB *j = f->works, *next; j; j = next) {
-    next = j->next;
-    job_free(j);
+
+  for (JOB *job = fetch->works, *next; job; job = next) {
+    next = job->next;
+    job_free(job);
   }
-  f->queue = f->done = f->works = NULL;
-  pthread_cond_broadcast(&f->cv);
-  int last = --f->refs == 0;
-  pthread_mutex_unlock(&f->mu);
+
+  fetch->queue = fetch->done = fetch->works = NULL;
+  pthread_cond_broadcast(&fetch->cv);
+  int last = --fetch->refs == 0;
+
+  pthread_mutex_unlock(&fetch->mu);
   if (last) {
-    destroy(f);
+    destroy(fetch);
   }
 }
 
-static char *dup_or_null(const char *s) { return s ? strdup(s) : NULL; }
+static char *dup_or_null(const char *text) {
+  return text ? strdup(text) : NULL;
+}
 
 /* req queued as a job (path: a download's file, taken over; party and
  * browser as ctui_wm_fetch_as()) */
-static unsigned queue(CTUI_WM_FETCH *f, const CSERVE_HTTP_REQ *req, int cache,
-                      void *ctx, char *path, const char *party, int browser,
-                      const CTUI_WM_FETCH_JUDGE *judge) {
-  JOB *j = calloc(1, sizeof *j);
-  if (!j) {
+static unsigned queue(CTUI_WM_FETCH *fetch, const CSERVE_HTTP_REQ *req,
+                      int cache, void *ctx, char *path, const char *party,
+                      int browser, const CTUI_WM_FETCH_JUDGE *judge) {
+  JOB *job = calloc(1, sizeof *job);
+  if (!job) {
     return 0;
   }
-  size_t nh = 0;
-  while (req->headers && req->headers[nh]) {
-    nh++;
+
+  size_t new_h = 0;
+  while (req->headers && req->headers[new_h]) {
+    new_h++;
   }
-  j->ctx = ctx;
+
+  job->ctx = ctx;
   /* a file:// URL: read as it is, never kept, never paced */
   int file = req->url && !strncmp(req->url, "file:///", 8);
-  j->cache = cache && !file;
-  j->method = dup_or_null(req->method);
-  j->url = dup_or_null(req->url);
-  j->content_type = dup_or_null(req->content_type);
-  j->headers = calloc(nh + 1, sizeof *j->headers);
-  j->timeout_ms = req->timeout_ms;
-  j->max = req->max;
+
+  job->cache = cache && !file;
+  job->method = dup_or_null(req->method);
+  job->url = dup_or_null(req->url);
+  job->content_type = dup_or_null(req->content_type);
+  job->headers = calloc(new_h + 1, sizeof *job->headers);
+  job->timeout_ms = req->timeout_ms;
+  job->max = req->max;
+
   if (!req->url || file ||
-      ctui_wm_fetch_host(req->url, j->host, sizeof j->host) != 0) {
-    j->host[0] = '\0';
+      ctui_wm_fetch_host(req->url, job->host, sizeof job->host) != 0) {
+    job->host[0] = '\0';
   }
-  j->party = dup_or_null(party);
-  j->browser = browser;
+
+  job->party = dup_or_null(party);
+  job->browser = browser;
+
   if (judge && judge->filter) {
-    j->judge = ctui_wm_filter_ref(judge->filter);
-    j->judge_page = dup_or_null(judge->page);
-    j->judge_type = judge->type;
+    job->judge = ctui_wm_filter_ref(judge->filter);
+    job->judge_page = dup_or_null(judge->page);
+    job->judge_type = judge->type;
   }
-  int oom = !j->url || !j->headers || (req->method && !j->method) ||
-            (req->content_type && !j->content_type) || (party && !j->party) ||
-            (j->judge && judge && judge->page && !j->judge_page);
-  for (size_t i = 0; !oom && i < nh; i++) {
-    oom = !(j->headers[i] = strdup(req->headers[i]));
+
+  int oom = !job->url || !job->headers || (req->method && !job->method) ||
+            (req->content_type && !job->content_type) ||
+            (party && !job->party) ||
+            (job->judge && judge && judge->page && !job->judge_page);
+  for (size_t i = 0; !oom && i < new_h; i++) {
+    oom = !(job->headers[i] = strdup(req->headers[i]));
   }
+
   if (!oom && req->body) {
-    j->body = malloc(req->body_len ? req->body_len : 1);
-    oom = !j->body;
-    if (j->body && req->body_len) {
-      memcpy(j->body, req->body, req->body_len);
+    job->body = malloc(req->body_len ? req->body_len : 1);
+    oom = !job->body;
+
+    if (job->body && req->body_len) {
+      memcpy(job->body, req->body, req->body_len);
     }
-    j->body_len = req->body_len;
+
+    job->body_len = req->body_len;
   }
+
   if (oom) {
-    job_free(j);
+    job_free(job);
     return 0;
   }
-  j->path = path;
-  pthread_mutex_lock(&f->mu);
-  if (++f->next_id == 0) {
-    f->next_id = 1;
+
+  job->path = path;
+  pthread_mutex_lock(&fetch->mu);
+
+  if (++fetch->next_id == 0) {
+    fetch->next_id = 1;
   }
-  j->id = j->res.id = f->next_id;
-  j->res.ctx = ctx;
-  push(&f->queue, j);
-  f->pending++;
+
+  job->id = job->res.id = fetch->next_id;
+  job->res.ctx = ctx;
+  push(&fetch->queue, job);
+  fetch->pending++;
   /* every idle worker looks again: one of them may be waiting on a
    * host's gap, which this one doesn't share */
-  pthread_cond_broadcast(&f->cv);
-  pthread_mutex_unlock(&f->mu);
-  return j->id;
+  pthread_cond_broadcast(&fetch->cv);
+  pthread_mutex_unlock(&fetch->mu);
+
+  return job->id;
 }
 
-unsigned ctui_wm_fetch_get(CTUI_WM_FETCH *f, const CSERVE_HTTP_REQ *req,
+unsigned ctui_wm_fetch_get(CTUI_WM_FETCH *fetch, const CSERVE_HTTP_REQ *req,
                            int cache, void *ctx) {
-  return queue(f, req, cache, ctx, NULL, NULL, 0, NULL);
+  return queue(fetch, req, cache, ctx, NULL, NULL, 0, NULL);
 }
 
-unsigned ctui_wm_fetch_as(CTUI_WM_FETCH *f, const CSERVE_HTTP_REQ *req,
+unsigned ctui_wm_fetch_as(CTUI_WM_FETCH *fetch, const CSERVE_HTTP_REQ *req,
                           int cache, const char *party, void *ctx) {
-  return queue(f, req, cache, ctx, NULL, party, 1, NULL);
+  return queue(fetch, req, cache, ctx, NULL, party, 1, NULL);
 }
 
-unsigned ctui_wm_fetch_judged(CTUI_WM_FETCH *f, const CSERVE_HTTP_REQ *req,
+unsigned ctui_wm_fetch_judged(CTUI_WM_FETCH *fetch, const CSERVE_HTTP_REQ *req,
                               int cache, const char *party,
                               const CTUI_WM_FETCH_JUDGE *judge, void *ctx) {
-  return queue(f, req, cache, ctx, NULL, party, 1, judge);
+  return queue(fetch, req, cache, ctx, NULL, party, 1, judge);
 }
 
-CTUI_WM_COOKIES *ctui_wm_fetch_jar(const CTUI_WM_FETCH *f) {
-  return f ? f->jar : NULL;
+CTUI_WM_COOKIES *ctui_wm_fetch_jar(const CTUI_WM_FETCH *fetch) {
+  return fetch ? fetch->jar : NULL;
 }
 
-void ctui_wm_fetch_cookies(CTUI_WM_FETCH *f, CTUI_WM_COOKIES *jar) {
-  pthread_mutex_lock(&f->mu);
-  CTUI_WM_COOKIES *old = f->jar;
-  f->jar = jar;
-  pthread_mutex_unlock(&f->mu);
+void ctui_wm_fetch_cookies(CTUI_WM_FETCH *fetch, CTUI_WM_COOKIES *jar) {
+  pthread_mutex_lock(&fetch->mu);
+  CTUI_WM_COOKIES *old = fetch->jar;
+
+  fetch->jar = jar;
+  pthread_mutex_unlock(&fetch->mu);
   ctui_wm_cookies_free(old);
 }
 
-unsigned ctui_wm_fetch_download(CTUI_WM_FETCH *f, const CSERVE_HTTP_REQ *req,
-                                const char *path, void *ctx) {
+unsigned ctui_wm_fetch_download(CTUI_WM_FETCH *fetch,
+                                const CSERVE_HTTP_REQ *req, const char *path,
+                                void *ctx) {
   if (!req->url || !path || !strncmp(req->url, "file:///", 8)) {
     return 0;
   }
-  char *p = strdup(path);
-  if (!p) {
+
+  char *copy = strdup(path);
+  if (!copy) {
     return 0;
   }
+
   /* a GET, never through the cache */
   CSERVE_HTTP_REQ get = *req;
   get.method = NULL;
   get.body = NULL;
   get.body_len = 0;
   get.max = 0;
-  unsigned id = queue(f, &get, 0, ctx, p, NULL, 0, NULL);
+  unsigned id = queue(fetch, &get, 0, ctx, copy, NULL, 0, NULL);
+
   if (!id) {
-    free(p);
+    free(copy);
   }
+
   return id;
 }
 
-unsigned ctui_wm_fetch_work(CTUI_WM_FETCH *f, void (*run)(void *arg),
+unsigned ctui_wm_fetch_work(CTUI_WM_FETCH *fetch, void (*run)(void *arg),
                             void (*drop)(void *arg), void *arg, void *ctx) {
-  JOB *j = calloc(1, sizeof *j);
-  if (!j) {
+  JOB *job = calloc(1, sizeof *job);
+  if (!job) {
     return 0;
   }
-  j->run = run;
-  j->ctx = j->res.ctx = ctx;
-  j->res.status = 200;
-  pthread_mutex_lock(&f->mu);
-  if (!f->worker) {
+
+  job->run = run;
+  job->ctx = job->res.ctx = ctx;
+  job->res.status = 200;
+  pthread_mutex_lock(&fetch->mu);
+
+  if (!fetch->worker) {
     /* signals stay the owner's, as the workers' */
-    sigset_t all, old;
+    sigset_t all;
+    sigset_t old;
+
     sigfillset(&all);
     pthread_sigmask(SIG_SETMASK, &all, &old);
-    pthread_t t;
-    int rc = pthread_create(&t, NULL, work_thread, f);
+    pthread_t thread;
+    int rc = pthread_create(&thread, NULL, work_thread, fetch);
+
     pthread_sigmask(SIG_SETMASK, &old, NULL);
     if (rc != 0) {
-      pthread_mutex_unlock(&f->mu);
+      pthread_mutex_unlock(&fetch->mu);
       ctui_logf(E_ERR, "[CTUI_WM:WEB] - fetch: no work thread: %s\n",
                 strerror(rc));
-      free(j);
+      free(job);
+
       return 0;
     }
-    pthread_detach(t);
-    f->refs++;
-    f->worker = 1;
+
+    pthread_detach(thread);
+    fetch->refs++;
+    fetch->worker = 1;
   }
+
   /* taken now that it can't fail */
-  j->res.work = arg;
-  j->res.drop = drop;
-  if (++f->next_id == 0) {
-    f->next_id = 1;
+  job->res.work = arg;
+  job->res.drop = drop;
+
+  if (++fetch->next_id == 0) {
+    fetch->next_id = 1;
   }
-  j->id = j->res.id = f->next_id;
-  push(&f->works, j);
-  f->pending++;
-  pthread_cond_broadcast(&f->cv);
-  unsigned id = j->id;
-  pthread_mutex_unlock(&f->mu);
+
+  job->id = job->res.id = fetch->next_id;
+  push(&fetch->works, job);
+  fetch->pending++;
+  pthread_cond_broadcast(&fetch->cv);
+  unsigned id = job->id;
+
+  pthread_mutex_unlock(&fetch->mu);
   return id;
 }
 
-int ctui_wm_fetch_progress(CTUI_WM_FETCH *f, unsigned id, long long *got,
+int ctui_wm_fetch_progress(CTUI_WM_FETCH *fetch, unsigned id, long long *got,
                            long long *total) {
-  pthread_mutex_lock(&f->mu);
-  JOB *j = by_id(f->running, id);
-  int queued = !j && (by_id(f->queue, id) || by_id(f->works, id));
-  if (j) {
-    *got = j->got;
-    *total = j->total;
-  } else if (queued) {
+  pthread_mutex_lock(&fetch->mu);
+  JOB *job = by_id(fetch->running, id);
+  int queued = !job && (by_id(fetch->queue, id) || by_id(fetch->works, id));
+
+  if (job) {
+    *got = job->got;
+    *total = job->total;
+  }
+
+  else if (queued) {
     *got = *total = 0;
   }
-  pthread_mutex_unlock(&f->mu);
-  return j || queued;
+
+  pthread_mutex_unlock(&fetch->mu);
+  return job || queued;
 }
 
-void ctui_wm_fetch_cancel(CTUI_WM_FETCH *f, unsigned id) {
-  pthread_mutex_lock(&f->mu);
-  JOB **list = &f->queue, *j = by_id(f->queue, id);
-  if (!j) {
-    list = &f->works;
-    j = by_id(f->works, id);
+void ctui_wm_fetch_cancel(CTUI_WM_FETCH *fetch, unsigned id) {
+  pthread_mutex_lock(&fetch->mu);
+  JOB **list = &fetch->queue;
+  JOB *job = by_id(fetch->queue, id);
+
+  if (!job) {
+    list = &fetch->works;
+    job = by_id(fetch->works, id);
   }
-  if (!j) {
-    list = &f->done;
-    j = by_id(f->done, id);
+
+  if (!job) {
+    list = &fetch->done;
+    job = by_id(fetch->done, id);
   }
-  if (j) {
-    unlink_job(list, j);
-    job_free(j);
-    f->pending--;
-  } else if ((j = by_id(f->running, id)) && !j->canceled) {
-    j->canceled = 1;
-    f->pending--;
+
+  if (job) {
+    unlink_job(list, job);
+    job_free(job);
+    fetch->pending--;
   }
-  pthread_mutex_unlock(&f->mu);
+
+  else if ((job = by_id(fetch->running, id)) && !job->canceled) {
+    job->canceled = 1;
+    fetch->pending--;
+  }
+
+  pthread_mutex_unlock(&fetch->mu);
 }
 
-int ctui_wm_fetch_pending(const CTUI_WM_FETCH *f) {
-  CTUI_WM_FETCH *m = (CTUI_WM_FETCH *)f;
-  pthread_mutex_lock(&m->mu);
-  int n = m->pending;
-  pthread_mutex_unlock(&m->mu);
-  return n;
+int ctui_wm_fetch_pending(const CTUI_WM_FETCH *fetch) {
+  CTUI_WM_FETCH *mutable_fetch = (CTUI_WM_FETCH *)fetch;
+  pthread_mutex_lock(&mutable_fetch->mu);
+  int count = mutable_fetch->pending;
+
+  pthread_mutex_unlock(&mutable_fetch->mu);
+  return count;
 }
 
-int ctui_wm_fetch_fd(const CTUI_WM_FETCH *f) { return f->rfd; }
+int ctui_wm_fetch_fd(const CTUI_WM_FETCH *fetch) { return fetch->rfd; }
 
-int ctui_wm_fetch_take(CTUI_WM_FETCH *f, CTUI_WM_FETCHED *out) {
-  pthread_mutex_lock(&f->mu);
-  JOB *j = f->done;
-  if (j) {
-    f->done = j->next;
-    f->pending--;
+int ctui_wm_fetch_take(CTUI_WM_FETCH *fetch, CTUI_WM_FETCHED *out) {
+  pthread_mutex_lock(&fetch->mu);
+  JOB *job = fetch->done;
+
+  if (job) {
+    fetch->done = job->next;
+    fetch->pending--;
   }
-  if (!f->done) {
+
+  if (!fetch->done) {
     /* nothing more waits: the fd quiet again (a result pushed after this
      * writes its byte after) */
     char drain[64];
-    while (read(f->rfd, drain, sizeof drain) > 0) {
+    while (read(fetch->rfd, drain, sizeof drain) > 0) {
     }
   }
-  pthread_mutex_unlock(&f->mu);
-  if (!j) {
+
+  pthread_mutex_unlock(&fetch->mu);
+  if (!job) {
     return 0;
   }
-  *out = j->res;
-  j->res.body = NULL;
-  j->res.url = NULL;
-  j->res.headers = NULL;
-  j->res.work = NULL;
-  j->res.blocked = NULL;
-  job_free(j);
+
+  *out = job->res;
+  job->res.body = NULL;
+  job->res.url = NULL;
+  job->res.headers = NULL;
+  job->res.work = NULL;
+  job->res.blocked = NULL;
+  job_free(job);
+
   return 1;
 }
 
-int ctui_wm_fetch_wait(CTUI_WM_FETCH *f, unsigned id, int ms,
+int ctui_wm_fetch_wait(CTUI_WM_FETCH *fetch, unsigned id, int ms,
                        CTUI_WM_FETCHED *out) {
   long long until = mono_ms() + (ms > 0 ? ms : 0);
-  pthread_mutex_lock(&f->mu);
-  JOB *j;
+  pthread_mutex_lock(&fetch->mu);
+  JOB *job;
+
   for (;;) {
-    if ((j = by_id(f->done, id))) {
-      unlink_job(&f->done, j);
-      f->pending--;
+    if ((job = by_id(fetch->done, id))) {
+      unlink_job(&fetch->done, job);
+      fetch->pending--;
       break;
     }
-    JOB *r = by_id(f->running, id);
-    int there =
-        by_id(f->queue, id) || by_id(f->works, id) || (r && !r->canceled);
+
+    JOB *running_job = by_id(fetch->running, id);
+    int there = by_id(fetch->queue, id) || by_id(fetch->works, id) ||
+                (running_job && !running_job->canceled);
+
     if (!there || mono_ms() >= until) {
-      pthread_mutex_unlock(&f->mu);
+      pthread_mutex_unlock(&fetch->mu);
       return there ? 0 : -1;
     }
-    wait_work(f, until);
+
+    wait_work(fetch, until);
   }
-  pthread_mutex_unlock(&f->mu);
+
+  pthread_mutex_unlock(&fetch->mu);
   /* its byte stays in the pipe: take() finds nothing for it and drains */
-  *out = j->res;
-  j->res.body = NULL;
-  j->res.url = NULL;
-  j->res.headers = NULL;
-  j->res.work = NULL;
-  j->res.blocked = NULL;
-  job_free(j);
+  *out = job->res;
+  job->res.body = NULL;
+  job->res.url = NULL;
+  job->res.headers = NULL;
+  job->res.work = NULL;
+  job->res.blocked = NULL;
+  job_free(job);
+
   return 1;
 }
 
-void ctui_wm_fetched_free(CTUI_WM_FETCHED *r) {
-  free(r->blocked);
-  r->blocked = NULL;
-  free(r->body);
-  free(r->url);
-  free(r->headers);
-  if (r->work) {
-    (r->drop ? r->drop : free)(r->work);
+void ctui_wm_fetched_free(CTUI_WM_FETCHED *fetched) {
+  free(fetched->blocked);
+  fetched->blocked = NULL;
+  free(fetched->body);
+  free(fetched->url);
+  free(fetched->headers);
+
+  if (fetched->work) {
+    (fetched->drop ? fetched->drop : free)(fetched->work);
   }
-  r->body = NULL;
-  r->url = NULL;
-  r->headers = NULL;
-  r->work = NULL;
+
+  fetched->body = NULL;
+  fetched->url = NULL;
+  fetched->headers = NULL;
+  fetched->work = NULL;
 }

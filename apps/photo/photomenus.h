@@ -102,20 +102,21 @@ typedef struct {
   int cur[CTUI_WM_PHOTO_DEPTH];
 } CTUI_WM_PHOTO_MENUBAR;
 
-/* the bar's menus, Filter's and Adjustments' from c (kept: items point
+/* the bar's menus, Filter's and Adjustments' from `catalog` (kept: items point
  * into it). 0, or -1 (out of memory) */
-int ctui_wm_photo_menus_build(CTUI_WM_PHOTO_MENUBAR *m,
-                              CTUI_WM_PHOTO_CATALOG *c);
-void ctui_wm_photo_menus_free(CTUI_WM_PHOTO_MENUBAR *m);
+int ctui_wm_photo_menus_build(CTUI_WM_PHOTO_MENUBAR *menubar,
+                              CTUI_WM_PHOTO_CATALOG *catalog);
+void ctui_wm_photo_menus_free(CTUI_WM_PHOTO_MENUBAR *menubar);
 
 /* a title ("&File") */
 const char *ctui_wm_photo_menu_title(int i);
-/* the list at level k of what's open (NULL past it) */
-CTUI_WM_PHOTO_MLIST *ctui_wm_photo_menus_level(CTUI_WM_PHOTO_MENUBAR *m, int k);
+/* the list at `level` of what's open (NULL past it) */
+CTUI_WM_PHOTO_MLIST *ctui_wm_photo_menus_level(CTUI_WM_PHOTO_MENUBAR *menubar,
+                                               int level);
 
 /* opens title i (its first item under the cursor) / closes everything */
-void ctui_wm_photo_menus_open(CTUI_WM_PHOTO_MENUBAR *m, int i);
-void ctui_wm_photo_menus_close(CTUI_WM_PHOTO_MENUBAR *m);
+void ctui_wm_photo_menus_open(CTUI_WM_PHOTO_MENUBAR *menubar, int i);
+void ctui_wm_photo_menus_close(CTUI_WM_PHOTO_MENUBAR *menubar);
 
 /* what a key did while a menu is open (or Alt / F10 to open one) */
 enum {
@@ -124,25 +125,25 @@ enum {
   CTUI_WM_PHOTO_MENU_CHOSEN, /* *act / *arg; the menus closed */
   CTUI_WM_PHOTO_MENU_CLOSED,
 };
-int ctui_wm_photo_menus_key(CTUI_WM_PHOTO_MENUBAR *m,
-                            const CTUI_KEYPRESS_EVENT_DATA *kp, int *act,
+int ctui_wm_photo_menus_key(CTUI_WM_PHOTO_MENUBAR *menubar,
+                            const CTUI_KEYPRESS_EVENT_DATA *keypress, int *act,
                             int *arg);
-/* the cursor on item i of level k (a hover): its submenu opened */
-void ctui_wm_photo_menus_hover(CTUI_WM_PHOTO_MENUBAR *m, int k, int i);
-/* item i of level k chosen (a click): CHOSEN with *act / *arg, MOVED for a
+/* the cursor on item i of level `slot` (a hover): its submenu opened */
+void ctui_wm_photo_menus_hover(CTUI_WM_PHOTO_MENUBAR *menubar, int slot, int i);
+/* item i of `level` chosen (a click): CHOSEN with *act / *arg, MOVED for a
  * submenu (opened), NONE for a separator or an item that's off */
-int ctui_wm_photo_menus_pick(CTUI_WM_PHOTO_MENUBAR *m, int k, int i, int *act,
-                             int *arg);
+int ctui_wm_photo_menus_pick(CTUI_WM_PHOTO_MENUBAR *menubar, int level, int i,
+                             int *act, int *arg);
 
 /* the label without its '&' into out, the letter's column in *letter
  * (-1 none) */
 void ctui_wm_photo_menus_label(const char *label, char *out, size_t cap,
                                int *letter);
 /* a list's width in columns: its labels, its keys, the margins */
-int ctui_wm_photo_menus_cols(const CTUI_WM_PHOTO_MLIST *l);
+int ctui_wm_photo_menus_cols(const CTUI_WM_PHOTO_MLIST *masks);
 
 /* an item found by its action (to grey it, check it, name it) */
-CTUI_WM_PHOTO_MITEM *ctui_wm_photo_menus_find(CTUI_WM_PHOTO_MENUBAR *m, int act,
-                                              int arg);
+CTUI_WM_PHOTO_MITEM *ctui_wm_photo_menus_find(CTUI_WM_PHOTO_MENUBAR *menubar,
+                                              int act, int arg);
 
 #endif

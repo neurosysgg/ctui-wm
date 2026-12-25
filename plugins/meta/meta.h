@@ -74,12 +74,13 @@ typedef struct {
   long long size;
 } META_SRC;
 
-/* up to n bytes at off into buf: how many (short at the end; 0 on an
+/* up to `len` bytes at off into buf: how many (short at the end; 0 on an
  * error) */
-size_t ctui_wm_meta_src_read(const META_SRC *s, long long off, void *buf,
-                             size_t n);
-/* n bytes at off malloc'd (n <= META_COVER_MAX): NULL if short */
-unsigned char *ctui_wm_meta_src_dup(const META_SRC *s, long long off, size_t n);
+size_t ctui_wm_meta_src_read(const META_SRC *source, long long off, void *buf,
+                             size_t len);
+/* `count` bytes at off malloc'd (count <= META_COVER_MAX): NULL if short */
+unsigned char *ctui_wm_meta_src_dup(const META_SRC *source, long long off,
+                                    size_t count);
 
 typedef struct {
   CTUI_WM_META_REC pub;
@@ -95,78 +96,84 @@ typedef struct {
 /* field f's text (len bytes, or up to a NUL; any encoding: as UTF-8 if it
  * is, else as Windows-1252), the first value of a NUL-separated list;
  * replaces what it had. Empty text is no value. */
-void ctui_wm_meta_text(META_REC *r, int f, const void *s, size_t len);
-/* only if f has no value yet */
-void ctui_wm_meta_text_once(META_REC *r, int f, const void *s, size_t len);
-void ctui_wm_meta_num(META_REC *r, int f, long long n);
+void ctui_wm_meta_text(META_REC *record, int field, const void *raw,
+                       size_t len);
+/* only if `field` has no value yet */
+void ctui_wm_meta_text_once(META_REC *record, int field, const void *raw,
+                            size_t len);
+void ctui_wm_meta_num(META_REC *record, int field, long long count);
 /* a tag by its name, the Vorbis comment's (TITLE, ALBUMARTIST, DATE,
  * TRACKNUMBER, ...; any case) or APEv2's ("Album Artist", "Year",
  * "Track"): the fields it means; others ignored */
-void ctui_wm_meta_tag(META_REC *r, const char *key, size_t key_len,
+void ctui_wm_meta_tag(META_REC *record, const char *key, size_t key_len,
                       const void *val, size_t len);
 /* a picture (rank 2 a front cover, 1 another): kept if wanted and better
  * than the one there; data taken (freed when not kept). mime NULL: by its
  * bytes */
-void ctui_wm_meta_picture(META_REC *r, int rank, unsigned char *data,
+void ctui_wm_meta_picture(META_REC *record, int rank, unsigned char *data,
                           size_t len, const char *mime);
 /* the format's: length from samples at a rate, the bitrate from the file's
  * size when there's none */
-void ctui_wm_meta_audio(META_REC *r, const char *codec, int rate, int channels,
-                        int bits, double seconds);
+void ctui_wm_meta_audio(META_REC *record, const char *codec, int rate,
+                        int channels, int bits, double seconds);
 
 /* the readers: 0 read (as much as there was), -1 not that format.
  * ID3v2 at off (end: where its chunk ends, a WAV's or AIFF's; the file's
  * size otherwise): *after where the tag ends */
-int ctui_wm_meta_id3v2(META_REC *r, const META_SRC *s, long long off,
+int ctui_wm_meta_id3v2(META_REC *record, const META_SRC *source, long long off,
                        long long end, long long *after);
-int ctui_wm_meta_id3v1(META_REC *r, const META_SRC *s, long long end);
-int ctui_wm_meta_mp3(META_REC *r, const META_SRC *s);
-int ctui_wm_meta_flac(META_REC *r, const META_SRC *s);
-int ctui_wm_meta_ogg(META_REC *r, const META_SRC *s);
+int ctui_wm_meta_id3v1(META_REC *record, const META_SRC *source, long long end);
+int ctui_wm_meta_mp3(META_REC *record, const META_SRC *source);
+int ctui_wm_meta_flac(META_REC *record, const META_SRC *source);
+int ctui_wm_meta_ogg(META_REC *record, const META_SRC *source);
 /* a Vorbis comment block (after its packet type, if any) */
-int ctui_wm_meta_vorbis_comment(META_REC *r, const unsigned char *p,
+int ctui_wm_meta_vorbis_comment(META_REC *record, const unsigned char *bytes,
                                 size_t len);
-int ctui_wm_meta_mp4(META_REC *r, const META_SRC *s);
-int ctui_wm_meta_wav(META_REC *r, const META_SRC *s);
-int ctui_wm_meta_aiff(META_REC *r, const META_SRC *s);
-int ctui_wm_meta_ape(META_REC *r, const META_SRC *s);
-int ctui_wm_meta_wavpack(META_REC *r, const META_SRC *s);
+int ctui_wm_meta_mp4(META_REC *record, const META_SRC *source);
+int ctui_wm_meta_wav(META_REC *record, const META_SRC *source);
+int ctui_wm_meta_aiff(META_REC *record, const META_SRC *source);
+int ctui_wm_meta_ape(META_REC *record, const META_SRC *source);
+int ctui_wm_meta_wavpack(META_REC *record, const META_SRC *source);
 /* where the ID3v2 tags at the start (stacked ones too) end: 0 for none */
-long long ctui_wm_meta_id3_skip(const META_SRC *s);
+long long ctui_wm_meta_id3_skip(const META_SRC *source);
 /* an APEv2 tag ending at end (before an ID3v1 one, if any) */
-int ctui_wm_meta_apetag(META_REC *r, const META_SRC *s, long long end);
+int ctui_wm_meta_apetag(META_REC *record, const META_SRC *source,
+                        long long end);
 /* the tags at a file's end: APEv2, then ID3v1 (what's left); *end (NULL:
  * not wanted) before them both */
-int ctui_wm_meta_tail_tags(META_REC *r, const META_SRC *s, long long *end);
-int ctui_wm_meta_image(META_REC *r, const META_SRC *s);
+int ctui_wm_meta_tail_tags(META_REC *record, const META_SRC *source,
+                           long long *end);
+int ctui_wm_meta_image(META_REC *record, const META_SRC *source);
 /* Matroska / WebM (audio or video: kind says which it must have) */
-int ctui_wm_meta_mkv(META_REC *r, const META_SRC *s);
+int ctui_wm_meta_mkv(META_REC *record, const META_SRC *source);
 /* MPEG-4 / QuickTime as a video: its first video and sound tracks */
-int ctui_wm_meta_mp4_video(META_REC *r, const META_SRC *s);
+int ctui_wm_meta_mp4_video(META_REC *record, const META_SRC *source);
 /* AVI: its first video and sound streams, its INFO */
-int ctui_wm_meta_avi(META_REC *r, const META_SRC *s);
+int ctui_wm_meta_avi(META_REC *record, const META_SRC *source);
 /* ASF (WMA, WMV): its header object's streams and tags */
-int ctui_wm_meta_asf(META_REC *r, const META_SRC *s);
+int ctui_wm_meta_asf(META_REC *record, const META_SRC *source);
 /* markdown: its front matter (YAML or TOML), else its first heading */
-int ctui_wm_meta_markdown(META_REC *r, const META_SRC *s);
+int ctui_wm_meta_markdown(META_REC *record, const META_SRC *source);
 /* PDF: its Info dictionary and page count */
-int ctui_wm_meta_pdf(META_REC *r, const META_SRC *s);
+int ctui_wm_meta_pdf(META_REC *record, const META_SRC *source);
 /* TrueType / OpenType / WOFF: names, weight, glyphs */
-int ctui_wm_meta_font(META_REC *r, const META_SRC *s);
+int ctui_wm_meta_font(META_REC *record, const META_SRC *source);
 /* OOXML / OpenDocument / EPUB (by mime): title, author, date, pages */
-int ctui_wm_meta_office(META_REC *r, const META_SRC *s, const char *mime);
+int ctui_wm_meta_office(META_REC *record, const META_SRC *source,
+                        const char *mime);
 /* BitTorrent metainfo */
-int ctui_wm_meta_torrent(META_REC *r, const META_SRC *s);
+int ctui_wm_meta_torrent(META_REC *record, const META_SRC *source);
 /* a video track's: the codec, the coded size, frames a second */
-void ctui_wm_meta_video(META_REC *r, const char *codec, long long w,
+void ctui_wm_meta_video(META_REC *record, const char *codec, long long w,
                         long long h, double fps);
 
 /* the whole read: by the name's suffix and MIME type, then the bytes'
  * magic. 0 read, 1 no provider for it, -1 not what it says (err) */
-int ctui_wm_meta_read_src(const META_SRC *s, const char *name, const char *mime,
-                          int flags, META_REC **out, char *err, size_t err_cap);
+int ctui_wm_meta_read_src(const META_SRC *source, const char *name,
+                          const char *mime, int flags, META_REC **out,
+                          char *err, size_t err_cap);
 const char *ctui_wm_meta_kind(const char *name, const char *mime);
-void ctui_wm_meta_free(CTUI_WM_META_REC *r);
+void ctui_wm_meta_free(CTUI_WM_META_REC *pub);
 
 /* ID3v1's genres (id3.c), which ID3v2's TCON and MP4's gnre refer to */
 extern const char *const ctui_wm_meta_genres[];

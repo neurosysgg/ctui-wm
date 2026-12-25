@@ -325,39 +325,43 @@ static const SCREENS_CASE cases[] = {{"start", start_, 30, 110, NULL},
                                      {"many", many_, 30, 110, NULL},
                                      {0}};
 
-static int prepare(const SCREENS_CASE *c, SCREENS_RUN *run) {
-  (void)c;
-  const char *s = run->scratch;
+static int prepare(const SCREENS_CASE *test_case, SCREENS_RUN *run) {
+  (void)test_case;
+  const char *text = run->scratch;
+
   if (screens_sh("chmod -R u+w '%s/firun' 2>/dev/null; rm -rf '%s/firun' && "
                  "mkdir -p '%s/firun/run' '%s/firun/data' '%s/firun/state' "
                  "'%s/firun/cache' && chmod 700 '%s/firun/run' && "
                  "cp -a '%s/fplay' '%s/firun/play'",
-                 s, s, s, s, s, s, s, s, s) != 0) {
+                 text, text, text, text, text, text, text, text, text) != 0) {
     return -1;
   }
+
   screens_env(run, "CTUI_WM_PLUGIN_PATH=%s/plugins", run->bindir);
-  screens_env(run, "XDG_STATE_HOME=%s/firun/state", s);
-  screens_env(run, "XDG_RUNTIME_DIR=%s/firun/run", s);
-  screens_env(run, "XDG_DATA_HOME=%s/firun/data", s);
-  screens_env(run, "XDG_CACHE_HOME=%s/firun/cache", s);
-  screens_env(run, "HOME=%s/firun", s);
+  screens_env(run, "XDG_STATE_HOME=%s/firun/state", text);
+  screens_env(run, "XDG_RUNTIME_DIR=%s/firun/run", text);
+  screens_env(run, "XDG_DATA_HOME=%s/firun/data", text);
+  screens_env(run, "XDG_CACHE_HOME=%s/firun/cache", text);
+  screens_env(run, "HOME=%s/firun", text);
   screens_env(run, "TERM=xterm-256color");
   screens_env(run, "COLORTERM=truecolor");
   static const char *const unset[] = {"WAYLAND_DISPLAY", "DISPLAY",
                                       "KITTY_WINDOW_ID",
                                       "DBUS_SESSION_BUS_ADDRESS", NULL};
+
   run->spawn.unset = unset;
-  run->spawn.cwd = screens_fmt(run, "%s/firun/play", s);
+  run->spawn.cwd = screens_fmt(run, "%s/firun/play", text);
   run->argv[1] = run->spawn.cwd;
-  run->mask = screens_fmt(run, "%s/firun", s);
+  run->mask = screens_fmt(run, "%s/firun", text);
   run->mask_as = "RUN";
+
   return 0;
 }
 
-static void finish(const SCREENS_CASE *c, SCREENS_RUN *run) {
+static void finish(const SCREENS_CASE *test_case, SCREENS_RUN *run) {
   screens_sh("cd '%s/firun' && find play data -printf '%%P %%s %%y\\n' | sort "
              "> '%s/%s.tree'",
-             run->scratch, run->out, c->name);
+             run->scratch, run->out, test_case->name);
 }
 
 const SCREENS_APP screens_files = {"files", cases, prepare, finish};

@@ -57,41 +57,42 @@ typedef struct {
   int run; /* the kind of the edit going on (typing, deleting): one undo */
 } CTUI_WM_EDITOR;
 
-/* e ready and empty (zeroed first) */
-void ctui_wm_editor_init(CTUI_WM_EDITOR *e, const CTUI_STYLE *style);
-void ctui_wm_editor_free(CTUI_WM_EDITOR *e);
+/* `editor` ready and empty (zeroed first) */
+void ctui_wm_editor_init(CTUI_WM_EDITOR *editor, const CTUI_STYLE *style);
+void ctui_wm_editor_free(CTUI_WM_EDITOR *editor);
 
 /* the text replaced (cleaned as typed text is), the cursor at cursor
  * (clamped), the undo history dropped: 0, or -1 out of memory / too long */
-int ctui_wm_editor_set(CTUI_WM_EDITOR *e, const char *text, size_t cursor);
+int ctui_wm_editor_set(CTUI_WM_EDITOR *editor, const char *text, size_t cursor);
 static inline const char *ctui_wm_editor_text(const CTUI_WM_EDITOR *e) {
   return e->text ? e->text : "";
 }
 
-/* s (n bytes, cleaned) in place of the selection, or at the cursor; one
- * undo step. 1 if the text changed */
-int ctui_wm_editor_insert(CTUI_WM_EDITOR *e, const char *s, size_t n);
-/* the selected text as a new string (its length in *n), or NULL when
+/* `text` (`len` bytes, cleaned) in place of the selection, or at the cursor;
+ * one undo step. 1 if the text changed */
+int ctui_wm_editor_insert(CTUI_WM_EDITOR *editor, const char *text, size_t len);
+/* the selected text as a new string (its length in *len), or NULL when
  * nothing is selected */
-char *ctui_wm_editor_selection(const CTUI_WM_EDITOR *e, size_t *n);
+char *ctui_wm_editor_selection(const CTUI_WM_EDITOR *editor, size_t *len);
 /* the selection deleted (a cut, after taking it): 1 if it was there */
-int ctui_wm_editor_delete_selection(CTUI_WM_EDITOR *e);
-int ctui_wm_editor_undo(CTUI_WM_EDITOR *e);
-int ctui_wm_editor_redo(CTUI_WM_EDITOR *e);
+int ctui_wm_editor_delete_selection(CTUI_WM_EDITOR *editor);
+int ctui_wm_editor_undo(CTUI_WM_EDITOR *editor);
+int ctui_wm_editor_redo(CTUI_WM_EDITOR *editor);
 
 /* one key: 1 if the text, the cursor or the view changed, 0 if it isn't
  * the editor's (Tab, Esc, ctrl+c/x/v, function keys, ...) */
-int ctui_wm_editor_key(CTUI_WM_EDITOR *e, const CTUI_KEYPRESS_EVENT_DATA *kp);
+int ctui_wm_editor_key(CTUI_WM_EDITOR *editor,
+                       const CTUI_KEYPRESS_EVENT_DATA *keypress);
 /* a mouse report for the editor drawn in self: 1 if it changed anything
  * (0 for one elsewhere; a held thumb or selection drag goes on wherever
  * the pointer is) */
-int ctui_wm_editor_mouse(CTUI_WM_EDITOR *e, const CTUI_WIDGET *self,
-                         const CTUI_MOUSE_EVENT_DATA *m);
+int ctui_wm_editor_mouse(CTUI_WM_EDITOR *editor, const CTUI_WIDGET *self,
+                         const CTUI_MOUSE_EVENT_DATA *mouse);
 
 /* draws the editor (widget_data) over self, scrolled to show the cursor */
 void ctui_wm_editor_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 
 /* where the cursor is: its drawn row and column (tests, status lines) */
-void ctui_wm_editor_where(CTUI_WM_EDITOR *e, int *row, int *col);
+void ctui_wm_editor_where(CTUI_WM_EDITOR *editor, int *row, int *col);
 
 #endif

@@ -88,87 +88,90 @@ typedef struct CTUI_WM_WEBVIEW {
   void *blank_ctx;
 } CTUI_WM_WEBVIEW;
 
-/* w set up on sh's look and style, one of all's views, fetching through
- * fx (the app's), its page empty; flags CTUI_WM_WEBVIEW_*. No terminal
+/* `webview` set up on sh's look and style, one of all's views, fetching through
+ * `fetch` (the app's), its page empty; flags CTUI_WM_WEBVIEW_*. No terminal
  * needed yet. */
-void ctui_wm_webview_init(CTUI_WM_WEBVIEW *w, CTUI_WM_WEBVIEWS *all,
-                          const CTUI_WM_APPSHELL *sh, CTUI_WM_FETCH *fx,
+void ctui_wm_webview_init(CTUI_WM_WEBVIEW *webview, CTUI_WM_WEBVIEWS *all,
+                          const CTUI_WM_APPSHELL *shell, CTUI_WM_FETCH *fetch,
                           int flags);
 /* once the terminal is (after ctui_wm_appshell_setup(): whether controls
  * are drawn is known then): @media told the terminal's cols x rows and
  * whether the paper is dark, the picture decoders loaded where controls
  * are drawn */
-void ctui_wm_webview_start(CTUI_WM_WEBVIEW *w, int cols, int rows);
-/* w gone; the pictures' files with it when it's the one shown (the last
+void ctui_wm_webview_start(CTUI_WM_WEBVIEW *webview, int cols, int rows);
+/* `webview` gone; the pictures' files with it when it's the one shown (the last
  * freed: show another first when closing one of several) */
-void ctui_wm_webview_free(CTUI_WM_WEBVIEW *w);
+void ctui_wm_webview_free(CTUI_WM_WEBVIEW *webview);
 
-/* w the view shown from now on (of all's): the one before hidden (its
- * pictures taken away, its frames kept), w laid out for the terminal as
+/* `webview` the view shown from now on (of all's): the one before hidden (its
+ * pictures taken away, its frames kept), `webview` laid out for the terminal as
  * it is now. NULL: none shown */
-void ctui_wm_webview_show(CTUI_WM_WEBVIEWS *all, CTUI_WM_WEBVIEW *w);
-/* 1 if w is the view shown */
-int ctui_wm_webview_shown(const CTUI_WM_WEBVIEW *w);
+void ctui_wm_webview_show(CTUI_WM_WEBVIEWS *all, CTUI_WM_WEBVIEW *webview);
+/* 1 if `webview` is the view shown */
+int ctui_wm_webview_shown(const CTUI_WM_WEBVIEW *webview);
 
-/* p (another page: a frame's, a second view's) made like w's own: its
+/* `page` (another page: a frame's, a second view's) made like w's own: its
  * colours, the pages followed, its pictures */
-void ctui_wm_webview_setup(CTUI_WM_WEBVIEW *w, CTUI_WM_PAGE *p);
+void ctui_wm_webview_setup(CTUI_WM_WEBVIEW *webview, CTUI_WM_PAGE *page);
 
 /* from the widget's layout: the pages laid out again when kitty's cell
  * size changed (pictures are laid out at their own size in it): 1 if it
  * did (the app's other pages then: ctui_wm_markup_view_relayout()) */
-int ctui_wm_webview_layout(CTUI_WM_WEBVIEW *w);
+int ctui_wm_webview_layout(CTUI_WM_WEBVIEW *webview);
 /* the page drawn into self -- a frameset's panes, else the page and its
  * iframes -- its clock (<blink>, <marquee>) now: 1, or 0 when nothing
  * is shown (self untouched: the app's to say why) */
-int ctui_wm_webview_draw(CTUI_WM_WEBVIEW *w, CTUI_WIDGET *self,
+int ctui_wm_webview_draw(CTUI_WM_WEBVIEW *webview, CTUI_WIDGET *self,
                          CTUI_COMPOSITOR *comp);
-/* p (set up by ctui_wm_webview_setup()) drawn into self, its controls
- * through u (the app's, one per place it draws) */
-void ctui_wm_webview_draw_page(CTUI_WM_WEBVIEW *w, CTUI_WM_PAGE *p,
+/* `page` (set up by ctui_wm_webview_setup()) drawn into self, its controls
+ * through `under` (the app's, one per place it draws) */
+void ctui_wm_webview_draw_page(CTUI_WM_WEBVIEW *webview, CTUI_WM_PAGE *page,
                                CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
-                               CTUI_DRAWN_UNDER *u);
+                               CTUI_DRAWN_UNDER *under);
 /* what was drawn under the page (its pictures, its controls) taken away:
  * when the app draws something else where it was */
-void ctui_wm_webview_hide(CTUI_WM_WEBVIEW *w);
+void ctui_wm_webview_hide(CTUI_WM_WEBVIEW *webview);
 
-/* the page drawn at screen cell (row, col) of self (where the page is
- * drawn): a pane's, an iframe's, else w's own, its widget in *pw; focus:
- * it gets the keys (a click) */
-CTUI_WM_PAGE *ctui_wm_webview_at(CTUI_WM_WEBVIEW *w, CTUI_WIDGET *self, int row,
-                                 int col, CTUI_WIDGET **pw, int focus);
-/* m on page p drawn in pw (ctui_wm_webview_at()'s): ctui_wm_page_mouse().
- * A wheel an iframe can't follow (at its end, or nothing to scroll: a
- * player's page without its script) scrolls the page round it, as in a
- * browser; *p is then w's own */
-int ctui_wm_webview_mouse(CTUI_WM_WEBVIEW *w, CTUI_WIDGET *self,
-                          CTUI_WM_PAGE **p, CTUI_WIDGET *pw,
-                          const CTUI_MOUSE_EVENT_DATA *m);
+/* the page drawn at screen cell (row, col) of self (where the page is drawn):
+ * a pane's, an iframe's, else w's own, its widget in *widget_out; focus: it
+ * gets the keys (a click) */
+CTUI_WM_PAGE *ctui_wm_webview_at(CTUI_WM_WEBVIEW *webview, CTUI_WIDGET *self,
+                                 int row, int col, CTUI_WIDGET **widget_out,
+                                 int focus);
+/* `mouse` on page `page_out` drawn in `page_widget` (ctui_wm_webview_at()'s):
+ * ctui_wm_page_mouse(). A wheel an iframe can't follow (at its end, or
+ * nothing to scroll: a player's page without its script) scrolls the page
+ * round it, as in a browser; *page_out is then w's own */
+int ctui_wm_webview_mouse(CTUI_WM_WEBVIEW *webview, CTUI_WIDGET *self,
+                          CTUI_WM_PAGE **page_out, CTUI_WIDGET *page_widget,
+                          const CTUI_MOUSE_EVENT_DATA *mouse);
 /* the page with the keys (a pane, an iframe, else w's own), its widget
- * in *pw when it isn't w's (left alone then) */
-CTUI_WM_PAGE *ctui_wm_webview_focus(CTUI_WM_WEBVIEW *w, CTUI_WIDGET **pw);
-/* the pointer moved over self: the link under it followed (w->hover,
- * w->hover_pg; the pointer's hand claimed over one, ctui_pointer_shape()),
- * the page's element under it told (ctui_wm_page_hover(): :hover, mouse
- * events). 1 if that changed or the page waits for a restyle */
-int ctui_wm_webview_hover(CTUI_WM_WEBVIEW *w, CTUI_WIDGET *self,
-                          const CTUI_MOUSE_EVENT_DATA *m);
+ * in *widget_out when it isn't w's (left alone then) */
+CTUI_WM_PAGE *ctui_wm_webview_focus(CTUI_WM_WEBVIEW *webview,
+                                    CTUI_WIDGET **widget_out);
+/* the pointer moved over self: the link under it followed (webview->hover,
+ * webview->hover_pg; the pointer's hand claimed over one,
+ * ctui_pointer_shape()), the page's element under it told
+ * (ctui_wm_page_hover(): :hover, mouse events). 1 if that changed or the page
+ * waits for a restyle */
+int ctui_wm_webview_hover(CTUI_WM_WEBVIEW *webview, CTUI_WIDGET *self,
+                          const CTUI_MOUSE_EVENT_DATA *mouse);
 /* no link under the pointer (a key moved the page, another came), the
  * top page's :hover none */
-void ctui_wm_webview_unhover(CTUI_WM_WEBVIEW *w);
+void ctui_wm_webview_unhover(CTUI_WM_WEBVIEW *webview);
 
 /* a fetch result: 1 if it was the page's, a pane's or an iframe's (taken,
- * r freed), 0 if not (r untouched) */
-int ctui_wm_webview_take(CTUI_WM_WEBVIEW *w, CTUI_WM_FETCHED *r);
+ * `fetched` freed), 0 if not (`fetched` untouched) */
+int ctui_wm_webview_take(CTUI_WM_WEBVIEW *webview, CTUI_WM_FETCHED *fetched);
 /* the fetches waiting, as ctui_wm_page_loading()'s, the panes' and
  * iframes' too */
-int ctui_wm_webview_loading(CTUI_WM_WEBVIEW *w, long long *got,
+int ctui_wm_webview_loading(CTUI_WM_WEBVIEW *webview, long long *got,
                             long long *total);
 /* 1 if something shown moves (<blink>, <marquee>): drawn again on a
  * tick then */
-int ctui_wm_webview_moving(const CTUI_WM_WEBVIEW *w);
+int ctui_wm_webview_moving(const CTUI_WM_WEBVIEW *webview);
 /* every fetch stopped: the page's, its sheets and pictures, the panes'
  * and iframes' */
-void ctui_wm_webview_stop(CTUI_WM_WEBVIEW *w);
+void ctui_wm_webview_stop(CTUI_WM_WEBVIEW *webview);
 
 #endif

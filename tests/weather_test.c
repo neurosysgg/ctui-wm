@@ -62,23 +62,25 @@ static void fill_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   self->h = comp->rows;
 }
 
-static CTUI_SCREEN *render(CTUI_WM_WEATHER *w, int rows, int cols) {
+static CTUI_SCREEN *render(CTUI_WM_WEATHER *weather, int rows, int cols) {
   CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
-  CTUI_WIDGET widget =
-      ctui_widget_make(0, 0, 0, 0, w, ctui_wm_weather_render, fill_layout);
+  CTUI_WIDGET widget = ctui_widget_make(0, 0, 0, 0, weather,
+                                        ctui_wm_weather_render, fill_layout);
   CTUI_WIDGET *widgets[] = {&widget};
   CTUI_APP app;
   ctui_app_init(&app, widgets, 1, rows, cols);
   ctui_app_render(&app, screen);
   ctui_app_free(&app);
+
   return screen;
 }
 
-static int url_has(const CTUI_WM_WEATHER *w, const char *part) {
-  CTUI_BUF b = {0};
-  ctui_wm_weather_url(w, &b);
-  int has = strstr(b.s, part) != NULL;
-  free(b.s);
+static int url_has(const CTUI_WM_WEATHER *weather, const char *part) {
+  CTUI_BUF buf = {0};
+  ctui_wm_weather_url(weather, &buf);
+  int has = strstr(buf.s, part) != NULL;
+
+  free(buf.s);
   return has;
 }
 
@@ -86,24 +88,27 @@ int main(void) {
   ctui_log_init(E_ALL);
 
   /* --- URLs --- */
-  CTUI_WM_WEATHER w = ctui_wm_weather_make();
-  w.location = "Göttingen";
-  CTUI_TEST_ASSERT(url_has(&w, "geocoding-api.open-meteo.com/v1/search"
-                               "?name=G%C3%B6ttingen&count=1&"),
+  CTUI_WM_WEATHER weather = ctui_wm_weather_make();
+  weather.location = "Göttingen";
+  CTUI_TEST_ASSERT(url_has(&weather, "geocoding-api.open-meteo.com/v1/search"
+                                     "?name=G%C3%B6ttingen&count=1&"),
                    "no coordinates: a geocoding search, name encoded");
-  w.location = "Springfield , AU";
-  CTUI_TEST_ASSERT(url_has(&w, "?name=Springfield&count=10&"),
+  weather.location = "Springfield , AU";
+  CTUI_TEST_ASSERT(url_has(&weather, "?name=Springfield&count=10&"),
                    "a qualifier after the comma asks for more results");
 
   /* --- geocoding --- */
-  CTUI_TEST_ASSERT(ctui_wm_weather_geocode(&w, GEOCODE) == 0 && w.have_coords &&
-                       w.lat < 0 && strcmp(w.place, "Springfield") == 0,
+  CTUI_TEST_ASSERT(ctui_wm_weather_geocode(&weather, GEOCODE) == 0 &&
+                       weather.have_coords && weather.lat < 0 &&
+                       strcmp(weather.place, "Springfield") == 0,
                    "the qualifier picks the Australian Springfield");
   CTUI_WM_WEATHER us = ctui_wm_weather_make();
+
   us.location = "Springfield, nowhere";
   CTUI_TEST_ASSERT(ctui_wm_weather_geocode(&us, GEOCODE) == 0 && us.lat > 0,
                    "an unmatched qualifier takes the first result");
   CTUI_WM_WEATHER none = ctui_wm_weather_make();
+
   none.location = "Xyzzy";
   CTUI_TEST_ASSERT(
       ctui_wm_weather_geocode(&none, "{\"generationtime_ms\":1}") == -1 &&
@@ -123,65 +128,74 @@ int main(void) {
                        strcmp(mph.wind_unit, "mph") == 0,
                    "open-meteo's \"mp/h\" reads as mph");
 
-  w.imperial = 1;
-  w.days = 3;
-  CTUI_TEST_ASSERT(url_has(&w, "api.open-meteo.com/v1/forecast?latitude="
-                               "-27.6500&longitude=152.9167") &&
-                       url_has(&w, "&forecast_days=3") &&
-                       url_has(&w, "temperature_unit=fahrenheit") &&
-                       url_has(&w, "&hourly=precipitation_probability"),
+  weather.imperial = 1;
+  weather.days = 3;
+  CTUI_TEST_ASSERT(url_has(&weather, "api.open-meteo.com/v1/forecast?latitude="
+                                     "-27.6500&longitude=152.9167") &&
+                       url_has(&weather, "&forecast_days=3") &&
+                       url_has(&weather, "temperature_unit=fahrenheit") &&
+                       url_has(&weather, "&hourly=precipitation_probability"),
                    "coordinates: the forecast, days, units and hourly rain "
                    "asked for");
 
   /* --- the forecast --- */
-  CTUI_WM_WEATHER t = ctui_wm_weather_make();
-  t.location = "Göttingen";
-  snprintf(t.place, sizeof t.place, "Göttingen");
-  t.have_coords = 1;
-  snprintf(t.error, sizeof t.error, "offline: timed out");
-  CTUI_TEST_ASSERT(ctui_wm_weather_load(&t, FORECAST, 1790000000) == 0 &&
-                       t.loaded && t.temp == 17 && t.feels == 15 &&
-                       t.humidity == 50 && t.code == 3 && !t.is_day &&
-                       t.wind == 4 && t.wind_dir == 221 &&
-                       strcmp(t.temp_unit, "°C") == 0 && !t.error[0],
-                   "current conditions read, rounded; the error cleared");
-  CTUI_TEST_ASSERT(t.day_count == 5 && t.day[1].code == 80 &&
-                       t.day[1].tmin == 13 && t.day[1].tmax == 16 &&
-                       t.day[1].precip == 83 && t.day[3].precip == -1 &&
-                       t.day[3].tmin == 0 && t.day[4].mday == 27,
+  CTUI_WM_WEATHER current = ctui_wm_weather_make();
+  current.location = "Göttingen";
+  snprintf(current.place, sizeof current.place, "Göttingen");
+  current.have_coords = 1;
+  snprintf(current.error, sizeof current.error, "offline: timed out");
+  CTUI_TEST_ASSERT(
+      ctui_wm_weather_load(&current, FORECAST, 1790000000) == 0 &&
+          current.loaded && current.temp == 17 && current.feels == 15 &&
+          current.humidity == 50 && current.code == 3 && !current.is_day &&
+          current.wind == 4 && current.wind_dir == 221 &&
+          strcmp(current.temp_unit, "°C") == 0 && !current.error[0],
+      "current conditions read, rounded; the error cleared");
+  CTUI_TEST_ASSERT(current.day_count == 5 && current.day[1].code == 80 &&
+                       current.day[1].tmin == 13 && current.day[1].tmax == 16 &&
+                       current.day[1].precip == 83 &&
+                       current.day[3].precip == -1 &&
+                       current.day[3].tmin == 0 && current.day[4].mday == 27,
                    "daily rows read, a null probability is unknown");
+
   {
     /* M10: a negative year sent Sakamoto's weekday below names[] */
     static char bad[sizeof FORECAST];
     memcpy(bad, FORECAST, sizeof FORECAST);
     memcpy(strstr(bad, "\"2026-09-25\"") + 1, "-100-01-01", 10);
     memcpy(strstr(bad, "\"2026-09-26\"") + 1, "2026-13-26", 10);
-    CTUI_WM_WEATHER b = ctui_wm_weather_make();
-    CTUI_TEST_ASSERT(ctui_wm_weather_load(&b, bad, 1790000000) == 0 &&
-                         b.day_count == 3 && b.day[2].mday == 27 &&
-                         b.day[2].code == 95,
-                     "daily rows with an impossible date are skipped");
-  }
-  CTUI_TEST_ASSERT(t.hour == 20 && t.day[0].rain[17] == -1 &&
-                       t.day[0].rain[22] == 50 && t.day[0].rain[23] == 100 &&
-                       t.day[1].rain[0] == 0 && t.day[1].rain[13] == 80 &&
-                       t.day[1].rain[23] == 20 && t.day[2].rain[0] == -1,
-                   "hourly chances land on their day and hour; the local hour "
-                   "comes from current.time");
+    CTUI_WM_WEATHER other_weather = ctui_wm_weather_make();
 
-  CTUI_TEST_ASSERT(t.day[0].mm[23] == 3.0f && t.day[0].temp[18] == 14.0f &&
-                       isnan(t.day[0].temp[17]) && isnan(t.day[1].mm[23]) &&
-                       t.day[1].temp[14] == 20.0f && isnan(t.day[2].temp[0]),
-                   "hourly amounts and temperatures too, null and missing "
-                   "hours unknown");
-  float lo = 0, hi = 0;
-  CTUI_TEST_ASSERT(ctui_wm_weather_temp_range(&t, 5, &lo, &hi) == 0 &&
+    CTUI_TEST_ASSERT(
+        ctui_wm_weather_load(&other_weather, bad, 1790000000) == 0 &&
+            other_weather.day_count == 3 && other_weather.day[2].mday == 27 &&
+            other_weather.day[2].code == 95,
+        "daily rows with an impossible date are skipped");
+  }
+
+  CTUI_TEST_ASSERT(
+      current.hour == 20 && current.day[0].rain[17] == -1 &&
+          current.day[0].rain[22] == 50 && current.day[0].rain[23] == 100 &&
+          current.day[1].rain[0] == 0 && current.day[1].rain[13] == 80 &&
+          current.day[1].rain[23] == 20 && current.day[2].rain[0] == -1,
+      "hourly chances land on their day and hour; the local hour "
+      "comes from current.time");
+
+  CTUI_TEST_ASSERT(
+      current.day[0].mm[23] == 3.0f && current.day[0].temp[18] == 14.0f &&
+          isnan(current.day[0].temp[17]) && isnan(current.day[1].mm[23]) &&
+          current.day[1].temp[14] == 20.0f && isnan(current.day[2].temp[0]),
+      "hourly amounts and temperatures too, null and missing "
+      "hours unknown");
+  float lo = 0;
+  float hi = 0;
+  CTUI_TEST_ASSERT(ctui_wm_weather_temp_range(&current, 5, &lo, &hi) == 0 &&
                        lo == 6.0f && hi == 20.0f &&
-                       ctui_wm_weather_temp_range(&t, 1, &lo, &hi) == 0 &&
+                       ctui_wm_weather_temp_range(&current, 1, &lo, &hi) == 0 &&
                        lo == 9.0f && hi == 14.0f,
                    "the graphs' temperature scale spans the rows shown");
 
-  CTUI_WM_WEATHER err = t;
+  CTUI_WM_WEATHER err = current;
   CTUI_TEST_ASSERT(ctui_wm_weather_load(&err,
                                         "{\"error\":true,\"reason\":"
                                         "\"Latitude out of range\"}",
@@ -190,7 +204,8 @@ int main(void) {
                        strcmp(err.error, "Latitude out of range") == 0,
                    "an API error keeps the last forecast");
 
-  const char *glyph, *text;
+  const char *glyph;
+  const char *text;
   unsigned char color;
   ctui_wm_weather_describe(0, 0, &glyph, &text, &color);
   CTUI_TEST_ASSERT(strcmp(glyph, "☾") == 0 && strcmp(text, "Clear") == 0,
@@ -215,10 +230,12 @@ int main(void) {
       "the drawn sky: the sun a moon at night, rain heavy, hail, unknown: "
       "none");
   int every = 1;
+
   for (int code = 0; code < 100; code++) {
     ctui_wm_weather_describe(code, 1, &glyph, &text, &color);
     every &= (strcmp(glyph, "?") == 0) == (ctui_wm_weather_sky(code, 1) == 0);
   }
+
   CTUI_TEST_ASSERT(every, "every code with a glyph has a sky");
 
   /* --- the pixel graphs: 240 x 20 px, 10 px an hour --- */
@@ -227,7 +244,7 @@ int main(void) {
 #define RGBA(x, y, r, g, b, a)                                                 \
   (PX(x, y)[0] == (r) && PX(x, y)[1] == (g) && PX(x, y)[2] == (b) &&           \
    PX(x, y)[3] == (a))
-  ctui_wm_weather_paint(&t, 1, -1, 6.0f, 20.0f, px, 240, 20);
+  ctui_wm_weather_paint(&current, 1, -1, 6.0f, 20.0f, px, 240, 20);
   CTUI_TEST_ASSERT(RGBA(3, 19, 72, 72, 72, 255) && PX(3, 17)[3] == 0 &&
                        PX(9, 19)[3] == 0,
                    "a dry 0 %% hour: a faint baseline, a gap after its slot");
@@ -243,18 +260,18 @@ int main(void) {
       "the temperature line: 20 at the top (2 px down), 6 at "
       "the bottom (over the baseline), 8 in between, two px "
       "thick, over the bars");
-  ctui_wm_weather_paint(&t, 0, 20, 6.0f, 20.0f, px, 240, 20);
+  ctui_wm_weather_paint(&current, 0, 20, 6.0f, 20.0f, px, 240, 20);
   CTUI_TEST_ASSERT(PX(50, 10)[3] == 0 && PX(50, 19)[3] == 0 &&
                        RGBA(183, 19, 36, 36, 36, 255) &&
                        RGBA(232, 19, 40, 150, 255, 255) && PX(232, 3)[3] == 0,
                    "today: unknown hours empty, past ones dimmed, 3 mm/h at "
                    "100 %% most of the height in full blue");
-  ctui_wm_weather_paint(&t, 1, -1, 12.0f, 12.0f, px, 240, 20);
+  ctui_wm_weather_paint(&current, 1, -1, 12.0f, 12.0f, px, 240, 20);
   CTUI_TEST_ASSERT(RGBA(45, 10, 255, 176, 80, 255),
                    "a flat range: the line in the middle");
 
   /* --- rendering --- */
-  CTUI_SCREEN *screen = render(&t, 9, 34);
+  CTUI_SCREEN *screen = render(&current, 9, 34);
   CTUI_TEST_ASSERT(
       ctui_test_row_contains(screen, 0, "Göttingen") &&
           ctui_test_row_contains(screen, 1, "☁ 17°C  Overcast") &&
@@ -275,14 +292,15 @@ int main(void) {
                        !ctui_test_row_contains(screen, 6, "▁"),
                    "rain graphs: unknown hours blank, a cell's highest "
                    "chance as its bar, no graph without hourly data");
-  CTUI_CELL *past = &screen->cells[4 * 34 + 26],
-            *ahead = &screen->cells[4 * 34 + 28];
+  CTUI_CELL *past = &screen->cells[4 * 34 + 26];
+  CTUI_CELL *ahead = &screen->cells[4 * 34 + 28];
+
   CTUI_TEST_ASSERT(past->color_mode == CTUI_COLOR_MODE_RGB_FG &&
                        past->fg_r == 36 && ahead->fg_b == 255,
                    "today's past hours dimmed, 100 %% the full blue");
   ctui_screen_free(screen);
   drawn_begin();
-  screen = render(&t, 9, 34);
+  screen = render(&current, 9, 34);
   CTUI_TEST_ASSERT(drawn_at(screen, 1, 0, 2) &&
                        ctui_test_row_contains(screen, 1, " 17°C  Overcast") &&
                        ctui_test_cell(screen, 1, 3) == '1' &&
@@ -296,14 +314,14 @@ int main(void) {
   ctui_screen_free(screen);
   drawn_end();
 
-  screen = render(&t, 4, 34);
+  screen = render(&current, 4, 34);
   CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 3, "Today") &&
                        ctui_test_row_contains(screen, 2, "feels"),
                    "no room for a gap: the days follow at once");
   ctui_screen_free(screen);
 
-  t.days = 1;
-  screen = render(&t, 9, 34);
+  current.days = 1;
+  screen = render(&current, 9, 34);
   CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 4, "Today") &&
                        !ctui_test_row_contains(screen, 5, "Thu"),
                    "\"days\" limits the rows");
@@ -323,14 +341,14 @@ int main(void) {
                        ctui_test_row_contains(screen, 1, "bad reply"),
                    "nothing loaded: the location and why");
   ctui_screen_free(screen);
-  t.pixels = 1;
-  t.days = 5;
-  screen = render(&t, 9, 34);
+  current.pixels = 1;
+  current.days = 5;
+  screen = render(&current, 9, 34);
   CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 5, "▁▁▁▁▁▇▇▂▂▂  83%"),
                    "\"graph\": \"pixels\" without kitty graphics: the text "
                    "graph");
   ctui_screen_free(screen);
-  t.pixels = 0;
+  current.pixels = 0;
 
   CTUI_WM_WEATHER fresh = ctui_wm_weather_make();
   fresh.have_coords = 1;

@@ -37,20 +37,25 @@ static SLOT *slot_new(void) {
   if (g_ev.count == g_ev.cap) {
     int cap = g_ev.cap ? g_ev.cap * 2 : 16;
     SLOT **grown = realloc(g_ev.slots, (size_t)cap * sizeof *grown);
+
     if (!grown) {
       return NULL;
     }
+
     g_ev.slots = grown;
     g_ev.cap = cap;
   }
-  SLOT *s = calloc(1, sizeof *s);
-  if (!s) {
+
+  SLOT *slot = calloc(1, sizeof *slot);
+  if (!slot) {
     return NULL;
   }
-  s->w.widget_data = s;
-  s->id = g_ev.next_id++;
-  g_ev.slots[g_ev.count++] = s;
-  return s;
+
+  slot->w.widget_data = slot;
+  slot->id = g_ev.next_id++;
+  g_ev.slots[g_ev.count++] = slot;
+
+  return slot;
 }
 
 static SLOT *slot_find(int id, int timer) {
@@ -60,6 +65,7 @@ static SLOT *slot_find(int id, int timer) {
       return g_ev.slots[i];
     }
   }
+
   return NULL;
 }
 
@@ -67,38 +73,44 @@ static SLOT *slot_find(int id, int timer) {
 static void reap(void) {
   int kept = 0;
   for (int i = 0; i < g_ev.count; i++) {
-    SLOT *s = g_ev.slots[i];
-    if (!s->dead) {
-      g_ev.slots[kept++] = s;
+    SLOT *slot = g_ev.slots[i];
+    if (!slot->dead) {
+      g_ev.slots[kept++] = slot;
       continue;
     }
-    if (s->ff) {
-      s->ff(s->opaque);
+
+    if (slot->ff) {
+      slot->ff(slot->opaque);
     }
-    free(s);
+
+    free(slot);
   }
+
   g_ev.count = kept;
 }
 
-static int on_reap(CTUI_WIDGET *self, CTUI_EVENT *ev) {
+static int on_reap(CTUI_WIDGET *self, CTUI_EVENT *event) {
   (void)self;
-  (void)ev;
+  (void)event;
   ctui_timer_cancel(g_ev.reaper);
   g_ev.reaper = NULL;
   reap();
+
   return 0;
 }
 
-static void slot_kill(SLOT *s) {
-  if (s->watch) {
-    ctui_io_unwatch(s->watch);
-    s->watch = NULL;
+static void slot_kill(SLOT *slot) {
+  if (slot->watch) {
+    ctui_io_unwatch(slot->watch);
+    slot->watch = NULL;
   }
-  if (s->tick) {
-    ctui_timer_cancel(s->tick);
-    s->tick = NULL;
+
+  if (slot->tick) {
+    ctui_timer_cancel(slot->tick);
+    slot->tick = NULL;
   }
-  s->dead = 1;
+
+  slot->dead = 1;
   if (!g_ev.reaper) {
     g_ev.reaper = ctui_timer_register(0, &g_ev.reaper_w, on_reap);
   }
@@ -111,107 +123,120 @@ static unsigned io_events(int events) {
          (events & VIR_EVENT_HANDLE_WRITABLE ? CTUI_IO_WRITE : 0u);
 }
 
-static int on_io(CTUI_WIDGET *self, CTUI_EVENT *ev) {
-  SLOT *s = self->widget_data;
-  const CTUI_IO_EVENT_DATA *io = ev->event_data;
+static int on_io(CTUI_WIDGET *self, CTUI_EVENT *event) {
+  SLOT *slot = self->widget_data;
+  const CTUI_IO_EVENT_DATA *io = event->event_data;
   int events = (io->ready & CTUI_IO_READ ? VIR_EVENT_HANDLE_READABLE : 0) |
                (io->ready & CTUI_IO_WRITE ? VIR_EVENT_HANDLE_WRITABLE : 0);
-  events &= s->events;
-  if (!s->dead && events) {
-    s->hcb(s->id, s->fd, events, s->opaque);
+
+  events &= slot->events;
+  if (!slot->dead && events) {
+    slot->hcb(slot->id, slot->fd, events, slot->opaque);
   }
+
   return 1;
 }
 
-static int add_handle(int fd, int events, virEventHandleCallback cb,
-                      void *opaque, virFreeCallback ff) {
-  SLOT *s = slot_new();
-  if (!s) {
+static int add_handle(int fd, int events, virEventHandleCallback callback,
+                      void *opaque, virFreeCallback free_fn) {
+  SLOT *slot = slot_new();
+  if (!slot) {
     return -1;
   }
-  s->fd = fd;
-  s->events = events;
-  s->hcb = cb;
-  s->opaque = opaque;
-  s->ff = ff;
+
+  slot->fd = fd;
+  slot->events = events;
+  slot->hcb = callback;
+  slot->opaque = opaque;
+  slot->ff = free_fn;
   /* a watch needs a mask to start with: paused right after if empty */
-  s->watch = ctui_io_watch(fd, CTUI_IO_READ, &s->w, on_io);
-  if (!s->watch) {
-    s->ff = NULL; /* failed: libvirt keeps its opaque */
-    slot_kill(s);
+  slot->watch = ctui_io_watch(fd, CTUI_IO_READ, &slot->w, on_io);
+
+  if (!slot->watch) {
+    slot->ff = NULL; /* failed: libvirt keeps its opaque */
+    slot_kill(slot);
     return -1;
   }
-  ctui_io_set_events(s->watch, io_events(events));
-  ctui_logf(E_DBG, "[CTUI_WM:VIRTEV] handle %d fd %d %d\n", s->id, fd, events);
-  return s->id;
+
+  ctui_io_set_events(slot->watch, io_events(events));
+  ctui_logf(E_DBG, "[CTUI_WM:VIRTEV] handle %d fd %d %d\n", slot->id, fd,
+            events);
+  return slot->id;
 }
 
 static void update_handle(int id, int events) {
-  SLOT *s = slot_find(id, 0);
-  if (s) {
-    s->events = events;
-    ctui_io_set_events(s->watch, io_events(events));
+  SLOT *slot = slot_find(id, 0);
+  if (slot) {
+    slot->events = events;
+    ctui_io_set_events(slot->watch, io_events(events));
   }
 }
 
 static int remove_handle(int id) {
-  SLOT *s = slot_find(id, 0);
-  if (!s) {
+  SLOT *slot = slot_find(id, 0);
+  if (!slot) {
     return -1;
   }
-  slot_kill(s);
+
+  slot_kill(slot);
   return 0;
 }
 
 /* --- timeouts --- */
 
-static int on_tick(CTUI_WIDGET *self, CTUI_EVENT *ev) {
-  (void)ev;
-  SLOT *s = self->widget_data;
-  if (!s->dead) {
-    s->tcb(s->id, s->opaque);
+static int on_tick(CTUI_WIDGET *self, CTUI_EVENT *event) {
+  (void)event;
+  SLOT *slot = self->widget_data;
+
+  if (!slot->dead) {
+    slot->tcb(slot->id, slot->opaque);
   }
+
   return 1;
 }
 
-static void arm(SLOT *s, int timeout) {
-  if (s->tick) {
-    ctui_timer_cancel(s->tick);
-    s->tick = NULL;
+static void arm(SLOT *slot, int timeout) {
+  if (slot->tick) {
+    ctui_timer_cancel(slot->tick);
+    slot->tick = NULL;
   }
-  s->timeout = timeout;
+
+  slot->timeout = timeout;
   if (timeout >= 0) {
-    s->tick = ctui_timer_register(timeout, &s->w, on_tick);
+    slot->tick = ctui_timer_register(timeout, &slot->w, on_tick);
   }
 }
 
-static int add_timeout(int timeout, virEventTimeoutCallback cb, void *opaque,
-                       virFreeCallback ff) {
-  SLOT *s = slot_new();
-  if (!s) {
+static int add_timeout(int timeout, virEventTimeoutCallback callback,
+                       void *opaque, virFreeCallback free_fn) {
+  SLOT *slot = slot_new();
+  if (!slot) {
     return -1;
   }
-  s->timer = 1;
-  s->tcb = cb;
-  s->opaque = opaque;
-  s->ff = ff;
-  arm(s, timeout);
-  return s->id;
+
+  slot->timer = 1;
+  slot->tcb = callback;
+  slot->opaque = opaque;
+  slot->ff = free_fn;
+  arm(slot, timeout);
+
+  return slot->id;
 }
 
 static void update_timeout(int id, int timeout) {
-  SLOT *s = slot_find(id, 1);
-  if (s && timeout != s->timeout) {
-    arm(s, timeout);
+  SLOT *slot = slot_find(id, 1);
+  if (slot && timeout != slot->timeout) {
+    arm(slot, timeout);
   }
 }
 
 static int remove_timeout(int id) {
-  SLOT *s = slot_find(id, 1);
-  if (!s) {
+  SLOT *slot = slot_find(id, 1);
+  if (!slot) {
     return -1;
   }
-  slot_kill(s);
+
+  slot_kill(slot);
   return 0;
 }
 
@@ -226,10 +251,12 @@ void ctui_wm_vms_event_free(void) {
       slot_kill(g_ev.slots[i]);
     }
   }
+
   if (g_ev.reaper) {
     ctui_timer_cancel(g_ev.reaper);
     g_ev.reaper = NULL;
   }
+
   reap();
   free(g_ev.slots);
   g_ev.slots = NULL;

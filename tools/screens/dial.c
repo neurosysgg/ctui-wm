@@ -167,10 +167,11 @@ static const SCREENS_CASE cases[] = {{"start", start_, 24, 90, NULL},
                                      {"zsh", zsh_, 24, 90, "zsh"},
                                      {0}};
 
-static int prepare(const SCREENS_CASE *c, SCREENS_RUN *run) {
-  int progs = c->arg && strcmp(c->arg, "progs") == 0;
-  int ws = c->arg && strcmp(c->arg, "ws") == 0;
-  const char *s = run->scratch;
+static int prepare(const SCREENS_CASE *test_case, SCREENS_RUN *run) {
+  int progs = test_case->arg && strcmp(test_case->arg, "progs") == 0;
+  int is_ws = test_case->arg && strcmp(test_case->arg, "ws") == 0;
+  const char *text = run->scratch;
+
   if (screens_sh(
           "set -e; S='%s'; rm -rf \"$S/h\"; mkdir -p \"$S/h/proj/ctui\" "
           "\"$S/h/proj/daw\" \"$S/h/Music\" \"$S/h/data/applications\" "
@@ -202,38 +203,43 @@ static int prepare(const SCREENS_CASE *c, SCREENS_RUN *run) {
           "{\"path\":\"%%s/h/Music\",\"prog\":\"tool\",\"count\":2,"
           "\"last\":%%d}]}' \"$S\" $((now-60)) \"$S\" $((now-7200)) "
           "> \"$S/h/state/ctui-wm/progs.json\"; fi",
-          s, progs ? ", {\"run\": \"tool\"}" : "",
-          ws ? ", \"workspaces\": [{\"name\": \"code\", \"layout\": \"halves\", "
-               "\"panes\": [{\"run\": \"tool\", \"dir\": \"ask\"}, {\"run\": "
-               "\"other\"}]}]"
-             : "",
+          text, progs ? ", {\"run\": \"tool\"}" : "",
+          is_ws
+              ? ", \"workspaces\": [{\"name\": \"code\", \"layout\": \"halves\", "
+                "\"panes\": [{\"run\": \"tool\", \"dir\": \"ask\"}, {\"run\": "
+                "\"other\"}]}]"
+              : "",
           progs ? "1" : "") != 0) {
     return -1;
   }
+
   screens_env(run, "TERM=xterm-256color");
   screens_env(run, "COLORTERM=truecolor");
-  screens_env(run, "HOME=%s/h", s);
+  screens_env(run, "HOME=%s/h", text);
   /* zsh only where a case asks for it: elsewhere no Tier 2, whose
    * answer would race the screens */
-  screens_env(run, "PATH=%s/h/bin%s", s,
-              c->arg && strcmp(c->arg, "zsh") == 0 ? ":/usr/bin" : "");
+  screens_env(run, "PATH=%s/h/bin%s", text,
+              test_case->arg && strcmp(test_case->arg, "zsh") == 0 ? ":/usr/bin"
+                                                                   : "");
   screens_env(run, "SHELL=/bin/sh");
-  screens_env(run, "XDG_DATA_HOME=%s/h/data", s);
-  screens_env(run, "XDG_DATA_DIRS=%s/h/sys", s);
-  screens_env(run, "XDG_STATE_HOME=%s/h/state", s);
-  screens_env(run, "XDG_RUNTIME_DIR=%s/h/run", s);
-  screens_env(run, "XDG_CONFIG_HOME=%s/h", s);
+  screens_env(run, "XDG_DATA_HOME=%s/h/data", text);
+  screens_env(run, "XDG_DATA_DIRS=%s/h/sys", text);
+  screens_env(run, "XDG_STATE_HOME=%s/h/state", text);
+  screens_env(run, "XDG_RUNTIME_DIR=%s/h/run", text);
+  screens_env(run, "XDG_CONFIG_HOME=%s/h", text);
   static const char *const unset[] = {
       "WAYLAND_DISPLAY",     "DISPLAY",
       "KITTY_WINDOW_ID",     "CTUI_TERM_LINK",
       "CTUI_WM_TERM_PANE",   "CTUI_WM_TERM_SOCKET",
       "XDG_CURRENT_DESKTOP", NULL};
+
   run->spawn.unset = unset;
-  run->spawn.cwd = screens_fmt(run, "%s/h", s);
-  run->argv[1] = screens_fmt(run, "--config=%s/h/config.json", s);
+  run->spawn.cwd = screens_fmt(run, "%s/h", text);
+  run->argv[1] = screens_fmt(run, "--config=%s/h/config.json", text);
   run->argv[2] = "--dry-run";
-  run->mask = s;
+  run->mask = text;
   run->mask_as = "RUN";
+
   return run->spawn.cwd && run->argv[1] ? 0 : -1;
 }
 

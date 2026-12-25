@@ -219,15 +219,16 @@ int ctui_wm_audio_meter_render(AUDIO_UI *ui, CTUI_WIDGET *self,
                                CTUI_COMPOSITOR *comp, int right);
 void ctui_wm_audio_pick_open(AUDIO_UI *ui);
 void ctui_wm_audio_pick_tick(AUDIO_UI *ui);
-int ctui_wm_audio_pick_key(AUDIO_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp);
-int ctui_wm_audio_pick_mouse(AUDIO_UI *ui, const CTUI_MOUSE_EVENT_DATA *m);
+int ctui_wm_audio_pick_key(AUDIO_UI *ui,
+                           const CTUI_KEYPRESS_EVENT_DATA *keypress);
+int ctui_wm_audio_pick_mouse(AUDIO_UI *ui, const CTUI_MOUSE_EVENT_DATA *mouse);
 void ctui_wm_audio_pick_title_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_audio_pick_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_audio_pick_title_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_audio_pick_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 /* the sweep's recordings: asked about one by one */
 void ctui_wm_audio_leftovers(AUDIO_UI *ui, char kept[][CTUI_WM_AUDIO_PATH],
-                             int n);
+                             int count);
 void ctui_wm_audio_leftover_answer(AUDIO_UI *ui, int button);
 
 /* the state's starting values: edit.c's, record.c's */
@@ -236,15 +237,16 @@ void ctui_wm_audio_record_init(AUDIO_UI *ui);
 /* edit.c: the editing keys (1: handled), the gain dialog answered; the
  * history and clipboard dropped with the document; an edit's undo snapshot
  * taken (0, or -1: said) or taken back (a recording that brought nothing) */
-int ctui_wm_audio_edit_key(AUDIO_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp);
+int ctui_wm_audio_edit_key(AUDIO_UI *ui,
+                           const CTUI_KEYPRESS_EVENT_DATA *keypress);
 void ctui_wm_audio_edit_gain_answer(AUDIO_UI *ui, int button);
 void ctui_wm_audio_edit_reset(AUDIO_UI *ui);
 int ctui_wm_audio_edit_begin(AUDIO_UI *ui);
 void ctui_wm_audio_edit_cancel(AUDIO_UI *ui);
 
 /* input.c */
-int ctui_wm_audio_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev);
-int ctui_wm_audio_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev);
+int ctui_wm_audio_on_key(CTUI_WIDGET *self, CTUI_EVENT *event);
+int ctui_wm_audio_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *event);
 /* asks before a recording not saved is dropped: 1 if it asked (then does
  * what (AUDIO_AFTER_*) once answered) */
 enum { AUDIO_AFTER_QUIT, AUDIO_AFTER_OPEN };

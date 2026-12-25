@@ -74,184 +74,230 @@ struct CTUI_WM_FILES_CACHE {
 };
 
 int ctui_wm_files_cache_path(char *out, size_t cap) {
-  const char *xdg = getenv("XDG_CACHE_HOME"), *home = getenv("HOME");
-  int n = xdg && *xdg ? snprintf(out, cap, "%s/ctui-files/meta.ndjson", xdg)
-          : home && *home
-              ? snprintf(out, cap, "%s/.cache/ctui-files/meta.ndjson", home)
-              : -1;
-  return n > 0 && (size_t)n < cap ? 0 : -1;
+  const char *xdg = getenv("XDG_CACHE_HOME");
+  const char *home = getenv("HOME");
+  int written =
+      xdg && *xdg ? snprintf(out, cap, "%s/ctui-files/meta.ndjson", xdg)
+      : home && *home
+          ? snprintf(out, cap, "%s/.cache/ctui-files/meta.ndjson", home)
+          : -1;
+
+  return written > 0 && (size_t)written < cap ? 0 : -1;
 }
 
-static unsigned hash(const char *s, size_t n) {
+static unsigned hash(const char *text, size_t len) {
   uint32_t h = 2166136261u;
-  for (size_t i = 0; i < n; i++) {
-    h = (h ^ (unsigned char)s[i]) * 16777619u;
+  for (size_t i = 0; i < len; i++) {
+    h = (h ^ (unsigned char)text[i]) * 16777619u;
   }
+
   return h;
 }
 
-static int find(const CTUI_WM_FILES_CACHE *c, const char *p, size_t n) {
-  if (!c->slot) {
+static int find(const CTUI_WM_FILES_CACHE *cache, const char *cur, size_t len) {
+  if (!cache->slot) {
     return -1;
   }
-  for (unsigned h = hash(p, n) & c->mask; c->slot[h]; h = (h + 1) & c->mask) {
-    const ENTRY *e = &c->e[c->slot[h] - 1];
-    if (e->plen == n && !memcmp(e->path, p, n)) {
-      return c->slot[h] - 1;
+
+  for (unsigned h = hash(cur, len) & cache->mask; cache->slot[h];
+       h = (h + 1) & cache->mask) {
+    const ENTRY *entry = &cache->e[cache->slot[h] - 1];
+    if (entry->plen == len && !memcmp(entry->path, cur, len)) {
+      return cache->slot[h] - 1;
     }
   }
+
   return -1;
 }
 
-static int rehash(CTUI_WM_FILES_CACHE *c, unsigned slots) {
-  int *s = calloc(slots, sizeof *s);
-  if (!s) {
+static int rehash(CTUI_WM_FILES_CACHE *cache, unsigned slots) {
+  int *slot_table = calloc(slots, sizeof *slot_table);
+  if (!slot_table) {
     return -1;
   }
-  free(c->slot);
-  c->slot = s;
-  c->mask = slots - 1;
-  for (int i = 0; i < c->n; i++) {
-    unsigned h = hash(c->e[i].path, c->e[i].plen) & c->mask;
-    while (s[h]) {
-      h = (h + 1) & c->mask;
+
+  free(cache->slot);
+  cache->slot = slot_table;
+  cache->mask = slots - 1;
+
+  for (int i = 0; i < cache->n; i++) {
+    unsigned h = hash(cache->e[i].path, cache->e[i].plen) & cache->mask;
+    while (slot_table[h]) {
+      h = (h + 1) & cache->mask;
     }
-    s[h] = i + 1;
+
+    slot_table[h] = i + 1;
   }
+
   return 0;
 }
 
 /* a line's entry: a new one, or the older one of its path replaced */
-static void index_line(CTUI_WM_FILES_CACHE *c, size_t off, size_t len) {
-  KEY k = {0};
-  ctui_json_arena_reset(&c->scratch);
-  if (ctui_json_rec_read(c->keyrec, c->text + off, len, &k, &c->scratch) != 0 ||
-      !k.path || !k.has_size || !k.has_mtime) {
+static void index_line(CTUI_WM_FILES_CACHE *cache, size_t off, size_t len) {
+  KEY key = {0};
+  ctui_json_arena_reset(&cache->scratch);
+
+  if (ctui_json_rec_read(cache->keyrec, cache->text + off, len, &key,
+                         &cache->scratch) != 0 ||
+      !key.path || !key.has_size || !key.has_mtime) {
     return;
   }
-  c->lines++;
-  size_t pl = strlen(k.path);
-  int i = find(c, k.path, pl);
+
+  cache->lines++;
+  size_t text_len = strlen(key.path);
+  int i = find(cache, key.path, text_len);
+
   if (i < 0) {
-    if (c->n == c->cap) {
-      int cap = c->cap ? c->cap * 2 : 1024;
-      ENTRY *g = realloc(c->e, sizeof *g * (size_t)cap);
-      if (!g) {
+    if (cache->n == cache->cap) {
+      int cap = cache->cap ? cache->cap * 2 : 1024;
+      ENTRY *entry = realloc(cache->e, sizeof *entry * (size_t)cap);
+
+      if (!entry) {
         return;
       }
-      c->e = g;
-      c->cap = cap;
+
+      cache->e = entry;
+      cache->cap = cap;
     }
-    char *p = ctui_json_arena_alloc(&c->keys, pl + 1);
-    if (!p) {
+
+    char *cur = ctui_json_arena_alloc(&cache->keys, text_len + 1);
+    if (!cur) {
       return;
     }
-    memcpy(p, k.path, pl + 1);
-    i = c->n++;
-    c->e[i].path = p;
-    c->e[i].plen = pl;
-    if ((unsigned)c->n * 2 > c->mask + 1 || !c->slot) {
-      unsigned slots = c->slot ? (c->mask + 1) * 2 : 2048;
-      if (rehash(c, slots) != 0) {
-        c->n--;
+
+    memcpy(cur, key.path, text_len + 1);
+    i = cache->n++;
+    cache->e[i].path = cur;
+    cache->e[i].plen = text_len;
+
+    if ((unsigned)cache->n * 2 > cache->mask + 1 || !cache->slot) {
+      unsigned slots = cache->slot ? (cache->mask + 1) * 2 : 2048;
+      if (rehash(cache, slots) != 0) {
+        cache->n--;
         return;
       }
-    } else {
-      unsigned h = hash(p, pl) & c->mask;
-      while (c->slot[h]) {
-        h = (h + 1) & c->mask;
+    }
+
+    else {
+      unsigned h = hash(cur, text_len) & cache->mask;
+      while (cache->slot[h]) {
+        h = (h + 1) & cache->mask;
       }
-      c->slot[h] = i + 1;
+
+      cache->slot[h] = i + 1;
     }
   }
-  c->e[i].size = k.size;
-  c->e[i].mtime_ns = k.mtime_ns;
-  c->e[i].off = off;
-  c->e[i].len = len;
+
+  cache->e[i].size = key.size;
+  cache->e[i].mtime_ns = key.mtime_ns;
+  cache->e[i].off = off;
+  cache->e[i].len = len;
 }
 
 /* the file read (from fd's start) and indexed: 0, or -1 when it isn't
  * this meta's (another version, broken, too big) */
-static int load(CTUI_WM_FILES_CACHE *c) {
-  struct stat st;
-  if (fstat(c->fd, &st) != 0 || st.st_size > CACHE_MAX) {
+static int load(CTUI_WM_FILES_CACHE *cache) {
+  struct stat file_info;
+  if (fstat(cache->fd, &file_info) != 0 || file_info.st_size > CACHE_MAX) {
     return -1;
   }
-  free(c->text);
-  c->text = malloc((size_t)st.st_size + 1);
-  if (!c->text) {
+
+  free(cache->text);
+  cache->text = malloc((size_t)file_info.st_size + 1);
+
+  if (!cache->text) {
     return -1;
   }
+
   size_t got = 0;
-  while (got < (size_t)st.st_size) {
-    ssize_t k =
-        pread(c->fd, c->text + got, (size_t)st.st_size - got, (off_t)got);
-    if (k <= 0) {
+  while (got < (size_t)file_info.st_size) {
+    ssize_t got_len = pread(cache->fd, cache->text + got,
+                            (size_t)file_info.st_size - got, (off_t)got);
+    if (got_len <= 0) {
       break;
     }
-    got += (size_t)k;
+
+    got += (size_t)got_len;
   }
-  c->text_n = got;
-  c->text[got] = '\0';
-  c->n = 0;
-  c->lines = 0;
-  if (c->slot) {
-    memset(c->slot, 0, sizeof *c->slot * (c->mask + 1));
+
+  cache->text_n = got;
+  cache->text[got] = '\0';
+  cache->n = 0;
+  cache->lines = 0;
+
+  if (cache->slot) {
+    memset(cache->slot, 0, sizeof *cache->slot * (cache->mask + 1));
   }
-  ctui_json_arena_reset(&c->keys);
-  const char *nl = memchr(c->text, '\n', got);
+
+  ctui_json_arena_reset(&cache->keys);
+  const char *newline = memchr(cache->text, '\n', got);
   HEAD h = {0};
-  if (!nl ||
-      ctui_json_rec_read(c->headrec, c->text, (size_t)(nl - c->text), &h,
-                         &c->scratch) != 0 ||
+
+  if (!newline ||
+      ctui_json_rec_read(cache->headrec, cache->text,
+                         (size_t)(newline - cache->text), &h,
+                         &cache->scratch) != 0 ||
       !h.has_magic || h.magic != 1 || !h.has_version ||
-      h.version != c->meta->version || !h.has_nfields ||
-      h.nfields != c->meta->nfields) {
+      h.version != cache->meta->version || !h.has_nfields ||
+      h.nfields != cache->meta->nfields) {
     return -1;
   }
-  for (size_t at = (size_t)(nl - c->text) + 1; at < got;) {
-    const char *e = memchr(c->text + at, '\n', got - at);
-    if (!e) {
+
+  for (size_t at = (size_t)(newline - cache->text) + 1; at < got;) {
+    const char *end = memchr(cache->text + at, '\n', got - at);
+    if (!end) {
       break; /* a line cut short (a write under way): left */
     }
-    size_t len = (size_t)(e - c->text) - at;
+
+    size_t len = (size_t)(end - cache->text) - at;
     if (len) {
-      index_line(c, at, len);
+      index_line(cache, at, len);
     }
+
     at += len + 1;
   }
+
   return 0;
 }
 
 /* the file emptied down to its header */
-static int restart(CTUI_WM_FILES_CACHE *c) {
+static int restart(CTUI_WM_FILES_CACHE *cache) {
   char h[128];
-  int n = snprintf(h, sizeof h, "{\"%s\":1,\"version\":%d,\"fields\":%d}\n",
-                   MAGIC, c->meta->version, c->meta->nfields);
-  if (ftruncate(c->fd, 0) != 0 || write(c->fd, h, (size_t)n) != n) {
+  int written =
+      snprintf(h, sizeof h, "{\"%s\":1,\"version\":%d,\"fields\":%d}\n", MAGIC,
+               cache->meta->version, cache->meta->nfields);
+
+  if (ftruncate(cache->fd, 0) != 0 ||
+      write(cache->fd, h, (size_t)written) != written) {
     return -1;
   }
-  c->n = 0;
-  c->lines = 0;
-  c->text_n = 0;
-  if (c->slot) {
-    memset(c->slot, 0, sizeof *c->slot * (c->mask + 1));
+
+  cache->n = 0;
+  cache->lines = 0;
+  cache->text_n = 0;
+
+  if (cache->slot) {
+    memset(cache->slot, 0, sizeof *cache->slot * (cache->mask + 1));
   }
+
   return 0;
 }
 
 static int mkdirs(const char *file) {
-  char d[PATH_MAX];
-  snprintf(d, sizeof d, "%s", file);
-  for (char *p = d + 1; *p; p++) {
-    if (*p == '/') {
-      *p = '\0';
-      if (mkdir(d, 0755) != 0 && errno != EEXIST) {
+  char path[PATH_MAX];
+  snprintf(path, sizeof path, "%s", file);
+
+  for (char *cur = path + 1; *cur; cur++) {
+    if (*cur == '/') {
+      *cur = '\0';
+      if (mkdir(path, 0755) != 0 && errno != EEXIST) {
         return -1;
       }
-      *p = '/';
+
+      *cur = '/';
     }
   }
+
   return 0;
 }
 
@@ -260,21 +306,28 @@ CTUI_WM_FILES_CACHE *ctui_wm_files_cache_open(const CTUI_WM_META_OPS *meta,
   if (!meta || meta->nfields > CTUI_WM_FILES_FIELDS_MAX) {
     return NULL;
   }
-  CTUI_WM_FILES_CACHE *c = calloc(1, sizeof *c);
-  if (!c) {
+
+  CTUI_WM_FILES_CACHE *cache = calloc(1, sizeof *cache);
+  if (!cache) {
     return NULL;
   }
-  c->meta = meta;
-  c->fd = -1;
+
+  cache->meta = meta;
+  cache->fd = -1;
+
   if (path) {
-    snprintf(c->path, sizeof c->path, "%s", path);
-  } else if (ctui_wm_files_cache_path(c->path, sizeof c->path) != 0) {
-    free(c);
+    snprintf(cache->path, sizeof cache->path, "%s", path);
+  }
+
+  else if (ctui_wm_files_cache_path(cache->path, sizeof cache->path) != 0) {
+    free(cache);
     return NULL;
   }
-  if (!getcwd(c->cwd, sizeof c->cwd)) {
-    c->cwd[0] = '\0';
+
+  if (!getcwd(cache->cwd, sizeof cache->cwd)) {
+    cache->cwd[0] = '\0';
   }
+
   static const CTUI_JSON_REC_FIELD KEYS[] = {
       {"path", CTUI_JSON_REC_STR, offsetof(KEY, path), -1},
       {"size", CTUI_JSON_REC_LLONG, offsetof(KEY, size),
@@ -291,201 +344,249 @@ CTUI_WM_FILES_CACHE *ctui_wm_files_cache_open(const CTUI_WM_META_OPS *meta,
        offsetof(HEAD, has_nfields)},
   };
   CTUI_JSON_REC_FIELD full[CTUI_WM_FILES_FIELDS_MAX + 1];
+
   full[0] = (CTUI_JSON_REC_FIELD){"kind", CTUI_JSON_REC_STR,
                                   offsetof(FULL, kind), -1};
   for (int i = 0; i < meta->nfields; i++) {
-    size_t v = offsetof(FULL, v) + sizeof(CTUI_QUERY_VALUE) * (size_t)i;
-    long has = (long)(v + offsetof(CTUI_QUERY_VALUE, has));
-    CTUI_QUERY_KIND k = meta->fields[i].kind;
+    size_t value_off = offsetof(FULL, v) + sizeof(CTUI_QUERY_VALUE) * (size_t)i;
+    long has = (long)(value_off + offsetof(CTUI_QUERY_VALUE, has));
+    CTUI_QUERY_KIND query_kind = meta->fields[i].kind;
+
     full[i + 1] =
-        k == CTUI_QUERY_TEXT
+        query_kind == CTUI_QUERY_TEXT
             ? (CTUI_JSON_REC_FIELD){meta->fields[i].name, CTUI_JSON_REC_STR,
-                                    v + offsetof(CTUI_QUERY_VALUE, s), has}
-        : k == CTUI_QUERY_FLAG
+                                    value_off + offsetof(CTUI_QUERY_VALUE, s),
+                                    has}
+        : query_kind == CTUI_QUERY_FLAG
             ? (CTUI_JSON_REC_FIELD){meta->fields[i].name, CTUI_JSON_REC_BOOL,
                                     offsetof(FULL, flag) +
                                         sizeof(int) * (size_t)i,
                                     has}
             : (CTUI_JSON_REC_FIELD){meta->fields[i].name, CTUI_JSON_REC_LLONG,
-                                    v + offsetof(CTUI_QUERY_VALUE, n), has};
+                                    value_off + offsetof(CTUI_QUERY_VALUE, n),
+                                    has};
   }
-  c->keyrec = ctui_json_rec_new(KEYS, 3);
-  c->headrec = ctui_json_rec_new(HEADS, 3);
-  c->fullrec = ctui_json_rec_new(full, meta->nfields + 1);
-  if (!c->keyrec || !c->headrec || !c->fullrec || mkdirs(c->path) != 0 ||
-      (c->fd = open(c->path, O_RDWR | O_CREAT | O_APPEND | O_CLOEXEC, 0644)) <
-          0 ||
-      (load(c) != 0 && restart(c) != 0)) {
+
+  cache->keyrec = ctui_json_rec_new(KEYS, 3);
+  cache->headrec = ctui_json_rec_new(HEADS, 3);
+  cache->fullrec = ctui_json_rec_new(full, meta->nfields + 1);
+
+  if (!cache->keyrec || !cache->headrec || !cache->fullrec ||
+      mkdirs(cache->path) != 0 ||
+      (cache->fd = open(cache->path, O_RDWR | O_CREAT | O_APPEND | O_CLOEXEC,
+                        0644)) < 0 ||
+      (load(cache) != 0 && restart(cache) != 0)) {
     ctui_logf(E_WRN, "[CTUI_WM:FILES] - no fields cache at %s: %s @ tick %d\n",
-              c->path, strerror(errno), ctui_tick_advance());
-    ctui_wm_files_cache_close(c);
+              cache->path, strerror(errno), ctui_tick_advance());
+    ctui_wm_files_cache_close(cache);
     return NULL;
   }
+
   /* a line cut short by a writer that died: ended, so the next line
    * isn't glued to it */
-  if (c->text_n && c->text[c->text_n - 1] != '\n' &&
-      write(c->fd, "\n", 1) != 1) {
+  if (cache->text_n && cache->text[cache->text_n - 1] != '\n' &&
+      write(cache->fd, "\n", 1) != 1) {
     ctui_logf(E_DBG, "[CTUI_WM:FILES] - fields cache: %s @ tick %d\n",
               strerror(errno), ctui_tick_advance());
   }
-  return c;
+
+  return cache;
 }
 
-/* p made absolute (from the cwd) into out: its length, 0 if too long */
-static size_t absolute(const CTUI_WM_FILES_CACHE *c, const char *p, char *out,
-                       size_t cap) {
-  int n = p[0] == '/' ? snprintf(out, cap, "%s", p)
-                      : snprintf(out, cap, "%s/%s", c->cwd,
-                                 p[0] == '.' && p[1] == '/' ? p + 2 : p);
-  return n > 0 && (size_t)n < cap ? (size_t)n : 0;
+/* `cur` made absolute (from the cwd) into out: its length, 0 if too long */
+static size_t absolute(const CTUI_WM_FILES_CACHE *cache, const char *cur,
+                       char *out, size_t cap) {
+  int written = cur[0] == '/'
+                    ? snprintf(out, cap, "%s", cur)
+                    : snprintf(out, cap, "%s/%s", cache->cwd,
+                               cur[0] == '.' && cur[1] == '/' ? cur + 2 : cur);
+  return written > 0 && (size_t)written < cap ? (size_t)written : 0;
 }
 
-static long long mtime_ns(const struct stat *st) {
-  return (long long)st->st_mtim.tv_sec * 1000000000LL + st->st_mtim.tv_nsec;
+static long long mtime_ns(const struct stat *file_info) {
+  return (long long)file_info->st_mtim.tv_sec * 1000000000LL +
+         file_info->st_mtim.tv_nsec;
 }
 
-int ctui_wm_files_cache_get(CTUI_WM_FILES_CACHE *c, const char *path,
-                            const struct stat *st,
+int ctui_wm_files_cache_get(CTUI_WM_FILES_CACHE *cache, const char *path,
+                            const struct stat *file_info,
                             const CTUI_WM_META_REC **out) {
   char abs[PATH_MAX];
-  size_t n = absolute(c, path, abs, sizeof abs);
-  int i = n ? find(c, abs, n) : -1;
+  size_t abs_len = absolute(cache, path, abs, sizeof abs);
+  int i = abs_len ? find(cache, abs, abs_len) : -1;
+
   *out = NULL;
-  if (i < 0 || c->e[i].size != (long long)st->st_size ||
-      c->e[i].mtime_ns != mtime_ns(st)) {
-    c->st.misses++;
+  if (i < 0 || cache->e[i].size != (long long)file_info->st_size ||
+      cache->e[i].mtime_ns != mtime_ns(file_info)) {
+    cache->st.misses++;
     return 0;
   }
-  ctui_json_arena_reset(&c->scratch);
-  memset(&c->full, 0, sizeof c->full);
-  if (ctui_json_rec_read(c->fullrec, c->text + c->e[i].off, c->e[i].len,
-                         &c->full, &c->scratch) != 0) {
-    c->st.misses++;
+
+  ctui_json_arena_reset(&cache->scratch);
+  memset(&cache->full, 0, sizeof cache->full);
+
+  if (ctui_json_rec_read(cache->fullrec, cache->text + cache->e[i].off,
+                         cache->e[i].len, &cache->full, &cache->scratch) != 0) {
+    cache->st.misses++;
     return 0;
   }
-  c->st.hits++;
-  if (!c->full.kind) {
+
+  cache->st.hits++;
+  if (!cache->full.kind) {
     return 1; /* meta couldn't read it */
   }
-  for (int f = 0; f < c->meta->nfields; f++) {
-    if (c->meta->fields[f].kind == CTUI_QUERY_FLAG && c->full.v[f].has) {
-      c->full.v[f].n = c->full.flag[f];
+
+  for (int field = 0; field < cache->meta->nfields; field++) {
+    if (cache->meta->fields[field].kind == CTUI_QUERY_FLAG &&
+        cache->full.v[field].has) {
+      cache->full.v[field].n = cache->full.flag[field];
     }
   }
-  memset(&c->rec, 0, sizeof c->rec);
-  c->rec.kind = c->full.kind;
-  c->rec.v = c->full.v;
-  *out = &c->rec;
+
+  memset(&cache->rec, 0, sizeof cache->rec);
+  cache->rec.kind = cache->full.kind;
+  cache->rec.v = cache->full.v;
+  *out = &cache->rec;
+
   return 1;
 }
 
-void ctui_wm_files_cache_put(CTUI_WM_FILES_CACHE *c, const char *path,
-                             const struct stat *st, const CTUI_WM_META_REC *r) {
+void ctui_wm_files_cache_put(CTUI_WM_FILES_CACHE *cache, const char *path,
+                             const struct stat *file_info,
+                             const CTUI_WM_META_REC *rec) {
   char abs[PATH_MAX];
-  size_t n = absolute(c, path, abs, sizeof abs);
-  if (!n) {
+  size_t size = absolute(cache, path, abs, sizeof abs);
+
+  if (!size) {
     return;
   }
-  c->replaced += find(c, abs, n) >= 0;
-  CTUI_BUF b = {0};
-  ctui_buf_printf(&b, "{\"path\":");
-  ctui_json_quote(&b, abs);
-  ctui_buf_printf(&b, ",\"size\":%lld,\"mtime_ns\":%lld",
-                  (long long)st->st_size, mtime_ns(st));
-  if (r && r->kind) {
-    ctui_buf_printf(&b, ",\"kind\":");
-    ctui_json_quote(&b, r->kind);
-    for (int f = 0; f < c->meta->nfields; f++) {
-      const CTUI_QUERY_VALUE *v = &r->v[f];
-      CTUI_QUERY_KIND k = c->meta->fields[f].kind;
-      if (!v->has || (k == CTUI_QUERY_TEXT && (!v->s || !*v->s))) {
+
+  cache->replaced += find(cache, abs, size) >= 0;
+  CTUI_BUF buf = {0};
+
+  ctui_buf_printf(&buf, "{\"path\":");
+  ctui_json_quote(&buf, abs);
+  ctui_buf_printf(&buf, ",\"size\":%lld,\"mtime_ns\":%lld",
+                  (long long)file_info->st_size, mtime_ns(file_info));
+
+  if (rec && rec->kind) {
+    ctui_buf_printf(&buf, ",\"kind\":");
+    ctui_json_quote(&buf, rec->kind);
+
+    for (int field = 0; field < cache->meta->nfields; field++) {
+      const CTUI_QUERY_VALUE *value = &rec->v[field];
+      CTUI_QUERY_KIND query_kind = cache->meta->fields[field].kind;
+
+      if (!value->has ||
+          (query_kind == CTUI_QUERY_TEXT && (!value->s || !*value->s))) {
         continue;
       }
-      ctui_buf_printf(&b, ",\"%s\":", c->meta->fields[f].name);
-      if (k == CTUI_QUERY_TEXT) {
-        ctui_json_quote(&b, v->s);
-      } else if (k == CTUI_QUERY_FLAG) {
-        ctui_buf_printf(&b, "%s", v->n ? "true" : "false");
-      } else {
-        ctui_buf_printf(&b, "%lld", v->n);
+
+      ctui_buf_printf(&buf, ",\"%s\":", cache->meta->fields[field].name);
+      if (query_kind == CTUI_QUERY_TEXT) {
+        ctui_json_quote(&buf, value->s);
+      }
+
+      else if (query_kind == CTUI_QUERY_FLAG) {
+        ctui_buf_printf(&buf, "%s", value->n ? "true" : "false");
+      }
+
+      else {
+        ctui_buf_printf(&buf, "%lld", value->n);
       }
     }
   }
-  ctui_buf_printf(&b, "}\n");
+
+  ctui_buf_printf(&buf, "}\n");
   /* one write: O_APPEND keeps a line whole against another search's */
-  if (b.s && write(c->fd, b.s, b.len) == (ssize_t)b.len) {
-    c->st.written++;
+  if (buf.s && write(cache->fd, buf.s, buf.len) == (ssize_t)buf.len) {
+    cache->st.written++;
   }
-  free(b.s);
+
+  free(buf.s);
 }
 
-void ctui_wm_files_cache_stats(const CTUI_WM_FILES_CACHE *c,
+void ctui_wm_files_cache_stats(const CTUI_WM_FILES_CACHE *cache,
                                CTUI_WM_FILES_CACHE_STATS *st) {
-  *st = c->st;
-  st->lines = c->lines;
+  *st = cache->st;
+  st->lines = cache->lines;
 }
 
 /* the file rewritten with only its newest lines for files still there,
  * under an exclusive lock (another compacting one: left to it) */
-static void compact(CTUI_WM_FILES_CACHE *c) {
-  if (flock(c->fd, LOCK_EX | LOCK_NB) != 0) {
+static void compact(CTUI_WM_FILES_CACHE *cache) {
+  if (flock(cache->fd, LOCK_EX | LOCK_NB) != 0) {
     return;
   }
+
   /* what's there now, other searches' lines included */
-  if (load(c) != 0) {
-    flock(c->fd, LOCK_UN);
+  if (load(cache) != 0) {
+    flock(cache->fd, LOCK_UN);
     return;
   }
+
   char tmp[PATH_MAX + 32];
-  snprintf(tmp, sizeof tmp, "%s.%ld.tmp", c->path, (long)getpid());
-  FILE *f = fopen(tmp, "we");
-  if (!f) {
-    flock(c->fd, LOCK_UN);
+  snprintf(tmp, sizeof tmp, "%s.%ld.tmp", cache->path, (long)getpid());
+  FILE *file = fopen(tmp, "we");
+
+  if (!file) {
+    flock(cache->fd, LOCK_UN);
     return;
   }
-  fprintf(f, "{\"%s\":1,\"version\":%d,\"fields\":%d}\n", MAGIC,
-          c->meta->version, c->meta->nfields);
+
+  fprintf(file, "{\"%s\":1,\"version\":%d,\"fields\":%d}\n", MAGIC,
+          cache->meta->version, cache->meta->nfields);
   long long kept = 0;
-  for (int i = 0; i < c->n; i++) {
-    struct stat st;
-    if (stat(c->e[i].path, &st) != 0) {
+
+  for (int i = 0; i < cache->n; i++) {
+    struct stat file_info;
+    if (stat(cache->e[i].path, &file_info) != 0) {
       continue; /* gone */
     }
-    fwrite(c->text + c->e[i].off, 1, c->e[i].len, f);
-    fputc('\n', f);
+
+    fwrite(cache->text + cache->e[i].off, 1, cache->e[i].len, file);
+    fputc('\n', file);
     kept++;
   }
-  if (fclose(f) == 0 && rename(tmp, c->path) == 0) {
+
+  if (fclose(file) == 0 && rename(tmp, cache->path) == 0) {
     ctui_logf(E_INF,
               "[CTUI_WM:FILES] - fields cache compacted: %lld lines -> %lld "
               "@ tick %d\n",
-              c->lines, kept, ctui_tick_advance());
-  } else {
+              cache->lines, kept, ctui_tick_advance());
+  }
+
+  else {
     unlink(tmp);
   }
-  flock(c->fd, LOCK_UN);
+
+  flock(cache->fd, LOCK_UN);
 }
 
-void ctui_wm_files_cache_close(CTUI_WM_FILES_CACHE *c) {
-  if (!c) {
+void ctui_wm_files_cache_close(CTUI_WM_FILES_CACHE *cache) {
+  if (!cache) {
     return;
   }
+
   /* superseded lines: what updates left behind (this search's lines
    * replacing old ones count too) */
-  long long dead = c->lines - c->n + c->replaced;
-  if (c->fd >= 0 && c->keyrec && dead > 1024 && dead > (c->n + 3) / 4) {
-    compact(c);
+  long long dead = cache->lines - cache->n + cache->replaced;
+  if (cache->fd >= 0 && cache->keyrec && dead > 1024 &&
+      dead > (cache->n + 3) / 4) {
+    compact(cache);
   }
-  if (c->fd >= 0) {
-    close(c->fd);
+
+  if (cache->fd >= 0) {
+    close(cache->fd);
   }
-  free(c->text);
-  free(c->e);
-  free(c->slot);
-  ctui_json_arena_free(&c->keys);
-  ctui_json_arena_free(&c->scratch);
-  ctui_json_rec_free(c->keyrec);
-  ctui_json_rec_free(c->fullrec);
-  ctui_json_rec_free(c->headrec);
-  free(c);
+
+  free(cache->text);
+  free(cache->e);
+  free(cache->slot);
+  ctui_json_arena_free(&cache->keys);
+  ctui_json_arena_free(&cache->scratch);
+  ctui_json_rec_free(cache->keyrec);
+  ctui_json_rec_free(cache->fullrec);
+  ctui_json_rec_free(cache->headrec);
+  free(cache);
 }

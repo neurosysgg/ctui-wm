@@ -27,23 +27,24 @@ typedef struct {
  * out: 0, or -1 */
 int ctui_wm_web_recent_path(char *out, size_t cap);
 
-/* r loaded from path (NULL: memory only; a missing file is none) */
-void ctui_wm_web_recent_open(CTUI_WM_WEB_RECENT *r, const char *path);
-void ctui_wm_web_recent_free(CTUI_WM_WEB_RECENT *r);
-/* s[0..n) (the file's lines) read into r (emptied first) */
-void ctui_wm_web_recent_parse(CTUI_WM_WEB_RECENT *r, const char *s, size_t n);
+/* `recent` loaded from path (NULL: memory only; a missing file is none) */
+void ctui_wm_web_recent_open(CTUI_WM_WEB_RECENT *recent, const char *path);
+void ctui_wm_web_recent_free(CTUI_WM_WEB_RECENT *recent);
+/* text[0..len) (the file's lines) read into `recent` (emptied first) */
+void ctui_wm_web_recent_parse(CTUI_WM_WEB_RECENT *recent, const char *text,
+                              size_t len);
 
 /* url (its fragment dropped) visited at now, titled title (NULL or "":
  * the URL): on top, its older visit gone, the oldest past the most
  * dropped; written. 0, or -1 (no memory, not written) */
-int ctui_wm_web_recent_add(CTUI_WM_WEB_RECENT *r, const char *url,
+int ctui_wm_web_recent_add(CTUI_WM_WEB_RECENT *recent, const char *url,
                            const char *title, long long now);
 
-/* pages (another browser's history: in[0..n), their times their last
+/* pages (another browser's history: in[0..count), their times their last
  * visits) merged into the file as it is now: by time, newest first, a URL
  * once (its latest), the most kept; written once. 0, or -1 (no memory,
  * not written) */
-int ctui_wm_web_recent_merge(CTUI_WM_WEB_RECENT *r,
-                             const CTUI_WM_WEB_RECENT_PAGE *in, int n);
+int ctui_wm_web_recent_merge(CTUI_WM_WEB_RECENT *recent,
+                             const CTUI_WM_WEB_RECENT_PAGE *in, int count);
 
 #endif

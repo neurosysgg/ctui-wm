@@ -32,33 +32,42 @@ static int store(WEB_UI *ui) {
   if (ui->lg.state) {
     return ui->lg.state > 0;
   }
+
   ui->lg.state = -1;
-  char path[4096], from[4096], used[4096], err[512];
-  struct stat st;
+  char path[4096];
+  char from[4096];
+  char used[4096];
+  char err[512];
+  struct stat file_info;
   char *text =
       ctui_wm_web_home_path("passwords.json", path, sizeof path) == 0 &&
-              stat(path, &st) == 0
+              stat(path, &file_info) == 0
           ? ctui_wm_jsonedit_load(path, err, sizeof err)
           : NULL;
   int on = ctui_wm_web_pass_from(text, from, sizeof from);
+
   free(text);
   if (!on) {
     snprintf(ui->lg.why, sizeof ui->lg.why,
              "no saved logins: `ctui-web passwords zen` reads Zen's");
     return 0;
   }
+
   const CTUI_WM_PLUGIN *moz = ctui_wm_plugin_load("moz", NULL, err, sizeof err);
   ui->lg.pass = moz ? moz->pass : NULL;
+
   if (!ui->lg.pass) {
     snprintf(ui->lg.why, sizeof ui->lg.why, "can't read saved logins: %s",
              moz ? "the moz plugin has no pass slot" : err);
     return 0;
   }
+
   if (ctui_wm_web_pass_open(ui->lg.pass, from, getenv("HOME"), used,
                             sizeof used, err, sizeof err) != 0) {
     snprintf(ui->lg.why, sizeof ui->lg.why, "saved logins (%s): %s", from, err);
     return 0;
   }
+
   ui->lg.state = 1;
   return 1;
 }
@@ -70,27 +79,33 @@ static const char *host_of(const char *origin) {
 }
 
 int ctui_wm_web_br_logins_tick(WEB_UI *ui) {
-  CTUI_WM_PAGE *p = ctui_wm_web_br_pg(ui);
-  int links = p->view.lines.nlinks;
-  if (p == ui->lg.seen && p->trees == ui->lg.seen_trees &&
+  CTUI_WM_PAGE *page = ctui_wm_web_br_pg(ui);
+  int links = page->view.lines.nlinks;
+
+  if (page == ui->lg.seen && page->trees == ui->lg.seen_trees &&
       links == ui->lg.seen_links) {
     return 0;
   }
-  ui->lg.seen = p;
-  ui->lg.seen_trees = p->trees;
+
+  ui->lg.seen = page;
+  ui->lg.seen_trees = page->trees;
   ui->lg.seen_links = links;
   ui->lg.count = 0;
-  CTUI_WM_PAGE_LOGIN f;
-  if (!ctui_wm_page_login_form(p, &f) || !store(ui)) {
+  CTUI_WM_PAGE_LOGIN login;
+
+  if (!ctui_wm_page_login_form(page, &login) || !store(ui)) {
     return 0;
   }
-  ui->lg.count = ui->lg.pass->count(f.origin);
+
+  ui->lg.count = ui->lg.pass->count(login.origin);
   if (!ui->lg.count || ui->editing || ui->dlg.open) {
     return 0;
   }
+
   ctui_wm_web_br_status(ui, 0, "%d saved login%s for %s: p fills %s",
                         ui->lg.count, ui->lg.count == 1 ? "" : "s",
-                        host_of(f.origin), ui->lg.count == 1 ? "it" : "one");
+                        host_of(login.origin),
+                        ui->lg.count == 1 ? "it" : "one");
   return 1;
 }
 
@@ -104,6 +119,7 @@ static int unlock(WEB_UI *ui) {
   char err[256];
   const char *wrong = NULL;
   char *text = ui->lg.text;
+
   for (;;) {
     snprintf(text, sizeof ui->lg.text,
              "%s%sThe primary password of the browser's "
@@ -123,18 +139,23 @@ static int unlock(WEB_UI *ui) {
     ui->lg.answered = 0;
     ui->lg.button = -1;
     int ok = ctui_app_run_until(&ui->app, ui->screen, 0, &ui->lg.answered);
+
     ui->lg.asking = 0;
     ui->dlg.open = 0;
+
     if (!ok || ui->lg.button != 0) {
       ctui_entry_clear(&ui->lg.pw);
       ctui_wm_web_br_status(ui, 0, "not unlocked: nothing filled");
       return 0;
     }
+
     int rc = ui->lg.pass->unlock(ui->lg.pw_text, err, sizeof err);
     ctui_entry_clear(&ui->lg.pw);
+
     if (rc == 0) {
       return 1;
     }
+
     wrong = "Wrong";
   }
 }
@@ -143,6 +164,7 @@ int ctui_wm_web_br_logins_dlg_done(WEB_UI *ui, int button) {
   if (!ui->lg.asking) {
     return 0;
   }
+
   ui->lg.button = button;
   ui->lg.answered = 1;
   return 1;
@@ -154,33 +176,40 @@ static void drop_found(WEB_UI *ui) {
   if (ui->lg.pass) {
     ui->lg.pass->logins_free(ui->lg.found, ui->lg.nfound);
   }
+
   ui->lg.found = NULL;
   ui->lg.nfound = 0;
 }
 
 /* lg.found's login i into lg.form */
 static void fill(WEB_UI *ui, int i) {
-  CTUI_WM_PAGE *p = ui->lg.form_page;
+  CTUI_WM_PAGE *page = ui->lg.form_page;
   char err[256];
-  if (i < 0 || i >= ui->lg.nfound || p != ctui_wm_web_br_pg(ui)) {
+
+  if (i < 0 || i >= ui->lg.nfound || page != ctui_wm_web_br_pg(ui)) {
     return;
   }
-  const CTUI_WM_PASS_LOGIN *l = &ui->lg.found[i];
-  char *secret = ui->lg.pass->secret(l->id, err, sizeof err);
+
+  const CTUI_WM_PASS_LOGIN *login = &ui->lg.found[i];
+  char *secret = ui->lg.pass->secret(login->id, err, sizeof err);
+
   if (!secret) {
-    ctui_wm_web_br_status(ui, 1, "%s's password: %s", l->user, err);
+    ctui_wm_web_br_status(ui, 1, "%s's password: %s", login->user, err);
     return;
   }
-  int rc = ctui_wm_page_login_fill(p, &ui->lg.form, l->user_field,
-                                   *l->user ? l->user : NULL, secret);
+
+  int rc = ctui_wm_page_login_fill(page, &ui->lg.form, login->user_field,
+                                   *login->user ? login->user : NULL, secret);
   explicit_bzero(secret, strlen(secret));
   free(secret);
+
   if (rc != 0) {
     ctui_wm_web_br_status(ui, 1, "the page changed: nothing filled");
     return;
   }
+
   ctui_wm_web_br_status(ui, 0, "%s filled: Enter sends it%s",
-                        *l->user ? l->user : "the password",
+                        *login->user ? login->user : "the password",
                         strncmp(ui->lg.form.origin, "http://", 7)
                             ? ""
                             : " (plain http: readable on the way)");
@@ -192,81 +221,99 @@ void ctui_wm_web_br_logins_pick(WEB_UI *ui, int item) {
 }
 
 /* the password field's link, -1 not shown */
-static int pass_link(const CTUI_WM_PAGE *p, int pass) {
-  for (int i = 0; i < p->view.lines.nlinks; i++) {
-    if (p->view.lines.link_line[i] >= 0 &&
-        cmarkup_control(p->view.doc, i) == pass) {
+static int pass_link(const CTUI_WM_PAGE *page, int pass) {
+  for (int i = 0; i < page->view.lines.nlinks; i++) {
+    if (page->view.lines.link_line[i] >= 0 &&
+        cmarkup_control(page->view.doc, i) == pass) {
       return i;
     }
   }
+
   return -1;
 }
 
 void ctui_wm_web_br_logins(WEB_UI *ui) {
-  CTUI_WM_PAGE *p = ctui_wm_web_br_pg(ui);
-  CTUI_WM_PAGE_LOGIN f;
-  char top[512], err[512];
-  if (!ctui_wm_page_login_form(p, &f)) {
+  CTUI_WM_PAGE *page = ctui_wm_web_br_pg(ui);
+  CTUI_WM_PAGE_LOGIN login;
+  char top[512];
+  char err[512];
+
+  if (!ctui_wm_page_login_form(page, &login)) {
     ctui_wm_web_br_status(ui, 1, "no login form on this page");
     return;
   }
-  if (p != &ui->wv->page &&
+
+  if (page != &ui->wv->page &&
       (!ui->wv->page.cur.url ||
        ctui_wm_url_origin(ui->wv->page.cur.url, top, sizeof top) != 0 ||
-       strcmp(top, f.origin) != 0)) {
+       strcmp(top, login.origin) != 0)) {
     ctui_wm_web_br_status(ui, 1, "a frame from another site (%s): not filled",
-                          host_of(f.origin));
+                          host_of(login.origin));
     return;
   }
-  if (f.get) {
+
+  if (login.get) {
     ctui_wm_web_br_status(ui, 1,
                           "a GET form: the password would be in its "
                           "address, not filled");
     return;
   }
+
   if (!store(ui)) {
     ctui_wm_web_br_status(ui, 1, "%s", ui->lg.why);
     return;
   }
+
   drop_found(ui);
   int rc;
-  while ((rc = ui->lg.pass->find(f.origin, f.action, &ui->lg.found,
+
+  while ((rc = ui->lg.pass->find(login.origin, login.action, &ui->lg.found,
                                  &ui->lg.nfound, err, sizeof err)) == 1) {
     if (!unlock(ui)) {
       return;
     }
   }
+
   if (rc != 0) {
     ctui_wm_web_br_status(ui, 1, "saved logins: %s", err);
     return;
   }
-  ui->lg.form = f;
-  ui->lg.form_page = p;
+
+  ui->lg.form = login;
+  ui->lg.form_page = page;
+
   if (!ui->lg.nfound) {
     ctui_wm_web_br_status(
         ui, 1,
-        ui->lg.pass->count(f.origin)
+        ui->lg.pass->count(login.origin)
             ? "%s's saved logins are for a form sending elsewhere, not to %s"
             : "no saved login for %s",
-        host_of(f.origin), host_of(f.action));
+        host_of(login.origin), host_of(login.action));
     return;
   }
+
   if (ui->lg.nfound == 1) {
     ctui_wm_web_br_logins_pick(ui, 0);
     return;
   }
+
   /* which one: a menu under the password field */
   char (*labels)[160] = ui->lg.labels;
-  const char *ls[CTUI_WM_WEB_ITEMS] = {0};
-  int n = ui->lg.nfound < CTUI_WM_WEB_ITEMS ? ui->lg.nfound : CTUI_WM_WEB_ITEMS;
-  for (int i = 0; i < n; i++) {
-    const CTUI_WM_PASS_LOGIN *l = &ui->lg.found[i];
+  const char *label_list[CTUI_WM_WEB_ITEMS] = {0};
+  int total =
+      ui->lg.nfound < CTUI_WM_WEB_ITEMS ? ui->lg.nfound : CTUI_WM_WEB_ITEMS;
+
+  for (int i = 0; i < total; i++) {
+    const CTUI_WM_PASS_LOGIN *pass_login = &ui->lg.found[i];
     snprintf(labels[i], sizeof labels[i], "%s%s",
-             *l->user ? l->user : "(no user name)",
-             strcmp(l->origin, f.origin) ? "  (saved for http)" : "");
-    ls[i] = labels[i];
+             *pass_login->user ? pass_login->user : "(no user name)",
+             strcmp(pass_login->origin, login.origin) ? "  (saved for http)"
+                                                      : "");
+    label_list[i] = labels[i];
   }
-  if (!ctui_wm_web_br_logins_menu(ui, pass_link(p, f.pass), ls, n)) {
+
+  if (!ctui_wm_web_br_logins_menu(ui, pass_link(page, login.pass), label_list,
+                                  total)) {
     ctui_wm_web_br_logins_pick(ui, 0);
   }
 }

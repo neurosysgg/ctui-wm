@@ -77,15 +77,16 @@ typedef struct {
   char *def; /* the default site's key, NULL if none */
 } CTUI_WM_SITES;
 
-/* json (one file's text) merged into s, user = whether it's the user's
- * file: 0, or -1 with why in err (s unchanged then). An entry without a
- * url (or name) is skipped, not an error: a note in err, 0 returned. */
-int ctui_wm_sites_merge(CTUI_WM_SITES *s, const char *json, int user, char *err,
-                        size_t err_cap);
+/* json (one file's text) merged into `site_list`, user = whether it's the
+ * user's file: 0, or -1 with why in err (`site_list` unchanged then). An
+ * entry without a url (or name) is skipped, not an error: a note in err, 0
+ * returned. */
+int ctui_wm_sites_merge(CTUI_WM_SITES *site_list, const char *json, int user,
+                        char *err, size_t err_cap);
 /* the shipped list, then the user's (a missing file is no error; a
  * broken one is logged and skipped) */
-void ctui_wm_sites_load(CTUI_WM_SITES *s);
-void ctui_wm_sites_free(CTUI_WM_SITES *s);
+void ctui_wm_sites_load(CTUI_WM_SITES *sites);
+void ctui_wm_sites_free(CTUI_WM_SITES *sites);
 
 /* the user's file: $XDG_CONFIG_HOME/ctui-wm/sites.json, else ~/.config/...
  * (static buffer) */
@@ -96,10 +97,10 @@ const char *ctui_wm_sites_user_path(void);
 int ctui_wm_sites_shipped_path(char *out, size_t cap);
 
 /* the site key (key[0..len), a key or an alias, any case) names, or NULL */
-const CTUI_WM_SITE *ctui_wm_sites_find(const CTUI_WM_SITES *s, const char *key,
-                                       size_t len);
+const CTUI_WM_SITE *ctui_wm_sites_find(const CTUI_WM_SITES *sites,
+                                       const char *key, size_t len);
 /* the default site (`? query`), or NULL */
-const CTUI_WM_SITE *ctui_wm_sites_default(const CTUI_WM_SITES *s);
+const CTUI_WM_SITE *ctui_wm_sites_default(const CTUI_WM_SITES *sites);
 
 /* tmpl (a url, suggest or feed template) with query in it, into out;
  * charset as the site's (NULL: UTF-8). An empty query with a site at hand

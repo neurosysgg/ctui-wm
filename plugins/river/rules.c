@@ -91,81 +91,101 @@ static const char *const MEDIA_ACTIONS[] = {
 
 int ctui_wm_rwm_key_parse(const char *spec, CTUI_WM_RWM_KEY *out) {
   uint32_t mods = 0;
-  const char *p = spec;
+  const char *cur = spec;
+
   for (;;) {
-    const char *plus = strchr(p, '+');
-    if (!plus || plus == p) {
+    const char *plus = strchr(cur, '+');
+    if (!plus || plus == cur) {
       break; /* the last part is the key ("super++" binds plus) */
     }
-    size_t n = (size_t)(plus - p);
+
+    size_t len = (size_t)(plus - cur);
     size_t i = 0;
-    while (
-        i < sizeof MODS / sizeof *MODS &&
-        !(strlen(MODS[i].name) == n && strncasecmp(p, MODS[i].name, n) == 0)) {
+
+    while (i < sizeof MODS / sizeof *MODS &&
+           !(strlen(MODS[i].name) == len &&
+             strncasecmp(cur, MODS[i].name, len) == 0)) {
       i++;
     }
+
     if (i == sizeof MODS / sizeof *MODS) {
       return -1;
     }
+
     mods |= MODS[i].bit;
-    p = plus + 1;
+    cur = plus + 1;
   }
-  if (!*p) {
+
+  if (!*cur) {
     return -1;
   }
+
   out->tap = 0;
   if (mods == 0 &&
-      (strcasecmp(p, "super") == 0 || strcasecmp(p, "meta") == 0)) {
+      (strcasecmp(cur, "super") == 0 || strcasecmp(cur, "meta") == 0)) {
     out->tap = 1;
     out->mods = 0;
     out->keysym = XKB_KEY_Super_L;
+
     return 0;
   }
+
   /* exact first: case-insensitive would turn "a" into "A" */
-  xkb_keysym_t sym = xkb_keysym_from_name(p, XKB_KEYSYM_NO_FLAGS);
+  xkb_keysym_t sym = xkb_keysym_from_name(cur, XKB_KEYSYM_NO_FLAGS);
   if (sym == XKB_KEY_NoSymbol) {
-    sym = xkb_keysym_from_name(p, XKB_KEYSYM_CASE_INSENSITIVE);
+    sym = xkb_keysym_from_name(cur, XKB_KEYSYM_CASE_INSENSITIVE);
   }
+
   if (sym == XKB_KEY_NoSymbol) {
     return -1;
   }
+
   out->mods = mods;
   out->keysym = sym;
   return 0;
 }
 
 int ctui_wm_rwm_action_parse(const char *text, CTUI_WM_RWM_KEY *out) {
-  size_t n = strcspn(text, " ");
-  const char *arg = text + n;
+  size_t len = strcspn(text, " ");
+  const char *arg = text + len;
+
   while (*arg == ' ') {
     arg++;
   }
+
   for (size_t i = 0; i < sizeof ACTIONS / sizeof *ACTIONS; i++) {
-    if (strlen(ACTIONS[i].name) == n &&
-        strncmp(text, ACTIONS[i].name, n) == 0) {
+    if (strlen(ACTIONS[i].name) == len &&
+        strncmp(text, ACTIONS[i].name, len) == 0) {
       if (ACTIONS[i].has_arg != (*arg != '\0')) {
         return -1;
       }
-      int dx, dy;
+
+      int dx;
+      int dy;
+
       if (ACTIONS[i].action == CTUI_WM_RWM_MOVE &&
           ctui_wm_rwm_move_dir(arg, &dx, &dy) != 0) {
         return -1;
       }
+
       if (ACTIONS[i].action == CTUI_WM_RWM_MEDIA) {
         size_t j = 0;
         while (j < sizeof MEDIA_ACTIONS / sizeof *MEDIA_ACTIONS &&
                strcmp(arg, MEDIA_ACTIONS[j]) != 0) {
           j++;
         }
+
         if (j == sizeof MEDIA_ACTIONS / sizeof *MEDIA_ACTIONS) {
           return -1;
         }
       }
+
       out->action = ACTIONS[i].action;
       out->arg = ACTIONS[i].has_arg ? arg : NULL;
       return 0;
     }
   }
+
   return -1;
 }
 
@@ -181,31 +201,40 @@ int ctui_wm_rwm_move_dir(const char *arg, int *dx, int *dy) {
       return 0;
     }
   }
+
   return -1;
 }
 
-int ctui_wm_rwm_box_toward(const CTUI_WM_RWM_BOX *boxes, int n, int from,
+int ctui_wm_rwm_box_toward(const CTUI_WM_RWM_BOX *boxes, int count, int from,
                            int dx, int dy) {
-  const CTUI_WM_RWM_BOX *f = &boxes[from];
+  const CTUI_WM_RWM_BOX *boxe = &boxes[from];
   int best = -1;
-  long best_touch = 0, best_dist = 0;
-  for (int i = 0; i < n; i++) {
-    const CTUI_WM_RWM_BOX *b = &boxes[i];
+  long best_touch = 0;
+  long best_dist = 0;
+
+  for (int i = 0; i < count; i++) {
+    const CTUI_WM_RWM_BOX *box = &boxes[i];
     /* doubled middles: no halves */
-    long along = dx ? (long)(2 * b->x + b->w) - (2 * f->x + f->w)
-                    : (long)(2 * b->y + b->h) - (2 * f->y + f->h);
+    long along = dx ? (long)(2 * box->x + box->w) - (2 * boxe->x + boxe->w)
+                    : (long)(2 * box->y + box->h) - (2 * boxe->y + boxe->h);
+
     along *= dx ? dx : dy;
     if (i == from || along <= 0) {
       continue;
     }
+
     /* sharing a stretch of the edge between them: the one right there */
-    int lo = dx ? (b->y > f->y ? b->y : f->y) : (b->x > f->x ? b->x : f->x);
-    int hi = dx ? (b->y + b->h < f->y + f->h ? b->y + b->h : f->y + f->h)
-                : (b->x + b->w < f->x + f->w ? b->x + b->w : f->x + f->w);
+    int lo = dx ? (box->y > boxe->y ? box->y : boxe->y)
+                : (box->x > boxe->x ? box->x : boxe->x);
+    int hi = dx ? (box->y + box->h < boxe->y + boxe->h ? box->y + box->h
+                                                       : boxe->y + boxe->h)
+                : (box->x + box->w < boxe->x + boxe->w ? box->x + box->w
+                                                       : boxe->x + boxe->w);
     long touch = hi > lo;
-    long across = dx ? (long)(2 * b->y + b->h) - (2 * f->y + f->h)
-                     : (long)(2 * b->x + b->w) - (2 * f->x + f->w);
+    long across = dx ? (long)(2 * box->y + box->h) - (2 * boxe->y + boxe->h)
+                     : (long)(2 * box->x + box->w) - (2 * boxe->x + boxe->w);
     long dist = along + (across < 0 ? -across : across);
+
     if (best < 0 || touch > best_touch ||
         (touch == best_touch && dist < best_dist)) {
       best = i;
@@ -213,6 +242,7 @@ int ctui_wm_rwm_box_toward(const CTUI_WM_RWM_BOX *boxes, int n, int from,
       best_dist = dist;
     }
   }
+
   return best;
 }
 
@@ -220,6 +250,7 @@ int ctui_wm_rwm_default_key(int i, const char **key, const char **action) {
   if (i < 0 || (size_t)i >= sizeof DEFAULT_KEYS / sizeof *DEFAULT_KEYS) {
     return -1;
   }
+
   *key = DEFAULT_KEYS[i].key;
   *action = DEFAULT_KEYS[i].action;
   return 0;
@@ -229,9 +260,11 @@ const char *ctui_wm_rwm_action_name(int i, int *has_arg) {
   if (i < 0 || (size_t)i >= sizeof ACTIONS / sizeof *ACTIONS) {
     return NULL;
   }
+
   if (has_arg) {
     *has_arg = ACTIONS[i].has_arg;
   }
+
   return ACTIONS[i].name;
 }
 
@@ -239,53 +272,61 @@ int ctui_wm_rwm_key_same(const CTUI_WM_RWM_KEY *a, const CTUI_WM_RWM_KEY *b) {
   return a->tap == b->tap && a->mods == b->mods && a->keysym == b->keysym;
 }
 
-/* key bound to action (NULL/"" = unbound) in r, replacing a binding of the
- * same key */
-static int bind_key(CTUI_WM_RWM_RULES *r, const char *spec, const char *action,
-                    char *err, size_t err_cap) {
-  CTUI_WM_RWM_KEY k = {0};
-  if (ctui_wm_rwm_key_parse(spec, &k) != 0) {
+/* key bound to action (NULL/"" = unbound) in `rules`, replacing a binding of
+ * the same key */
+static int bind_key(CTUI_WM_RWM_RULES *rules, const char *spec,
+                    const char *action, char *err, size_t err_cap) {
+  CTUI_WM_RWM_KEY key = {0};
+  if (ctui_wm_rwm_key_parse(spec, &key) != 0) {
     snprintf(err, err_cap, "\"wm\" \"keys\": no such key \"%s\"", spec);
     return -1;
   }
-  if (action && *action && ctui_wm_rwm_action_parse(action, &k) != 0) {
+
+  if (action && *action && ctui_wm_rwm_action_parse(action, &key) != 0) {
     snprintf(err, err_cap, "\"wm\" \"keys\" \"%s\": unknown action \"%s\"",
              spec, action);
     return -1;
   }
-  for (int i = 0; i < r->key_count; i++) {
-    CTUI_WM_RWM_KEY *o = &r->keys[i];
-    if (ctui_wm_rwm_key_same(o, &k)) {
-      *o = r->keys[--r->key_count];
+
+  for (int i = 0; i < rules->key_count; i++) {
+    CTUI_WM_RWM_KEY *rwm_key = &rules->keys[i];
+    if (ctui_wm_rwm_key_same(rwm_key, &key)) {
+      *rwm_key = rules->keys[--rules->key_count];
       break;
     }
   }
+
   if (!action || !*action) {
     return 0;
   }
-  CTUI_WM_RWM_KEY *grown =
-      realloc(r->keys, (size_t)(r->key_count + 1) * sizeof *r->keys);
+
+  CTUI_WM_RWM_KEY *grown = realloc(rules->keys, (size_t)(rules->key_count + 1) *
+                                                    sizeof *rules->keys);
   if (!grown) {
     return -1;
   }
-  r->keys = grown;
-  r->keys[r->key_count++] = k;
+
+  rules->keys = grown;
+  rules->keys[rules->key_count++] = key;
   return 0;
 }
 
-static int parse_rgb(const char *s, uint8_t out[4]) {
+static int parse_rgb(const char *text, uint8_t out[4]) {
   unsigned rgb;
-  if (!s || s[0] != '#' || strlen(s) != 7 || sscanf(s + 1, "%6x", &rgb) != 1) {
+  if (!text || text[0] != '#' || strlen(text) != 7 ||
+      sscanf(text + 1, "%6x", &rgb) != 1) {
     return -1;
   }
+
   out[0] = (uint8_t)(rgb >> 16);
   out[1] = (uint8_t)(rgb >> 8);
   out[2] = (uint8_t)rgb;
   out[3] = 0xff;
+
   return 0;
 }
 
-int ctui_wm_rwm_rules_load(const CTUI_WM_CONFIG *cfg, CTUI_WM_RWM_RULES *out,
+int ctui_wm_rwm_rules_load(const CTUI_WM_CONFIG *config, CTUI_WM_RWM_RULES *out,
                            char *err, size_t err_cap) {
   memset(out, 0, sizeof *out);
   out->border = 2;
@@ -293,25 +334,32 @@ int ctui_wm_rwm_rules_load(const CTUI_WM_CONFIG *cfg, CTUI_WM_RWM_RULES *out,
   out->sweep = "kitty";
   parse_rgb("#88c0d0", out->active);
   parse_rgb("#3b4252", out->inactive);
+
   for (size_t i = 0; i < sizeof DEFAULT_KEYS / sizeof *DEFAULT_KEYS; i++) {
     bind_key(out, DEFAULT_KEYS[i].key, DEFAULT_KEYS[i].action, err, err_cap);
   }
-  const CTUI_JSON *wm = cfg ? cfg->wm : NULL;
-  if (ctui_wm_rwm_input_load(wm, &out->input, err, err_cap) != 0) {
+
+  const CTUI_JSON *wm_json = config ? config->wm : NULL;
+  if (ctui_wm_rwm_input_load(wm_json, &out->input, err, err_cap) != 0) {
     return -1;
   }
-  if (!wm) {
+
+  if (!wm_json) {
     return 0;
   }
-  out->border = ctui_json_int(ctui_json_get(wm, "border"), 2);
-  out->padding = ctui_json_int(ctui_json_get(wm, "padding"), 0);
-  const CTUI_JSON *frames = ctui_json_get(wm, "frames");
+
+  out->border = ctui_json_int(ctui_json_get(wm_json, "border"), 2);
+  out->padding = ctui_json_int(ctui_json_get(wm_json, "padding"), 0);
+  const CTUI_JSON *frames = ctui_json_get(wm_json, "frames");
   const char *style = ctui_json_str(frames, NULL);
+
   if (style && strcmp(style, "look") == 0) {
     /* the config's look; without one (or a broken one) the lights */
     char why[128] = "";
-    int got =
-        cfg->look ? ctui_look_parse(cfg->look, &out->look, why, sizeof why) : 0;
+    int got = config->look
+                  ? ctui_look_parse(config->look, &out->look, why, sizeof why)
+                  : 0;
+
     out->frames = got == 1 ? CTUI_WM_RWM_FRAMES_LOOK : 1;
     if (got != 1) {
       ctui_logf(E_WRN,
@@ -319,23 +367,31 @@ int ctui_wm_rwm_rules_load(const CTUI_WM_CONFIG *cfg, CTUI_WM_RWM_RULES *out,
                 "the lights instead\n",
                 *why ? ": " : "", why);
     }
-  } else if (style) {
+  }
+
+  else if (style) {
     snprintf(err, err_cap, "\"wm\" \"frames\" is true, false or \"look\"");
     return -1;
-  } else {
+  }
+
+  else {
     out->frames = ctui_json_bool(frames, 1);
   }
-  const CTUI_JSON *sweep = ctui_json_get(wm, "sweep");
+
+  const CTUI_JSON *sweep = ctui_json_get(wm_json, "sweep");
   if (sweep) {
     const char *cmd = ctui_json_str(sweep, NULL);
     if (!cmd) {
       snprintf(err, err_cap, "\"wm\" \"sweep\" must be a command (\"\" = off)");
       return -1;
     }
+
     out->sweep = *cmd ? cmd : NULL;
   }
-  const CTUI_JSON *cursor = ctui_json_get(wm, "cursor");
-  const CTUI_JSON *cursor_size = ctui_json_get(wm, "cursor_size");
+
+  const CTUI_JSON *cursor = ctui_json_get(wm_json, "cursor");
+  const CTUI_JSON *cursor_size = ctui_json_get(wm_json, "cursor_size");
+
   if (cursor) {
     out->cursor = ctui_json_str(cursor, NULL);
     if (!out->cursor || !*out->cursor) {
@@ -343,6 +399,7 @@ int ctui_wm_rwm_rules_load(const CTUI_WM_CONFIG *cfg, CTUI_WM_RWM_RULES *out,
       return -1;
     }
   }
+
   if (cursor_size) {
     out->cursor_size = ctui_json_int(cursor_size, 0);
     if (cursor_size->type != CTUI_JSON_NUMBER || out->cursor_size < 8 ||
@@ -351,24 +408,29 @@ int ctui_wm_rwm_rules_load(const CTUI_WM_CONFIG *cfg, CTUI_WM_RWM_RULES *out,
       return -1;
     }
   }
+
   if (out->border < 0 || out->padding < 0) {
     snprintf(err, err_cap, "\"wm\": \"border\" and \"padding\" are px >= 0");
     return -1;
   }
+
   const char *colors[] = {"active", "inactive"};
   uint8_t *rgba[] = {out->active, out->inactive};
+
   for (int i = 0; i < 2; i++) {
-    const CTUI_JSON *c = ctui_json_get(wm, colors[i]);
-    if (c && parse_rgb(ctui_json_str(c, NULL), rgba[i]) != 0) {
+    const CTUI_JSON *child = ctui_json_get(wm_json, colors[i]);
+    if (child && parse_rgb(ctui_json_str(child, NULL), rgba[i]) != 0) {
       snprintf(err, err_cap, "\"wm\" \"%s\" must be \"#rrggbb\"", colors[i]);
       return -1;
     }
   }
-  const CTUI_JSON *keys = ctui_json_get(wm, "keys");
+
+  const CTUI_JSON *keys = ctui_json_get(wm_json, "keys");
   if (keys && keys->type != CTUI_JSON_OBJECT) {
     snprintf(err, err_cap, "\"wm\" \"keys\" must be an object");
     return -1;
   }
+
   for (size_t i = 0; keys && i < (size_t)keys->count; i++) {
     const char *action = ctui_json_str(&keys->items[i], NULL);
     if (!action) {
@@ -376,38 +438,46 @@ int ctui_wm_rwm_rules_load(const CTUI_WM_CONFIG *cfg, CTUI_WM_RWM_RULES *out,
                keys->keys[i]);
       return -1;
     }
+
     if (bind_key(out, keys->keys[i], action, err, err_cap) != 0) {
       return -1;
     }
   }
-  const CTUI_JSON *rules = ctui_json_get(wm, "rules");
+
+  const CTUI_JSON *rules = ctui_json_get(wm_json, "rules");
   if (rules && rules->type != CTUI_JSON_ARRAY) {
     snprintf(err, err_cap, "\"wm\" \"rules\" must be a list");
     return -1;
   }
+
   if (rules && rules->count > 0) {
     out->rules = calloc((size_t)rules->count, sizeof *out->rules);
     if (!out->rules) {
       return -1;
     }
   }
+
   for (int i = 0; rules && i < rules->count; i++) {
-    const CTUI_JSON *o = &rules->items[i];
-    const char *app_id = ctui_json_str(ctui_json_get(o, "app_id"), NULL);
-    if (o->type != CTUI_JSON_OBJECT || !app_id || !*app_id) {
+    const CTUI_JSON *object = &rules->items[i];
+    const char *app_id = ctui_json_str(ctui_json_get(object, "app_id"), NULL);
+
+    if (object->type != CTUI_JSON_OBJECT || !app_id || !*app_id) {
       snprintf(err, err_cap, "\"wm\" \"rules\" %d: needs an \"app_id\"", i + 1);
       return -1;
     }
+
     CTUI_WM_RWM_RULE *rule = &out->rules[out->rule_count++];
     *rule = (CTUI_WM_RWM_RULE){app_id, -1, -1, NULL, NULL};
-    const CTUI_JSON *frame = ctui_json_get(o, "frame");
-    const CTUI_JSON *fl = ctui_json_get(o, "float");
-    const CTUI_JSON *zone = ctui_json_get(o, "zone");
-    const CTUI_JSON *output = ctui_json_get(o, "output");
+    const CTUI_JSON *frame = ctui_json_get(object, "frame");
+    const CTUI_JSON *float_json = ctui_json_get(object, "float");
+    const CTUI_JSON *zone = ctui_json_get(object, "zone");
+    const CTUI_JSON *output = ctui_json_get(object, "output");
+
     rule->frame = frame ? ctui_json_bool(frame, 0) : -1;
-    rule->floating = fl ? ctui_json_bool(fl, 0) : -1;
+    rule->floating = float_json ? ctui_json_bool(float_json, 0) : -1;
     rule->zone = zone ? ctui_json_str(zone, NULL) : NULL;
     rule->output = output ? ctui_json_str(output, NULL) : NULL;
+
     if ((zone && (!rule->zone || !*rule->zone)) ||
         (output && (!rule->output || !*rule->output))) {
       snprintf(err, err_cap,
@@ -415,21 +485,23 @@ int ctui_wm_rwm_rules_load(const CTUI_WM_CONFIG *cfg, CTUI_WM_RWM_RULES *out,
       return -1;
     }
   }
+
   return 0;
 }
 
-void ctui_wm_rwm_rule_match(const CTUI_WM_RWM_RULES *r, const char *app_id,
-                            CTUI_WM_RWM_RULE *out) {
+void ctui_wm_rwm_rule_match(const CTUI_WM_RWM_RULES *rwm_rules,
+                            const char *app_id, CTUI_WM_RWM_RULE *out) {
   *out = (CTUI_WM_RWM_RULE){NULL, -1, -1, NULL, NULL};
-  for (int i = 0; app_id && i < r->rule_count; i++) {
-    const CTUI_WM_RWM_RULE *o = &r->rules[i];
-    if (fnmatch(o->app_id, app_id, 0) != 0) {
+  for (int i = 0; app_id && i < rwm_rules->rule_count; i++) {
+    const CTUI_WM_RWM_RULE *rule = &rwm_rules->rules[i];
+    if (fnmatch(rule->app_id, app_id, 0) != 0) {
       continue;
     }
-    out->frame = out->frame >= 0 ? out->frame : o->frame;
-    out->floating = out->floating >= 0 ? out->floating : o->floating;
-    out->zone = out->zone ? out->zone : o->zone;
-    out->output = out->output ? out->output : o->output;
+
+    out->frame = out->frame >= 0 ? out->frame : rule->frame;
+    out->floating = out->floating >= 0 ? out->floating : rule->floating;
+    out->zone = out->zone ? out->zone : rule->zone;
+    out->output = out->output ? out->output : rule->output;
   }
 }
 
@@ -438,65 +510,71 @@ CTUI_WM_RWM_BOX ctui_wm_rwm_sweep_box(int x, int y, int dx, int dy) {
                            dx < 0 ? -dx : dx, dy < 0 ? -dy : dy};
 }
 
-void ctui_wm_rwm_rules_free(CTUI_WM_RWM_RULES *r) {
-  free(r->keys);
-  free(r->rules);
-  memset(r, 0, sizeof *r);
+void ctui_wm_rwm_rules_free(CTUI_WM_RWM_RULES *rwm_rules) {
+  free(rwm_rules->keys);
+  free(rwm_rules->rules);
+  memset(rwm_rules, 0, sizeof *rwm_rules);
 }
 
-static const CTUI_WM_SCREEN *find_screen(const CTUI_WM_CONFIG *cfg,
+static const CTUI_WM_SCREEN *find_screen(const CTUI_WM_CONFIG *config,
                                          const char *screen) {
-  for (int i = 0; cfg && screen && i < cfg->screen_count; i++) {
-    if (strcmp(cfg->screens[i].name, screen) == 0) {
-      return &cfg->screens[i];
+  for (int i = 0; config && screen && i < config->screen_count; i++) {
+    if (strcmp(config->screens[i].name, screen) == 0) {
+      return &config->screens[i];
     }
   }
+
   return NULL;
 }
 
 static CTUI_WM_RWM_BOX zone_box(const CTUI_WM_ZONE *z, CTUI_WM_RWM_BOX out) {
-  CTUI_WM_RECT r = ctui_wm_zone_rect(z, out.w, out.h);
-  return (CTUI_WM_RWM_BOX){out.x + r.x, out.y + r.y, r.w, r.h};
+  CTUI_WM_RECT rect = ctui_wm_zone_rect(z, out.w, out.h);
+  return (CTUI_WM_RWM_BOX){out.x + rect.x, out.y + rect.y, rect.w, rect.h};
 }
 
-CTUI_WM_RWM_BOX ctui_wm_rwm_area(const CTUI_WM_CONFIG *cfg, const char *screen,
-                                 CTUI_WM_RWM_BOX out, CTUI_WM_RWM_BOX free,
-                                 int has_free) {
-  const CTUI_WM_SCREEN *s = find_screen(cfg, screen);
-  for (int i = 0; s && i < s->zone_count; i++) {
-    if (s->zones[i].windows) {
-      return zone_box(&s->zones[i], out);
+CTUI_WM_RWM_BOX ctui_wm_rwm_area(const CTUI_WM_CONFIG *config,
+                                 const char *screen, CTUI_WM_RWM_BOX out,
+                                 CTUI_WM_RWM_BOX free, int has_free) {
+  const CTUI_WM_SCREEN *screen_conf = find_screen(config, screen);
+  for (int i = 0; screen_conf && i < screen_conf->zone_count; i++) {
+    if (screen_conf->zones[i].windows) {
+      return zone_box(&screen_conf->zones[i], out);
     }
   }
+
   return has_free && free.w > 0 && free.h > 0 ? free : out;
 }
 
-int ctui_wm_rwm_zone_box(const CTUI_WM_CONFIG *cfg, const char *screen,
+int ctui_wm_rwm_zone_box(const CTUI_WM_CONFIG *config, const char *screen,
                          const char *zone, CTUI_WM_RWM_BOX out,
                          CTUI_WM_RWM_BOX *box) {
-  const CTUI_WM_SCREEN *s = find_screen(cfg, screen);
-  for (int i = 0; s && i < s->zone_count; i++) {
-    if (strcmp(s->zones[i].name, zone) == 0) {
-      *box = zone_box(&s->zones[i], out);
+  const CTUI_WM_SCREEN *screen_conf = find_screen(config, screen);
+  for (int i = 0; screen_conf && i < screen_conf->zone_count; i++) {
+    if (strcmp(screen_conf->zones[i].name, zone) == 0) {
+      *box = zone_box(&screen_conf->zones[i], out);
       return 0;
     }
   }
+
   return -1;
 }
 
 CTUI_WM_RWM_BOX ctui_wm_rwm_center(CTUI_WM_RWM_BOX within, int w, int h) {
-  CTUI_WM_RWM_BOX b = {within.x + (within.w - w) / 2,
-                       within.y + (within.h - h) / 2, w, h};
-  if (w <= within.w && b.x < within.x) {
-    b.x = within.x;
+  CTUI_WM_RWM_BOX box = {within.x + (within.w - w) / 2,
+                         within.y + (within.h - h) / 2, w, h};
+  if (w <= within.w && box.x < within.x) {
+    box.x = within.x;
   }
+
   if (w > within.w) {
-    b.x = within.x; /* its left edge (the title bar's close button side) */
+    box.x = within.x; /* its left edge (the title bar's close button side) */
   }
+
   if (h > within.h) {
-    b.y = within.y; /* its title bar on screen */
+    box.y = within.y; /* its title bar on screen */
   }
-  return b;
+
+  return box;
 }
 
 CTUI_WM_RWM_BOX ctui_wm_rwm_inset(CTUI_WM_RWM_BOX a, int padding) {
@@ -505,20 +583,24 @@ CTUI_WM_RWM_BOX ctui_wm_rwm_inset(CTUI_WM_RWM_BOX a, int padding) {
   if (b.w < 1) {
     b.w = 1;
   }
+
   if (b.h < 1) {
     b.h = 1;
   }
+
   return b;
 }
 
-static int clamp_dim(int v, int min, int max) {
-  if (max > 0 && v > max) {
-    v = max;
+static int clamp_dim(int value, int min, int max) {
+  if (max > 0 && value > max) {
+    value = max;
   }
-  if (min > 0 && v < min) {
-    v = min;
+
+  if (min > 0 && value < min) {
+    value = min;
   }
-  return v;
+
+  return value;
 }
 
 void ctui_wm_rwm_float_size(CTUI_WM_RWM_BOX area, int min_w, int min_h,

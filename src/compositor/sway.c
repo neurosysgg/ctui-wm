@@ -30,6 +30,7 @@ static const char *app_of(const CTUI_JSON *node) {
     app = ctui_json_str(
         ctui_json_get(ctui_json_get(node, "window_properties"), "class"), NULL);
   }
+
   return app;
 }
 
@@ -40,11 +41,13 @@ static void find_in(const CTUI_JSON *node, const char *app_id,
     long id = (long)ctui_json_llong(ctui_json_get(node, "id"), -1);
     int titled =
         strcmp(ctui_json_str(ctui_json_get(node, "name"), ""), title) == 0;
+
     if (titled > *best_titled || (titled == *best_titled && id > *best)) {
       *best = id;
       *best_titled = titled;
     }
   }
+
   static const char *const kids[] = {"nodes", "floating_nodes"};
   for (int k = 0; k < 2; k++) {
     const CTUI_JSON *list = ctui_json_get(node, kids[k]);
@@ -59,6 +62,7 @@ long ctui_wm_sway_find(const CTUI_JSON *tree, const char *app_id,
                        const char *title) {
   long best = -1;
   int best_titled = -1;
+
   find_in(tree, app_id, title, &best, &best_titled);
   return best;
 }
@@ -67,14 +71,16 @@ int ctui_wm_sway_output_origin(const CTUI_JSON *outputs, const char *output,
                                int *x, int *y) {
   for (int i = 0;
        outputs && outputs->type == CTUI_JSON_ARRAY && i < outputs->count; i++) {
-    const CTUI_JSON *o = &outputs->items[i];
-    if (strcmp(ctui_json_str(ctui_json_get(o, "name"), ""), output) == 0) {
-      const CTUI_JSON *rect = ctui_json_get(o, "rect");
+    const CTUI_JSON *object = &outputs->items[i];
+    if (strcmp(ctui_json_str(ctui_json_get(object, "name"), ""), output) == 0) {
+      const CTUI_JSON *rect = ctui_json_get(object, "rect");
       *x = ctui_json_int(ctui_json_get(rect, "x"), 0);
       *y = ctui_json_int(ctui_json_get(rect, "y"), 0);
+
       return 0;
     }
   }
+
   return -1;
 }
 
@@ -90,31 +96,36 @@ void ctui_wm_sway_place_cmd(CTUI_BUF *out, long con, int x, int y, int w,
 /* --- the socket --- */
 
 static long mono_ms(void) {
-  struct timespec ts;
-  clock_gettime(CLOCK_MONOTONIC, &ts);
-  return ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+  struct timespec now;
+  clock_gettime(CLOCK_MONOTONIC, &now);
+  return now.tv_sec * 1000 + now.tv_nsec / 1000000;
 }
 
-/* moves n bytes over fd (reading if in), within the deadline: 0 or -1 */
-static int io_all(int fd, char *buf, size_t n, int in, long deadline) {
+/* moves `len` bytes over fd (reading if in), within the deadline: 0 or -1 */
+static int io_all(int fd, char *buf, size_t len, int in, long deadline) {
   size_t off = 0;
-  while (off < n) {
+  while (off < len) {
     long left = deadline - mono_ms();
-    struct pollfd pfd = {.fd = fd, .events = in ? POLLIN : POLLOUT};
-    if (left <= 0 || poll(&pfd, 1, (int)left) <= 0) {
+    struct pollfd poll_fd = {.fd = fd, .events = in ? POLLIN : POLLOUT};
+
+    if (left <= 0 || poll(&poll_fd, 1, (int)left) <= 0) {
       return -1;
     }
+
     /* send(): sway going away mustn't SIGPIPE the supervisor */
-    ssize_t r = in ? read(fd, buf + off, n - off)
-                   : send(fd, buf + off, n - off, MSG_NOSIGNAL);
-    if (r < 0 && errno == EINTR) {
+    ssize_t got = in ? read(fd, buf + off, len - off)
+                     : send(fd, buf + off, len - off, MSG_NOSIGNAL);
+    if (got < 0 && errno == EINTR) {
       continue;
     }
-    if (r <= 0) {
+
+    if (got <= 0) {
       return -1;
     }
-    off += (size_t)r;
+
+    off += (size_t)got;
   }
+
   return 0;
 }
 
@@ -123,9 +134,11 @@ static CTUI_JSON *ipc(int fd, uint32_t type, const char *payload) {
   long deadline = mono_ms() + CTUI_WM_SWAY_TIMEOUT_MS;
   uint32_t len = (uint32_t)strlen(payload);
   char head[IPC_HEADER];
+
   memcpy(head, IPC_MAGIC, 6);
   memcpy(head + 6, &len, 4);
   memcpy(head + 10, &type, 4);
+
   if (io_all(fd, head, sizeof head, 0, deadline) != 0 ||
       io_all(fd, (char *)payload, len, 0, deadline) != 0 ||
       io_all(fd, head, sizeof head, 1, deadline) != 0 ||
@@ -134,23 +147,28 @@ static CTUI_JSON *ipc(int fd, uint32_t type, const char *payload) {
               (unsigned)type);
     return NULL;
   }
+
   memcpy(&len, head + 6, 4);
   char *body = malloc((size_t)len + 1);
+
   if (io_all(fd, body, len, 1, deadline) != 0) {
     ctui_logf(E_WRN, "[CTUI_WM:SWAY] - short answer to request %u\n",
               (unsigned)type);
     free(body);
     return NULL;
   }
+
   body[len] = '\0';
   char err[128];
-  CTUI_JSON *v = ctui_json_parse(body, err, sizeof err);
-  if (!v) {
+  CTUI_JSON *value = ctui_json_parse(body, err, sizeof err);
+
+  if (!value) {
     ctui_logf(E_WRN, "[CTUI_WM:SWAY] - bad answer to request %u: %s\n",
               (unsigned)type, err);
   }
+
   free(body);
-  return v;
+  return value;
 }
 
 static int ipc_connect(const char *sock) {
@@ -158,12 +176,15 @@ static int ipc_connect(const char *sock) {
   if (strlen(sock) >= sizeof addr.sun_path) {
     return -1;
   }
+
   strcpy(addr.sun_path, sock);
   int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+
   if (fd >= 0 && connect(fd, (struct sockaddr *)&addr, sizeof addr) != 0) {
     close(fd);
     fd = -1;
   }
+
   return fd;
 }
 
@@ -175,21 +196,31 @@ int ctui_wm_sway_place(const char *sock, const char *app_id, const char *title,
               strerror(errno));
     return -1;
   }
+
   int rc = -1;
   CTUI_JSON *outputs = ipc(fd, IPC_GET_OUTPUTS, "");
   CTUI_JSON *tree = outputs ? ipc(fd, IPC_GET_TREE, "") : NULL;
-  int ox, oy;
-  long con = tree ? ctui_wm_sway_find(tree, app_id, title) : -1;
+  int ox;
+  int oy;
+  long found = tree ? ctui_wm_sway_find(tree, app_id, title) : -1;
+
   if (!tree) {
     /* logged */
-  } else if (ctui_wm_sway_output_origin(outputs, output, &ox, &oy) != 0) {
+  }
+
+  else if (ctui_wm_sway_output_origin(outputs, output, &ox, &oy) != 0) {
     ctui_logf(E_WRN, "[CTUI_WM:SWAY] - no output %s\n", output);
-  } else if (con < 0) {
+  }
+
+  else if (found < 0) {
     ctui_logf(E_WRN, "[CTUI_WM:SWAY] - no window of %s in the tree\n", app_id);
-  } else {
+  }
+
+  else {
     CTUI_BUF cmd = {0};
-    ctui_wm_sway_place_cmd(&cmd, con, ox + x, oy + y, w, h);
+    ctui_wm_sway_place_cmd(&cmd, found, ox + x, oy + y, w, h);
     CTUI_JSON *reply = ipc(fd, IPC_RUN_COMMAND, cmd.s);
+
     rc = reply ? 0 : -1;
     for (int i = 0; reply && reply->type == CTUI_JSON_ARRAY && i < reply->count;
          i++) {
@@ -199,16 +230,19 @@ int ctui_wm_sway_place(const char *sock, const char *app_id, const char *title,
         rc = -1;
       }
     }
+
     ctui_logf(rc == 0 ? E_INF : E_WRN,
               "[CTUI_WM:SWAY] - place con %ld (%s) at %s %dx%d+%d+%d: %s "
               "@ tick %d\n",
-              con, app_id, output, w, h, x, y, rc == 0 ? "ok" : "failed",
+              found, app_id, output, w, h, x, y, rc == 0 ? "ok" : "failed",
               ctui_tick_advance());
     ctui_json_free(reply);
     free(cmd.s);
   }
+
   ctui_json_free(tree);
   ctui_json_free(outputs);
   close(fd);
+
   return rc;
 }

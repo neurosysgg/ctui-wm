@@ -30,32 +30,37 @@ static CTUI_WM_OUTHEAD head(void) {
 
 static int parse(const char *json, CTUI_WM_OUTPUT_CFG *out, char *err,
                  size_t cap) {
-  CTUI_JSON *o = ctui_json_parse(json, err, cap);
-  int rc = o ? ctui_wm_output_cfg_parse(o, "X", out, err, cap) : -1;
-  ctui_json_free(o);
+  CTUI_JSON *object = ctui_json_parse(json, err, cap);
+  int rc = object ? ctui_wm_output_cfg_parse(object, "X", out, err, cap) : -1;
+
+  ctui_json_free(object);
   return rc;
 }
 
 static void test_parse(void) {
-  CTUI_WM_OUTPUT_CFG c;
+  CTUI_WM_OUTPUT_CFG output_cfg;
   char err[256] = "";
-  CTUI_TEST_ASSERT(parse("{ \"mode\": \"2560x1440@120\", \"x\": 0, \"y\": 50, "
-                         "\"scale\": 1.5, \"transform\": \"flipped-90\", "
-                         "\"adaptive_sync\": true }",
-                         &c, err, sizeof err) == 0 &&
-                       c.enabled && c.width == 2560 && c.height == 1440 &&
-                       c.refresh == 120000 && c.has_pos && c.y == 50 &&
-                       c.scale == 1.5 && c.transform == 5 &&
-                       c.adaptive_sync == 1,
-                   "every key read");
-  CTUI_TEST_ASSERT(parse("{ \"mode\": \"1920x1080\" }", &c, err, sizeof err) ==
-                           0 &&
-                       c.refresh == 0 && !c.has_pos && c.scale == 0 &&
-                       c.transform == -1 && c.adaptive_sync == -1,
-                   "what's left out: as it is");
-  CTUI_TEST_ASSERT(parse("{ \"enabled\": false }", &c, err, sizeof err) == 0 &&
-                       !c.enabled,
-                   "off");
+
+  CTUI_TEST_ASSERT(
+      parse("{ \"mode\": \"2560x1440@120\", \"x\": 0, \"y\": 50, "
+            "\"scale\": 1.5, \"transform\": \"flipped-90\", "
+            "\"adaptive_sync\": true }",
+            &output_cfg, err, sizeof err) == 0 &&
+          output_cfg.enabled && output_cfg.width == 2560 &&
+          output_cfg.height == 1440 && output_cfg.refresh == 120000 &&
+          output_cfg.has_pos && output_cfg.y == 50 && output_cfg.scale == 1.5 &&
+          output_cfg.transform == 5 && output_cfg.adaptive_sync == 1,
+      "every key read");
+  CTUI_TEST_ASSERT(
+      parse("{ \"mode\": \"1920x1080\" }", &output_cfg, err, sizeof err) == 0 &&
+          output_cfg.refresh == 0 && !output_cfg.has_pos &&
+          output_cfg.scale == 0 && output_cfg.transform == -1 &&
+          output_cfg.adaptive_sync == -1,
+      "what's left out: as it is");
+  CTUI_TEST_ASSERT(
+      parse("{ \"enabled\": false }", &output_cfg, err, sizeof err) == 0 &&
+          !output_cfg.enabled,
+      "off");
   const char *bad[] = {
       "{ \"mode\": \"1920\" }", "{ \"mode\": \"1920x\" }",
       "{ \"mode\": \"axb\" }",  "{ \"mode\": \"1920x1080@\" }",
@@ -63,13 +68,16 @@ static void test_parse(void) {
       "{ \"scale\": \"2\" }",   "{ \"transform\": \"45\" }",
       "{ \"enabled\": 1 }",     "{ \"modes\": \"1920x1080\" }"};
   int refused = 1;
+
   for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
-    int rc = parse(bad[i], &c, err, sizeof err);
+    int rc = parse(bad[i], &output_cfg, err, sizeof err);
     if (rc == 0) {
       printf("  taken: %s\n", bad[i]);
     }
+
     refused &= rc != 0;
   }
+
   CTUI_TEST_ASSERT(refused, "bad modes, half a position, scales, "
                             "transforms, unknown keys: refused");
   CTUI_TEST_ASSERT(ctui_wm_transform_parse("270") == 3 &&
@@ -81,18 +89,20 @@ static void test_parse(void) {
                      "  \"outputs\": { \"DP-1\": { \"mode\": "
                      "\"2560x1440@120\" },\n"
                      "               \"eDP-1\": { \"enabled\": false } } }";
-  CTUI_WM_CONFIG *cfg = ctui_wm_config_parse(text, "t", err, sizeof err);
-  CTUI_TEST_ASSERT(cfg && cfg->output_count == 2 &&
-                       strcmp(cfg->outputs[1].name, "eDP-1") == 0 &&
-                       !cfg->outputs[1].enabled,
+  CTUI_WM_CONFIG *config = ctui_wm_config_parse(text, "t", err, sizeof err);
+
+  CTUI_TEST_ASSERT(config && config->output_count == 2 &&
+                       strcmp(config->outputs[1].name, "eDP-1") == 0 &&
+                       !config->outputs[1].enabled,
                    "the config's \"outputs\" read");
-  ctui_wm_config_free(cfg);
-  cfg = ctui_wm_config_parse("{ \"screens\": { \"DP-1\": { \"zones\": {} } },"
-                             " \"outputs\": { \"DP-1\": { \"mode\": 5 } } }",
-                             "t", err, sizeof err);
-  CTUI_TEST_ASSERT(!cfg && strstr(err, "\"mode\""),
+  ctui_wm_config_free(config);
+  config =
+      ctui_wm_config_parse("{ \"screens\": { \"DP-1\": { \"zones\": {} } },"
+                           " \"outputs\": { \"DP-1\": { \"mode\": 5 } } }",
+                           "t", err, sizeof err);
+  CTUI_TEST_ASSERT(!config && strstr(err, "\"mode\""),
                    "a bad one refuses the config, naming the key");
-  ctui_wm_config_free(cfg);
+  ctui_wm_config_free(config);
 }
 
 static void test_match(void) {
@@ -113,10 +123,11 @@ static void test_match(void) {
 
 static void test_differs(void) {
   CTUI_WM_OUTHEAD h = head();
-  CTUI_WM_OUTPUT_CFG c;
-  ctui_wm_outman_state(&h, &c);
-  CTUI_TEST_ASSERT(!ctui_wm_outman_differs(&h, &c) && c.width == 3840 &&
-                       c.refresh == 240000 && c.has_pos && c.x == 2560,
+  CTUI_WM_OUTPUT_CFG config;
+  ctui_wm_outman_state(&h, &config);
+  CTUI_TEST_ASSERT(!ctui_wm_outman_differs(&h, &config) &&
+                       config.width == 3840 && config.refresh == 240000 &&
+                       config.has_pos && config.x == 2560,
                    "its own state changes nothing");
   CTUI_WM_OUTPUT_CFG want = {.name = "HDMI-A-1",
                              .enabled = 1,
@@ -125,6 +136,7 @@ static void test_differs(void) {
                              .refresh = 240000,
                              .transform = -1,
                              .adaptive_sync = -1};
+
   CTUI_TEST_ASSERT(!ctui_wm_outman_differs(&h, &want),
                    "a config leaving things out: the same");
   want.scale = 2;
@@ -137,15 +149,16 @@ static void test_differs(void) {
   CTUI_TEST_ASSERT(ctui_wm_outman_differs(&h, &want), "off");
   h.enabled = 0;
   CTUI_TEST_ASSERT(!ctui_wm_outman_differs(&h, &want), "off and off");
-  char t[64];
-  ctui_wm_outman_mode_text(2560, 1440, 119998, t, sizeof t);
-  char u[64];
-  ctui_wm_outman_mode_text(3840, 2160, 240000, u, sizeof u);
-  char v[64];
-  ctui_wm_outman_mode_text(1280, 720, 0, v, sizeof v);
-  CTUI_TEST_ASSERT(strcmp(t, "2560x1440@119.998") == 0 &&
-                       strcmp(u, "3840x2160@240") == 0 &&
-                       strcmp(v, "1280x720") == 0,
+  char text[64];
+  ctui_wm_outman_mode_text(2560, 1440, 119998, text, sizeof text);
+  char url[64];
+  ctui_wm_outman_mode_text(3840, 2160, 240000, url, sizeof url);
+  char value[64];
+
+  ctui_wm_outman_mode_text(1280, 720, 0, value, sizeof value);
+  CTUI_TEST_ASSERT(strcmp(text, "2560x1440@119.998") == 0 &&
+                       strcmp(url, "3840x2160@240") == 0 &&
+                       strcmp(value, "1280x720") == 0,
                    "modes as text, the fewest digits");
 }
 
@@ -155,5 +168,6 @@ int main(void) {
   test_match();
   test_differs();
   ctui_log_shutdown();
+
   return ctui_test_summary();
 }

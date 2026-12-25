@@ -24,430 +24,507 @@ typedef struct {
   int n, cap;
 } LISTS;
 
-static char *dup0(const char *s) { return strdup(s ? s : ""); }
+static char *dup0(const char *text) { return strdup(text ? text : ""); }
 
-static void list_free(CTUI_WM_FEEDS_LIST *l) {
-  free(l->service);
-  free(l->kind);
-  free(l->account);
-  free(l->folder);
-  free(l->err);
-  for (int k = 0; k < l->nm; k++) {
-    free(l->m[k].url);
-    free(l->m[k].title);
+static void list_free(CTUI_WM_FEEDS_LIST *list) {
+  free(list->service);
+  free(list->kind);
+  free(list->account);
+  free(list->folder);
+  free(list->err);
+
+  for (int k = 0; k < list->nm; k++) {
+    free(list->m[k].url);
+    free(list->m[k].title);
   }
-  free(l->m);
-  memset(l, 0, sizeof *l);
+
+  free(list->m);
+  memset(list, 0, sizeof *list);
 }
 
-static void lists_free(LISTS *a) {
-  for (int i = 0; i < a->n; i++) {
-    list_free(&a->v[i]);
+static void lists_free(LISTS *lists) {
+  for (int i = 0; i < lists->n; i++) {
+    list_free(&lists->v[i]);
   }
-  free(a->v);
-  memset(a, 0, sizeof *a);
+
+  free(lists->v);
+  memset(lists, 0, sizeof *lists);
 }
 
-static CTUI_WM_FEEDS_LIST *list_new(LISTS *a) {
-  if (a->n == a->cap) {
-    int cap = a->cap ? a->cap * 2 : 8;
-    CTUI_WM_FEEDS_LIST *n = realloc(a->v, (size_t)cap * sizeof *n);
-    if (!n) {
+static CTUI_WM_FEEDS_LIST *list_new(LISTS *lists) {
+  if (lists->n == lists->cap) {
+    int cap = lists->cap ? lists->cap * 2 : 8;
+    CTUI_WM_FEEDS_LIST *feeds_list =
+        realloc(lists->v, (size_t)cap * sizeof *feeds_list);
+
+    if (!feeds_list) {
       return NULL;
     }
-    a->v = n;
-    a->cap = cap;
+
+    lists->v = feeds_list;
+    lists->cap = cap;
   }
-  CTUI_WM_FEEDS_LIST *l = &a->v[a->n];
-  memset(l, 0, sizeof *l);
-  return l;
+
+  CTUI_WM_FEEDS_LIST *list = &lists->v[lists->n];
+  memset(list, 0, sizeof *list);
+  return list;
 }
 
-static int member_find(const CTUI_WM_FEEDS_LIST *l, const char *url) {
-  for (int k = 0; k < l->nm; k++) {
-    if (!strcmp(l->m[k].url, url)) {
+static int member_find(const CTUI_WM_FEEDS_LIST *list, const char *url) {
+  for (int k = 0; k < list->nm; k++) {
+    if (!strcmp(list->m[k].url, url)) {
       return k;
     }
   }
+
   return -1;
 }
 
-static int member_add(CTUI_WM_FEEDS_LIST *l, const char *url, const char *title,
-                      int state) {
-  if (l->nm == l->capm) {
-    int cap = l->capm ? l->capm * 2 : 32;
-    CTUI_WM_FEEDS_MEMBER *n = realloc(l->m, (size_t)cap * sizeof *n);
-    if (!n) {
+static int member_add(CTUI_WM_FEEDS_LIST *list, const char *url,
+                      const char *title, int state) {
+  if (list->nm == list->capm) {
+    int cap = list->capm ? list->capm * 2 : 32;
+    CTUI_WM_FEEDS_MEMBER *member =
+        realloc(list->m, (size_t)cap * sizeof *member);
+
+    if (!member) {
       return -1;
     }
-    l->m = n;
-    l->capm = cap;
+
+    list->m = member;
+    list->capm = cap;
   }
-  CTUI_WM_FEEDS_MEMBER *m = &l->m[l->nm];
-  m->url = dup0(url);
-  m->title = dup0(title);
-  m->state = state;
-  if (!m->url || !m->title) {
-    free(m->url);
-    free(m->title);
+
+  CTUI_WM_FEEDS_MEMBER *feeds_member = &list->m[list->nm];
+  feeds_member->url = dup0(url);
+  feeds_member->title = dup0(title);
+  feeds_member->state = state;
+
+  if (!feeds_member->url || !feeds_member->title) {
+    free(feeds_member->url);
+    free(feeds_member->title);
     return -1;
   }
-  l->nm++;
+
+  list->nm++;
   return 0;
 }
 
-static int key_is(const CTUI_WM_FEEDS_LIST *l, const char *service,
+static int key_is(const CTUI_WM_FEEDS_LIST *list, const char *service,
                   const char *kind, const char *account) {
-  return !strcmp(l->service, service) && !strcmp(l->kind, kind) &&
-         !strcmp(l->account, account);
+  return !strcmp(list->service, service) && !strcmp(list->kind, kind) &&
+         !strcmp(list->account, account);
 }
 
-static int find_in(const LISTS *a, const char *service, const char *kind,
+static int find_in(const LISTS *lists, const char *service, const char *kind,
                    const char *account) {
-  for (int i = 0; i < a->n; i++) {
-    if (key_is(&a->v[i], service, kind, account)) {
+  for (int i = 0; i < lists->n; i++) {
+    if (key_is(&lists->v[i], service, kind, account)) {
       return i;
     }
   }
+
   return -1;
 }
 
 /* --- the file --- */
 
-static const char *jstr(const CTUI_JSON *o, const char *key) {
-  return ctui_json_str(ctui_json_get(o, key), NULL);
+static const char *jstr(const CTUI_JSON *object, const char *key) {
+  return ctui_json_str(ctui_json_get(object, key), NULL);
 }
 
-static int state_of(const char *s) {
-  for (int i = 0; s && i < 3; i++) {
-    if (!strcmp(s, STATES[i])) {
+static int state_of(const char *text) {
+  for (int i = 0; text && i < 3; i++) {
+    if (!strcmp(text, STATES[i])) {
       return i;
     }
   }
+
   return CTUI_WM_FEEDS_FOLLOWED;
 }
 
 /* dir's lists.json into a (none: empty), its inode into *ino: 0, or -1 */
-static int lists_parse(const char *dir, LISTS *a, unsigned long long *ino,
+static int lists_parse(const char *dir, LISTS *lists, unsigned long long *ino,
                        char *err, size_t err_cap) {
-  memset(a, 0, sizeof *a);
+  memset(lists, 0, sizeof *lists);
   char path[4200];
   snprintf(path, sizeof path, "%s/lists.json", dir);
-  struct stat st;
-  *ino = stat(path, &st) == 0 ? (unsigned long long)st.st_ino : 0;
+  struct stat file_info;
+  *ino = stat(path, &file_info) == 0 ? (unsigned long long)file_info.st_ino : 0;
+
   char *text = ctui_wm_feeds_slurp(path, NULL);
   if (!text) {
     if (errno == ENOENT) {
       return 0;
     }
+
     snprintf(err, err_cap, "%s: %s", path, strerror(errno));
     return -1;
   }
+
   char perr[128];
-  CTUI_JSON *v = ctui_json_parse(text, perr, sizeof perr);
+  CTUI_JSON *value = ctui_json_parse(text, perr, sizeof perr);
+
   free(text);
-  if (!v) {
+  if (!value) {
     snprintf(err, err_cap, "%s: %s", path, perr);
     return -1;
   }
-  const CTUI_JSON *arr = ctui_json_get(v, "lists");
-  int r = 0;
+
+  const CTUI_JSON *arr = ctui_json_get(value, "lists");
+  int result = 0;
+
   for (int i = 0; arr && arr->type == CTUI_JSON_ARRAY && i < arr->count; i++) {
-    const CTUI_JSON *o = &arr->items[i];
-    const char *svc = jstr(o, "service"), *kind = jstr(o, "kind"),
-               *acc = jstr(o, "account");
-    if (!svc || !kind || !acc || find_in(a, svc, kind, acc) >= 0) {
+    const CTUI_JSON *object = &arr->items[i];
+    const char *svc = jstr(object, "service");
+    const char *kind = jstr(object, "kind");
+    const char *acc = jstr(object, "account");
+
+    if (!svc || !kind || !acc || find_in(lists, svc, kind, acc) >= 0) {
       continue;
     }
-    CTUI_WM_FEEDS_LIST *l = list_new(a);
-    if (!l) {
-      r = -1;
+
+    CTUI_WM_FEEDS_LIST *list = list_new(lists);
+    if (!list) {
+      result = -1;
       break;
     }
-    a->n++;
-    l->service = dup0(svc);
-    l->kind = dup0(kind);
-    l->account = dup0(acc);
-    l->folder = dup0(jstr(o, "folder"));
-    l->err = dup0(jstr(o, "err"));
-    l->synced = ctui_json_llong(ctui_json_get(o, "synced"), 0);
-    l->next = ctui_json_llong(ctui_json_get(o, "next"), 0);
-    l->fails = ctui_json_int(ctui_json_get(o, "fails"), 0);
-    if (!l->service || !l->kind || !l->account || !l->folder || !l->err) {
-      r = -1;
+
+    lists->n++;
+    list->service = dup0(svc);
+    list->kind = dup0(kind);
+    list->account = dup0(acc);
+    list->folder = dup0(jstr(object, "folder"));
+    list->err = dup0(jstr(object, "err"));
+    list->synced = ctui_json_llong(ctui_json_get(object, "synced"), 0);
+    list->next = ctui_json_llong(ctui_json_get(object, "next"), 0);
+    list->fails = ctui_json_int(ctui_json_get(object, "fails"), 0);
+
+    if (!list->service || !list->kind || !list->account || !list->folder ||
+        !list->err) {
+      result = -1;
       break;
     }
-    const CTUI_JSON *m = ctui_json_get(o, "members");
-    for (int k = 0; m && m->type == CTUI_JSON_ARRAY && k < m->count; k++) {
-      const char *url = jstr(&m->items[k], "url");
-      if (!url || !url[0] || member_find(l, url) >= 0) {
+
+    const CTUI_JSON *member = ctui_json_get(object, "members");
+    for (int k = 0;
+         member && member->type == CTUI_JSON_ARRAY && k < member->count; k++) {
+      const char *url = jstr(&member->items[k], "url");
+      if (!url || !url[0] || member_find(list, url) >= 0) {
         continue;
       }
-      if (member_add(l, url, jstr(&m->items[k], "title"),
-                     state_of(jstr(&m->items[k], "state"))) != 0) {
-        r = -1;
+
+      if (member_add(list, url, jstr(&member->items[k], "title"),
+                     state_of(jstr(&member->items[k], "state"))) != 0) {
+        result = -1;
         break;
       }
     }
   }
-  ctui_json_free(v);
-  if (r != 0) {
-    lists_free(a);
+
+  ctui_json_free(value);
+  if (result != 0) {
+    lists_free(lists);
     snprintf(err, err_cap, "out of memory");
   }
-  return r;
+
+  return result;
 }
 
-static int lists_write(const char *dir, const LISTS *a,
+static int lists_write(const char *dir, const LISTS *lists,
                        unsigned long long *ino) {
-  CTUI_BUF b = {0};
-  ctui_wm_feeds_put(&b, "{\"lists\": [\n");
-  for (int i = 0; i < a->n; i++) {
-    const CTUI_WM_FEEDS_LIST *l = &a->v[i];
-    ctui_wm_feeds_put(&b, "  {\"service\": ");
-    ctui_json_quote(&b, l->service);
-    ctui_wm_feeds_put(&b, ", \"kind\": ");
-    ctui_json_quote(&b, l->kind);
-    ctui_wm_feeds_put(&b, ", \"account\": ");
-    ctui_json_quote(&b, l->account);
-    ctui_wm_feeds_put(&b, ", \"folder\": ");
-    ctui_json_quote(&b, l->folder);
-    ctui_buf_printf(&b, ",\n   \"synced\": %lld, \"next\": %lld", l->synced,
-                    l->next);
-    if (l->fails) {
-      ctui_buf_printf(&b, ", \"fails\": %d", l->fails);
+  CTUI_BUF buf = {0};
+  ctui_wm_feeds_put(&buf, "{\"lists\": [\n");
+
+  for (int i = 0; i < lists->n; i++) {
+    const CTUI_WM_FEEDS_LIST *list = &lists->v[i];
+    ctui_wm_feeds_put(&buf, "  {\"service\": ");
+    ctui_json_quote(&buf, list->service);
+    ctui_wm_feeds_put(&buf, ", \"kind\": ");
+    ctui_json_quote(&buf, list->kind);
+    ctui_wm_feeds_put(&buf, ", \"account\": ");
+    ctui_json_quote(&buf, list->account);
+    ctui_wm_feeds_put(&buf, ", \"folder\": ");
+    ctui_json_quote(&buf, list->folder);
+    ctui_buf_printf(&buf, ",\n   \"synced\": %lld, \"next\": %lld",
+                    list->synced, list->next);
+
+    if (list->fails) {
+      ctui_buf_printf(&buf, ", \"fails\": %d", list->fails);
     }
-    if (l->err[0]) {
-      ctui_wm_feeds_put(&b, ", \"err\": ");
-      ctui_json_quote(&b, l->err);
+
+    if (list->err[0]) {
+      ctui_wm_feeds_put(&buf, ", \"err\": ");
+      ctui_json_quote(&buf, list->err);
     }
-    ctui_wm_feeds_put(&b, ",\n   \"members\": [");
-    for (int k = 0; k < l->nm; k++) {
-      ctui_wm_feeds_put(&b, k ? ",\n    {\"url\": " : "\n    {\"url\": ");
-      ctui_json_quote(&b, l->m[k].url);
-      if (l->m[k].title[0]) {
-        ctui_wm_feeds_put(&b, ", \"title\": ");
-        ctui_json_quote(&b, l->m[k].title);
+
+    ctui_wm_feeds_put(&buf, ",\n   \"members\": [");
+    for (int k = 0; k < list->nm; k++) {
+      ctui_wm_feeds_put(&buf, k ? ",\n    {\"url\": " : "\n    {\"url\": ");
+      ctui_json_quote(&buf, list->m[k].url);
+
+      if (list->m[k].title[0]) {
+        ctui_wm_feeds_put(&buf, ", \"title\": ");
+        ctui_json_quote(&buf, list->m[k].title);
       }
-      ctui_buf_printf(&b, ", \"state\": \"%s\"}", STATES[l->m[k].state]);
+
+      ctui_buf_printf(&buf, ", \"state\": \"%s\"}", STATES[list->m[k].state]);
     }
-    ctui_wm_feeds_put(&b, i + 1 < a->n ? "]},\n" : "]}\n");
+
+    ctui_wm_feeds_put(&buf, i + 1 < lists->n ? "]},\n" : "]}\n");
   }
-  ctui_wm_feeds_put(&b, "]}\n");
-  if (!b.s) {
+
+  ctui_wm_feeds_put(&buf, "]}\n");
+  if (!buf.s) {
     return -1;
   }
+
   char path[4200];
   snprintf(path, sizeof path, "%s/lists.json", dir);
-  int r = ctui_wm_feeds_write_file(path, b.s, b.len, ino);
-  free(b.s);
-  if (r != 0) {
+  int rc = ctui_wm_feeds_write_file(path, buf.s, buf.len, ino);
+
+  free(buf.s);
+  if (rc != 0) {
     ctui_logf(E_ERR, "[CTUI_WM:FEEDS] - can't write %s: %s\n", path,
               strerror(errno));
   }
-  return r;
+
+  return rc;
 }
 
-/* s's lists made a's (a emptied) */
-static void take(CTUI_WM_FEEDS *s, LISTS *a) {
-  ctui_wm_feeds_lists_free(s);
-  s->lists = a->v;
-  s->nlists = a->n;
-  memset(a, 0, sizeof *a);
-  ctui_wm_feeds_lists_mark(s);
+/* `feeds`'s lists made a's (a emptied) */
+static void take(CTUI_WM_FEEDS *feeds, LISTS *lists) {
+  ctui_wm_feeds_lists_free(feeds);
+  feeds->lists = lists->v;
+  feeds->nlists = lists->n;
+  memset(lists, 0, sizeof *lists);
+  ctui_wm_feeds_lists_mark(feeds);
 }
 
 /* the lists edited: lists.json reread under the lock, edit run on it (0 =
  * write it; -1 = leave it, err set), written, s made to follow */
-typedef int (*LEDIT)(LISTS *a, void *ctx, char *err, size_t err_cap);
-static int edit(CTUI_WM_FEEDS *s, LEDIT fn, void *ctx, char *err,
+typedef int (*LEDIT)(LISTS *lists, void *ctx, char *err, size_t err_cap);
+static int edit(CTUI_WM_FEEDS *feeds, LEDIT fn, void *ctx, char *err,
                 size_t err_cap) {
-  int fd = ctui_wm_feeds_lock(s->dir);
+  int fd = ctui_wm_feeds_lock(feeds->dir);
   if (fd < 0) {
-    snprintf(err, err_cap, "can't lock %s: %s", s->dir, strerror(errno));
+    snprintf(err, err_cap, "can't lock %s: %s", feeds->dir, strerror(errno));
     return -1;
   }
-  LISTS a;
-  int r = lists_parse(s->dir, &a, &s->lists_ino, err, err_cap);
-  if (r == 0) {
-    r = fn(&a, ctx, err, err_cap);
+
+  LISTS lists;
+  int rc = lists_parse(feeds->dir, &lists, &feeds->lists_ino, err, err_cap);
+
+  if (rc == 0) {
+    rc = fn(&lists, ctx, err, err_cap);
   }
-  if (r == 0 && lists_write(s->dir, &a, &s->lists_ino) != 0) {
-    snprintf(err, err_cap, "can't write %s/lists.json: %s", s->dir,
+
+  if (rc == 0 && lists_write(feeds->dir, &lists, &feeds->lists_ino) != 0) {
+    snprintf(err, err_cap, "can't write %s/lists.json: %s", feeds->dir,
              strerror(errno));
-    r = -1;
+    rc = -1;
   }
-  if (r == 0) {
-    take(s, &a);
+
+  if (rc == 0) {
+    take(feeds, &lists);
   }
-  lists_free(&a);
+
+  lists_free(&lists);
   ctui_wm_feeds_unlock(fd);
-  return r;
+  return rc;
 }
 
 /* --- store.c's part --- */
 
-int ctui_wm_feeds_lists_read(CTUI_WM_FEEDS *s, char *err, size_t err_cap) {
-  LISTS a;
-  if (lists_parse(s->dir, &a, &s->lists_ino, err, err_cap) != 0) {
+int ctui_wm_feeds_lists_read(CTUI_WM_FEEDS *feeds, char *err, size_t err_cap) {
+  LISTS lists;
+  if (lists_parse(feeds->dir, &lists, &feeds->lists_ino, err, err_cap) != 0) {
     return -1;
   }
-  take(s, &a);
+
+  take(feeds, &lists);
   return 0;
 }
 
-void ctui_wm_feeds_lists_free(CTUI_WM_FEEDS *s) {
-  for (int i = 0; i < s->nlists; i++) {
-    list_free(&s->lists[i]);
+void ctui_wm_feeds_lists_free(CTUI_WM_FEEDS *feeds) {
+  for (int i = 0; i < feeds->nlists; i++) {
+    list_free(&feeds->lists[i]);
   }
-  free(s->lists);
-  s->lists = NULL;
-  s->nlists = 0;
+
+  free(feeds->lists);
+  feeds->lists = NULL;
+  feeds->nlists = 0;
 }
 
-void ctui_wm_feeds_lists_mark(CTUI_WM_FEEDS *s) {
-  for (int i = 0; i < s->n; i++) {
-    s->feeds[i].gone = 0;
+void ctui_wm_feeds_lists_mark(CTUI_WM_FEEDS *feeds) {
+  for (int i = 0; i < feeds->n; i++) {
+    feeds->feeds[i].gone = 0;
   }
-  for (int li = 0; li < s->nlists; li++) {
-    const CTUI_WM_FEEDS_LIST *l = &s->lists[li];
-    for (int k = 0; k < l->nm; k++) {
-      if (l->m[k].state != CTUI_WM_FEEDS_GONE) {
+
+  for (int line = 0; line < feeds->nlists; line++) {
+    const CTUI_WM_FEEDS_LIST *list = &feeds->lists[line];
+    for (int k = 0; k < list->nm; k++) {
+      if (list->m[k].state != CTUI_WM_FEEDS_GONE) {
         continue;
       }
-      int f = ctui_wm_feeds_find(s, l->m[k].url);
-      if (f >= 0 && !s->feeds[f].gone) {
-        s->feeds[f].gone = li + 1;
+
+      int found = ctui_wm_feeds_find(feeds, list->m[k].url);
+      if (found >= 0 && !feeds->feeds[found].gone) {
+        feeds->feeds[found].gone = line + 1;
       }
     }
   }
 }
 
-static int edit_dismiss(LISTS *a, void *ctx, char *err, size_t err_cap) {
+static int edit_dismiss(LISTS *lists, void *ctx, char *err, size_t err_cap) {
   (void)err;
   (void)err_cap;
   const char *url = ctx;
   int any = 0;
-  for (int i = 0; i < a->n; i++) {
-    int k = member_find(&a->v[i], url);
-    if (k >= 0 && a->v[i].m[k].state != CTUI_WM_FEEDS_DISMISSED) {
-      a->v[i].m[k].state = CTUI_WM_FEEDS_DISMISSED;
+
+  for (int i = 0; i < lists->n; i++) {
+    int found = member_find(&lists->v[i], url);
+    if (found >= 0 && lists->v[i].m[found].state != CTUI_WM_FEEDS_DISMISSED) {
+      lists->v[i].m[found].state = CTUI_WM_FEEDS_DISMISSED;
       any = 1;
     }
   }
+
   return any ? 0 : -1; /* nothing to write */
 }
 
-void ctui_wm_feeds_lists_dismiss(CTUI_WM_FEEDS *s, const char *url) {
+void ctui_wm_feeds_lists_dismiss(CTUI_WM_FEEDS *feeds, const char *url) {
   int any = 0;
-  for (int i = 0; i < s->nlists && !any; i++) {
-    any = member_find(&s->lists[i], url) >= 0;
+  for (int i = 0; i < feeds->nlists && !any; i++) {
+    any = member_find(&feeds->lists[i], url) >= 0;
   }
+
   char err[256];
   if (any) {
-    edit(s, edit_dismiss, (void *)url, err, sizeof err);
+    edit(feeds, edit_dismiss, (void *)url, err, sizeof err);
   }
 }
 
 /* --- lists.h --- */
 
-int ctui_wm_feeds_lists_reload(CTUI_WM_FEEDS *s, char *err, size_t err_cap) {
-  int fd = ctui_wm_feeds_lock(s->dir);
-  int r = ctui_wm_feeds_lists_read(s, err, err_cap);
+int ctui_wm_feeds_lists_reload(CTUI_WM_FEEDS *feeds, char *err,
+                               size_t err_cap) {
+  int fd = ctui_wm_feeds_lock(feeds->dir);
+  int rc = ctui_wm_feeds_lists_read(feeds, err, err_cap);
+
   ctui_wm_feeds_unlock(fd);
-  return r;
+  return rc;
 }
 
-int ctui_wm_feeds_list_find(const CTUI_WM_FEEDS *s, const char *service,
+int ctui_wm_feeds_list_find(const CTUI_WM_FEEDS *feeds, const char *service,
                             const char *kind, const char *account) {
-  for (int i = 0; i < s->nlists; i++) {
-    if (key_is(&s->lists[i], service, kind, account)) {
+  for (int i = 0; i < feeds->nlists; i++) {
+    if (key_is(&feeds->lists[i], service, kind, account)) {
       return i;
     }
   }
+
   return -1;
 }
 
-void ctui_wm_feeds_list_label(const CTUI_WM_FEEDS_LIST *l, char *out,
+void ctui_wm_feeds_list_label(const CTUI_WM_FEEDS_LIST *list, char *out,
                               size_t cap) {
-  const CTUI_WM_FEEDS_SVC *svc = ctui_wm_feeds_svc_find(l->service);
+  const CTUI_WM_FEEDS_SVC *service = ctui_wm_feeds_svc_find(list->service);
   /* a file's (YouTube's Takeout) under $HOME: ~/... */
-  const char *home = getenv("HOME"), *acc = l->account;
-  size_t hn = home ? strlen(home) : 0;
-  int tilde = hn > 1 && !strncmp(acc, home, hn) && acc[hn] == '/';
-  snprintf(out, cap, "%s %s: %s%s", svc ? svc->title : l->service, l->kind,
-           tilde ? "~" : "", tilde ? acc + hn : acc);
+  const char *home = getenv("HOME");
+  const char *acc = list->account;
+  size_t len = home ? strlen(home) : 0;
+  int tilde = len > 1 && !strncmp(acc, home, len) && acc[len] == '/';
+
+  snprintf(out, cap, "%s %s: %s%s", service ? service->title : list->service,
+           list->kind, tilde ? "~" : "", tilde ? acc + len : acc);
 }
 
-int ctui_wm_feeds_list_count(const CTUI_WM_FEEDS_LIST *l, int state) {
-  int n = 0;
-  for (int k = 0; k < l->nm; k++) {
-    n += l->m[k].state == state;
+int ctui_wm_feeds_list_count(const CTUI_WM_FEEDS_LIST *list, int state) {
+  int count = 0;
+  for (int k = 0; k < list->nm; k++) {
+    count += list->m[k].state == state;
   }
-  return n;
+
+  return count;
 }
 
-long long ctui_wm_feeds_list_due_in(const CTUI_WM_FEEDS_LIST *l,
+long long ctui_wm_feeds_list_due_in(const CTUI_WM_FEEDS_LIST *list,
                                     long long now) {
-  return (l->next ? l->next : l->synced + CTUI_WM_FEEDS_LIST_EVERY) - now;
+  return (list->next ? list->next : list->synced + CTUI_WM_FEEDS_LIST_EVERY) -
+         now;
 }
 
-static void schedule(CTUI_WM_FEEDS_LIST *l, int failed, long long now) {
+static void schedule(CTUI_WM_FEEDS_LIST *list, int failed, long long now) {
   long long wait = CTUI_WM_FEEDS_LIST_EVERY;
   if (!failed) {
-    l->fails = 0;
-  } else {
-    if (l->fails < 1000) {
-      l->fails++;
+    list->fails = 0;
+  }
+
+  else {
+    if (list->fails < 1000) {
+      list->fails++;
     }
+
     wait = 30 * 60;
-    for (int k = 1; k < l->fails && wait < CTUI_WM_FEEDS_LIST_EVERY; k++) {
+    for (int k = 1; k < list->fails && wait < CTUI_WM_FEEDS_LIST_EVERY; k++) {
       wait *= 2;
     }
+
     if (wait > CTUI_WM_FEEDS_LIST_EVERY) {
       wait = CTUI_WM_FEEDS_LIST_EVERY;
     }
   }
-  l->next = now + wait;
+
+  list->next = now + wait;
 }
 
-/* a sync's follows applied to l: new ones followed, gone ones back,
+/* a sync's follows applied to `list`: new ones followed, gone ones back,
  * missing ones gone (dismissed ones stay so) */
-static int apply(CTUI_WM_FEEDS_LIST *l, const CTUI_WM_FEEDS_FOLLOW *f, int n,
-                 const unsigned char *pick) {
-  unsigned char *seen = calloc((size_t)l->nm + n + 1, 1);
+static int apply(CTUI_WM_FEEDS_LIST *list, const CTUI_WM_FEEDS_FOLLOW *follow,
+                 int count, const unsigned char *pick) {
+  unsigned char *seen = calloc((size_t)list->nm + count + 1, 1);
   if (!seen) {
     return -1;
   }
-  for (int i = 0; i < n; i++) {
-    int k = member_find(l, f[i].url);
-    if (k < 0) {
-      if (member_add(l, f[i].url, f[i].title,
+
+  for (int i = 0; i < count; i++) {
+    int found = member_find(list, follow[i].url);
+    if (found < 0) {
+      if (member_add(list, follow[i].url, follow[i].title,
                      !pick || pick[i] ? CTUI_WM_FEEDS_FOLLOWED
                                       : CTUI_WM_FEEDS_DISMISSED) != 0) {
         free(seen);
         return -1;
       }
-      k = l->nm - 1;
-    } else {
-      if (l->m[k].state == CTUI_WM_FEEDS_GONE) {
-        l->m[k].state = CTUI_WM_FEEDS_FOLLOWED;
+
+      found = list->nm - 1;
+    }
+
+    else {
+      if (list->m[found].state == CTUI_WM_FEEDS_GONE) {
+        list->m[found].state = CTUI_WM_FEEDS_FOLLOWED;
       }
-      if (f[i].title && f[i].title[0] && strcmp(l->m[k].title, f[i].title)) {
-        char *t = strdup(f[i].title);
-        if (t) {
-          free(l->m[k].title);
-          l->m[k].title = t;
+
+      if (follow[i].title && follow[i].title[0] &&
+          strcmp(list->m[found].title, follow[i].title)) {
+        char *copy = strdup(follow[i].title);
+        if (copy) {
+          free(list->m[found].title);
+          list->m[found].title = copy;
         }
       }
     }
-    seen[k] = 1;
+
+    seen[found] = 1;
   }
-  for (int k = 0; k < l->nm; k++) {
-    if (!seen[k] && l->m[k].state == CTUI_WM_FEEDS_FOLLOWED) {
-      l->m[k].state = CTUI_WM_FEEDS_GONE;
+
+  for (int k = 0; k < list->nm; k++) {
+    if (!seen[k] && list->m[k].state == CTUI_WM_FEEDS_FOLLOWED) {
+      list->m[k].state = CTUI_WM_FEEDS_GONE;
     }
   }
+
   free(seen);
   return 0;
 }
@@ -466,72 +543,90 @@ typedef struct {
   int nwant;
 } SYNC;
 
-static int edit_sync(LISTS *a, void *ctx, char *err, size_t err_cap) {
+static int edit_sync(LISTS *lists, void *ctx, char *err, size_t err_cap) {
   SYNC *y = ctx;
-  int i = find_in(a, y->service, y->kind, y->account);
-  CTUI_WM_FEEDS_LIST *l;
+  int i = find_in(lists, y->service, y->kind, y->account);
+  CTUI_WM_FEEDS_LIST *list;
+
   if (y->adding) {
     if (i >= 0) {
       snprintf(err, err_cap, "that list is kept already");
       return -1;
     }
-    l = list_new(a);
-    if (!l) {
+
+    list = list_new(lists);
+    if (!list) {
       snprintf(err, err_cap, "out of memory");
       return -1;
     }
-    a->n++;
-    l->service = dup0(y->service);
-    l->kind = dup0(y->kind);
-    l->account = dup0(y->account);
-    l->folder = dup0(y->folder);
-    l->err = dup0(NULL);
-    if (!l->service || !l->kind || !l->account || !l->folder || !l->err) {
+
+    lists->n++;
+    list->service = dup0(y->service);
+    list->kind = dup0(y->kind);
+    list->account = dup0(y->account);
+    list->folder = dup0(y->folder);
+    list->err = dup0(NULL);
+
+    if (!list->service || !list->kind || !list->account || !list->folder ||
+        !list->err) {
       snprintf(err, err_cap, "out of memory");
       return -1;
     }
-  } else if (i < 0) {
+  }
+
+  else if (i < 0) {
     snprintf(err, err_cap, "the list is gone");
     return -1;
-  } else {
-    l = &a->v[i];
   }
+
+  else {
+    list = &lists->v[i];
+  }
+
   if (y->fail) {
-    char *e = dup0(y->fail);
-    if (e) {
-      free(l->err);
-      l->err = e;
+    char *copy = dup0(y->fail);
+    if (copy) {
+      free(list->err);
+      list->err = copy;
     }
-    schedule(l, 1, y->now);
+
+    schedule(list, 1, y->now);
     return 0;
   }
-  if (apply(l, y->f, y->n, y->pick) != 0) {
+
+  if (apply(list, y->f, y->n, y->pick) != 0) {
     snprintf(err, err_cap, "out of memory");
     return -1;
   }
-  free(l->err);
-  l->err = dup0(NULL);
-  l->synced = y->now;
-  schedule(l, 0, y->now);
-  snprintf(y->out_folder, sizeof y->out_folder, "%s", l->folder);
-  y->want = calloc((size_t)l->nm + 1, sizeof *y->want);
+
+  free(list->err);
+  list->err = dup0(NULL);
+  list->synced = y->now;
+  schedule(list, 0, y->now);
+  snprintf(y->out_folder, sizeof y->out_folder, "%s", list->folder);
+  y->want = calloc((size_t)list->nm + 1, sizeof *y->want);
+
   if (!y->want) {
     snprintf(err, err_cap, "out of memory");
     return -1;
   }
-  for (int k = 0; k < l->nm; k++) {
-    if (l->m[k].state == CTUI_WM_FEEDS_FOLLOWED) {
+
+  for (int k = 0; k < list->nm; k++) {
+    if (list->m[k].state == CTUI_WM_FEEDS_FOLLOWED) {
       /* pointers into the list: copied before the edit lets it go */
-      y->want[y->nwant].url = strdup(l->m[k].url);
-      y->want[y->nwant].title = strdup(l->m[k].title);
+      y->want[y->nwant].url = strdup(list->m[k].url);
+      y->want[y->nwant].title = strdup(list->m[k].title);
+
       if (!y->want[y->nwant].url || !y->want[y->nwant].title) {
         free(y->want[y->nwant].url);
         free(y->want[y->nwant].title);
         continue;
       }
+
       y->nwant++;
     }
   }
+
   return 0;
 }
 
@@ -540,117 +635,144 @@ static void want_free(SYNC *y) {
     free(y->want[k].url);
     free(y->want[k].title);
   }
+
   free(y->want);
 }
 
 /* the followed members not subscribed yet, subscribed (their names into
  * names): how many, or -1 */
-static int subscribe(CTUI_WM_FEEDS *s, SYNC *y, CTUI_BUF *names, char *err,
+static int subscribe(CTUI_WM_FEEDS *feeds, SYNC *y, CTUI_BUF *names, char *err,
                      size_t err_cap) {
   if (!y->want) {
     return 0; /* a failed sync's: nothing to want */
   }
-  int k = 0;
+
+  int count = 0;
   for (int i = 0; i < y->nwant; i++) {
-    if (ctui_wm_feeds_find(s, y->want[i].url) < 0) {
-      y->want[k++] = y->want[i];
-    } else {
+    if (ctui_wm_feeds_find(feeds, y->want[i].url) < 0) {
+      y->want[count++] = y->want[i];
+    }
+
+    else {
       free(y->want[i].url);
       free(y->want[i].title);
     }
   }
-  y->nwant = k;
-  int added = ctui_wm_feeds_add_many(s, y->want, y->nwant,
+
+  y->nwant = count;
+  int added = ctui_wm_feeds_add_many(feeds, y->want, y->nwant,
                                      y->out_folder[0] ? y->out_folder : NULL,
                                      err, err_cap);
+
   for (int i = 0; names && added > 0 && i < y->nwant; i++) {
     ctui_buf_printf(names, "%s%s", names->len ? ", " : "",
                     y->want[i].title && y->want[i].title[0] ? y->want[i].title
                                                             : y->want[i].url);
   }
+
   return added;
 }
 
-int ctui_wm_feeds_list_add(CTUI_WM_FEEDS *s, const char *service,
+int ctui_wm_feeds_list_add(CTUI_WM_FEEDS *feeds, const char *service,
                            const char *kind, const char *account,
-                           const char *folder, const CTUI_WM_FEEDS_FOLLOW *f,
-                           int n, const unsigned char *pick, long long now,
-                           char *err, size_t err_cap) {
+                           const char *folder,
+                           const CTUI_WM_FEEDS_FOLLOW *follow, int count,
+                           const unsigned char *pick, long long now, char *err,
+                           size_t err_cap) {
   SYNC y = {.service = service,
             .kind = kind,
             .account = account,
             .folder = folder,
-            .f = f,
-            .n = n,
+            .f = follow,
+            .n = count,
             .pick = pick,
             .now = now,
             .adding = 1};
-  int r = edit(s, edit_sync, &y, err, err_cap);
-  if (r == 0) {
-    r = subscribe(s, &y, NULL, err, err_cap);
+  int rc = edit(feeds, edit_sync, &y, err, err_cap);
+
+  if (rc == 0) {
+    rc = subscribe(feeds, &y, NULL, err, err_cap);
   }
+
   want_free(&y);
-  return r;
+  return rc;
 }
 
-int ctui_wm_feeds_list_synced(CTUI_WM_FEEDS *s, int i,
-                              const CTUI_WM_FEEDS_FOLLOW *f, int n,
+int ctui_wm_feeds_list_synced(CTUI_WM_FEEDS *feeds, int i,
+                              const CTUI_WM_FEEDS_FOLLOW *follow, int count,
                               const char *fail, long long now, CTUI_BUF *names,
                               char *err, size_t err_cap) {
-  if (i < 0 || i >= s->nlists) {
+  if (i < 0 || i >= feeds->nlists) {
     snprintf(err, err_cap, "no such list");
     return -1;
   }
-  /* the key copied: the edit replaces s's lists */
-  char service[64], kind[64], account[256];
-  snprintf(service, sizeof service, "%s", s->lists[i].service);
-  snprintf(kind, sizeof kind, "%s", s->lists[i].kind);
-  snprintf(account, sizeof account, "%s", s->lists[i].account);
+
+  /* the key copied: the edit replaces `feeds`'s lists */
+  char service[64];
+  char kind[64];
+  char account[256];
+
+  snprintf(service, sizeof service, "%s", feeds->lists[i].service);
+  snprintf(kind, sizeof kind, "%s", feeds->lists[i].kind);
+  snprintf(account, sizeof account, "%s", feeds->lists[i].account);
   SYNC y = {.service = service,
             .kind = kind,
             .account = account,
-            .f = f,
-            .n = n,
+            .f = follow,
+            .n = count,
             .fail = fail,
             .now = now};
-  int r = edit(s, edit_sync, &y, err, err_cap);
-  if (r == 0 && fail) {
+  int rc = edit(feeds, edit_sync, &y, err, err_cap);
+
+  if (rc == 0 && fail) {
     snprintf(err, err_cap, "%s", fail);
-    r = -1;
-  } else if (r == 0) {
-    r = subscribe(s, &y, names, err, err_cap);
+    rc = -1;
   }
+
+  else if (rc == 0) {
+    rc = subscribe(feeds, &y, names, err, err_cap);
+  }
+
   want_free(&y);
-  return r;
+  return rc;
 }
 
 typedef struct {
   const char *service, *kind, *account;
 } KEY;
 
-static int edit_remove(LISTS *a, void *ctx, char *err, size_t err_cap) {
-  KEY *k = ctx;
-  int i = find_in(a, k->service, k->kind, k->account);
+static int edit_remove(LISTS *lists, void *ctx, char *err, size_t err_cap) {
+  KEY *key = ctx;
+  int i = find_in(lists, key->service, key->kind, key->account);
+
   if (i < 0) {
     snprintf(err, err_cap, "the list is gone");
     return -1;
   }
-  list_free(&a->v[i]);
-  memmove(&a->v[i], &a->v[i + 1], (size_t)(a->n - i - 1) * sizeof *a->v);
-  a->n--;
+
+  list_free(&lists->v[i]);
+  memmove(&lists->v[i], &lists->v[i + 1],
+          (size_t)(lists->n - i - 1) * sizeof *lists->v);
+  lists->n--;
+
   return 0;
 }
 
-int ctui_wm_feeds_list_remove(CTUI_WM_FEEDS *s, int i, char *err,
+int ctui_wm_feeds_list_remove(CTUI_WM_FEEDS *feeds, int i, char *err,
                               size_t err_cap) {
-  if (i < 0 || i >= s->nlists) {
+  if (i < 0 || i >= feeds->nlists) {
     snprintf(err, err_cap, "no such list");
     return -1;
   }
-  char service[64], kind[64], account[256];
-  snprintf(service, sizeof service, "%s", s->lists[i].service);
-  snprintf(kind, sizeof kind, "%s", s->lists[i].kind);
-  snprintf(account, sizeof account, "%s", s->lists[i].account);
-  KEY k = {service, kind, account};
-  return edit(s, edit_remove, &k, err, err_cap);
+
+  char service[64];
+  char kind[64];
+  char account[256];
+
+  snprintf(service, sizeof service, "%s", feeds->lists[i].service);
+  snprintf(kind, sizeof kind, "%s", feeds->lists[i].kind);
+  snprintf(account, sizeof account, "%s", feeds->lists[i].account);
+  KEY key = {service, kind, account};
+
+  return edit(feeds, edit_remove, &key, err, err_cap);
 }

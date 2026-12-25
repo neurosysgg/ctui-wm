@@ -27,24 +27,27 @@ static const CTUI_TABLE_COLUMN COLUMNS[] = {
 static const char *cell(void *ctx, int row, int col, char *scratch,
                         size_t cap) {
   GIT_UI *ui = ctx;
-  const CTUI_WM_GH_REPO *r = &ui->gh.items[row];
+  const CTUI_WM_GH_REPO *item = &ui->gh.items[row];
+
   switch (col) {
   case 0:
-    return r->full_name;
+    return item->full_name;
   case 1:
-    ctui_wm_gh_count(r->stars, scratch, cap);
+    ctui_wm_gh_count(item->stars, scratch, cap);
     return scratch;
   case 2:
-    return r->language ? r->language : "";
+    return item->language ? item->language : "";
   case 3:
-    if (!r->pushed) {
+    if (!item->pushed) {
       return "";
     }
-    ctui_wm_git_age(r->pushed, time(NULL), scratch, cap);
+
+    ctui_wm_git_age(item->pushed, time(NULL), scratch, cap);
     return scratch;
   case 4:
-    return r->description ? r->description : "";
+    return item->description ? item->description : "";
   }
+
   return "";
 }
 
@@ -80,14 +83,18 @@ static int gh_on_path(GIT_UI *ui) {
   if (ui->have_gh < 0) {
     const char *path = getenv("PATH");
     ui->have_gh = 0;
-    for (const char *p = path ? path : ""; *p && !ui->have_gh;) {
-      size_t n = strcspn(p, ":");
-      char f[4096];
-      snprintf(f, sizeof f, "%.*s/gh", (int)n, n ? p : ".");
-      ui->have_gh = access(f, X_OK) == 0;
-      p += n + (p[n] == ':');
+
+    for (const char *cur = path ? path : ""; *cur && !ui->have_gh;) {
+      size_t len = strcspn(cur, ":");
+      char file_path[4096];
+
+      snprintf(file_path, sizeof file_path, "%.*s/gh", (int)len,
+               len ? cur : ".");
+      ui->have_gh = access(file_path, X_OK) == 0;
+      cur += len + (cur[len] == ':');
     }
   }
+
   return ui->have_gh;
 }
 
@@ -95,39 +102,50 @@ static int gh_on_path(GIT_UI *ui) {
 
 static void page_start(GIT_UI *ui);
 
-static void search_done(CTUI_WM_GIT_JOB *j) {
-  GIT_UI *ui = j->ctx;
+static void search_done(CTUI_WM_GIT_JOB *job) {
+  GIT_UI *ui = job->ctx;
   ui->gh_running = 0;
-  if (j->status != 0) {
+
+  if (job->status != 0) {
     char msg[512];
-    ctui_wm_gh_error(j->err, j->out.s, msg, sizeof msg);
+    ctui_wm_gh_error(job->err, job->out.s, msg, sizeof msg);
+
     if (!msg[0]) {
-      snprintf(msg, sizeof msg, "gh failed (status %d)", j->status);
+      snprintf(msg, sizeof msg, "gh failed (status %d)", job->status);
     }
+
     if (ui->gh.count) {
       ctui_wm_git_status(ui, 1, "GitHub: %s", msg); /* the rest stays */
-    } else {
+    }
+
+    else {
       snprintf(ui->gh_err, sizeof ui->gh_err, "%s", msg);
     }
-    ctui_wm_git_clear(j);
+
+    ctui_wm_git_clear(job);
     return;
   }
+
   char err[256];
-  int added = ctui_wm_gh_search_parse(j->out.s ? j->out.s : "", &ui->gh, err,
-                                      sizeof err);
-  ctui_wm_git_clear(j);
+  int added = ctui_wm_gh_search_parse(job->out.s ? job->out.s : "", &ui->gh,
+                                      err, sizeof err);
+
+  ctui_wm_git_clear(job);
   if (added < 0) {
     snprintf(ui->gh_err, sizeof ui->gh_err, "GitHub's answer: %s", err);
     return;
   }
+
   ui->gh_pages++;
   if (added == 0) {
     ui->gh.total = ui->gh.count; /* a page with nothing new: the end */
   }
+
   ui->gh_table.count = ui->gh.count;
   ctui_table_select(&ui->gh_table, ui->gh_table.selected);
   ctui_logf(E_DBG, "[CTUI_WM:GIT] GitHub: %d of %lld", ui->gh.count,
             ui->gh.total);
+
   /* a tall terminal may show more than a page: fill it */
   if (ui->gh_table.selected + AHEAD >= ui->gh.count &&
       ctui_wm_gh_search_more(&ui->gh)) {
@@ -138,27 +156,32 @@ static void search_done(CTUI_WM_GIT_JOB *j) {
 static void page_start(GIT_UI *ui) {
   CTUI_WM_GH_ARGS bufs;
   const char *args[16];
+
   if (ctui_wm_gh_search_args(ui->gh_query, ui->gh_sort, ui->gh_pages + 1,
                              PER_PAGE, &bufs, args) != 0) {
     snprintf(ui->gh_err, sizeof ui->gh_err, "the query is too long");
     return;
   }
+
   ui->gh_job.on_done = search_done;
   ui->gh_job.ctx = ui;
   ui->gh_job.out_max = 8u << 20;
+
   if (ctui_wm_gh_start(&ui->gh_job, args) != 0) {
     snprintf(ui->gh_err, sizeof ui->gh_err, "%s", ui->gh_job.err);
     if (strstr(ui->gh_job.err, "isn't installed")) {
       ui->have_gh = 0;
     }
+
     return;
   }
+
   ui->gh_running = 1;
 }
 
 void ctui_wm_git_gh_search(GIT_UI *ui, const char *query) {
-  char q[sizeof ui->gh_query];
-  snprintf(q, sizeof q, "%s", query); /* query may be ui->gh_query */
+  char quote[sizeof ui->gh_query];
+  snprintf(quote, sizeof quote, "%s", query); /* query may be ui->gh_query */
   ctui_wm_git_ghb_close(ui);
   ctui_wm_git_kill(&ui->gh_job);
   ctui_wm_git_clear(&ui->gh_job);
@@ -170,7 +193,8 @@ void ctui_wm_git_gh_search(GIT_UI *ui, const char *query) {
   ui->gh_err[0] = '\0';
   ui->gh_card = 0;
   ui->card_of = -1;
-  memcpy(ui->gh_query, q, sizeof q);
+  memcpy(ui->gh_query, quote, sizeof quote);
+
   if (ui->gh_query[0]) {
     page_start(ui);
   }
@@ -210,22 +234,26 @@ void ctui_wm_git_gh_asked(GIT_UI *ui, int pick) {
 /* --- the card --- */
 
 static void card_show(GIT_UI *ui) {
-  const CTUI_WM_GH_REPO *r = selected(ui);
-  if (!r) {
+  const CTUI_WM_GH_REPO *repo = selected(ui);
+  if (!repo) {
     return;
   }
+
   if (ui->card_of != ui->gh_table.selected) {
-    CTUI_BUF md = {0};
-    ctui_wm_gh_card_md(r, time(NULL), &md);
+    CTUI_BUF markdown = {0};
+    ctui_wm_gh_card_md(repo, time(NULL), &markdown);
     char url[512];
+
     snprintf(url, sizeof url, "https://github.com/%s",
-             r->full_name ? r->full_name : "");
+             repo->full_name ? repo->full_name : "");
     ctui_wm_page_clear(ctui_wm_git_web_card(ui));
-    ctui_wm_page_show(ctui_wm_git_web_card(ui), url, md.s ? md.s : "", md.len,
+    ctui_wm_page_show(ctui_wm_git_web_card(ui), url,
+                      markdown.s ? markdown.s : "", markdown.len,
                       "text/markdown; charset=utf-8");
-    free(md.s);
+    free(markdown.s);
     ui->card_of = ui->gh_table.selected;
   }
+
   ui->gh_card = 1;
 }
 
@@ -234,6 +262,7 @@ void ctui_wm_git_gh_web(GIT_UI *ui, const char *url) {
   if (!url) {
     return;
   }
+
   int failed = ctui_wm_appshell_open(&ui->sh, url) != 0;
   ctui_wm_git_status(ui, failed, "%s %s", failed ? "can't open" : "opened",
                      url);
@@ -244,38 +273,43 @@ void ctui_wm_git_gh_web(GIT_UI *ui, const char *url) {
 /* text wrapped at spaces into self's rows from row */
 static void wrapped(GIT_UI *ui, CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                     int row, const char *text, unsigned char fg) {
-  const char *p = text;
-  while (*p && row < self->h && self->w > 0) {
-    size_t n = ctui_utf8_prefix(p, self->w, NULL);
-    if (p[n]) {
-      size_t sp = n;
-      while (sp > 0 && p[sp] != ' ') {
-        sp--;
+  const char *cur = text;
+  while (*cur && row < self->h && self->w > 0) {
+    size_t cut = ctui_utf8_prefix(cur, self->w, NULL);
+    if (cur[cut]) {
+      size_t space_at = cut;
+      while (space_at > 0 && cur[space_at] != ' ') {
+        space_at--;
       }
-      n = sp > 0 ? sp : n;
+
+      cut = space_at > 0 ? space_at : cut;
     }
-    ctui_widget_puts_n(self, comp, row++, 0, p, n, fg, ui->sh.style.bg);
-    p += n;
-    p += strspn(p, " ");
+
+    ctui_widget_puts_n(self, comp, row++, 0, cur, cut, fg, ui->sh.style.bg);
+    cur += cut;
+    cur += strspn(cur, " ");
   }
 }
 
 void ctui_wm_git_gh_render(GIT_UI *ui, CTUI_WIDGET *self,
                            CTUI_COMPOSITOR *comp) {
-  const CTUI_STYLE *st = &ui->sh.style;
+  const CTUI_STYLE *style = &ui->sh.style;
   if (ui->gh_browse) {
     ctui_wm_git_ghb_render(ui, self, comp);
     return;
   }
+
   if (ui->gh_card && selected(ui)) {
     ctui_wm_git_web_draw(ui, ctui_wm_git_web_card(ui), self, comp);
     return;
   }
+
   ctui_wm_git_web_hide(ui);
   if (ui->gh_err[0] && !ui->gh.count) {
-    wrapped(ui, self, comp, 1, ui->gh_err, st->error_fg);
+    wrapped(ui, self, comp, 1, ui->gh_err, style->error_fg);
     return;
   }
+
   if (!ui->gh_query[0] || (!ui->gh.count && !ui->gh_running)) {
     const char *msg =
         !gh_on_path(ui)
@@ -285,18 +319,19 @@ void ctui_wm_git_gh_render(GIT_UI *ui, CTUI_WIDGET *self,
             ? "/ searches GitHub's repos (its query syntax: words, "
               "user:NAME, language:c, topic:tui, stars:>100)."
             : "Nothing found.";
-    wrapped(ui, self, comp, 1, msg, st->dim_fg);
+    wrapped(ui, self, comp, 1, msg, style->dim_fg);
     return;
   }
-  CTUI_WIDGET t = *self;
-  t.widget_data = &ui->gh_table;
-  ui->gh_table.style = st;
-  ctui_table_render(&t, comp);
+
+  CTUI_WIDGET widget = *self;
+  widget.widget_data = &ui->gh_table;
+  ui->gh_table.style = style;
+  ctui_table_render(&widget, comp);
 }
 
 const char *ctui_wm_git_gh_shown(GIT_UI *ui) {
-  const CTUI_WM_GH_REPO *r = selected(ui);
-  return (ui->gh_card || ui->gh_browse) && r ? r->full_name : NULL;
+  const CTUI_WM_GH_REPO *repo = selected(ui);
+  return (ui->gh_card || ui->gh_browse) && repo ? repo->full_name : NULL;
 }
 
 void ctui_wm_git_gh_right(GIT_UI *ui, char *out, size_t cap) {
@@ -304,13 +339,19 @@ void ctui_wm_git_gh_right(GIT_UI *ui, char *out, size_t cap) {
     ctui_wm_git_ghb_right(ui, out, cap);
     return;
   }
+
   char total[32];
   ctui_wm_gh_count(ui->gh.total, total, sizeof total);
+
   if (!ui->gh_query[0] || (ui->gh_err[0] && !ui->gh.count)) {
     out[0] = '\0';
-  } else if (ui->gh_running && !ui->gh.count) {
+  }
+
+  else if (ui->gh_running && !ui->gh.count) {
     snprintf(out, cap, "searching…");
-  } else {
+  }
+
+  else {
     snprintf(out, cap, "%s%d of %s%s \xc2\xb7 %s",
              ui->gh_running ? "more… " : "", ui->gh.count, total,
              ui->gh.incomplete ? "+" : "", ctui_wm_gh_sort_name(ui->gh_sort));
@@ -321,6 +362,7 @@ const char *ctui_wm_git_gh_hint(GIT_UI *ui) {
   if (ui->gh_browse) {
     return ctui_wm_git_ghb_hint(ui);
   }
+
   return ui->gh_card
              ? "Enter browse \xc2\xb7 c clone \xc2\xb7 \xe2\x86\x91\xe2\x86\x93 "
                "scroll \xc2\xb7 "
@@ -334,128 +376,159 @@ const char *ctui_wm_git_gh_hint(GIT_UI *ui) {
 
 /* --- keys and mouse --- */
 
-static int card_key(GIT_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp) {
-  if (kp->type == CTUI_KEY_ESC || kp->type == CTUI_KEY_LEFT) {
+static int card_key(GIT_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *keypress) {
+  if (keypress->type == CTUI_KEY_ESC || keypress->type == CTUI_KEY_LEFT) {
     ui->gh_card = 0;
     return 1;
   }
-  if (kp->type == CTUI_KEY_ENTER) {
+
+  if (keypress->type == CTUI_KEY_ENTER) {
     const char *url = ctui_wm_markup_view_link(&ctui_wm_git_web_card(ui)->view);
     if (url) {
       ctui_wm_git_gh_web(ui, url);
-    } else {
+    }
+
+    else {
       ctui_wm_git_ghb_open(ui, selected(ui));
     }
+
     return 1;
   }
-  if (kp->type == CTUI_KEY_CHAR && (kp->ch == ']' || kp->ch == '[')) {
+
+  if (keypress->type == CTUI_KEY_CHAR &&
+      (keypress->ch == ']' || keypress->ch == '[')) {
     ctui_wm_markup_view_select(&ctui_wm_git_web_card(ui)->view,
-                               kp->ch == ']' ? 1 : -1);
+                               keypress->ch == ']' ? 1 : -1);
     return 1;
   }
-  if (kp->type == CTUI_KEY_CHAR && (kp->ch == 'n' || kp->ch == 'p')) {
+
+  if (keypress->type == CTUI_KEY_CHAR &&
+      (keypress->ch == 'n' || keypress->ch == 'p')) {
     ctui_table_select(&ui->gh_table,
-                      ui->gh_table.selected + (kp->ch == 'n' ? 1 : -1));
+                      ui->gh_table.selected + (keypress->ch == 'n' ? 1 : -1));
     more(ui);
     card_show(ui);
+
     return 1;
   }
-  return ctui_wm_markup_view_key(&ctui_wm_git_web_card(ui)->view, kp);
+
+  return ctui_wm_markup_view_key(&ctui_wm_git_web_card(ui)->view, keypress);
 }
 
-int ctui_wm_git_gh_key(GIT_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp) {
-  const CTUI_WM_GH_REPO *r = selected(ui);
-  if (kp->type == CTUI_KEY_CHAR && kp->ch == 'c' && r) {
-    ctui_wm_git_mem_clone(ui, r);
+int ctui_wm_git_gh_key(GIT_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *keypress) {
+  const CTUI_WM_GH_REPO *repo = selected(ui);
+  if (keypress->type == CTUI_KEY_CHAR && keypress->ch == 'c' && repo) {
+    ctui_wm_git_mem_clone(ui, repo);
     return 1;
   }
+
   if (ui->gh_browse) {
-    return ctui_wm_git_ghb_key(ui, kp);
+    return ctui_wm_git_ghb_key(ui, keypress);
   }
-  if (kp->type == CTUI_KEY_CHAR) {
-    switch (kp->ch) {
+
+  if (keypress->type == CTUI_KEY_CHAR) {
+    switch (keypress->ch) {
     case 'b':
-      if (r) {
-        ctui_wm_git_ghb_open(ui, r);
+      if (repo) {
+        ctui_wm_git_ghb_open(ui, repo);
       }
+
       return 1;
     case '/':
       ctui_wm_git_gh_ask(ui);
       return 1;
     case 'o':
-      ctui_wm_git_gh_web(ui, r ? r->html_url : NULL);
+      ctui_wm_git_gh_web(ui, repo ? repo->html_url : NULL);
       return 1;
     case 'y':
-      if (r && r->html_url) {
-        ctui_wm_git_clip(r->html_url);
-        ctui_wm_git_status(ui, 0, "copied %s", r->html_url);
+      if (repo && repo->html_url) {
+        ctui_wm_git_clip(repo->html_url);
+        ctui_wm_git_status(ui, 0, "copied %s", repo->html_url);
       }
+
       return 1;
     }
   }
-  if (ui->gh_card && r) {
-    return card_key(ui, kp);
+
+  if (ui->gh_card && repo) {
+    return card_key(ui, keypress);
   }
-  if (kp->type == CTUI_KEY_CHAR && kp->ch == 's') {
+
+  if (keypress->type == CTUI_KEY_CHAR && keypress->ch == 's') {
     ui->gh_sort = (ui->gh_sort + 1) % CTUI_WM_GH_SORTS;
     ctui_wm_git_status(ui, 0, "sorted by %s",
                        ctui_wm_gh_sort_name(ui->gh_sort));
     ctui_wm_git_gh_search(ui, ui->gh_query);
+
     return 1;
   }
-  if (kp->type == CTUI_KEY_CHAR && kp->ch == 'r') {
+
+  if (keypress->type == CTUI_KEY_CHAR && keypress->ch == 'r') {
     ctui_wm_git_gh_search(ui, ui->gh_query);
     return 1;
   }
-  if (kp->type == CTUI_KEY_ESC) {
+
+  if (keypress->type == CTUI_KEY_ESC) {
     return 0; /* the app's: quits where Esc does */
   }
-  int what = ctui_table_key(&ui->gh_table, kp);
+
+  int what = ctui_table_key(&ui->gh_table, keypress);
   if (what == CTUI_TABLE_ACTIVATE) {
     card_show(ui);
   }
+
   more(ui);
   return what != CTUI_TABLE_NONE;
 }
 
-int ctui_wm_git_gh_hover(GIT_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
+int ctui_wm_git_gh_hover(GIT_UI *ui, const CTUI_MOUSE_EVENT_DATA *mouse) {
   if (ui->gh_browse) {
-    ctui_wm_git_ghb_hover(ui, m);
+    ctui_wm_git_ghb_hover(ui, mouse);
     return 0;
   }
+
   if (ui->gh_card && selected(ui)) {
-    if (ctui_widget_contains(&ui->body_w, m->row, m->col) &&
+    if (ctui_widget_contains(&ui->body_w, mouse->row, mouse->col) &&
         ctui_wm_markup_view_link_at(&ctui_wm_git_web_card(ui)->view,
-                                    &ui->body_w, m->row, m->col) >= 0) {
+                                    &ui->body_w, mouse->row, mouse->col) >= 0) {
       ctui_pointer_shape("pointer");
     }
+
     return 0;
   }
-  return ui->gh.count &&
-         ctui_table_mouse(&ui->gh_table, &ui->body_w, m) == CTUI_TABLE_HOVER;
+
+  return ui->gh.count && ctui_table_mouse(&ui->gh_table, &ui->body_w, mouse) ==
+                             CTUI_TABLE_HOVER;
 }
 
-int ctui_wm_git_gh_mouse(GIT_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
+int ctui_wm_git_gh_mouse(GIT_UI *ui, const CTUI_MOUSE_EVENT_DATA *mouse) {
   if (ui->gh_browse) {
-    return ctui_wm_git_ghb_mouse(ui, m);
+    return ctui_wm_git_ghb_mouse(ui, mouse);
   }
+
   if (ui->gh_card && selected(ui)) {
     if (ctui_wm_markup_view_mouse(&ctui_wm_git_web_card(ui)->view, &ui->body_w,
-                                  m) == 2) {
+                                  mouse) == 2) {
       ctui_wm_git_gh_web(
           ui, ctui_wm_markup_view_link(&ctui_wm_git_web_card(ui)->view));
     }
+
     return 1;
   }
+
   if (!ui->gh.count) {
     return 0;
   }
-  int what = ctui_table_mouse(&ui->gh_table, &ui->body_w, m);
+
+  int what = ctui_table_mouse(&ui->gh_table, &ui->body_w, mouse);
   if (what == CTUI_TABLE_SORT) {
     ui->gh_table.sort_col = -1; /* GitHub's order: s */
-  } else if (what == CTUI_TABLE_ACTIVATE) {
+  }
+
+  else if (what == CTUI_TABLE_ACTIVATE) {
     card_show(ui);
   }
+
   more(ui);
   return what != CTUI_TABLE_NONE;
 }

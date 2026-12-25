@@ -24,133 +24,164 @@ void ctui_wm_files_perms(mode_t mode, char out[11]) {
            : S_ISSOCK(mode) ? 's'
                             : '-';
   static const char rwx[] = "rwxrwxrwx";
+
   for (int i = 0; i < 9; i++) {
     out[1 + i] = mode & (0400 >> i) ? rwx[i] : '-';
   }
+
   out[10] = '\0';
 }
 
-void ctui_wm_files_preview_free(CTUI_WM_FILES_PREVIEW *p) {
-  free(p->body);
-  p->body = NULL;
-  p->len = 0;
+void ctui_wm_files_preview_free(CTUI_WM_FILES_PREVIEW *view) {
+  free(view->body);
+  view->body = NULL;
+  view->len = 0;
 }
 
 static int by_name(const void *a, const void *b) {
-  const char *x = *(char *const *)a, *y = *(char *const *)b;
-  int c = ctui_wm_files_natcmp(x, y);
-  return c ? c : strcmp(x, y); /* a1 / a01, README / readme */
+  const char *x = *(char *const *)a;
+  const char *y = *(char *const *)b;
+  int order = ctui_wm_files_natcmp(x, y);
+
+  return order ? order : strcmp(x, y); /* a1 / a01, README / readme */
 }
 
 /* a directory's names (no dotfiles; directories with a '/'), sorted; the
  * count of them into *count */
-static void list_dir(CTUI_WM_FILES_PREVIEW *p, const char *path, int *count) {
+static void list_dir(CTUI_WM_FILES_PREVIEW *view, const char *path,
+                     int *count) {
   *count = 0;
-  DIR *d = opendir(path);
-  if (!d) {
+  DIR *folder = opendir(path);
+
+  if (!folder) {
     return;
   }
+
   char *names[CTUI_WM_FILES_PREVIEW_NAMES] = {0};
-  int n = 0;
-  struct dirent *de;
-  while ((de = readdir(d))) {
-    if (de->d_name[0] == '.') {
+  int total = 0;
+  struct dirent *entry;
+
+  while ((entry = readdir(folder))) {
+    if (entry->d_name[0] == '.') {
       continue;
     }
+
     (*count)++;
-    if (n == CTUI_WM_FILES_PREVIEW_NAMES) {
+    if (total == CTUI_WM_FILES_PREVIEW_NAMES) {
       continue;
     }
-    int dir = de->d_type == DT_DIR;
-    if (de->d_type == DT_UNKNOWN || de->d_type == DT_LNK) {
-      struct stat st;
-      int fd = dirfd(d);
-      dir = fd >= 0 && fstatat(fd, de->d_name, &st, 0) == 0 &&
-            S_ISDIR(st.st_mode);
+
+    int dir = entry->d_type == DT_DIR;
+    if (entry->d_type == DT_UNKNOWN || entry->d_type == DT_LNK) {
+      struct stat file_info;
+      int fd = dirfd(folder);
+
+      dir = fd >= 0 && fstatat(fd, entry->d_name, &file_info, 0) == 0 &&
+            S_ISDIR(file_info.st_mode);
     }
-    if (asprintf(&names[n], "%s%s", de->d_name, dir ? "/" : "") >= 0) {
-      n++;
+
+    if (asprintf(&names[total], "%s%s", entry->d_name, dir ? "/" : "") >= 0) {
+      total++;
     }
   }
-  closedir(d);
-  qsort(names, (size_t)n, sizeof *names, by_name);
-  CTUI_BUF b = {0};
-  for (int i = 0; i < n; i++) {
-    ctui_buf_add(&b, names[i], strlen(names[i]));
-    ctui_buf_add(&b, "\n", 1);
+
+  closedir(folder);
+  qsort(names, (size_t)total, sizeof *names, by_name);
+  CTUI_BUF buf = {0};
+
+  for (int i = 0; i < total; i++) {
+    ctui_buf_add(&buf, names[i], strlen(names[i]));
+    ctui_buf_add(&buf, "\n", 1);
     free(names[i]);
   }
-  if (*count > n) {
-    ctui_buf_printf(&b, "\xe2\x80\xa6 and %d more\n", *count - n);
+
+  if (*count > total) {
+    ctui_buf_printf(&buf, "\xe2\x80\xa6 and %d more\n", *count - total);
   }
-  p->body = b.s;
-  p->len = b.len;
+
+  view->body = buf.s;
+  view->len = buf.len;
 }
 
 /* a text file's head, cut at its last whole line (and never inside a
  * UTF-8 sequence) */
-static void read_head(CTUI_WM_FILES_PREVIEW *p, const char *path) {
+static void read_head(CTUI_WM_FILES_PREVIEW *view, const char *path) {
   int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
   if (fd < 0) {
     return;
   }
+
   char *buf = malloc(CTUI_WM_FILES_PREVIEW_MAX + 1);
-  ssize_t n = buf ? read(fd, buf, CTUI_WM_FILES_PREVIEW_MAX) : -1;
+  ssize_t got = buf ? read(fd, buf, CTUI_WM_FILES_PREVIEW_MAX) : -1;
+
   close(fd);
-  if (n <= 0) {
+  if (got <= 0) {
     free(buf);
     return;
   }
-  size_t len = (size_t)n;
+
+  size_t len = (size_t)got;
   if (len == CTUI_WM_FILES_PREVIEW_MAX) {
-    char *nl = memrchr(buf, '\n', len);
-    if (nl) {
-      len = (size_t)(nl - buf) + 1;
+    char *newline = memrchr(buf, '\n', len);
+    if (newline) {
+      len = (size_t)(newline - buf) + 1;
     }
+
     while (len > 0 && ((unsigned char)buf[len - 1] & 0xc0) == 0x80) {
       len--;
     }
   }
+
   buf[len] = '\0';
-  p->body = buf;
-  p->len = len;
+  view->body = buf;
+  view->len = len;
 }
 
-void ctui_wm_files_preview(CTUI_WM_FILES_PREVIEW *p, const char *path,
-                           const CTUI_WM_FILE *f, time_t now) {
-  *p = (CTUI_WM_FILES_PREVIEW){0};
-  char when[64], perms[11], size[32];
-  ctui_wm_files_time(f->mtime, now, when, sizeof when);
-  ctui_wm_files_perms(f->mode, perms);
-  if (f->broken) {
-    snprintf(p->type, sizeof p->type, "inode/symlink");
+void ctui_wm_files_preview(CTUI_WM_FILES_PREVIEW *view, const char *path,
+                           const CTUI_WM_FILE *file, time_t now) {
+  *view = (CTUI_WM_FILES_PREVIEW){0};
+  char when[64];
+  char perms[11];
+  char size[32];
+
+  ctui_wm_files_time(file->mtime, now, when, sizeof when);
+  ctui_wm_files_perms(file->mode, perms);
+
+  if (file->broken) {
+    snprintf(view->type, sizeof view->type, "inode/symlink");
     char to[PATH_MAX] = "";
-    ssize_t n = readlink(path, to, sizeof to - 1);
-    to[n > 0 ? n : 0] = '\0';
-    snprintf(p->info, sizeof p->info, "a link to nothing\n-> %.400s", to);
+    ssize_t got = readlink(path, to, sizeof to - 1);
+
+    to[got > 0 ? got : 0] = '\0';
+    snprintf(view->info, sizeof view->info, "a link to nothing\n-> %.400s", to);
     return;
   }
-  if (f->is_dir) {
-    snprintf(p->type, sizeof p->type, "inode/directory");
+
+  if (file->is_dir) {
+    snprintf(view->type, sizeof view->type, "inode/directory");
     int count;
-    list_dir(p, path, &count);
-    snprintf(p->info, sizeof p->info, "folder, %d item%s\n%s  %s", count,
+    list_dir(view, path, &count);
+    snprintf(view->info, sizeof view->info, "folder, %d item%s\n%s  %s", count,
              count == 1 ? "" : "s", perms, when);
+
     return;
   }
-  if (ctui_wm_mime_type(path, p->type, sizeof p->type) != 0) {
-    snprintf(p->type, sizeof p->type, "application/octet-stream");
+
+  if (ctui_wm_mime_type(path, view->type, sizeof view->type) != 0) {
+    snprintf(view->type, sizeof view->type, "application/octet-stream");
   }
-  ctui_wm_files_size(f->size, size, sizeof size);
-  snprintf(p->info, sizeof p->info, "%s, %s\n%s  %s", p->type, size, perms,
-           when);
+
+  ctui_wm_files_size(file->size, size, sizeof size);
+  snprintf(view->info, sizeof view->info, "%s, %s\n%s  %s", view->type, size,
+           perms, when);
+
   /* text by its type, or by its content: JSON, scripts, configs have
    * types of their own but no NUL in them */
-  if (S_ISREG(f->mode) && f->size > 0) {
-    read_head(p, path);
-    if (p->body && strncmp(p->type, "text/", 5) != 0 &&
-        memchr(p->body, '\0', p->len)) {
-      ctui_wm_files_preview_free(p);
+  if (S_ISREG(file->mode) && file->size > 0) {
+    read_head(view, path);
+    if (view->body && strncmp(view->type, "text/", 5) != 0 &&
+        memchr(view->body, '\0', view->len)) {
+      ctui_wm_files_preview_free(view);
     }
   }
 }

@@ -18,141 +18,176 @@
 /* a tunnel's name: what NM's id and the popup take */
 #define CTUI_WM_WG_NAME_MAX 64
 
-static const char *str(const char *s) { return s ? s : ""; }
+static const char *str(const char *text) { return text ? text : ""; }
 
-static void set_message(CTUI_WM_NETWORK *n, const char *fmt, const char *a,
-                        const char *b) {
+static void set_message(CTUI_WM_NETWORK *network, const char *fmt,
+                        const char *a, const char *b) {
   char text[320];
   snprintf(text, sizeof text, fmt, a, b);
-  ctui_wm_network_set(&n->wg_message, text);
+  ctui_wm_network_set(&network->wg_message, text);
 }
 
-void ctui_wm_network_wg_reset(CTUI_WM_NET_SAVED *s) {
-  free(s->endpoint);
-  free(s->address);
-  s->endpoint = s->address = NULL;
-  s->full = 0;
+void ctui_wm_network_wg_reset(CTUI_WM_NET_SAVED *saved) {
+  free(saved->endpoint);
+  free(saved->address);
+  saved->endpoint = saved->address = NULL;
+  saved->full = 0;
 }
 
 /* --- reading GetSettings --- */
 
 /* wireguard.peers (aa{sv}): the first endpoint; a /0 among allowed-ips */
-static int read_peers(CTUI_WM_NET_SAVED *s, sd_bus_message *msg) {
-  int r = sd_bus_message_enter_container(msg, 'v', "aa{sv}");
-  if (r >= 0) {
-    r = sd_bus_message_enter_container(msg, 'a', "a{sv}");
+static int read_peers(CTUI_WM_NET_SAVED *saved, sd_bus_message *msg) {
+  int rc = sd_bus_message_enter_container(msg, 'v', "aa{sv}");
+  if (rc >= 0) {
+    rc = sd_bus_message_enter_container(msg, 'a', "a{sv}");
   }
-  while (r >= 0 && (r = sd_bus_message_enter_container(msg, 'a', "{sv}")) > 0) {
-    while ((r = sd_bus_message_enter_container(msg, 'e', "sv")) > 0) {
-      const char *key, *type, *v;
-      char t;
-      if ((r = sd_bus_message_read(msg, "s", &key)) < 0 ||
-          (r = sd_bus_message_peek_type(msg, &t, &type)) < 0) {
-        return r;
+
+  while (rc >= 0 &&
+         (rc = sd_bus_message_enter_container(msg, 'a', "{sv}")) > 0) {
+    while ((rc = sd_bus_message_enter_container(msg, 'e', "sv")) > 0) {
+      const char *key;
+      const char *type;
+      const char *value;
+      char type_at;
+
+      if ((rc = sd_bus_message_read(msg, "s", &key)) < 0 ||
+          (rc = sd_bus_message_peek_type(msg, &type_at, &type)) < 0) {
+        return rc;
       }
+
       if (strcmp(key, "endpoint") == 0 && strcmp(type, "s") == 0) {
-        r = sd_bus_message_read(msg, "v", "s", &v);
-        if (r >= 0 && !s->endpoint) {
-          ctui_wm_network_set(&s->endpoint, v);
+        rc = sd_bus_message_read(msg, "v", "s", &value);
+        if (rc >= 0 && !saved->endpoint) {
+          ctui_wm_network_set(&saved->endpoint, value);
         }
-      } else if (strcmp(key, "allowed-ips") == 0 && strcmp(type, "as") == 0) {
-        r = sd_bus_message_enter_container(msg, 'v', "as");
-        if (r >= 0) {
-          r = sd_bus_message_enter_container(msg, 'a', "s");
-        }
-        while (r >= 0 && (r = sd_bus_message_read(msg, "s", &v)) > 0) {
-          size_t len = strlen(v);
-          s->full |= len > 2 && strcmp(v + len - 2, "/0") == 0;
-        }
-        if (r >= 0 && (r = sd_bus_message_exit_container(msg)) >= 0) {
-          r = sd_bus_message_exit_container(msg);
-        }
-      } else {
-        r = sd_bus_message_skip(msg, "v");
       }
-      if (r < 0 || (r = sd_bus_message_exit_container(msg)) < 0) {
-        return r;
+
+      else if (strcmp(key, "allowed-ips") == 0 && strcmp(type, "as") == 0) {
+        rc = sd_bus_message_enter_container(msg, 'v', "as");
+        if (rc >= 0) {
+          rc = sd_bus_message_enter_container(msg, 'a', "s");
+        }
+
+        while (rc >= 0 && (rc = sd_bus_message_read(msg, "s", &value)) > 0) {
+          size_t len = strlen(value);
+          saved->full |= len > 2 && strcmp(value + len - 2, "/0") == 0;
+        }
+
+        if (rc >= 0 && (rc = sd_bus_message_exit_container(msg)) >= 0) {
+          rc = sd_bus_message_exit_container(msg);
+        }
+      }
+
+      else {
+        rc = sd_bus_message_skip(msg, "v");
+      }
+
+      if (rc < 0 || (rc = sd_bus_message_exit_container(msg)) < 0) {
+        return rc;
       }
     }
-    if (r < 0 || (r = sd_bus_message_exit_container(msg)) < 0) {
-      return r;
+
+    if (rc < 0 || (rc = sd_bus_message_exit_container(msg)) < 0) {
+      return rc;
     }
   }
-  if (r >= 0 && (r = sd_bus_message_exit_container(msg)) >= 0) {
-    r = sd_bus_message_exit_container(msg);
+
+  if (rc >= 0 && (rc = sd_bus_message_exit_container(msg)) >= 0) {
+    rc = sd_bus_message_exit_container(msg);
   }
-  return r < 0 ? r : 1;
+
+  return rc < 0 ? rc : 1;
 }
 
 /* ipv4/ipv6.address-data (aa{sv}): the first address, "addr/prefix"; an
  * IPv4 one wins over IPv6 */
-static int read_addresses(CTUI_WM_NET_SAVED *s, int v4, sd_bus_message *msg) {
-  int r = sd_bus_message_enter_container(msg, 'v', "aa{sv}");
-  if (r >= 0) {
-    r = sd_bus_message_enter_container(msg, 'a', "a{sv}");
+static int read_addresses(CTUI_WM_NET_SAVED *saved, int is_v4,
+                          sd_bus_message *msg) {
+  int rc = sd_bus_message_enter_container(msg, 'v', "aa{sv}");
+  if (rc >= 0) {
+    rc = sd_bus_message_enter_container(msg, 'a', "a{sv}");
   }
+
   int first = 1;
-  while (r >= 0 && (r = sd_bus_message_enter_container(msg, 'a', "{sv}")) > 0) {
+  while (rc >= 0 &&
+         (rc = sd_bus_message_enter_container(msg, 'a', "{sv}")) > 0) {
     char addr[64] = "";
     unsigned prefix = 0;
-    while ((r = sd_bus_message_enter_container(msg, 'e', "sv")) > 0) {
-      const char *key, *type, *v;
-      char t;
-      uint32_t u;
-      if ((r = sd_bus_message_read(msg, "s", &key)) < 0 ||
-          (r = sd_bus_message_peek_type(msg, &t, &type)) < 0) {
-        return r;
+
+    while ((rc = sd_bus_message_enter_container(msg, 'e', "sv")) > 0) {
+      const char *key;
+      const char *type;
+      const char *value;
+      char type_at;
+      uint32_t addr_bits;
+
+      if ((rc = sd_bus_message_read(msg, "s", &key)) < 0 ||
+          (rc = sd_bus_message_peek_type(msg, &type_at, &type)) < 0) {
+        return rc;
       }
+
       if (strcmp(key, "address") == 0 && strcmp(type, "s") == 0) {
-        r = sd_bus_message_read(msg, "v", "s", &v);
-        if (r >= 0) {
-          snprintf(addr, sizeof addr, "%s", v);
+        rc = sd_bus_message_read(msg, "v", "s", &value);
+        if (rc >= 0) {
+          snprintf(addr, sizeof addr, "%s", value);
         }
-      } else if (strcmp(key, "prefix") == 0 && strcmp(type, "u") == 0) {
-        r = sd_bus_message_read(msg, "v", "u", &u);
-        prefix = r >= 0 ? u : prefix;
-      } else {
-        r = sd_bus_message_skip(msg, "v");
       }
-      if (r < 0 || (r = sd_bus_message_exit_container(msg)) < 0) {
-        return r;
+
+      else if (strcmp(key, "prefix") == 0 && strcmp(type, "u") == 0) {
+        rc = sd_bus_message_read(msg, "v", "u", &addr_bits);
+        prefix = rc >= 0 ? addr_bits : prefix;
+      }
+
+      else {
+        rc = sd_bus_message_skip(msg, "v");
+      }
+
+      if (rc < 0 || (rc = sd_bus_message_exit_container(msg)) < 0) {
+        return rc;
       }
     }
-    if (r < 0 || (r = sd_bus_message_exit_container(msg)) < 0) {
-      return r;
+
+    if (rc < 0 || (rc = sd_bus_message_exit_container(msg)) < 0) {
+      return rc;
     }
-    if (first && addr[0] && (v4 || !s->address)) {
+
+    if (first && addr[0] && (is_v4 || !saved->address)) {
       char text[80];
       snprintf(text, sizeof text, "%s/%u", addr, prefix);
-      ctui_wm_network_set(&s->address, text);
+      ctui_wm_network_set(&saved->address, text);
       first = 0;
     }
   }
-  if (r >= 0 && (r = sd_bus_message_exit_container(msg)) >= 0) {
-    r = sd_bus_message_exit_container(msg);
+
+  if (rc >= 0 && (rc = sd_bus_message_exit_container(msg)) >= 0) {
+    rc = sd_bus_message_exit_container(msg);
   }
-  return r < 0 ? r : 1;
+
+  return rc < 0 ? rc : 1;
 }
 
-int ctui_wm_network_wg_setting(CTUI_WM_NET_SAVED *s, const char *group,
+int ctui_wm_network_wg_setting(CTUI_WM_NET_SAVED *saved, const char *group,
                                const char *key, const char *type,
                                sd_bus_message *msg) {
   if (strcmp(group, CTUI_WM_WG_TYPE) == 0 && strcmp(key, "peers") == 0 &&
       strcmp(type, "aa{sv}") == 0) {
-    return read_peers(s, msg);
+    return read_peers(saved, msg);
   }
-  int v4 = strcmp(group, "ipv4") == 0;
-  if ((v4 || strcmp(group, "ipv6") == 0) && strcmp(key, "address-data") == 0 &&
-      strcmp(type, "aa{sv}") == 0) {
-    return read_addresses(s, v4, msg);
+
+  int is_v4 = strcmp(group, "ipv4") == 0;
+  if ((is_v4 || strcmp(group, "ipv6") == 0) &&
+      strcmp(key, "address-data") == 0 && strcmp(type, "aa{sv}") == 0) {
+    return read_addresses(saved, is_v4, msg);
   }
+
   return 0;
 }
 
-void ctui_wm_network_wg_refused(CTUI_WM_NETWORK *n, const char *what,
-                                const sd_bus_error *e) {
-  set_message(n, "%s: %s", what, e->message ? e->message : e->name);
-  ctui_wm_network_changed(n);
+void ctui_wm_network_wg_refused(CTUI_WM_NETWORK *network, const char *what,
+                                const sd_bus_error *err) {
+  set_message(network, "%s: %s", what, err->message ? err->message : err->name);
+  ctui_wm_network_changed(network);
 }
 
 /* --- the tunnels --- */
@@ -163,72 +198,82 @@ void ctui_wm_network_wg_refused(CTUI_WM_NETWORK *n, const char *what,
 /* one of the user's tunnels: a WireGuard connection that isn't NM's
  * wrapper of a device another program runs -- Mullvad's wg0-mullvad shows
  * up as one, and taking it down through NM breaks Mullvad's tunnel */
-static int is_tunnel(const CTUI_WM_NET_SAVED *s) {
-  return s->loaded && !(s->flags & CTUI_WM_WG_NOT_OURS) &&
-         strcmp(str(s->type), CTUI_WM_WG_TYPE) == 0;
+static int is_tunnel(const CTUI_WM_NET_SAVED *saved) {
+  return saved->loaded && !(saved->flags & CTUI_WM_WG_NOT_OURS) &&
+         strcmp(str(saved->type), CTUI_WM_WG_TYPE) == 0;
 }
 
 /* the tunnel key names: its uuid, else its name */
-static CTUI_WM_NET_SAVED *tunnel(CTUI_WM_NETWORK *n, const char *key) {
+static CTUI_WM_NET_SAVED *tunnel(CTUI_WM_NETWORK *network, const char *key) {
   for (int pass = 0; key && key[0] && pass < 2; pass++) {
-    for (int i = 0; i < n->saved_count; i++) {
-      CTUI_WM_NET_SAVED *s = &n->saved[i];
-      if (is_tunnel(s) && strcmp(str(pass ? s->id : s->uuid), key) == 0) {
-        return s;
+    for (int i = 0; i < network->saved_count; i++) {
+      CTUI_WM_NET_SAVED *net_saved = &network->saved[i];
+      if (is_tunnel(net_saved) &&
+          strcmp(str(pass ? net_saved->id : net_saved->uuid), key) == 0) {
+        return net_saved;
       }
     }
   }
+
   return NULL;
 }
 
-/* the active connection running s that isn't gone yet, or NULL */
-static const CTUI_WM_NET_ACTIVE *running(const CTUI_WM_NETWORK *n,
-                                         const CTUI_WM_NET_SAVED *s) {
-  for (int i = 0; i < n->active_count; i++) {
-    const CTUI_WM_NET_ACTIVE *a = &n->actives[i];
-    if (a->settings && strcmp(a->settings, s->path) == 0 && a->state >= 1 &&
-        a->state <= 3) {
-      return a;
+/* the active connection running `saved` that isn't gone yet, or NULL */
+static const CTUI_WM_NET_ACTIVE *running(const CTUI_WM_NETWORK *network,
+                                         const CTUI_WM_NET_SAVED *saved) {
+  for (int i = 0; i < network->active_count; i++) {
+    const CTUI_WM_NET_ACTIVE *active = &network->actives[i];
+    if (active->settings && strcmp(active->settings, saved->path) == 0 &&
+        active->state >= 1 && active->state <= 3) {
+      return active;
     }
   }
+
   return NULL;
 }
 
 static int by_name(const void *pa, const void *pb) {
   const CTUI_WM_NET_SAVED *a = *(const CTUI_WM_NET_SAVED *const *)pa;
   const CTUI_WM_NET_SAVED *b = *(const CTUI_WM_NET_SAVED *const *)pb;
-  int c = strcmp(str(a->id), str(b->id));
-  return c ? c : strcmp(str(a->uuid), str(b->uuid));
+  int order = strcmp(str(a->id), str(b->id));
+
+  return order ? order : strcmp(str(a->uuid), str(b->uuid));
 }
 
-void ctui_wm_network_wireguard_json(const CTUI_WM_NETWORK *n, CTUI_BUF *out) {
-  const CTUI_WM_NET_SAVED *t[CTUI_WM_WG_MAX] = {0};
+void ctui_wm_network_wireguard_json(const CTUI_WM_NETWORK *network,
+                                    CTUI_BUF *out) {
+  const CTUI_WM_NET_SAVED *tunnels[CTUI_WM_WG_MAX] = {0};
   int count = 0;
-  for (int i = 0; i < n->saved_count && count < CTUI_WM_WG_MAX; i++) {
-    if (is_tunnel(&n->saved[i])) {
-      t[count++] = &n->saved[i];
+
+  for (int i = 0; i < network->saved_count && count < CTUI_WM_WG_MAX; i++) {
+    if (is_tunnel(&network->saved[i])) {
+      tunnels[count++] = &network->saved[i];
     }
   }
-  qsort(t, (size_t)count, sizeof *t, by_name);
+
+  qsort(tunnels, (size_t)count, sizeof *tunnels, by_name);
   ctui_buf_printf(out, "{\"loaded\":%s,\"tunnels\":[",
-                  n->loaded ? "true" : "false");
+                  network->loaded ? "true" : "false");
+
   for (int i = 0; i < count; i++) {
-    const CTUI_WM_NET_ACTIVE *a = running(n, t[i]);
+    const CTUI_WM_NET_ACTIVE *active = running(network, tunnels[i]);
     static const char *const states[] = {"", "connecting", "connected",
                                          "disconnecting"};
+
     ctui_buf_add(out, i ? ",{\"name\":" : "{\"name\":", i ? 9 : 8);
-    ctui_json_quote(out, str(t[i]->id));
+    ctui_json_quote(out, str(tunnels[i]->id));
     ctui_buf_add(out, ",\"uuid\":", 8);
-    ctui_json_quote(out, str(t[i]->uuid));
-    ctui_buf_printf(
-        out, ",\"state\":\"%s\",\"endpoint\":", states[a ? a->state : 0]);
-    ctui_json_quote(out, str(t[i]->endpoint));
+    ctui_json_quote(out, str(tunnels[i]->uuid));
+    ctui_buf_printf(out, ",\"state\":\"%s\",\"endpoint\":",
+                    states[active ? active->state : 0]);
+    ctui_json_quote(out, str(tunnels[i]->endpoint));
     ctui_buf_add(out, ",\"address\":", 11);
-    ctui_json_quote(out, str(t[i]->address));
-    ctui_buf_printf(out, ",\"full\":%s}", t[i]->full ? "true" : "false");
+    ctui_json_quote(out, str(tunnels[i]->address));
+    ctui_buf_printf(out, ",\"full\":%s}", tunnels[i]->full ? "true" : "false");
   }
+
   ctui_buf_add(out, "],\"message\":", 12);
-  ctui_json_quote(out, str(n->wg_message));
+  ctui_json_quote(out, str(network->wg_message));
   ctui_buf_add(out, "}", 1);
 }
 
@@ -238,94 +283,125 @@ static int name_ok(const char *name) {
   if (!len || len > CTUI_WM_WG_NAME_MAX) {
     return 0;
   }
-  for (const char *p = name; *p; p++) {
-    if ((unsigned char)*p < 0x20 || *p == 0x7f) {
+
+  for (const char *cur = name; *cur; cur++) {
+    if ((unsigned char)*cur < 0x20 || *cur == 0x7f) {
       return 0;
     }
   }
+
   return 1;
 }
 
-static int import(CTUI_WM_NETWORK *n, const char *name, const char *conf,
+static int import(CTUI_WM_NETWORK *network, const char *name, const char *conf,
                   size_t len, const char *user) {
   if (!name_ok(name)) {
-    set_message(n, "%s%s", "a tunnel needs a name (up to 64 characters)", "");
+    set_message(network, "%s%s", "a tunnel needs a name (up to 64 characters)",
+                "");
     return -1;
   }
-  CTUI_WM_WG_CONF c = {0};
+
+  CTUI_WM_WG_CONF wg_conf = {0};
   char err[200];
-  if (!conf || ctui_wm_wgconf_parse(conf, len, &c, err, sizeof err) < 0) {
-    set_message(n, "%s: %s", name, conf ? err : "no .conf");
-    ctui_wm_wgconf_free(&c);
+
+  if (!conf || ctui_wm_wgconf_parse(conf, len, &wg_conf, err, sizeof err) < 0) {
+    set_message(network, "%s: %s", name, conf ? err : "no .conf");
+    ctui_wm_wgconf_free(&wg_conf);
     return -1;
   }
-  CTUI_WM_NET_SAVED *s = tunnel(n, name);
+
+  CTUI_WM_NET_SAVED *saved = tunnel(network, name);
   /* the same name again: that tunnel's settings replaced, its uuid kept */
-  if (s && strcmp(str(s->id), name) != 0) {
-    s = NULL;
+  if (saved && strcmp(str(saved->id), name) != 0) {
+    saved = NULL;
   }
+
   char uuid[37];
-  if (s && s->uuid && strlen(s->uuid) < sizeof uuid) {
-    snprintf(uuid, sizeof uuid, "%s", s->uuid);
-  } else {
+  if (saved && saved->uuid && strlen(saved->uuid) < sizeof uuid) {
+    snprintf(uuid, sizeof uuid, "%s", saved->uuid);
+  }
+
+  else {
     ctui_wm_wgconf_uuid(uuid);
   }
-  sd_bus_message *m =
-      s ? ctui_wm_network_method(n, s->path, CTUI_WM_NM_SAVED, "Update2")
-        : ctui_wm_network_method(n, CTUI_WM_NM_SETTINGS,
-                                 CTUI_WM_NM_NAME ".Settings", "AddConnection2");
-  if (!m) {
-    ctui_wm_wgconf_free(&c);
+
+  sd_bus_message *msg =
+      saved ? ctui_wm_network_method(network, saved->path, CTUI_WM_NM_SAVED,
+                                     "Update2")
+            : ctui_wm_network_method(network, CTUI_WM_NM_SETTINGS,
+                                     CTUI_WM_NM_NAME ".Settings",
+                                     "AddConnection2");
+  if (!msg) {
+    ctui_wm_wgconf_free(&wg_conf);
     return -1;
   }
-  int r = ctui_wm_wgconf_append(m, &c, name, uuid, user);
+
+  int rc = ctui_wm_wgconf_append(msg, &wg_conf, name, uuid, user);
   /* flags: 0x1 to disk; no arguments */
-  if (r >= 0) {
-    r = sd_bus_message_append(m, "ua{sv}", (uint32_t)1, 0);
+  if (rc >= 0) {
+    rc = sd_bus_message_append(msg, "ua{sv}", (uint32_t)1, 0);
   }
-  if (c.skipped[0]) {
-    set_message(n, "%s: not run (wg-quick only): %s", name, c.skipped);
+
+  if (wg_conf.skipped[0]) {
+    set_message(network, "%s: not run (wg-quick only): %s", name,
+                wg_conf.skipped);
   }
-  ctui_wm_wgconf_free(&c);
+
+  ctui_wm_wgconf_free(&wg_conf);
   char what[160];
-  snprintf(what, sizeof what, "%s %.100s", s ? "update" : "import", name);
-  return ctui_wm_network_send(n, m, r, what, 1);
+
+  snprintf(what, sizeof what, "%s %.100s", saved ? "update" : "import", name);
+  return ctui_wm_network_send(network, msg, rc, what, 1);
 }
 
-int ctui_wm_network_wireguard(CTUI_WM_NETWORK *n, const char *action,
+int ctui_wm_network_wireguard(CTUI_WM_NETWORK *network, const char *action,
                               const char *key, const char *conf, size_t len,
                               const char *user) {
-  if (!n->bus || !n->owner || !n->loaded) {
+  if (!network->bus || !network->owner || !network->loaded) {
     return -1;
   }
-  free(n->wg_message);
-  n->wg_message = NULL;
-  int r = -1;
+
+  free(network->wg_message);
+  network->wg_message = NULL;
+  int result = -1;
+
   if (strcmp(action, "wg-import") == 0) {
-    r = import(n, str(key), conf, len, str(user));
-    ctui_wm_network_changed(n);
-    return r;
+    result = import(network, str(key), conf, len, str(user));
+    ctui_wm_network_changed(network);
+    return result;
   }
-  CTUI_WM_NET_SAVED *s = tunnel(n, key);
-  const CTUI_WM_NET_ACTIVE *a = s ? running(n, s) : NULL;
+
+  CTUI_WM_NET_SAVED *saved = tunnel(network, key);
+  const CTUI_WM_NET_ACTIVE *active = saved ? running(network, saved) : NULL;
   char what[160];
-  snprintf(what, sizeof what, "%s %.100s", action + 3, s ? str(s->id) : "");
-  sd_bus_message *m = NULL;
-  if (!s) {
-    set_message(n, "no tunnel %s%s", str(key), "");
-  } else if (strcmp(action, "wg-up") == 0) {
-    m = ctui_wm_network_method(n, CTUI_WM_NM_PATH, CTUI_WM_NM_NAME,
-                               "ActivateConnection");
-    r = m ? sd_bus_message_append(m, "ooo", s->path, "/", "/") : -1;
-  } else if (strcmp(action, "wg-down") == 0 && a) {
-    m = ctui_wm_network_method(n, CTUI_WM_NM_PATH, CTUI_WM_NM_NAME,
-                               "DeactivateConnection");
-    r = m ? sd_bus_message_append(m, "o", a->path) : -1;
-  } else if (strcmp(action, "wg-delete") == 0) {
-    m = ctui_wm_network_method(n, s->path, CTUI_WM_NM_SAVED, "Delete");
-    r = 0;
+  snprintf(what, sizeof what, "%s %.100s", action + 3,
+           saved ? str(saved->id) : "");
+  sd_bus_message *msg = NULL;
+
+  if (!saved) {
+    set_message(network, "no tunnel %s%s", str(key), "");
   }
-  r = m ? ctui_wm_network_send(n, m, r, what, 1) : -1;
-  ctui_wm_network_changed(n);
-  return r;
+
+  else if (strcmp(action, "wg-up") == 0) {
+    msg = ctui_wm_network_method(network, CTUI_WM_NM_PATH, CTUI_WM_NM_NAME,
+                                 "ActivateConnection");
+    result =
+        msg ? sd_bus_message_append(msg, "ooo", saved->path, "/", "/") : -1;
+  }
+
+  else if (strcmp(action, "wg-down") == 0 && active) {
+    msg = ctui_wm_network_method(network, CTUI_WM_NM_PATH, CTUI_WM_NM_NAME,
+                                 "DeactivateConnection");
+    result = msg ? sd_bus_message_append(msg, "o", active->path) : -1;
+  }
+
+  else if (strcmp(action, "wg-delete") == 0) {
+    msg = ctui_wm_network_method(network, saved->path, CTUI_WM_NM_SAVED,
+                                 "Delete");
+    result = 0;
+  }
+
+  result = msg ? ctui_wm_network_send(network, msg, result, what, 1) : -1;
+  ctui_wm_network_changed(network);
+  return result;
 }

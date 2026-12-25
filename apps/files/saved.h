@@ -29,23 +29,23 @@ typedef struct {
 /* the file's path into out: 0, or -1 without a home */
 int ctui_wm_files_saved_path(char *out, size_t cap);
 
-/* path's searches into s (none when it's missing or broken: logged);
+/* path's searches into `saved` (none when it's missing or broken: logged);
  * entries without a name or query, and names seen before, left out */
-void ctui_wm_files_saved_load(CTUI_WM_FILES_SAVED *s, const char *path);
+void ctui_wm_files_saved_load(CTUI_WM_FILES_SAVED *saved, const char *path);
 
-/* s into path (its folder made): 0, or -1 with err */
-int ctui_wm_files_saved_write(const CTUI_WM_FILES_SAVED *s, const char *path,
-                              char *err, size_t cap);
+/* `saved` into path (its folder made): 0, or -1 with err */
+int ctui_wm_files_saved_write(const CTUI_WM_FILES_SAVED *saved,
+                              const char *path, char *err, size_t cap);
 
 /* name added (at the end), or the one called that changed in place: its
- * index, or -1 when s is full or a value doesn't fit. in: a folder,
+ * index, or -1 when `saved` is full or a value doesn't fit. in: a folder,
  * written as "~/..." when it's under home */
-int ctui_wm_files_saved_put(CTUI_WM_FILES_SAVED *s, const char *name,
+int ctui_wm_files_saved_put(CTUI_WM_FILES_SAVED *saved, const char *name,
                             const char *query, const char *in,
                             const char *home);
 
 /* item i taken out */
-void ctui_wm_files_saved_remove(CTUI_WM_FILES_SAVED *s, int i);
+void ctui_wm_files_saved_remove(CTUI_WM_FILES_SAVED *saved, int i);
 
 /* item's folder with "~" as home into out (cap bytes) */
 void ctui_wm_files_saved_dir(const CTUI_WM_FILES_SAVED_ITEM *item,

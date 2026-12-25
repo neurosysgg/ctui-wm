@@ -49,31 +49,31 @@ int ctui_wm_gh_tree_args(const char *repo, const char *sha, int recursive,
 int ctui_wm_gh_blob_args(const char *repo, const char *sha, char *buf,
                          size_t cap, const char **argv);
 
-/* git/trees' JSON (recursive) into t (emptied first): 0, or -1 with err
- * set. Cut (t->truncated): the directories the last entry sent is in are
+/* git/trees' JSON (recursive) into `gh_tree` (emptied first): 0, or -1 with err
+ * set. Cut (gh_tree->truncated): the directories the last entry sent is in are
  * unread. */
-int ctui_wm_gh_tree_parse(const char *json, CTUI_WM_GH_TREE *t, char *err,
+int ctui_wm_gh_tree_parse(const char *json, CTUI_WM_GH_TREE *gh_tree, char *err,
                           size_t cap);
-/* one level's listing (not recursive) of directory dir ("" = the top)
- * merged into t: what t hasn't got is added (its directories unread), dir
- * is read. Entries move: indices from before mean nothing after. 0, or -1
- * with err set (t as it was). */
-int ctui_wm_gh_tree_merge(CTUI_WM_GH_TREE *t, const char *json, const char *dir,
-                          char *err, size_t cap);
-void ctui_wm_gh_tree_free(CTUI_WM_GH_TREE *t);
+/* one level's listing (not recursive) of directory dir ("" = the top) merged
+ * into `gh_tree`: what `gh_tree` hasn't got is added (its directories
+ * unread), dir is read. Entries move: indices from before mean nothing after.
+ * 0, or -1 with err set (`gh_tree` as it was). */
+int ctui_wm_gh_tree_merge(CTUI_WM_GH_TREE *gh_tree, const char *json,
+                          const char *dir, char *err, size_t cap);
+void ctui_wm_gh_tree_free(CTUI_WM_GH_TREE *tree);
 
 /* path's entry (a trailing '/' allowed, "" = none), -1 if there's none */
-int ctui_wm_gh_tree_find(const CTUI_WM_GH_TREE *t, const char *path);
-/* the rows shown into rows (t->count of room): without a filter the tree,
+int ctui_wm_gh_tree_find(const CTUI_WM_GH_TREE *tree, const char *path);
+/* the rows shown into rows (tree->count of room): without a filter the tree,
  * a closed directory's entries left out; with one (words, any case, all in
  * the path) every file whose path matches. Their number. */
-int ctui_wm_gh_tree_rows(const CTUI_WM_GH_TREE *t, const char *filter,
+int ctui_wm_gh_tree_rows(const CTUI_WM_GH_TREE *tree, const char *filter,
                          int *rows);
 /* the directories above entry i opened */
-void ctui_wm_gh_tree_reveal(CTUI_WM_GH_TREE *t, int i);
+void ctui_wm_gh_tree_reveal(CTUI_WM_GH_TREE *tree, int i);
 /* the repo's front page as GitHub picks it (.github/, the top, docs/: a
  * README, markdown first), else index.md or docs/index.md; -1 = none */
-int ctui_wm_gh_tree_front(const CTUI_WM_GH_TREE *t);
+int ctui_wm_gh_tree_front(const CTUI_WM_GH_TREE *tree);
 
 /* a link met in file from (a path in repo) resolved: 1 if it points into
  * the repo -- out its path ("" = the top), relative, root-relative

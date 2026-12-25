@@ -9,8 +9,8 @@
 
 #include <sys/stat.h>
 
-static int meta_init(const CTUI_WM_CONFIG *cfg) {
-  (void)cfg;
+static int meta_init(const CTUI_WM_CONFIG *config) {
+  (void)config;
   return 0;
 }
 
@@ -22,11 +22,14 @@ static void meta_bind(const CTUI_WM_PLUGIN *const *used) {
 
 static int meta_read(int fd, const char *name, const char *mime, int flags,
                      CTUI_WM_META_REC **out, char *err, size_t err_cap) {
-  struct stat st;
-  META_SRC s = {fd, NULL, fstat(fd, &st) == 0 ? (long long)st.st_size : 0};
-  META_REC *r = NULL;
-  int rc = ctui_wm_meta_read_src(&s, name, mime, flags, &r, err, err_cap);
-  *out = r ? &r->pub : NULL;
+  struct stat file_info;
+  META_SRC source = {
+      fd, NULL, fstat(fd, &file_info) == 0 ? (long long)file_info.st_size : 0};
+  META_REC *record = NULL;
+  int rc =
+      ctui_wm_meta_read_src(&source, name, mime, flags, &record, err, err_cap);
+
+  *out = record ? &record->pub : NULL;
   return rc;
 }
 

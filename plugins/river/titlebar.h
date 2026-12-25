@@ -61,9 +61,9 @@ typedef struct {
 void ctui_wm_rwm_titlebar_light(const CTUI_WM_RWM_TITLEBAR *bar, int i,
                                 CTUI_WM_RWM_LIGHT *out);
 
-/* fills row 0 of s (s->cols wide), the lights' cells blank; with a look,
- * only the title, from column 0, in the caption's colours */
-void ctui_wm_rwm_titlebar_render(CTUI_SCREEN *s,
+/* fills row 0 of `screen` (screen->cols wide), the lights' cells blank; with
+ * a look, only the title, from column 0, in the caption's colours */
+void ctui_wm_rwm_titlebar_render(CTUI_SCREEN *screen,
                                  const CTUI_WM_RWM_TITLEBAR *bar);
 
 #endif

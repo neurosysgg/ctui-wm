@@ -24,44 +24,53 @@ static char g_root[64];
 static void mkdirs(const char *rel) {
   char path[512];
   snprintf(path, sizeof path, "%s/%s", g_root, rel);
-  for (char *p = path + strlen(g_root) + 1; *p; p++) {
-    if (*p == '/') {
-      *p = '\0';
+
+  for (char *cur = path + strlen(g_root) + 1; *cur; cur++) {
+    if (*cur == '/') {
+      *cur = '\0';
       mkdir(path, 0700);
-      *p = '/';
+      *cur = '/';
     }
   }
+
   mkdir(path, 0700);
 }
 
 /* writes text into root/rel, making its directories */
 static void put(const char *rel, const char *text) {
-  char dir[512], path[512];
+  char dir[512];
+  char path[512];
   snprintf(dir, sizeof dir, "%s", rel);
   char *slash = strrchr(dir, '/');
+
   if (slash) {
     *slash = '\0';
     mkdirs(dir);
   }
+
   snprintf(path, sizeof path, "%s/%s", g_root, rel);
-  FILE *f = fopen(path, "w");
-  if (f) {
-    fputs(text, f);
-    fclose(f);
+  FILE *file = fopen(path, "w");
+
+  if (file) {
+    fputs(text, file);
+    fclose(file);
   }
 }
 
 /* whether theme's lookup of name at size ends in root/want */
 static int finds(const char *theme, const char *name, int size,
                  const char *want) {
-  char out[1024], full[512];
+  char out[1024];
+  char full[512];
   snprintf(full, sizeof full, "%s/%s", g_root, want);
   int rc = ctui_wm_icontheme_find(theme, name, size, out, sizeof out);
+
   if (rc != 0 || strcmp(out, full) != 0) {
     fprintf(stderr, "  %s/%s@%d: got %s, want %s\n", theme ? theme : "-", name,
             size, rc == 0 ? out : "(nothing)", full);
     return 0;
   }
+
   return 1;
 }
 
@@ -135,6 +144,7 @@ static void test_find(void) {
   CTUI_TEST_ASSERT(finds("t", "loose", 48, "data/icons/loose.png"),
                    "unthemed: straight from a base dir");
   char out[512];
+
   CTUI_TEST_ASSERT(ctui_wm_icontheme_find("t", "absent", 48, out, sizeof out) ==
                        -1,
                    "not anywhere: -1");
@@ -168,44 +178,52 @@ static void test_default(void) {
 
 /* icons.c's lookup child now resolves names itself: a PNG comes back as
  * it is (SVGs would need rsvg-convert: not tested here) */
-static void on_changed(CTUI_WM_ICONS *ic, void *userdata) {
-  (void)ic;
+static void on_changed(CTUI_WM_ICONS *icons, void *userdata) {
+  (void)icons;
   (*(int *)userdata)++;
 }
 
 static void test_icons_child(void) {
   char cache[128];
   snprintf(cache, sizeof cache, "%s/cache", g_root);
-  CTUI_WM_ICONS ic;
-  ctui_wm_icons_init(&ic, cache);
+  CTUI_WM_ICONS icons;
+  ctui_wm_icons_init(&icons, cache);
+
   int changed = 0;
-  ic.changed = on_changed;
-  ic.userdata = &changed;
-  CTUI_TEST_ASSERT(ctui_wm_icons_name(&ic, "sized", NULL) == NULL,
+  icons.changed = on_changed;
+  icons.userdata = &changed;
+  CTUI_TEST_ASSERT(ctui_wm_icons_name(&icons, "sized", NULL) == NULL,
                    "a lookup starts: pending");
+
   for (int i = 0; i < 200 && !changed; i++) {
-    struct pollfd p[1];
-    int n = ctui_wm_icons_prepare(&ic, p, 1);
-    poll(p, (nfds_t)n, 20);
-    ctui_wm_icons_dispatch(&ic, p, n);
+    struct pollfd polls[1];
+    int count = ctui_wm_icons_prepare(&icons, polls, 1);
+
+    poll(polls, (nfds_t)count, 20);
+    ctui_wm_icons_dispatch(&icons, polls, count);
+
     while (waitpid(-1, NULL, WNOHANG) > 0) {
     }
   }
-  const char *got = ctui_wm_icons_name(&ic, "sized", NULL);
+
+  const char *got = ctui_wm_icons_name(&icons, "sized", NULL);
   /* 64 px wanted: 48 is closer than 16 */
   char want[512];
+
   snprintf(want, sizeof want, "%s/data/icons/t/apps/48/sized.png", g_root);
   CTUI_TEST_ASSERT(changed == 1 && got && strcmp(got, want) == 0,
                    "... and finds the theme's PNG, in the child");
-  ctui_wm_icons_free(&ic);
+  ctui_wm_icons_free(&icons);
 }
 
 int main(void) {
   ctui_log_init(E_ALL);
   snprintf(g_root, sizeof g_root, "/tmp/ctui-wm-icontheme.XXXXXX");
+
   if (!mkdtemp(g_root)) {
     return 1;
   }
+
   char path[512];
   setenv("HOME", g_root, 1);
   snprintf(path, sizeof path, "%s/data", g_root);
@@ -218,8 +236,10 @@ int main(void) {
   test_default();
   test_icons_child();
   char cmd[128];
+
   snprintf(cmd, sizeof cmd, "rm -rf %s", g_root);
   (void)!system(cmd);
   ctui_log_shutdown();
+
   return ctui_test_summary();
 }

@@ -90,7 +90,7 @@ typedef struct {
 } PHOTO_TOOLDEF;
 
 /* a tool's option by key (the default when it has none) */
-double ctui_wm_photo_opt(PHOTO_UI *ui, PHOTO_TOOL t, const char *key,
+double ctui_wm_photo_opt(PHOTO_UI *ui, PHOTO_TOOL tool, const char *key,
                          double def);
 void ctui_wm_photo_tools_init(PHOTO_UI *ui);
 
@@ -108,7 +108,7 @@ typedef struct {
 void ctui_wm_photo_layout(PHOTO_UI *ui, int rows, int cols);
 /* the box's pixels */
 int ctui_wm_photo_px(PHOTO_UI *ui, int cells, int across);
-int ctui_wm_photo_in(PHOTO_UI *ui, const PHOTO_BOX *b, int px, int py);
+int ctui_wm_photo_in(PHOTO_UI *ui, const PHOTO_BOX *box, int px, int py);
 
 /* --- chrome.c --- */
 void ctui_wm_photo_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
@@ -116,25 +116,26 @@ void ctui_wm_photo_gfx(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_photo_images_free(PHOTO_UI *ui);
 /* text at a cell in a role's colour (on the image under it) */
 void ctui_wm_photo_text(PHOTO_UI *ui, CTUI_COMPOSITOR *comp, int row, int col,
-                        const char *s, int max_cols, int role, int attr);
+                        const char *text, int max_cols, int role, int attr);
 /* the cells of b emptied (a popup over other text) */
 void ctui_wm_photo_blank(PHOTO_UI *ui, CTUI_COMPOSITOR *comp,
-                         const PHOTO_BOX *b);
+                         const PHOTO_BOX *box);
 /* a role's colour */
 const unsigned char *ctui_wm_photo_role(PHOTO_UI *ui, int role);
 /* the chrome canvas while it's painted (NULL otherwise) */
 /* a look control painted into the chrome at px (x, y, w, h) */
-void ctui_wm_photo_ctl(PHOTO_UI *ui, const CTUI_LOOK_CONTROL *c, int x, int y,
-                       int w, int h);
+void ctui_wm_photo_ctl(PHOTO_UI *ui, const CTUI_LOOK_CONTROL *control, int x,
+                       int y, int w, int h);
 /* a 95 window's title bar over box b's first row (active: the accent) */
-void ctui_wm_photo_titlebar(PHOTO_UI *ui, const PHOTO_BOX *b, int active);
+void ctui_wm_photo_titlebar(PHOTO_UI *ui, const PHOTO_BOX *box, int active);
 /* a raised (or sunken) bevelled box over b, filled with the face */
-void ctui_wm_photo_panel(PHOTO_UI *ui, const PHOTO_BOX *b, int sunken);
+void ctui_wm_photo_panel(PHOTO_UI *ui, const PHOTO_BOX *box, int sunken);
 /* the menu bar's drop-downs (over everything but dialogs) */
 void ctui_wm_photo_menus_paint(PHOTO_UI *ui);
 void ctui_wm_photo_menus_text(PHOTO_UI *ui, CTUI_COMPOSITOR *comp);
 /* the options bar's row i: its column and widths (0: it doesn't fit) */
-int ctui_wm_photo_options_row(PHOTO_UI *ui, int i, int *col, PHOTO_ROWFMT *f);
+int ctui_wm_photo_options_row(PHOTO_UI *ui, int i, int *col,
+                              PHOTO_ROWFMT *format);
 /* tool i's button (cells) */
 PHOTO_BOX ctui_wm_photo_tool_box(PHOTO_UI *ui, int i);
 /* the swatches' part under px: 0 fg, 1 bg, 2 swap, 3 default, -1 none */
@@ -146,11 +147,11 @@ int ctui_wm_photo_nav_at(PHOTO_UI *ui, int px, int py);
 /* the Color palette's R, G, B rows over the foreground */
 void ctui_wm_photo_rgb_sync(PHOTO_UI *ui);
 int ctui_wm_photo_rgb_row(PHOTO_UI *ui, int i, int *row, int *col,
-                          PHOTO_ROWFMT *f);
+                          PHOTO_ROWFMT *format);
 /* the History palette's first shown state; how many rows show */
 int ctui_wm_photo_history_rows(PHOTO_UI *ui, int *first);
 /* where level k's list is (cells); 0 when not shown */
-int ctui_wm_photo_menu_box(PHOTO_UI *ui, int k, PHOTO_BOX *b);
+int ctui_wm_photo_menu_box(PHOTO_UI *ui, int level, PHOTO_BOX *box);
 /* a title's column on the bar and its width */
 int ctui_wm_photo_title_col(int i, int *w);
 
@@ -159,12 +160,13 @@ int ctui_wm_photo_title_col(int i, int *w);
 void ctui_wm_photo_canvas_paint(PHOTO_UI *ui, unsigned char *px, int w, int h);
 /* the view's size from the canvas box, refit if it was fitted */
 void ctui_wm_photo_canvas_resize(PHOTO_UI *ui);
-/* the picture changed in r (w 0: all of it): the pyramid updated */
-void ctui_wm_photo_changed(PHOTO_UI *ui, CTUI_WM_PHOTO_RECT r);
+/* the picture changed in `rect` (w 0: all of it): the pyramid updated */
+void ctui_wm_photo_changed(PHOTO_UI *ui, CTUI_WM_PHOTO_RECT rect);
 /* a new picture (opened, cropped, resized): pyramid, view fitted */
 void ctui_wm_photo_reset_view(PHOTO_UI *ui);
 /* the picture point under the screen pixel (px, py of the window) */
-void ctui_wm_photo_to_pic(PHOTO_UI *ui, int px, int py, double *ix, double *iy);
+void ctui_wm_photo_to_pic(PHOTO_UI *ui, int px, int py, double *image_x,
+                          double *image_y);
 
 /* the overlay a tool draws over the view while dragging */
 typedef enum {
@@ -176,25 +178,25 @@ typedef enum {
 } PHOTO_OVER;
 
 /* --- rows.c: a parameter's row --- */
-/* p painted / its text over cells at row, col (fmt's widths) */
-void ctui_wm_photo_row_paint(PHOTO_UI *ui, const CTUI_WM_PHOTO_PARAM *p,
-                             int row, int col, const PHOTO_ROWFMT *f,
+/* `param` painted / its text over cells at row, col (fmt's widths) */
+void ctui_wm_photo_row_paint(PHOTO_UI *ui, const CTUI_WM_PHOTO_PARAM *param,
+                             int row, int col, const PHOTO_ROWFMT *format,
                              int focused);
 void ctui_wm_photo_row_text(PHOTO_UI *ui, CTUI_COMPOSITOR *comp,
-                            const CTUI_WM_PHOTO_PARAM *p, int row, int col,
-                            const PHOTO_ROWFMT *f, int focused,
+                            const CTUI_WM_PHOTO_PARAM *param, int row, int col,
+                            const PHOTO_ROWFMT *format, int focused,
                             const char *editing);
 /* a press / drag at pixel px over the row: the value changed (1) or not;
  * *part: 0 label, 1 slider, 2 value */
-int ctui_wm_photo_row_mouse(PHOTO_UI *ui, CTUI_WM_PHOTO_PARAM *p, int row,
-                            int col, const PHOTO_ROWFMT *f, int px, int press,
-                            int *part);
+int ctui_wm_photo_row_mouse(PHOTO_UI *ui, CTUI_WM_PHOTO_PARAM *param, int row,
+                            int col, const PHOTO_ROWFMT *format, int px,
+                            int press, int *part);
 /* the row's cells */
-int ctui_wm_photo_row_cols(const PHOTO_ROWFMT *f);
+int ctui_wm_photo_row_cols(const PHOTO_ROWFMT *format);
 /* a key on a focused row: left / right step it (shift: 10 steps), space
  * flips a check: 1 when it changed */
-int ctui_wm_photo_row_key(CTUI_WM_PHOTO_PARAM *p,
-                          const CTUI_KEYPRESS_EVENT_DATA *kp);
+int ctui_wm_photo_row_key(CTUI_WM_PHOTO_PARAM *param,
+                          const CTUI_KEYPRESS_EVENT_DATA *keypress);
 
 /* --- dialogs.c --- */
 /* what a dialog is for */
@@ -212,7 +214,7 @@ typedef enum {
 } PHOTO_DLG_KIND;
 
 int ctui_wm_photo_dlg_open(PHOTO_UI *ui); /* a dialog is up */
-void ctui_wm_photo_dlg_item(PHOTO_UI *ui, CTUI_WM_PHOTO_ITEM *it);
+void ctui_wm_photo_dlg_item(PHOTO_UI *ui, CTUI_WM_PHOTO_ITEM *photo_item);
 void ctui_wm_photo_dlg_kind(PHOTO_UI *ui, PHOTO_DLG_KIND kind, int arg);
 /* a message box: title, text, up to 3 buttons ("OK" when none); on picks
  * calls done(button index, -1 for Esc) */
@@ -222,37 +224,39 @@ void ctui_wm_photo_dlg_message(PHOTO_UI *ui, const char *title,
                                void (*done)(PHOTO_UI *ui, int button));
 void ctui_wm_photo_dlg_paint(PHOTO_UI *ui);
 void ctui_wm_photo_dlg_text(PHOTO_UI *ui, CTUI_COMPOSITOR *comp);
-int ctui_wm_photo_dlg_key(PHOTO_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp);
-int ctui_wm_photo_dlg_mouse(PHOTO_UI *ui, const CTUI_MOUSE_EVENT_DATA *m,
+int ctui_wm_photo_dlg_key(PHOTO_UI *ui,
+                          const CTUI_KEYPRESS_EVENT_DATA *keypress);
+int ctui_wm_photo_dlg_mouse(PHOTO_UI *ui, const CTUI_MOUSE_EVENT_DATA *mouse,
                             int px, int py);
 /* an adjustment's preview: the view's pixels adjusted (NULL: none) */
 /* what the finished dialogs do (input.c) */
 void ctui_wm_photo_fill(PHOTO_UI *ui, const char *label,
                         const unsigned char rgb[3], double opacity);
-void ctui_wm_photo_crop_to(PHOTO_UI *ui, CTUI_WM_PHOTO_RECT r,
+void ctui_wm_photo_crop_to(PHOTO_UI *ui, CTUI_WM_PHOTO_RECT rect,
                            const char *label);
 void ctui_wm_photo_save_jpeg(PHOTO_UI *ui, int quality);
 
 /* --- curves.c: Curves' graph --- */
 void ctui_wm_photo_curves_reset(PHOTO_UI *ui);
 /* every channel's points as the adjustment's JSON, into b */
-void ctui_wm_photo_curves_json(PHOTO_UI *ui, CTUI_BUF *b);
-/* the graph over box b (cells), channel c (0 RGB, 1-3 red, green, blue) */
-void ctui_wm_photo_curves_paint(PHOTO_UI *ui, const PHOTO_BOX *b, int c);
+void ctui_wm_photo_curves_json(PHOTO_UI *ui, CTUI_BUF *buf);
+/* the graph over box b (cells), `channel` (0 RGB, 1-3 red, green, blue) */
+void ctui_wm_photo_curves_paint(PHOTO_UI *ui, const PHOTO_BOX *box,
+                                int channel);
 /* a press (or a drag after one) at window pixel mx, my */
-void ctui_wm_photo_curves_mouse(PHOTO_UI *ui, const PHOTO_BOX *b, int c, int mx,
-                                int my, int press);
+void ctui_wm_photo_curves_mouse(PHOTO_UI *ui, const PHOTO_BOX *box, int channel,
+                                int mx, int my, int press);
 
 /* --- image.c: what the dialogs ask for, from their rows --- */
 /* New: w, h, contents (white / background / transparent) */
-void ctui_wm_photo_image_new(PHOTO_UI *ui, const CTUI_WM_PHOTO_PARAM *P);
+void ctui_wm_photo_image_new(PHOTO_UI *ui, const CTUI_WM_PHOTO_PARAM *param);
 /* Image Size: w, h; Canvas Size: w, h, anchor */
-void ctui_wm_photo_image_size(PHOTO_UI *ui, const CTUI_WM_PHOTO_PARAM *P);
-void ctui_wm_photo_canvas_size(PHOTO_UI *ui, const CTUI_WM_PHOTO_PARAM *P);
+void ctui_wm_photo_image_size(PHOTO_UI *ui, const CTUI_WM_PHOTO_PARAM *param);
+void ctui_wm_photo_canvas_size(PHOTO_UI *ui, const CTUI_WM_PHOTO_PARAM *param);
 /* Select > Modify: 0 border, 1 smooth, 2 expand, 3 contract, 4 feather */
-void ctui_wm_photo_modify(PHOTO_UI *ui, int how, double r);
+void ctui_wm_photo_modify(PHOTO_UI *ui, int how, double radius);
 /* Edit > Fill: use, opacity */
-void ctui_wm_photo_fill_use(PHOTO_UI *ui, const CTUI_WM_PHOTO_PARAM *P);
+void ctui_wm_photo_fill_use(PHOTO_UI *ui, const CTUI_WM_PHOTO_PARAM *param);
 
 /* --- raw.c: Camera Raw --- */
 /* opens it over a file's bytes (a RAW being opened: OK makes the
@@ -264,19 +268,20 @@ int ctui_wm_photo_raw_open(PHOTO_UI *ui);
 void ctui_wm_photo_raw_paint(PHOTO_UI *ui);
 void ctui_wm_photo_raw_text(PHOTO_UI *ui, CTUI_COMPOSITOR *comp);
 /* the preview's place (cells) and image, for the picture's image */
-int ctui_wm_photo_raw_preview(PHOTO_UI *ui, PHOTO_BOX *b);
+int ctui_wm_photo_raw_preview(PHOTO_UI *ui, PHOTO_BOX *box);
 void ctui_wm_photo_raw_pic(PHOTO_UI *ui, unsigned char *px, int w, int h);
-int ctui_wm_photo_raw_key(PHOTO_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp);
-int ctui_wm_photo_raw_mouse(PHOTO_UI *ui, const CTUI_MOUSE_EVENT_DATA *m,
+int ctui_wm_photo_raw_key(PHOTO_UI *ui,
+                          const CTUI_KEYPRESS_EVENT_DATA *keypress);
+int ctui_wm_photo_raw_mouse(PHOTO_UI *ui, const CTUI_MOUSE_EVENT_DATA *mouse,
                             int px, int py);
 void ctui_wm_photo_raw_done(void *result); /* a render the worker made */
 
 /* --- input.c --- */
-int ctui_wm_photo_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev);
-int ctui_wm_photo_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev);
+int ctui_wm_photo_on_key(CTUI_WIDGET *self, CTUI_EVENT *event);
+int ctui_wm_photo_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *event);
 /* a menu's (or a key's) action */
 void ctui_wm_photo_act(PHOTO_UI *ui, int act, int arg);
-int ctui_wm_photo_tick(CTUI_WIDGET *self, CTUI_EVENT *ev);
+int ctui_wm_photo_tick(CTUI_WIDGET *self, CTUI_EVENT *event);
 
 /* --- main.c: the document's life --- */
 int ctui_wm_photo_open(PHOTO_UI *ui, const char *path);
@@ -303,7 +308,7 @@ void ctui_wm_photo_path_add(PHOTO_UI *ui, double x, double y);
 void ctui_wm_photo_select_with(PHOTO_UI *ui, const char *label,
                                unsigned char *mask,
                                CTUI_WM_PHOTO_SEL_MODE mode);
-void ctui_wm_photo_set_tool(PHOTO_UI *ui, PHOTO_TOOL t);
+void ctui_wm_photo_set_tool(PHOTO_UI *ui, PHOTO_TOOL photo_tool);
 void ctui_wm_photo_zoom_to(PHOTO_UI *ui, double z, double sx, double sy);
 void ctui_wm_photo_zoom_step(PHOTO_UI *ui, int dir);
 

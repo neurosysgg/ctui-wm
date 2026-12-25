@@ -25,34 +25,40 @@
 #define INDEX_MAX (2LL << 30)
 
 static long long now_ms(void) {
-  struct timespec ts;
-  clock_gettime(CLOCK_MONOTONIC, &ts);
-  return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+  struct timespec now;
+  clock_gettime(CLOCK_MONOTONIC, &now);
+  return (long long)now.tv_sec * 1000 + now.tv_nsec / 1000000;
 }
 
 int ctui_wm_files_index_path(char *out, size_t cap) {
-  const char *xdg = getenv("XDG_CACHE_HOME"), *home = getenv("HOME");
-  int n = xdg && *xdg ? snprintf(out, cap, "%s/ctui-files/index.json", xdg)
-          : home && *home
-              ? snprintf(out, cap, "%s/.cache/ctui-files/index.json", home)
-              : -1;
-  return n > 0 && (size_t)n < cap ? 0 : -1;
+  const char *xdg = getenv("XDG_CACHE_HOME");
+  const char *home = getenv("HOME");
+  int written =
+      xdg && *xdg ? snprintf(out, cap, "%s/ctui-files/index.json", xdg)
+      : home && *home
+          ? snprintf(out, cap, "%s/.cache/ctui-files/index.json", home)
+          : -1;
+
+  return written > 0 && (size_t)written < cap ? 0 : -1;
 }
 
-static int grow(void *pp, int *cap, int need, size_t size) {
+static int grow(void *array_at, int *cap, int need, size_t size) {
   if (need <= *cap) {
     return 0;
   }
-  int c = *cap ? *cap : 256;
-  while (c < need) {
-    c *= 2;
+
+  int new_cap = *cap ? *cap : 256;
+  while (new_cap < need) {
+    new_cap *= 2;
   }
-  void *g = realloc(*(void **)pp, (size_t)c * size);
-  if (!g) {
+
+  void *glyphs = realloc(*(void **)array_at, (size_t)new_cap * size);
+  if (!glyphs) {
     return -1;
   }
-  *(void **)pp = g;
-  *cap = c;
+
+  *(void **)array_at = glyphs;
+  *cap = new_cap;
   return 0;
 }
 
@@ -91,148 +97,177 @@ struct CTUI_WM_FILES_INDEX {
 
 CTUI_WM_FILES_INDEX *ctui_wm_files_index_open(const char *path, char *err,
                                               size_t cap) {
-  char def[PATH_MAX];
+  char default_path[PATH_MAX];
   if (!path) {
-    if (ctui_wm_files_index_path(def, sizeof def) != 0) {
+    if (ctui_wm_files_index_path(default_path, sizeof default_path) != 0) {
       snprintf(err, cap, "no $XDG_CACHE_HOME or $HOME");
       return NULL;
     }
-    path = def;
+
+    path = default_path;
   }
+
   int fd = open(path, O_RDONLY | O_CLOEXEC);
-  struct stat st;
-  if (fd < 0 || fstat(fd, &st) != 0) {
+  struct stat file_info;
+
+  if (fd < 0 || fstat(fd, &file_info) != 0) {
     snprintf(err, cap, "%s: %s", path, strerror(errno));
     if (fd >= 0) {
       close(fd);
     }
+
     return NULL;
   }
-  if (st.st_size < 2 || st.st_size > INDEX_MAX) {
+
+  if (file_info.st_size < 2 || file_info.st_size > INDEX_MAX) {
     snprintf(err, cap, "%s: not an index", path);
     close(fd);
     return NULL;
   }
+
   const char *map =
-      mmap(NULL, (size_t)st.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
+      mmap(NULL, (size_t)file_info.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
   close(fd);
+
   if (map == MAP_FAILED) {
     snprintf(err, cap, "%s: %s", path, strerror(errno));
     return NULL;
   }
-  CTUI_WM_FILES_INDEX *ix = calloc(1, sizeof *ix);
-  if (!ix) {
-    munmap((void *)map, (size_t)st.st_size);
+
+  CTUI_WM_FILES_INDEX *index = calloc(1, sizeof *index);
+  if (!index) {
+    munmap((void *)map, (size_t)file_info.st_size);
     snprintf(err, cap, "out of memory");
     return NULL;
   }
-  ix->map = map;
-  ix->len = (size_t)st.st_size;
-  snprintf(ix->path, sizeof ix->path, "%s", path);
-  ix->info.bytes = (long long)st.st_size;
+
+  index->map = map;
+  index->len = (size_t)file_info.st_size;
+  snprintf(index->path, sizeof index->path, "%s", path);
+  index->info.bytes = (long long)file_info.st_size;
   /* the header: the first line, its object left open (the sections
    * follow it), closed here to be parsed */
-  const char *nl = memchr(map, '\n', ix->len);
+  const char *newline = memchr(map, '\n', index->len);
   char *head = NULL;
-  CTUI_JSON *j = NULL;
-  if (nl && (size_t)(nl - map) < (1u << 20)) {
-    size_t n = (size_t)(nl - map);
-    head = malloc(n + 2);
+  CTUI_JSON *json = NULL;
+
+  if (newline && (size_t)(newline - map) < (1u << 20)) {
+    size_t size = (size_t)(newline - map);
+    head = malloc(size + 2);
+
     if (head) {
-      memcpy(head, map, n);
-      head[n] = '}';
-      head[n + 1] = '\0';
+      memcpy(head, map, size);
+      head[size] = '}';
+      head[size + 1] = '\0';
       char jerr[64];
-      j = ctui_json_parse(head, jerr, sizeof jerr);
+
+      json = ctui_json_parse(head, jerr, sizeof jerr);
     }
   }
+
   free(head);
-  const CTUI_JSON *at = ctui_json_get(j, "at");
-  const CTUI_JSON *count = ctui_json_get(j, "count");
-  const CTUI_JSON *meta = ctui_json_get(j, "meta");
-  int ok = j &&
-           ctui_json_llong(ctui_json_get(j, CTUI_WM_FILES_IX_MAGIC), 0) == 1 &&
-           at && at->type == CTUI_JSON_OBJECT && count;
+  const CTUI_JSON *at = ctui_json_get(json, "at");
+  const CTUI_JSON *count = ctui_json_get(json, "count");
+  const CTUI_JSON *meta = ctui_json_get(json, "meta");
+  int ok =
+      json &&
+      ctui_json_llong(ctui_json_get(json, CTUI_WM_FILES_IX_MAGIC), 0) == 1 &&
+      at && at->type == CTUI_JSON_OBJECT && count;
+
   if (ok) {
-    ix->info.built = ctui_json_llong(ctui_json_get(j, "built"), 0);
-    long long d = ctui_json_llong(ctui_json_get(count, "dirs"), -1);
-    long long f = ctui_json_llong(ctui_json_get(count, "files"), -1);
-    ok = d >= 0 && f >= 0 && d <= INT_MAX && f <= INT_MAX &&
-         (size_t)f <= ix->len;
-    ix->info.dirs = (int)d;
-    ix->info.files = (int)f;
-    ix->info.meta_version =
+    index->info.built = ctui_json_llong(ctui_json_get(json, "built"), 0);
+    long long number = ctui_json_llong(ctui_json_get(count, "dirs"), -1);
+    long long file_count = ctui_json_llong(ctui_json_get(count, "files"), -1);
+
+    ok = number >= 0 && file_count >= 0 && number <= INT_MAX &&
+         file_count <= INT_MAX && (size_t)file_count <= index->len;
+    index->info.dirs = (int)number;
+    index->info.files = (int)file_count;
+    index->info.meta_version =
         (int)ctui_json_llong(ctui_json_get(meta, "version"), 0);
-    ix->info.meta_fields =
+    index->info.meta_fields =
         (int)ctui_json_llong(ctui_json_get(meta, "fields"), 0);
   }
+
   if (ok) {
-    ix->sec = calloc((size_t)at->count + 1, sizeof *ix->sec);
-    ok = ix->sec != NULL;
+    index->sec = calloc((size_t)at->count + 1, sizeof *index->sec);
+    ok = index->sec != NULL;
   }
+
   for (int i = 0; ok && i < at->count; i++) {
-    const CTUI_JSON *v = &at->items[i];
-    int pair = v->type == CTUI_JSON_ARRAY && v->count == 2;
-    long long off = pair ? ctui_json_llong(&v->items[0], -1) : -1;
-    long long len = pair ? ctui_json_llong(&v->items[1], -1) : -1;
-    if (off < (long long)(nl - map) || len < 0 ||
-        (unsigned long long)off + (unsigned long long)len > ix->len) {
+    const CTUI_JSON *value = &at->items[i];
+    int pair = value->type == CTUI_JSON_ARRAY && value->count == 2;
+    long long off = pair ? ctui_json_llong(&value->items[0], -1) : -1;
+    long long len = pair ? ctui_json_llong(&value->items[1], -1) : -1;
+
+    if (off < (long long)(newline - map) || len < 0 ||
+        (unsigned long long)off + (unsigned long long)len > index->len) {
       ok = 0;
       break;
     }
-    SECTION *s = &ix->sec[ix->nsec];
-    s->name = strdup(at->keys[i]);
-    s->off = (size_t)off;
-    s->len = (size_t)len;
-    ok = s->name != NULL;
-    ix->nsec += ok;
+
+    SECTION *section = &index->sec[index->nsec];
+    section->name = strdup(at->keys[i]);
+    section->off = (size_t)off;
+    section->len = (size_t)len;
+    ok = section->name != NULL;
+    index->nsec += ok;
   }
-  ctui_json_free(j);
+
+  ctui_json_free(json);
   /* written whole: the object's closing brace after the last section (a
    * file cut short could hold every section yet) */
   size_t last = 0;
-  for (int i = 0; ix->sec && i < ix->nsec; i++) {
-    size_t e = ix->sec[i].off + ix->sec[i].len;
-    last = e > last ? e : last;
+
+  for (int i = 0; index->sec && i < index->nsec; i++) {
+    size_t end = index->sec[i].off + index->sec[i].len;
+    last = end > last ? end : last;
   }
-  IXJ tail = {map + last, map + ix->len};
+
+  IXJ tail = {map + last, map + index->len};
   ok = ok && ixj_expect(&tail, '}') && ixj_at_end(&tail);
-  if (!ok || !ctui_wm_files_index_section(ix, "dirs", NULL) ||
-      !ctui_wm_files_index_section(ix, "files", NULL)) {
+
+  if (!ok || !ctui_wm_files_index_section(index, "dirs", NULL) ||
+      !ctui_wm_files_index_section(index, "files", NULL)) {
     snprintf(err, cap, "%s: not an index of this version", path);
-    ctui_wm_files_index_close(ix);
+    ctui_wm_files_index_close(index);
     return NULL;
   }
-  return ix;
+
+  return index;
 }
 
-static void section_free(SECTION *s) {
-  free(s->name);
-  free(s->dense);
-  free(s->ids);
-  free(s->num);
-  free(s->str);
-  free(s->strbuf);
+static void section_free(SECTION *section) {
+  free(section->name);
+  free(section->dense);
+  free(section->ids);
+  free(section->num);
+  free(section->str);
+  free(section->strbuf);
 }
 
-void ctui_wm_files_index_close(CTUI_WM_FILES_INDEX *ix) {
-  if (!ix) {
+void ctui_wm_files_index_close(CTUI_WM_FILES_INDEX *index) {
+  if (!index) {
     return;
   }
-  for (int i = 0; ix->sec && i < ix->nsec; i++) {
-    section_free(&ix->sec[i]);
+
+  for (int i = 0; index->sec && i < index->nsec; i++) {
+    section_free(&index->sec[i]);
   }
-  free(ix->sec);
-  free(ix->dirs);
-  free(ix->dirnames);
-  free(ix->fdir);
-  free(ix->fname);
-  free(ix->flen);
-  free(ix->names);
-  if (ix->map) {
-    munmap((void *)ix->map, ix->len);
+
+  free(index->sec);
+  free(index->dirs);
+  free(index->dirnames);
+  free(index->fdir);
+  free(index->fname);
+  free(index->flen);
+  free(index->names);
+
+  if (index->map) {
+    munmap((void *)index->map, index->len);
   }
-  free(ix);
+
+  free(index);
 }
 
 int ctui_wm_files_index_roots(const char *path, char (*out)[PATH_MAX],
@@ -241,480 +276,617 @@ int ctui_wm_files_index_roots(const char *path, char (*out)[PATH_MAX],
   if (fd < 0) {
     return 0;
   }
+
   /* the first line: the header, within its first MB */
-  size_t cap = 1 << 20, got = 0;
+  size_t cap = 1 << 20;
+  size_t got = 0;
   char *head = malloc(cap);
-  ssize_t k = 0;
-  while (head && got < cap && (k = read(fd, head + got, cap - got)) > 0 &&
-         !memchr(head + got, '\n', (size_t)k)) {
-    got += (size_t)k;
+  ssize_t str_len = 0;
+
+  while (head && got < cap && (str_len = read(fd, head + got, cap - got)) > 0 &&
+         !memchr(head + got, '\n', (size_t)str_len)) {
+    got += (size_t)str_len;
   }
-  if (head && got < cap && k > 0) {
-    got += (size_t)k;
+
+  if (head && got < cap && str_len > 0) {
+    got += (size_t)str_len;
   }
+
   close(fd);
   const char *key = "\"roots\":[";
   char *at = head ? memmem(head, got, key, strlen(key)) : NULL;
-  char *nl = head ? memchr(head, '\n', got) : NULL;
-  int n = 0;
-  if (at && nl && at < nl) {
-    IXJ c = {at + strlen(key) - 1, nl};
+  char *newline = head ? memchr(head, '\n', got) : NULL;
+  int count = 0;
+
+  if (at && newline && at < newline) {
+    IXJ job = {at + strlen(key) - 1, newline};
     /* a string decodes to no more than its text: the line's room */
-    char *name = malloc((size_t)(nl - at) + 1);
+    char *name = malloc((size_t)(newline - at) + 1);
     int first = 1;
-    ixj_expect(&c, '[');
-    while (name && n < max && ixj_next(&c, first) == 1) {
+
+    ixj_expect(&job, '[');
+    while (name && count < max && ixj_next(&job, first) == 1) {
       first = 0;
-      long l = ixj_str(&c, name);
-      if (l <= 0 || l >= PATH_MAX || name[0] != '/') {
+      long name_len = ixj_str(&job, name);
+
+      if (name_len <= 0 || name_len >= PATH_MAX || name[0] != '/') {
         break;
       }
-      memcpy(out[n++], name, (size_t)l + 1);
+
+      memcpy(out[count++], name, (size_t)name_len + 1);
     }
+
     free(name);
   }
+
   free(head);
-  return n;
+  return count;
 }
 
-const char *ctui_wm_files_index_file(const CTUI_WM_FILES_INDEX *ix) {
-  return ix->path;
+const char *ctui_wm_files_index_file(const CTUI_WM_FILES_INDEX *index) {
+  return index->path;
 }
 
-void ctui_wm_files_index_info(const CTUI_WM_FILES_INDEX *ix,
+void ctui_wm_files_index_info(const CTUI_WM_FILES_INDEX *index,
                               CTUI_WM_FILES_IX_INFO *out) {
-  *out = ix->info;
+  *out = index->info;
 }
 
-static SECTION *find_section(const CTUI_WM_FILES_INDEX *ix, const char *name) {
-  for (int i = 0; ix->sec && i < ix->nsec; i++) {
-    if (ix->sec[i].name && !strcmp(ix->sec[i].name, name)) {
-      return &ix->sec[i];
+static SECTION *find_section(const CTUI_WM_FILES_INDEX *index,
+                             const char *name) {
+  for (int i = 0; index->sec && i < index->nsec; i++) {
+    if (index->sec[i].name && !strcmp(index->sec[i].name, name)) {
+      return &index->sec[i];
     }
   }
+
   return NULL;
 }
 
-const char *ctui_wm_files_index_section(const CTUI_WM_FILES_INDEX *ix,
+const char *ctui_wm_files_index_section(const CTUI_WM_FILES_INDEX *index,
                                         const char *name, size_t *len) {
-  const SECTION *s = find_section(ix, name);
-  if (s && len) {
-    *len = s->len;
+  const SECTION *section = find_section(index, name);
+  if (section && len) {
+    *len = section->len;
   }
-  return s ? ix->map + s->off : NULL;
+
+  return section ? index->map + section->off : NULL;
 }
 
-const char *ctui_wm_files_index_section_name(const CTUI_WM_FILES_INDEX *ix,
+const char *ctui_wm_files_index_section_name(const CTUI_WM_FILES_INDEX *index,
                                              int i) {
-  return i >= 0 && i < ix->nsec ? ix->sec[i].name : NULL;
+  return i >= 0 && i < index->nsec ? index->sec[i].name : NULL;
 }
 
-static IXJ cur_of(const CTUI_WM_FILES_INDEX *ix, const SECTION *s) {
-  return (IXJ){ix->map + s->off, ix->map + s->off + s->len};
+static IXJ cur_of(const CTUI_WM_FILES_INDEX *index, const SECTION *section) {
+  return (IXJ){index->map + section->off,
+               index->map + section->off + section->len};
 }
 
 /* the folders: their rows on their own (a search finds its start among
  * them before it decides the names are worth reading) */
-static int read_dirs(CTUI_WM_FILES_INDEX *ix) {
-  SECTION *sd = find_section(ix, "dirs");
-  int nd = ix->info.dirs, nf = ix->info.files;
-  ix->dirs = calloc((size_t)nd + 1, sizeof *ix->dirs);
-  ix->dirnames = malloc(sd->len + 1);
-  if (!ix->dirs || !ix->dirnames) {
+static int read_dirs(CTUI_WM_FILES_INDEX *index) {
+  SECTION *section = find_section(index, "dirs");
+  int depth_at = index->info.dirs;
+  int field_count = index->info.files;
+
+  index->dirs = calloc((size_t)depth_at + 1, sizeof *index->dirs);
+  index->dirnames = malloc(section->len + 1);
+
+  if (!index->dirs || !index->dirnames) {
     return -1;
   }
-  IXJ c = cur_of(ix, sd);
-  size_t o = 0;
-  int i = 0, more;
-  if (!ixj_expect(&c, '[')) {
+
+  IXJ job = cur_of(index, section);
+  size_t off = 0;
+  int i = 0;
+  int more;
+
+  if (!ixj_expect(&job, '[')) {
     return -1;
   }
-  while ((more = ixj_next(&c, i == 0)) == 1) {
-    long long parent, mtime, file, count;
-    long n;
-    if (i >= nd || !ixj_expect(&c, '[') || ixj_num(&c, &parent) != 0 ||
-        parent < -1 || parent >= i || !ixj_expect(&c, ',') ||
-        (n = ixj_str(&c, ix->dirnames + o)) <= 0 || !ixj_expect(&c, ',') ||
-        ixj_num(&c, &mtime) != 0 || !ixj_expect(&c, ',') ||
-        ixj_num(&c, &file) != 0 || file < -1 || file >= nf ||
-        (parent < 0) != (file < 0) || !ixj_expect(&c, ',') ||
-        ixj_num(&c, &count) != 0 || count < 0 || count > nf ||
-        !ixj_expect(&c, ']')) {
+
+  while ((more = ixj_next(&job, i == 0)) == 1) {
+    long long parent;
+    long long mtime;
+    long long file;
+    long long count;
+    long number;
+
+    if (i >= depth_at || !ixj_expect(&job, '[') ||
+        ixj_num(&job, &parent) != 0 || parent < -1 || parent >= i ||
+        !ixj_expect(&job, ',') ||
+        (number = ixj_str(&job, index->dirnames + off)) <= 0 ||
+        !ixj_expect(&job, ',') || ixj_num(&job, &mtime) != 0 ||
+        !ixj_expect(&job, ',') || ixj_num(&job, &file) != 0 || file < -1 ||
+        file >= field_count || (parent < 0) != (file < 0) ||
+        !ixj_expect(&job, ',') || ixj_num(&job, &count) != 0 || count < 0 ||
+        count > field_count || !ixj_expect(&job, ']')) {
       return -1;
     }
+
     /* a root's name is its path */
-    if (parent < 0 && ix->dirnames[o] != '/') {
+    if (parent < 0 && index->dirnames[off] != '/') {
       return -1;
     }
-    ix->dirs[i] = (CTUI_WM_FILES_IX_DIR){(int)parent, (int)file, mtime,
-                                         ix->dirnames + o, count};
+
+    index->dirs[i] = (CTUI_WM_FILES_IX_DIR){(int)parent, (int)file, mtime,
+                                            index->dirnames + off, count};
     i++;
-    o += (size_t)n + 1;
+    off += (size_t)number + 1;
   }
-  return more < 0 || i != nd || !ixj_at_end(&c) ? -1 : 0;
+
+  return more < 0 || i != depth_at || !ixj_at_end(&job) ? -1 : 0;
 }
 
 /* the files, then checked against the folders */
-static int read_files(CTUI_WM_FILES_INDEX *ix) {
-  SECTION *sf = find_section(ix, "files");
-  int nd = ix->info.dirs, nf = ix->info.files;
-  ix->fdir = malloc(sizeof *ix->fdir * ((size_t)nf + 1));
-  ix->fname = malloc(sizeof *ix->fname * ((size_t)nf + 1));
-  ix->flen = malloc(sizeof *ix->flen * ((size_t)nf + 1));
+static int read_files(CTUI_WM_FILES_INDEX *index) {
+  SECTION *section = find_section(index, "files");
+  int depth_at = index->info.dirs;
+  int field_count = index->info.files;
+
+  index->fdir = malloc(sizeof *index->fdir * ((size_t)field_count + 1));
+  index->fname = malloc(sizeof *index->fname * ((size_t)field_count + 1));
+  index->flen = malloc(sizeof *index->flen * ((size_t)field_count + 1));
   /* only escaped names land here: what isn't written isn't touched */
-  ix->names = malloc(sf->len + 1);
-  if (!ix->fdir || !ix->fname || !ix->flen || !ix->names) {
+  index->names = malloc(section->len + 1);
+
+  if (!index->fdir || !index->fname || !index->flen || !index->names) {
     return -1;
   }
-  IXJ c = cur_of(ix, sf);
-  size_t o = 0;
-  int i = 0, more;
-  if (!ixj_expect(&c, '[')) {
+
+  IXJ job = cur_of(index, section);
+  size_t off = 0;
+  int i = 0;
+  int more;
+
+  if (!ixj_expect(&job, '[')) {
     return -1;
   }
-  while ((more = ixj_next(&c, i == 0)) == 1) {
+
+  while ((more = ixj_next(&job, i == 0)) == 1) {
     long long dir;
-    long n;
+    long number;
     const char *at;
-    if (i >= nf || !ixj_expect(&c, '[') || ixj_num(&c, &dir) != 0 || dir < 0 ||
-        dir >= nd || !ixj_expect(&c, ',') ||
-        (n = ixj_raw_str(&c, ix->names + o, &at)) <= 0 ||
-        !ixj_expect(&c, ']')) {
+
+    if (i >= field_count || !ixj_expect(&job, '[') ||
+        ixj_num(&job, &dir) != 0 || dir < 0 || dir >= depth_at ||
+        !ixj_expect(&job, ',') ||
+        (number = ixj_raw_str(&job, index->names + off, &at)) <= 0 ||
+        !ixj_expect(&job, ']')) {
       return -1;
     }
-    ix->fdir[i] = (int)dir;
-    ix->fname[i] = at;
-    ix->flen[i++] = (uint32_t)n;
-    if (at == ix->names + o) {
-      o += (size_t)n + 1;
+
+    index->fdir[i] = (int)dir;
+    index->fname[i] = at;
+    index->flen[i++] = (uint32_t)number;
+
+    if (at == index->names + off) {
+      off += (size_t)number + 1;
     }
   }
-  if (more < 0 || i != nf || !ixj_at_end(&c)) {
+
+  if (more < 0 || i != field_count || !ixj_at_end(&job)) {
     return -1;
   }
+
   /* a folder's name is its entry's, the entry sits in its parent, and
    * that comes before it (the walk's order: no folder holds itself) */
-  for (int k = 0; k < nd; k++) {
-    const CTUI_WM_FILES_IX_DIR *d = &ix->dirs[k];
-    size_t n = strlen(d->name);
-    if (d->file >= 0 &&
-        (ix->fdir[d->file] != d->parent || ix->flen[d->file] != n ||
-         memcmp(ix->fname[d->file], d->name, n))) {
+  for (int k = 0; k < depth_at; k++) {
+    const CTUI_WM_FILES_IX_DIR *ix_dir = &index->dirs[k];
+    size_t text_len = strlen(ix_dir->name);
+
+    if (ix_dir->file >= 0 &&
+        (index->fdir[ix_dir->file] != ix_dir->parent ||
+         index->flen[ix_dir->file] != text_len ||
+         memcmp(index->fname[ix_dir->file], ix_dir->name, text_len))) {
       return -1;
     }
   }
+
   return 0;
 }
 
-int ctui_wm_files_index_dirs(CTUI_WM_FILES_INDEX *ix) {
-  if (!ix->dirstate) {
-    ix->dirstate = read_dirs(ix) == 0 ? 1 : -1;
+int ctui_wm_files_index_dirs(CTUI_WM_FILES_INDEX *index) {
+  if (!index->dirstate) {
+    index->dirstate = read_dirs(index) == 0 ? 1 : -1;
   }
-  return ix->dirstate == 1 ? 0 : -1;
+
+  return index->dirstate == 1 ? 0 : -1;
 }
 
-int ctui_wm_files_index_tables(CTUI_WM_FILES_INDEX *ix) {
-  if (!ix->tables) {
-    ix->tables =
-        ctui_wm_files_index_dirs(ix) == 0 && read_files(ix) == 0 ? 1 : -1;
+int ctui_wm_files_index_tables(CTUI_WM_FILES_INDEX *index) {
+  if (!index->tables) {
+    index->tables =
+        ctui_wm_files_index_dirs(index) == 0 && read_files(index) == 0 ? 1 : -1;
   }
-  return ix->tables == 1 ? 0 : -1;
+
+  return index->tables == 1 ? 0 : -1;
 }
 
 const CTUI_WM_FILES_IX_DIR *
-ctui_wm_files_index_dir(const CTUI_WM_FILES_INDEX *ix, int i) {
-  return ix->dirstate == 1 && i >= 0 && i < ix->info.dirs ? &ix->dirs[i] : NULL;
+ctui_wm_files_index_dir(const CTUI_WM_FILES_INDEX *index, int i) {
+  return index->dirstate == 1 && i >= 0 && i < index->info.dirs
+             ? &index->dirs[i]
+             : NULL;
 }
 
-int ctui_wm_files_index_find_dir(const CTUI_WM_FILES_INDEX *ix,
+int ctui_wm_files_index_find_dir(const CTUI_WM_FILES_INDEX *index,
                                  const char *abs) {
-  if (ix->dirstate != 1) {
+  if (index->dirstate != 1) {
     return -1;
   }
+
   /* the root it's under (the longest, should one hold another) */
   int cur = -1;
   size_t at = 0;
-  for (int d = 0; d < ix->info.dirs; d++) {
-    const char *r = ix->dirs[d].name;
-    size_t n = strlen(r);
-    if (ix->dirs[d].parent < 0 && n >= at && !strncmp(abs, r, n) &&
-        (abs[n] == '/' || !abs[n] || (n == 1 && r[0] == '/'))) {
-      cur = d;
-      at = n;
+
+  for (int dir_at = 0; dir_at < index->info.dirs; dir_at++) {
+    const char *rest = index->dirs[dir_at].name;
+    size_t len = strlen(rest);
+
+    if (index->dirs[dir_at].parent < 0 && len >= at &&
+        !strncmp(abs, rest, len) &&
+        (abs[len] == '/' || !abs[len] || (len == 1 && rest[0] == '/'))) {
+      cur = dir_at;
+      at = len;
     }
   }
+
   /* then a part at a time: a folder's children come after it */
   while (cur >= 0 && abs[at]) {
     at += abs[at] == '/';
-    size_t n = strcspn(abs + at, "/");
+    size_t text_len = strcspn(abs + at, "/");
     int next = -1;
-    for (int d = cur + 1; d < ix->info.dirs && next < 0; d++) {
-      if (ix->dirs[d].parent == cur && strlen(ix->dirs[d].name) == n &&
-          !memcmp(ix->dirs[d].name, abs + at, n)) {
-        next = d;
+
+    for (int dir_at = cur + 1; dir_at < index->info.dirs && next < 0;
+         dir_at++) {
+      if (index->dirs[dir_at].parent == cur &&
+          strlen(index->dirs[dir_at].name) == text_len &&
+          !memcmp(index->dirs[dir_at].name, abs + at, text_len)) {
+        next = dir_at;
       }
     }
+
     cur = next;
-    at += n;
+    at += text_len;
   }
+
   return cur;
 }
 
-int ctui_wm_files_index_file_dir(const CTUI_WM_FILES_INDEX *ix, int id) {
-  return ix->tables == 1 && id >= 0 && id < ix->info.files ? ix->fdir[id] : -1;
+int ctui_wm_files_index_file_dir(const CTUI_WM_FILES_INDEX *index, int id) {
+  return index->tables == 1 && id >= 0 && id < index->info.files
+             ? index->fdir[id]
+             : -1;
 }
 
-const char *ctui_wm_files_index_name(const CTUI_WM_FILES_INDEX *ix, int id,
+const char *ctui_wm_files_index_name(const CTUI_WM_FILES_INDEX *index, int id,
                                      size_t *len) {
-  if (ix->tables != 1 || id < 0 || id >= ix->info.files) {
+  if (index->tables != 1 || id < 0 || id >= index->info.files) {
     return NULL;
   }
-  *len = ix->flen[id];
-  return ix->fname[id];
+
+  *len = index->flen[id];
+  return index->fname[id];
 }
 
 /* a folder's depth past which a path can't fit anyway */
 #define DEPTH_MAX (PATH_MAX / 2)
 
-size_t ctui_wm_files_index_path_of(const CTUI_WM_FILES_INDEX *ix, int dir,
+size_t ctui_wm_files_index_path_of(const CTUI_WM_FILES_INDEX *index, int dir,
                                    int id, char *out, size_t cap) {
-  if (ix->tables != 1 || cap == 0) {
+  if (index->tables != 1 || cap == 0) {
     return 0;
   }
+
   if (id >= 0) {
-    if (id >= ix->info.files) {
+    if (id >= index->info.files) {
       return 0;
     }
-    dir = ix->fdir[id];
+
+    dir = index->fdir[id];
   }
-  if (dir < 0 || dir >= ix->info.dirs) {
+
+  if (dir < 0 || dir >= index->info.dirs) {
     return 0;
   }
+
   /* the folders from the root down (parents come first: the walk's
    * order, checked when the tables were read) */
-  int chain[DEPTH_MAX], n = 0;
-  for (int d = dir; d >= 0; d = ix->dirs[d].parent) {
-    if (n == DEPTH_MAX) {
+  int chain[DEPTH_MAX];
+  int count = 0;
+
+  for (int dir_at = dir; dir_at >= 0; dir_at = index->dirs[dir_at].parent) {
+    if (count == DEPTH_MAX) {
       return 0;
     }
-    chain[n++] = d;
+
+    chain[count++] = dir_at;
   }
+
   size_t at = 0;
-  for (int i = n - 1; i >= -1; i--) {
-    const char *part = i >= 0    ? ix->dirs[chain[i]].name
-                       : id >= 0 ? ix->fname[id]
+  for (int i = count - 1; i >= -1; i--) {
+    const char *part = i >= 0    ? index->dirs[chain[i]].name
+                       : id >= 0 ? index->fname[id]
                                  : NULL;
     if (!part) {
       break;
     }
-    size_t pl = i >= 0 ? strlen(part) : ix->flen[id];
+
+    size_t len = i >= 0 ? strlen(part) : index->flen[id];
     int slash = at > 0 && out[at - 1] != '/';
-    if (at + (size_t)slash + pl >= cap) {
+
+    if (at + (size_t)slash + len >= cap) {
       return 0;
     }
+
     if (slash) {
       out[at++] = '/';
     }
-    memcpy(out + at, part, pl);
-    at += pl;
+
+    memcpy(out + at, part, len);
+    at += len;
   }
+
   out[at] = '\0';
   return at;
 }
 
-const long long *ctui_wm_files_index_dense(CTUI_WM_FILES_INDEX *ix,
+const long long *ctui_wm_files_index_dense(CTUI_WM_FILES_INDEX *index,
                                            const char *name) {
-  SECTION *s = find_section(ix, name);
-  if (!s || s->state < 0) {
+  SECTION *section = find_section(index, name);
+  if (!section || section->state < 0) {
     return NULL;
   }
-  if (s->state == 0) {
-    int nf = ix->info.files, i = 0, more;
-    s->state = -1;
-    s->dense = malloc(sizeof *s->dense * ((size_t)nf + 1));
-    IXJ c = cur_of(ix, s);
-    if (!s->dense || !ixj_expect(&c, '[')) {
+
+  if (section->state == 0) {
+    int field_count = index->info.files;
+    int i = 0;
+    int more;
+
+    section->state = -1;
+    section->dense = malloc(sizeof *section->dense * ((size_t)field_count + 1));
+    IXJ job = cur_of(index, section);
+
+    if (!section->dense || !ixj_expect(&job, '[')) {
       return NULL;
     }
-    while ((more = ixj_next(&c, i == 0)) == 1) {
-      if (i >= nf || ixj_num(&c, &s->dense[i++]) != 0) {
+
+    while ((more = ixj_next(&job, i == 0)) == 1) {
+      if (i >= field_count || ixj_num(&job, &section->dense[i++]) != 0) {
         return NULL;
       }
     }
-    if (more < 0 || i != nf || !ixj_at_end(&c)) {
+
+    if (more < 0 || i != field_count || !ixj_at_end(&job)) {
       return NULL;
     }
-    s->n = nf;
-    s->state = 1;
+
+    section->n = field_count;
+    section->state = 1;
   }
-  return s->dense;
+
+  return section->dense;
 }
 
 /* an array of ascending ids below the file count into *ids: how many, or
  * -1 */
-static int read_ids(IXJ *c, int nf, int **ids) {
-  int n = 0, cap = 0, more;
+static int read_ids(IXJ *job, int field_count, int **ids) {
+  int count = 0;
+  int cap = 0;
+  int more;
   long long prev = -1;
-  if (!ixj_expect(c, '[')) {
+
+  if (!ixj_expect(job, '[')) {
     return -1;
   }
-  while ((more = ixj_next(c, n == 0)) == 1) {
+
+  while ((more = ixj_next(job, count == 0)) == 1) {
     long long id;
-    if (ixj_num(c, &id) != 0 || id <= prev || id >= nf ||
-        grow(ids, &cap, n + 1, sizeof **ids) != 0) {
+    if (ixj_num(job, &id) != 0 || id <= prev || id >= field_count ||
+        grow(ids, &cap, count + 1, sizeof **ids) != 0) {
       return -1;
     }
-    (*ids)[n++] = (int)(prev = id);
+
+    (*ids)[count++] = (int)(prev = id);
   }
-  return more < 0 ? -1 : n;
+
+  return more < 0 ? -1 : count;
 }
 
-int ctui_wm_files_index_ids(CTUI_WM_FILES_INDEX *ix, const char *name,
+int ctui_wm_files_index_ids(CTUI_WM_FILES_INDEX *index, const char *name,
                             const int **ids) {
-  SECTION *s = find_section(ix, name);
-  if (!s || s->state < 0) {
+  SECTION *section = find_section(index, name);
+  if (!section || section->state < 0) {
     return -1;
   }
-  if (s->state == 0) {
-    IXJ c = cur_of(ix, s);
-    s->state = -1;
-    s->n = read_ids(&c, ix->info.files, &s->ids);
-    if (s->n < 0 || !ixj_at_end(&c)) {
+
+  if (section->state == 0) {
+    IXJ job = cur_of(index, section);
+    section->state = -1;
+    section->n = read_ids(&job, index->info.files, &section->ids);
+
+    if (section->n < 0 || !ixj_at_end(&job)) {
       return -1;
     }
-    s->state = 1;
+
+    section->state = 1;
   }
-  *ids = s->ids;
-  return s->n;
+
+  *ids = section->ids;
+  return section->n;
 }
 
-static int read_sparse(CTUI_WM_FILES_INDEX *ix, SECTION *s) {
+static int read_sparse(CTUI_WM_FILES_INDEX *index, SECTION *section) {
   /* {"ids":[...],"vals":[...]}: the keys in that order (ours) */
-  IXJ c = cur_of(ix, s);
-  if (!ixj_expect(&c, '{')) {
+  IXJ job = cur_of(index, section);
+  if (!ixj_expect(&job, '{')) {
     return -1;
   }
-  ixj_ws(&c);
-  if ((size_t)(c.end - c.p) < 6 || memcmp(c.p, "\"ids\"", 5)) {
+
+  ixj_ws(&job);
+  if ((size_t)(job.end - job.p) < 6 || memcmp(job.p, "\"ids\"", 5)) {
     return -1;
   }
-  c.p += 5;
-  if (!ixj_expect(&c, ':') ||
-      (s->n = read_ids(&c, ix->info.files, &s->ids)) < 0 ||
-      !ixj_expect(&c, ',')) {
+
+  job.p += 5;
+  if (!ixj_expect(&job, ':') ||
+      (section->n = read_ids(&job, index->info.files, &section->ids)) < 0 ||
+      !ixj_expect(&job, ',')) {
     return -1;
   }
-  ixj_ws(&c);
-  if ((size_t)(c.end - c.p) < 7 || memcmp(c.p, "\"vals\"", 6)) {
+
+  ixj_ws(&job);
+  if ((size_t)(job.end - job.p) < 7 || memcmp(job.p, "\"vals\"", 6)) {
     return -1;
   }
-  c.p += 6;
-  if (!ixj_expect(&c, ':') || !ixj_expect(&c, '[')) {
+
+  job.p += 6;
+  if (!ixj_expect(&job, ':') || !ixj_expect(&job, '[')) {
     return -1;
   }
-  ixj_ws(&c);
-  int text = c.p < c.end && *c.p == '"';
+
+  ixj_ws(&job);
+  int text = job.p < job.end && *job.p == '"';
+
   if (text) {
-    s->str = malloc(sizeof *s->str * ((size_t)s->n + 1));
-    s->strbuf = malloc(s->len + 1);
-  } else {
-    s->num = malloc(sizeof *s->num * ((size_t)s->n + 1));
+    section->str = malloc(sizeof *section->str * ((size_t)section->n + 1));
+    section->strbuf = malloc(section->len + 1);
   }
-  if (text ? !s->str || !s->strbuf : !s->num) {
+
+  else {
+    section->num = malloc(sizeof *section->num * ((size_t)section->n + 1));
+  }
+
+  if (text ? !section->str || !section->strbuf : !section->num) {
     return -1;
   }
-  size_t o = 0;
-  int i = 0, more;
-  while ((more = ixj_next(&c, i == 0)) == 1) {
-    if (i >= s->n) {
+
+  size_t off = 0;
+  int i = 0;
+  int more;
+
+  while ((more = ixj_next(&job, i == 0)) == 1) {
+    if (i >= section->n) {
       return -1;
     }
+
     if (text) {
-      long n = ixj_str(&c, s->strbuf + o);
-      if (n < 0) {
+      long number = ixj_str(&job, section->strbuf + off);
+      if (number < 0) {
         return -1;
       }
-      s->str[i++] = s->strbuf + o;
-      o += (size_t)n + 1;
-    } else if (ixj_num(&c, &s->num[i++]) != 0) {
+
+      section->str[i++] = section->strbuf + off;
+      off += (size_t)number + 1;
+    }
+
+    else if (ixj_num(&job, &section->num[i++]) != 0) {
       return -1;
     }
   }
-  return more < 0 || i != s->n || !ixj_expect(&c, '}') || !ixj_at_end(&c) ? -1
-                                                                          : 0;
+
+  return more < 0 || i != section->n || !ixj_expect(&job, '}') ||
+                 !ixj_at_end(&job)
+             ? -1
+             : 0;
 }
 
-int ctui_wm_files_index_sparse(CTUI_WM_FILES_INDEX *ix, const char *name,
+int ctui_wm_files_index_sparse(CTUI_WM_FILES_INDEX *index, const char *name,
                                CTUI_WM_FILES_IX_SPARSE *out) {
-  SECTION *s = find_section(ix, name);
-  if (!s || s->state < 0) {
+  SECTION *section = find_section(index, name);
+  if (!section || section->state < 0) {
     return -1;
   }
-  if (s->state == 0) {
-    s->state = read_sparse(ix, s) == 0 ? 1 : -1;
-    if (s->state < 0) {
+
+  if (section->state == 0) {
+    section->state = read_sparse(index, section) == 0 ? 1 : -1;
+    if (section->state < 0) {
       return -1;
     }
   }
-  *out = (CTUI_WM_FILES_IX_SPARSE){s->n, s->ids, s->num,
-                                   (const char *const *)s->str};
+
+  *out = (CTUI_WM_FILES_IX_SPARSE){section->n, section->ids, section->num,
+                                   (const char *const *)section->str};
   return 0;
 }
 
 /* --- the command --- */
 
 int ctui_wm_files_index_info_main(FILE *out, FILE *err) {
-  char e[512];
-  CTUI_WM_FILES_INDEX *ix = ctui_wm_files_index_open(NULL, e, sizeof e);
-  if (!ix) {
-    fprintf(err, "ctui-files: %s\n", e);
+  char end[512];
+  CTUI_WM_FILES_INDEX *index = ctui_wm_files_index_open(NULL, end, sizeof end);
+
+  if (!index) {
+    fprintf(err, "ctui-files: %s\n", end);
     return 2;
   }
-  long long t0 = now_ms();
-  if (ctui_wm_files_index_tables(ix) != 0) {
+
+  long long started = now_ms();
+  if (ctui_wm_files_index_tables(index) != 0) {
     fprintf(err, "ctui-files: the index is broken: rebuild it\n");
-    ctui_wm_files_index_close(ix);
+    ctui_wm_files_index_close(index);
     return 2;
   }
-  long long tables = now_ms() - t0;
-  time_t built = (time_t)ix->info.built;
+
+  long long tables = now_ms() - started;
+  time_t built = (time_t)index->info.built;
   char when[64] = "";
   struct tm tm;
+
   if (localtime_r(&built, &tm)) {
     strftime(when, sizeof when, "%Y-%m-%d %H:%M", &tm);
   }
-  fprintf(out, "built %s; %d folders, %d files; %.1f MB\n", when, ix->info.dirs,
-          ix->info.files, (double)ix->info.bytes / (1 << 20));
-  for (int d = 0; d < ix->info.dirs; d++) {
-    if (ix->dirs[d].parent < 0) {
-      fprintf(out, "root %s\n", ix->dirs[d].name);
+
+  fprintf(out, "built %s; %d folders, %d files; %.1f MB\n", when,
+          index->info.dirs, index->info.files,
+          (double)index->info.bytes / (1 << 20));
+  for (int dir_at = 0; dir_at < index->info.dirs; dir_at++) {
+    if (index->dirs[dir_at].parent < 0) {
+      fprintf(out, "root %s\n", index->dirs[dir_at].name);
     }
   }
+
   fprintf(out, "%-18s %10s %8s\n", "section", "bytes", "read ms");
   fprintf(out, "%-18s %10s %8lld\n", "dirs + files", "", tables);
-  for (int i = 0; i < ix->nsec; i++) {
-    SECTION *s = &ix->sec[i];
-    t0 = now_ms();
+
+  for (int i = 0; i < index->nsec; i++) {
+    SECTION *section = &index->sec[i];
+    started = now_ms();
     int ok = 1;
-    CTUI_WM_FILES_IX_SPARSE sp;
+    CTUI_WM_FILES_IX_SPARSE sparse;
     const int *ids;
-    if (!strcmp(s->name, "dirs") || !strcmp(s->name, "files")) {
-      t0 = -1;
-    } else if (!strcmp(s->name, "meta.none")) {
-      ok = ctui_wm_files_index_ids(ix, s->name, &ids) >= 0;
-    } else if (!strcmp(s->name, "col.size") || !strcmp(s->name, "col.mtime") ||
-               !strcmp(s->name, "col.mode") || !strcmp(s->name, "col.flags")) {
-      ok = ctui_wm_files_index_dense(ix, s->name) != NULL;
-    } else {
-      ok = ctui_wm_files_index_sparse(ix, s->name, &sp) == 0;
+
+    if (!strcmp(section->name, "dirs") || !strcmp(section->name, "files")) {
+      started = -1;
     }
-    if (t0 < 0) {
-      fprintf(out, "%-18s %10zu\n", s->name, s->len);
-    } else {
-      fprintf(out, "%-18s %10zu %8lld%s\n", s->name, s->len, now_ms() - t0,
-              ok ? "" : "  broken");
+
+    else if (!strcmp(section->name, "meta.none")) {
+      ok = ctui_wm_files_index_ids(index, section->name, &ids) >= 0;
+    }
+
+    else if (!strcmp(section->name, "col.size") ||
+             !strcmp(section->name, "col.mtime") ||
+             !strcmp(section->name, "col.mode") ||
+             !strcmp(section->name, "col.flags")) {
+      ok = ctui_wm_files_index_dense(index, section->name) != NULL;
+    }
+
+    else {
+      ok = ctui_wm_files_index_sparse(index, section->name, &sparse) == 0;
+    }
+
+    if (started < 0) {
+      fprintf(out, "%-18s %10zu\n", section->name, section->len);
+    }
+
+    else {
+      fprintf(out, "%-18s %10zu %8lld%s\n", section->name, section->len,
+              now_ms() - started, ok ? "" : "  broken");
     }
   }
-  ctui_wm_files_index_close(ix);
+
+  ctui_wm_files_index_close(index);
   return 0;
 }

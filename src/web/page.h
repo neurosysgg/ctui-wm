@@ -296,191 +296,195 @@ typedef struct {
 } CTUI_WM_PAGE;
 
 /* a message for the dev console's Console (and ctui.log) */
-void ctui_wm_page_msg(CTUI_WM_PAGE *p, int level, const char *fmt, ...)
+void ctui_wm_page_msg(CTUI_WM_PAGE *page, int level, const char *fmt, ...)
     __attribute__((format(printf, 3, 4)));
 /* why the shown document's element node looks as it does
  * (cmarkup_css_explain() over the sheets it has: none fetched for it),
  * appended to out: 0, -1 (not an element, not an HTML page) */
-int ctui_wm_page_explain(CTUI_WM_PAGE *p, int node, CTUI_BUF *out);
+int ctui_wm_page_explain(CTUI_WM_PAGE *page, int node, CTUI_BUF *out);
 /* the shown document's element node's computed style as a page's
  * scripts see it (getComputedStyle()): what the terminal honours, as
  * CSS ("display: none; visibility: visible; color: rgb(0, 0, 0); ..."),
  * appended to out -- the cascade run over the sheets it has once per
  * change of the tree. 0, -1 (not an element, not an HTML page) */
-int ctui_wm_page_computed(CTUI_WM_PAGE *p, int node, CTUI_BUF *out);
+int ctui_wm_page_computed(CTUI_WM_PAGE *page, int node, CTUI_BUF *out);
 
-/* p empty (nothing shown), fetching through fx */
-void ctui_wm_page_init(CTUI_WM_PAGE *p, CTUI_WM_FETCH *fx);
-void ctui_wm_page_free(CTUI_WM_PAGE *p);
+/* `page` empty (nothing shown), fetching through `fetch` */
+void ctui_wm_page_init(CTUI_WM_PAGE *page, CTUI_WM_FETCH *fetch);
+void ctui_wm_page_free(CTUI_WM_PAGE *page);
 
 /* url (absolute, any fragment) opened: fetched (a same-page "#name"
  * only scrolled), the page shown now going onto the back stack once it
  * comes. 0, or -1 (not http(s): nothing done; out of memory) */
-int ctui_wm_page_open(CTUI_WM_PAGE *p, const char *url);
+int ctui_wm_page_open(CTUI_WM_PAGE *page, const char *url);
 /* the form waiting (PAGE_POST) sent: its reply shown as a followed link's
  * (the page now on the back stack), a redirect after it a GET; 0, or -1
  * (none waits, no memory). Either way it no longer waits. */
-int ctui_wm_page_post(CTUI_WM_PAGE *p);
+int ctui_wm_page_post(CTUI_WM_PAGE *page);
 /* a form to send by POST staged (url absolute, http(s)): it waits as the
  * user's own does (PAGE_POST) for ctui_wm_page_post(); 0, or -1 (not
  * http(s), no memory: nothing waits) */
-int ctui_wm_page_post_set(CTUI_WM_PAGE *p, const char *url, const char *type,
-                          const char *body, size_t n);
+int ctui_wm_page_post_set(CTUI_WM_PAGE *page, const char *url, const char *type,
+                          const char *body, size_t len);
 /* the form waiting dropped (not sent) */
-void ctui_wm_page_post_drop(CTUI_WM_PAGE *p);
+void ctui_wm_page_post_drop(CTUI_WM_PAGE *page);
 /* the shown page fetched again past the cache */
-int ctui_wm_page_reload(CTUI_WM_PAGE *p);
+int ctui_wm_page_reload(CTUI_WM_PAGE *page);
 /* stops the fetch running */
-void ctui_wm_page_stop(CTUI_WM_PAGE *p);
+void ctui_wm_page_stop(CTUI_WM_PAGE *page);
 /* the same, and the shown page's sheets and pictures still coming (the
  * Stop button's) */
-void ctui_wm_page_stop_all(CTUI_WM_PAGE *p);
+void ctui_wm_page_stop_all(CTUI_WM_PAGE *page);
 /* back / forward one page: 1, or 0 if there's none that way */
-int ctui_wm_page_back(CTUI_WM_PAGE *p);
-int ctui_wm_page_forward(CTUI_WM_PAGE *p);
+int ctui_wm_page_back(CTUI_WM_PAGE *page);
+int ctui_wm_page_forward(CTUI_WM_PAGE *page);
 /* delta pages back (negative) or forward at once (Go's list): 1, or 0
  * if there aren't that many that way */
-int ctui_wm_page_go(CTUI_WM_PAGE *p, int delta);
+int ctui_wm_page_go(CTUI_WM_PAGE *page, int delta);
 /* a page's history made again (ctui-web's tabs reopened): url, titled
  * title, put behind (fwd 0: the oldest first) or ahead of the shown page
  * (fwd 1: the farthest first), its place top / sel -- fetched when it's
  * gone to. 0, or -1 (no memory) */
-int ctui_wm_page_history_add(CTUI_WM_PAGE *p, int fwd, const char *url,
+int ctui_wm_page_history_add(CTUI_WM_PAGE *page, int fwd, const char *url,
                              const char *title, int top, int sel);
 /* url shown as a page gone back to is: fetched, put back at top / sel
  * (-1: its top) once it comes, nothing put on the back stack. 0, or -1
  * (no memory) */
-int ctui_wm_page_resume(CTUI_WM_PAGE *p, const char *url, int top, int sel);
+int ctui_wm_page_resume(CTUI_WM_PAGE *page, const char *url, int top, int sel);
 /* html (the app's own page: Help's) shown under url ("about:keys"), the
  * page shown going onto the back stack: 0, or -1 without memory */
-int ctui_wm_page_show_html(CTUI_WM_PAGE *p, const char *url, const char *html);
+int ctui_wm_page_show_html(CTUI_WM_PAGE *page, const char *url,
+                           const char *html);
 /* body (len bytes of type, a Content-Type: HTML, markdown, plain text)
  * shown under url as if it came from there -- its links, pictures and
  * sheets resolved against it (a feed's item at its link, a README at
  * its raw file's URL) -- the page shown going onto the back stack: 0,
  * or -1 without memory. Reloading it fetches url. */
-int ctui_wm_page_show(CTUI_WM_PAGE *p, const char *url, const char *body,
+int ctui_wm_page_show(CTUI_WM_PAGE *page, const char *url, const char *body,
                       size_t len, const char *type);
 /* the shown page and its history dropped, the fetch running stopped (a
  * new mail, a new feed item): what the app set and what's kept by URL
  * (sheets, pictures) stay */
-void ctui_wm_page_clear(CTUI_WM_PAGE *p);
+void ctui_wm_page_clear(CTUI_WM_PAGE *page);
 /* the page's source shown (as plain text) or the page again */
-void ctui_wm_page_set_source(CTUI_WM_PAGE *p, int on);
+void ctui_wm_page_set_source(CTUI_WM_PAGE *page, int on);
 /* reader mode on or off, the shown page parsed again */
-void ctui_wm_page_set_reader(CTUI_WM_PAGE *p, int on);
+void ctui_wm_page_set_reader(CTUI_WM_PAGE *page, int on);
 
 /* a fetch result: 1 if it was the page's (taken: shown, or its error in
- * p->err; r freed either way), 0 if it's someone else's (r untouched) */
-int ctui_wm_page_take(CTUI_WM_PAGE *p, CTUI_WM_FETCHED *r);
+ * page->err; `fetched` freed either way), 0 if it's someone else's (`fetched`
+ * untouched) */
+int ctui_wm_page_take(CTUI_WM_PAGE *page, CTUI_WM_FETCHED *fetched);
 
 /* the fetches the page waits for -- itself, the linked sheets the shown
  * page asked for, its pictures -- running or queued: how many (0 = done), their
  * bodies' bytes so far in *got, their sizes in *total (one whose size isn't
  * known counts what it has, so got == total then says nothing) */
-int ctui_wm_page_loading(const CTUI_WM_PAGE *p, long long *got,
+int ctui_wm_page_loading(const CTUI_WM_PAGE *page, long long *got,
                          long long *total);
 
 /* the shown document's picture img (its markup's images) as it is kept:
  * NULL while it comes, when it failed or isn't asked for */
-const CTUI_WM_PAGE_PIC *ctui_wm_page_picture(const CTUI_WM_PAGE *p, int img);
+const CTUI_WM_PAGE_PIC *ctui_wm_page_picture(const CTUI_WM_PAGE *page, int img);
 /* picture img's stand-in when the filter lists blocked it: a quiet box
- * drawn at pw x ph px (made again when that changes), else NULL */
-const CTUI_WM_PAGE_PIC *ctui_wm_page_standin(CTUI_WM_PAGE *p, int img, int pw,
-                                             int ph);
+ * drawn at `px_w` x `px_h` px (made again when that changes), else NULL */
+const CTUI_WM_PAGE_PIC *ctui_wm_page_standin(CTUI_WM_PAGE *page, int img,
+                                             int px_w, int px_h);
 
 /* a request the shown document's scripts make (XMLHttpRequest, fetch():
  * scripts.h), req's url absolute: sent like its sheets (its site's
  * cookies as the page's party), never cached, in the dev console's
  * Network ('x'); its result goes through ctui_wm_page_take() and waits
  * there. Its id, 0 without memory */
-unsigned ctui_wm_page_request(CTUI_WM_PAGE *p, const CSERVE_HTTP_REQ *req);
+unsigned ctui_wm_page_request(CTUI_WM_PAGE *page, const CSERVE_HTTP_REQ *req);
 /* a request the filter lists block (by rule why) answered at once by
  * the stand-in named (filter.h's resources: 200, its body), logged as
  * blocked with it: its id (like ctui_wm_page_request()'s), 0 none */
-unsigned ctui_wm_page_request_standin(CTUI_WM_PAGE *p, const char *url,
+unsigned ctui_wm_page_request_standin(CTUI_WM_PAGE *page, const char *url,
                                       const char *why, const char *standin);
-/* request id's result once it came: 1 with it moved into *r (the
+/* request id's result once it came: 1 with it moved into *fetched (the
  * caller's to free: ctui_wm_fetched_free()), 0 not yet. Stopped
  * (ctui_wm_page_stop_all()), one comes failed (status 0, "stopped") */
-int ctui_wm_page_answer(CTUI_WM_PAGE *p, unsigned id, CTUI_WM_FETCHED *r);
-/* request id's result waited for, at most ms (a synchronous
- * XMLHttpRequest: the app stands still meanwhile): 1 with it moved into
- * *r as answer() does, 0 not in time (it still runs), -1 no such request */
-int ctui_wm_page_wait(CTUI_WM_PAGE *p, unsigned id, int ms, CTUI_WM_FETCHED *r);
+int ctui_wm_page_answer(CTUI_WM_PAGE *page, unsigned id,
+                        CTUI_WM_FETCHED *fetched);
+/* request id's result waited for, at most ms (a synchronous XMLHttpRequest:
+ * the app stands still meanwhile): 1 with it moved into *fetched as answer()
+ * does, 0 not in time (it still runs), -1 no such request */
+int ctui_wm_page_wait(CTUI_WM_PAGE *page, unsigned id, int ms,
+                      CTUI_WM_FETCHED *fetched);
 /* request id no longer wanted: cancelled, or its result dropped */
-void ctui_wm_page_request_drop(CTUI_WM_PAGE *p, unsigned id);
+void ctui_wm_page_request_drop(CTUI_WM_PAGE *page, unsigned id);
 
 /* the linked script url (absolute) the shown document's scripts want
  * (scripts.h): 1 with its bytes in *body, *len (*body NULL: it failed),
  * 0 while it comes (fetched the first time it's asked for: its result
  * goes through ctui_wm_page_take()), -1 if it
- * may not be fetched for p (page_may_load()) or without memory */
-int ctui_wm_page_script(CTUI_WM_PAGE *p, const char *url, const char **body,
+ * may not be fetched for `page` (page_may_load()) or without memory */
+int ctui_wm_page_script(CTUI_WM_PAGE *page, const char *url, const char **body,
                         size_t *len);
 
 /* ref (a link as written) made absolute against the shown page into out:
  * 0, or -1 */
-int ctui_wm_page_resolve(const CTUI_WM_PAGE *p, const char *ref, char *out,
+int ctui_wm_page_resolve(const CTUI_WM_PAGE *page, const char *ref, char *out,
                          size_t cap);
 /* the selected link as an absolute URL, else the page's own: 0, or -1 if
  * there's neither */
-int ctui_wm_page_link(const CTUI_WM_PAGE *p, char *out, size_t cap);
+int ctui_wm_page_link(const CTUI_WM_PAGE *page, char *out, size_t cap);
 
-/* 1 if url may be fetched for p (a sheet, a picture, a frame, a link):
- * http(s) always, a file:// one only while p shows a file or one of the
+/* 1 if url may be fetched for `page` (a sheet, a picture, a frame, a link):
+ * http(s) always, a file:// one only while `page` shows a file or one of the
  * app's own pages */
-int ctui_wm_page_may_fetch(const CTUI_WM_PAGE *p, const char *url);
+int ctui_wm_page_may_fetch(const CTUI_WM_PAGE *page, const char *url);
 /* the same for what the shown document asks for -- a sheet, a picture, a
  * frame, a script (type: CTUI_WM_FILTER_*; 0 not filtered) -- with the
- * filter lists' word on it (ctui_wm_page_filtered()) and the app's (p->may;
- * counted in p->blocked when it says no) */
-int ctui_wm_page_may_load(CTUI_WM_PAGE *p, const char *url, int type);
+ * filter lists' word on it (ctui_wm_page_filtered()) and the app's (page->may;
+ * counted in page->blocked when it says no) */
+int ctui_wm_page_may_load(CTUI_WM_PAGE *page, const char *url, int type);
 /* the same, saying why not into rule (cap bytes): the filter lists'
  * rule, "" when the app or the address said no */
-int ctui_wm_page_may_load_why(CTUI_WM_PAGE *p, const char *url, int type,
+int ctui_wm_page_may_load_why(CTUI_WM_PAGE *page, const char *url, int type,
                               char *rule, size_t cap);
-/* p, a frame's page (its party set) whose url the lists block by rule:
+/* `page`, a frame's page (its party set) whose url the lists block by rule:
  * its stand-in shown, a quiet line naming the host with a link loading
  * it this once. 0, or -1 */
-int ctui_wm_page_frame_blocked(CTUI_WM_PAGE *p, const char *url,
+int ctui_wm_page_frame_blocked(CTUI_WM_PAGE *page, const char *url,
                                const char *rule);
 /* url (absolute) fetched as type (CTUI_WM_FILTER_*) for the shown
  * document blocked by the app's filter lists: 1, logged once (the
  * Network's kind -- 'p', 's', 'j', 'x', 'f' a frame --, the console),
- * counted in p->filtered; 0 not */
-int ctui_wm_page_filtered(CTUI_WM_PAGE *p, char kind, const char *url,
+ * counted in page->filtered; 0 not */
+int ctui_wm_page_filtered(CTUI_WM_PAGE *page, char kind, const char *url,
                           int type);
 /* url's request (kind as above) blocked by rule why, logged in the
  * Network and counted, without a console line (the caller says it its
  * way): 1, 0 already logged */
-int ctui_wm_page_blocked_req(CTUI_WM_PAGE *p, char kind, const char *url,
+int ctui_wm_page_blocked_req(CTUI_WM_PAGE *page, char kind, const char *url,
                              const char *why);
 
 /* the selected link followed: an http(s) one opened here (a file:// one
  * from a local page), "#name"
  * scrolled to. What it did (CTUI_WM_PAGE_*) */
-int ctui_wm_page_follow(CTUI_WM_PAGE *p);
+int ctui_wm_page_follow(CTUI_WM_PAGE *page);
 /* the same for a URL as written on the page (a page's menu's item) */
-int ctui_wm_page_follow_url(CTUI_WM_PAGE *p, const char *url);
+int ctui_wm_page_follow_url(CTUI_WM_PAGE *page, const char *line);
 /* link followed when it's a form control, a <summary> or a label
  * (ctui_wm_page_follow() does it for the selected one): a check box or
  * radio button toggled, a <details> opened or closed, a form reset (the
  * page parsed again, its place kept) or sent by GET (opened) -- DONE; a
- * text field: FIELD (p->field), the app asks for its text, then
+ * text field: FIELD (page->field), the app asks for its text, then
  * ctui_wm_page_field_text(); a form sent by POST: POST (not done, the
- * action in p->outside); NONE if link isn't one */
-int ctui_wm_page_control(CTUI_WM_PAGE *p, int link);
-/* p->field's text now: the page parsed again or its form sent (as Enter
+ * action in page->outside); NONE if link isn't one */
+int ctui_wm_page_control(CTUI_WM_PAGE *page, int link);
+/* page->field's text now: the page parsed again or its form sent (as Enter
  * in a browser's field): what it did, as ctui_wm_page_control() */
-int ctui_wm_page_field_text(CTUI_WM_PAGE *p, const char *text);
+int ctui_wm_page_field_text(CTUI_WM_PAGE *page, const char *text);
 /* select link's option item (its menu's) chosen: DONE, or NONE */
-int ctui_wm_page_pick(CTUI_WM_PAGE *p, int link, int item);
-/* p->field's text as typed so far (a field typed into in place): its
+int ctui_wm_page_pick(CTUI_WM_PAGE *page, int link, int item);
+/* page->field's text as typed so far (a field typed into in place): its
  * listeners hear "input" (none: nothing happens). final: the typing is
  * over without Enter (Tab, a click away): the text kept, "change" heard,
  * the form not sent -- DONE; else NONE */
-int ctui_wm_page_field_typed(CTUI_WM_PAGE *p, const char *text, int final);
+int ctui_wm_page_field_typed(CTUI_WM_PAGE *page, const char *text, int final);
 
 /* The shown document's login form (page_login.c), for a password store
  * to fill (ctui-web's saved logins: notes/password-manager.md): its
@@ -496,14 +500,15 @@ typedef struct {
   int get;          /* the form goes by GET: the password in the URL */
 } CTUI_WM_PAGE_LOGIN;
 
-/* the shown document's login form into f: 1, or 0 (none shown, or the
+/* the shown document's login form into `login`: 1, or 0 (none shown, or the
  * page has no origin to match logins to: a file, about:) */
-int ctui_wm_page_login_form(const CTUI_WM_PAGE *p, CTUI_WM_PAGE_LOGIN *f);
+int ctui_wm_page_login_form(const CTUI_WM_PAGE *page,
+                            CTUI_WM_PAGE_LOGIN *login);
 /* f's fields filled as if typed: the user name field (named user_field
  * in the form when it has one by that name or id, else f's guess; user
  * NULL: left alone) and the password, each heard as "input" and
  * "change"; never sent. 0, or -1 (another document by now) */
-int ctui_wm_page_login_fill(CTUI_WM_PAGE *p, const CTUI_WM_PAGE_LOGIN *f,
+int ctui_wm_page_login_fill(CTUI_WM_PAGE *page, const CTUI_WM_PAGE_LOGIN *login,
                             const char *user_field, const char *user,
                             const char *pass);
 
@@ -519,37 +524,38 @@ int ctui_wm_page_login_fill(CTUI_WM_PAGE *p, const CTUI_WM_PAGE_LOGIN *f,
 
 /* type at node told up the tree (key: a keydown's): 1 if its default
  * action may go ahead */
-int ctui_wm_page_fire(CTUI_WM_PAGE *p, const char *type, int node,
+int ctui_wm_page_fire(CTUI_WM_PAGE *page, const char *type, int node,
                       const char *key);
 /* the focus where the selected link is now: "blur" / "focus" when it
  * moved (page_key() and page_mouse() do it; an app moving the selection
  * itself calls it) */
-void ctui_wm_page_focus_moved(CTUI_WM_PAGE *p);
+void ctui_wm_page_focus_moved(CTUI_WM_PAGE *page);
 /* a key before the app's own: "keydown" at the focus (else the body):
  * 1 if a listener cancelled it (the app leaves it alone) */
-int ctui_wm_page_keydown(CTUI_WM_PAGE *p, const CTUI_KEYPRESS_EVENT_DATA *kp);
-/* the input the events made next come from (p->in): the keys held
+int ctui_wm_page_keydown(CTUI_WM_PAGE *page,
+                         const CTUI_KEYPRESS_EVENT_DATA *keypress);
+/* the input the events made next come from (page->in): the keys held
  * (CTUI_MOD_*), where a click was in the page's cells (-1: not one), its
  * button; page_key(), page_mouse() and page_keydown() set it themselves
  * (and put it back to none after) */
-void ctui_wm_page_input(CTUI_WM_PAGE *p, unsigned mods, int x, int y,
+void ctui_wm_page_input(CTUI_WM_PAGE *page, unsigned mods, int x, int y,
                         int button);
 /* a restyle quicker than this follows the pointer and the focus; a
  * slower one would lag each move (GitHub's repo page restyles in 0.4 s,
  * MDN's in 55 ms; Hacker News's, BBC News's in 3-12 ms) */
 #define CTUI_WM_PAGE_LIVE_MS 40
 
-/* the pointer at m's cell of self (the view's widget; m NULL: it left
- * the page): :hover where it is now (markup.h's state), and when the
+/* the pointer at `mouse`'s cell of self (the view's widget; `mouse` NULL: it
+ * left the page): :hover where it is now (markup.h's state), and when the
  * element under it changed "mouseout" / "mouseleave" at the one it left,
- * "mouseover" / "mouseenter" at the one it's over; "mousemove" there
- * each time. 1 if the page waits for a restyle now (it looks otherwise:
- * a rule of its :hover, a listener's change) */
-int ctui_wm_page_hover(CTUI_WM_PAGE *p, const CTUI_WIDGET *self,
-                       const CTUI_MOUSE_EVENT_DATA *m);
+ * "mouseover" / "mouseenter" at the one it's over; "mousemove" there each
+ * time. 1 if the page waits for a restyle now (it looks otherwise: a rule of
+ * its :hover, a listener's change) */
+int ctui_wm_page_hover(CTUI_WM_PAGE *page, const CTUI_WIDGET *self,
+                       const CTUI_MOUSE_EVENT_DATA *mouse);
 /* the element at screen cell (row, col) of self (the view's widget), -1
  * none: a click's target, the inspector's pick */
-int ctui_wm_page_node_at(const CTUI_WM_PAGE *p, const CTUI_WIDGET *self,
+int ctui_wm_page_node_at(const CTUI_WM_PAGE *page, const CTUI_WIDGET *self,
                          int row, int col);
 
 /* the shown HTML document's tree changed (the inspector's): an edit of
@@ -558,7 +564,7 @@ int ctui_wm_page_node_at(const CTUI_WM_PAGE *p, const CTUI_WIDGET *self,
  * settled, kept while the page is shown the same way (a sheet arriving
  * parses it again, the edits made again). 0, or -1 (no such node, no
  * tree, no memory) */
-int ctui_wm_page_edit(CTUI_WM_PAGE *p, int op, int node, const char *name,
+int ctui_wm_page_edit(CTUI_WM_PAGE *page, int op, int node, const char *name,
                       const char *value);
 
 /* A change to the document's state (a control worked, the fragment :target
@@ -568,10 +574,10 @@ int ctui_wm_page_edit(CTUI_WM_PAGE *p, int op, int node, const char *name,
  * restyle (a browser's style recalc per frame; ts-engine.md s0). The web
  * view settles each page it draws; anyone else reading the page's view
  * after a change settles it first. */
-void ctui_wm_page_restyle(CTUI_WM_PAGE *p);
+void ctui_wm_page_restyle(CTUI_WM_PAGE *page);
 /* the restyle waiting done, the view where it was (its first line, the
  * link selected): 1 if there was one */
-int ctui_wm_page_settle(CTUI_WM_PAGE *p);
+int ctui_wm_page_settle(CTUI_WM_PAGE *page);
 
 enum {
   CTUI_WM_PAGE_NONE = 0, /* not the page's: the app's key */
@@ -587,9 +593,10 @@ enum {
 /* the view's keys, and Enter (follow the selected link), Backspace /
  * Alt+Left (back), Alt+Right (forward), ctrl+r / F5 (reload past the
  * cache), Esc while loading (stop). What it did (CTUI_WM_PAGE_*) */
-int ctui_wm_page_key(CTUI_WM_PAGE *p, const CTUI_KEYPRESS_EVENT_DATA *kp);
+int ctui_wm_page_key(CTUI_WM_PAGE *page,
+                     const CTUI_KEYPRESS_EVENT_DATA *keypress);
 /* the mouse: the view's; a click on a link follows it */
-int ctui_wm_page_mouse(CTUI_WM_PAGE *p, const CTUI_WIDGET *self,
-                       const CTUI_MOUSE_EVENT_DATA *m);
+int ctui_wm_page_mouse(CTUI_WM_PAGE *page, const CTUI_WIDGET *self,
+                       const CTUI_MOUSE_EVENT_DATA *mouse);
 
 #endif

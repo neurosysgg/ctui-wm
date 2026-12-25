@@ -19,7 +19,7 @@ typedef struct CTUI_WM_FILEMANAGER CTUI_WM_FILEMANAGER;
 struct CTUI_WM_FILEMANAGER {
   /* path: absolute; select: 0 = open the folder path, 1 = open path's
    * folder with path selected */
-  void (*show)(CTUI_WM_FILEMANAGER *fm, const char *path, int select,
+  void (*show)(CTUI_WM_FILEMANAGER *filemanager, const char *path, int select,
                void *userdata);
   void *userdata;
   /* internal */
@@ -28,10 +28,10 @@ struct CTUI_WM_FILEMANAGER {
 };
 
 /* exports the object and asks for the name: 0, or -1 (logged) */
-int ctui_wm_filemanager_bus(CTUI_WM_FILEMANAGER *fm, sd_bus *bus);
+int ctui_wm_filemanager_bus(CTUI_WM_FILEMANAGER *filemanager, sd_bus *bus);
 
 /* gives the name back */
-void ctui_wm_filemanager_free(CTUI_WM_FILEMANAGER *fm);
+void ctui_wm_filemanager_free(CTUI_WM_FILEMANAGER *filemanager);
 
 /* a file:// URI's path, %XX decoded (malloc'd), or a path as it is;
  * NULL for another scheme, a remote host or a decoded NUL */

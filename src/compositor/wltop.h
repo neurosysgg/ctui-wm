@@ -13,8 +13,9 @@
  * Placement goes through the compositor's IPC: sway's ($SWAYSOCK, see
  * sway.h); elsewhere it's refused (logged). */
 
-/* connects and makes itself ws's backend: 0. -1 (logged, ws untouched)
- * if there's no compositor or it lacks the protocol -- KWin, for one. */
-int ctui_wm_wltop_open(CTUI_WM_WINDOWS *ws);
+/* connects and makes itself `windows`'s backend: 0. -1 (logged, `windows`
+ * untouched) if there's no compositor or it lacks the protocol -- KWin, for
+ * one. */
+int ctui_wm_wltop_open(CTUI_WM_WINDOWS *windows);
 
 #endif

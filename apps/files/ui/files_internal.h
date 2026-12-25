@@ -367,7 +367,7 @@ int ctui_wm_files_ui_go(FILES_UI *ui, const char *path, const char *select);
 void ctui_wm_files_ui_show(FILES_UI *ui, CTUI_WM_FILES_DIR *nextp,
                            const char *select, const char *trash);
 void ctui_wm_files_ui_go_up(FILES_UI *ui);
-int ctui_wm_files_ui_on_inotify(CTUI_WIDGET *self, CTUI_EVENT *ev);
+int ctui_wm_files_ui_on_inotify(CTUI_WIDGET *self, CTUI_EVENT *event);
 
 /* archive.c: archives, shown as folders */
 void ctui_wm_files_ui_arc_leave(FILES_UI *ui);
@@ -377,8 +377,8 @@ int ctui_wm_files_ui_arc_open(FILES_UI *ui, const char *path);
 void ctui_wm_files_ui_arc_up(FILES_UI *ui);
 void ctui_wm_files_ui_arc_member(FILES_UI *ui, const char *name, char *out,
                                  size_t cap);
-char **ctui_wm_files_ui_arc_extract(FILES_UI *ui, char **members, int n);
-char **ctui_wm_files_ui_arc_targets(FILES_UI *ui, int *n);
+char **ctui_wm_files_ui_arc_extract(FILES_UI *ui, char **members, int count);
+char **ctui_wm_files_ui_arc_targets(FILES_UI *ui, int *count);
 void ctui_wm_files_ui_arc_extract_here(FILES_UI *ui);
 void ctui_wm_files_ui_arc_cleanup(FILES_UI *ui);
 
@@ -390,7 +390,8 @@ void ctui_wm_files_ui_tabs_draw(FILES_UI *ui, CTUI_WIDGET *self,
                                 CTUI_COMPOSITOR *comp);
 int ctui_wm_files_ui_tab_at(FILES_UI *ui, int col);
 void ctui_wm_files_ui_go_open(FILES_UI *ui);
-int ctui_wm_files_ui_go_key(FILES_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp);
+int ctui_wm_files_ui_go_key(FILES_UI *ui,
+                            const CTUI_KEYPRESS_EVENT_DATA *keypress);
 void ctui_wm_files_ui_go_render(FILES_UI *ui, CTUI_WIDGET *self,
                                 CTUI_COMPOSITOR *comp);
 void ctui_wm_files_ui_open_selected(FILES_UI *ui);
@@ -399,8 +400,8 @@ void ctui_wm_files_ui_git_here(FILES_UI *ui);
 void ctui_wm_files_ui_go_place(FILES_UI *ui, int i);
 
 /* jobs.c: operations, the dialog, the job */
-char **ctui_wm_files_ui_targets(FILES_UI *ui, int *n);
-void ctui_wm_files_ui_paths_free(char **paths, int n);
+char **ctui_wm_files_ui_targets(FILES_UI *ui, int *count);
+void ctui_wm_files_ui_paths_free(char **paths, int count);
 void ctui_wm_files_ui_marks_clear(FILES_UI *ui);
 void ctui_wm_files_ui_marks_from_table(FILES_UI *ui);
 void ctui_wm_files_ui_mark_all(FILES_UI *ui);
@@ -419,15 +420,15 @@ void ctui_wm_files_ui_trash(FILES_UI *ui);
 void ctui_wm_files_ui_restore(FILES_UI *ui);
 void ctui_wm_files_ui_empty_ask(FILES_UI *ui);
 const char *ctui_wm_files_ui_job_verb(FILES_UI *ui, int kind, int done);
-void ctui_wm_files_ui_job_begin(FILES_UI *ui, int kind, char **paths, int n,
+void ctui_wm_files_ui_job_begin(FILES_UI *ui, int kind, char **paths, int total,
                                 const char *dest);
 void ctui_wm_files_ui_dialog_done(FILES_UI *ui, int pick);
 
 /* choose.c: chooser mode */
 int ctui_wm_files_ui_choosing_dir(FILES_UI *ui);
-int ctui_wm_files_ui_keep_file(const CTUI_WM_FILE *f, void *ctx);
+int ctui_wm_files_ui_keep_file(const CTUI_WM_FILE *file, void *ctx);
 const char *ctui_wm_files_ui_accept_label(FILES_UI *ui);
-void ctui_wm_files_ui_choose_finish(FILES_UI *ui, char **paths, int n);
+void ctui_wm_files_ui_choose_finish(FILES_UI *ui, char **paths, int count);
 void ctui_wm_files_ui_quit_app(FILES_UI *ui);
 void ctui_wm_files_ui_choose_filter_next(FILES_UI *ui);
 void ctui_wm_files_ui_choose_accept(FILES_UI *ui);
@@ -437,7 +438,7 @@ int ctui_wm_files_ui_on_choose_message(CTUI_WM_HUBCONN *conn,
 /* results.c: the search's results in the main pane */
 void ctui_wm_files_ui_search_open(FILES_UI *ui);
 int ctui_wm_files_ui_search_key(FILES_UI *ui,
-                                const CTUI_KEYPRESS_EVENT_DATA *kp);
+                                const CTUI_KEYPRESS_EVENT_DATA *keypress);
 void ctui_wm_files_ui_search_start(FILES_UI *ui);
 /* a query that doesn't parse over fields.h's fields (it may name one only
  * plugins/meta has): meta loaded (once) and the folder's filter and the
@@ -466,13 +467,17 @@ void ctui_wm_files_ui_meta_load(FILES_UI *ui);
 /* tags.c: the tag box (`t`) */
 void ctui_wm_files_ui_tags_open(FILES_UI *ui);
 void ctui_wm_files_ui_tags_close(FILES_UI *ui);
-int ctui_wm_files_ui_tags_key(FILES_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp);
-int ctui_wm_files_ui_tags_mouse(FILES_UI *ui, const CTUI_MOUSE_EVENT_DATA *m);
+int ctui_wm_files_ui_tags_key(FILES_UI *ui,
+                              const CTUI_KEYPRESS_EVENT_DATA *keypress);
+int ctui_wm_files_ui_tags_mouse(FILES_UI *ui,
+                                const CTUI_MOUSE_EVENT_DATA *mouse);
 void ctui_wm_files_ui_tags_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_files_ui_tags_render(FILES_UI *ui, CTUI_WIDGET *self,
                                   CTUI_COMPOSITOR *comp);
-int ctui_wm_files_ui_form_key(FILES_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp);
-int ctui_wm_files_ui_form_mouse(FILES_UI *ui, const CTUI_MOUSE_EVENT_DATA *m);
+int ctui_wm_files_ui_form_key(FILES_UI *ui,
+                              const CTUI_KEYPRESS_EVENT_DATA *keypress);
+int ctui_wm_files_ui_form_mouse(FILES_UI *ui,
+                                const CTUI_MOUSE_EVENT_DATA *mouse);
 void ctui_wm_files_ui_form_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_files_ui_form_render(FILES_UI *ui, CTUI_WIDGET *self,
                                   CTUI_COMPOSITOR *comp);
@@ -491,9 +496,9 @@ int ctui_wm_files_ui_saved_shown(FILES_UI *ui);
  * -- worked out again after each key that edits e; a key it takes while
  * its list shows (↑↓ pick, Tab writes it; Esc is the entry's, the list
  * going with it): 1 */
-void ctui_wm_files_ui_compl_update(FILES_UI *ui, CTUI_ENTRY *e, int owner);
-int ctui_wm_files_ui_compl_key(FILES_UI *ui, CTUI_ENTRY *e, int owner,
-                               const CTUI_KEYPRESS_EVENT_DATA *kp);
+void ctui_wm_files_ui_compl_update(FILES_UI *ui, CTUI_ENTRY *entry, int owner);
+int ctui_wm_files_ui_compl_key(FILES_UI *ui, CTUI_ENTRY *entry, int owner,
+                               const CTUI_KEYPRESS_EVENT_DATA *keypress);
 void ctui_wm_files_ui_compl_close(FILES_UI *ui);
 /* the list under (or above) the entry at (ax, ay), screen cells, when
  * owner's entry has the focus and there's something to show */

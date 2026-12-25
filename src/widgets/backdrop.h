@@ -29,11 +29,11 @@ typedef struct {
 
 #define CTUI_WM_BD_MAX_LINES 64
 
-/* the border lines between n zone rects (logical px): one per pair facing
+/* the border lines between `total` zone rects (logical px): one per pair facing
  * each other across a gap of 0..gap px, down its middle and along their
  * overlap; collinear ones within gap of each other merged, and ends within
  * gap of a crossing line extended to it. Returns the count (<= max). */
-int ctui_wm_backdrop_lines(const CTUI_WM_RECT *rects, int n, int gap,
+int ctui_wm_backdrop_lines(const CTUI_WM_RECT *rects, int total, int gap,
                            CTUI_WM_BD_LINE *out, int max);
 
 typedef struct {
@@ -62,10 +62,10 @@ typedef struct {
 void ctui_wm_backdrop_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 /* the same for a CTUI_WM_BACKDROP that isn't self's widget_data (the
  * layout editor draws its handles with it): self is a full-output widget */
-void ctui_wm_backdrop_draw(CTUI_WM_BACKDROP *bd, CTUI_WIDGET *self,
+void ctui_wm_backdrop_draw(CTUI_WM_BACKDROP *backdrop, CTUI_WIDGET *self,
                            CTUI_COMPOSITOR *comp);
 
 /* the lines changed: make the images again at the next render */
-void ctui_wm_backdrop_invalidate(CTUI_WM_BACKDROP *bd);
+void ctui_wm_backdrop_invalidate(CTUI_WM_BACKDROP *backdrop);
 
 #endif

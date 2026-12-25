@@ -18,18 +18,19 @@ int ctui_wm_layout_side_pos(const CTUI_WM_LZONE *z, CTUI_WM_LSIDE side) {
   case CTUI_WM_LSIDE_BOTTOM:
     return z->y + z->h;
   }
+
   return 0;
 }
 
-static int side_vertical(CTUI_WM_LSIDE s) {
-  return s == CTUI_WM_LSIDE_LEFT || s == CTUI_WM_LSIDE_RIGHT;
+static int side_vertical(CTUI_WM_LSIDE lside) {
+  return lside == CTUI_WM_LSIDE_LEFT || lside == CTUI_WM_LSIDE_RIGHT;
 }
 
 /* the extent of a side along its line, [*lo, *hi) */
-static void side_span(const CTUI_WM_LZONE *z, CTUI_WM_LSIDE s, int *lo,
+static void side_span(const CTUI_WM_LZONE *z, CTUI_WM_LSIDE lside, int *lo,
                       int *hi) {
-  *lo = side_vertical(s) ? z->y : z->x;
-  *hi = *lo + (side_vertical(s) ? z->h : z->w);
+  *lo = side_vertical(lside) ? z->y : z->x;
+  *hi = *lo + (side_vertical(lside) ? z->h : z->w);
 }
 
 /* the sides a zone can be resized by: all four of a free rect, the inner
@@ -51,10 +52,12 @@ static int zone_sides(const CTUI_WM_LZONE *z, CTUI_WM_LSIDE out[4]) {
   case CTUI_WM_EDGE_NONE:
     break;
   }
+
   out[0] = CTUI_WM_LSIDE_LEFT;
   out[1] = CTUI_WM_LSIDE_RIGHT;
   out[2] = CTUI_WM_LSIDE_TOP;
   out[3] = CTUI_WM_LSIDE_BOTTOM;
+
   return 4;
 }
 
@@ -64,11 +67,12 @@ typedef struct {
   int group;
 } SIDE;
 
-static int find(SIDE *s, int i) {
-  while (s[i].group != i) {
-    s[i].group = s[s[i].group].group;
-    i = s[i].group;
+static int find(SIDE *side, int i) {
+  while (side[i].group != i) {
+    side[i].group = side[side[i].group].group;
+    i = side[i].group;
   }
+
   return i;
 }
 
@@ -82,199 +86,254 @@ static int facing(const CTUI_WM_LZONE *zones, const SIDE *a, const SIDE *b,
   if (!pair || a->zone == b->zone) {
     return 0;
   }
-  const CTUI_WM_LZONE *za = &zones[a->zone], *zb = &zones[b->zone];
-  int g = ctui_wm_layout_side_pos(zb, b->side) -
-          ctui_wm_layout_side_pos(za, a->side);
-  int alo, ahi, blo, bhi;
-  side_span(za, a->side, &alo, &ahi);
-  side_span(zb, b->side, &blo, &bhi);
-  int lo = alo > blo ? alo : blo, hi = ahi < bhi ? ahi : bhi;
-  return g >= 0 && g <= gap && hi > lo;
+
+  const CTUI_WM_LZONE *a_zone = &zones[a->zone];
+  const CTUI_WM_LZONE *b_zone = &zones[b->zone];
+  int between = ctui_wm_layout_side_pos(b_zone, b->side) -
+                ctui_wm_layout_side_pos(a_zone, a->side);
+  int alo;
+  int ahi;
+  int blo;
+  int bhi;
+
+  side_span(a_zone, a->side, &alo, &ahi);
+  side_span(b_zone, b->side, &blo, &bhi);
+  int lo = alo > blo ? alo : blo;
+  int hi = ahi < bhi ? ahi : bhi;
+
+  return between >= 0 && between <= gap && hi > lo;
 }
 
-int ctui_wm_layout_handles(const CTUI_WM_LZONE *zones, int n, int gap,
+int ctui_wm_layout_handles(const CTUI_WM_LZONE *zones, int total, int gap,
                            CTUI_WM_LHANDLE *out, int max) {
-  SIDE *s = calloc((size_t)(n ? n : 1) * 4, sizeof(*s));
+  SIDE *all_sides = calloc((size_t)(total ? total : 1) * 4, sizeof(*all_sides));
   int count = 0;
-  for (int i = 0; i < n; i++) {
+
+  for (int i = 0; i < total; i++) {
     CTUI_WM_LSIDE sides[4];
-    int k = zone_sides(&zones[i], sides);
-    for (int j = 0; j < k; j++) {
-      s[count] = (SIDE){i, sides[j], count};
+    int side_count = zone_sides(&zones[i], sides);
+
+    for (int j = 0; j < side_count; j++) {
+      all_sides[count] = (SIDE){i, sides[j], count};
       count++;
     }
   }
+
   for (int i = 0; i < count; i++) {
     for (int j = 0; j < count; j++) {
-      if (facing(zones, &s[i], &s[j], gap)) {
-        s[find(s, j)].group = find(s, i);
+      if (facing(zones, &all_sides[i], &all_sides[j], gap)) {
+        all_sides[find(all_sides, j)].group = find(all_sides, i);
       }
     }
   }
+
   int handles = 0;
   for (int i = 0; i < count; i++) {
-    if (find(s, i) != i || handles >= max) {
+    if (find(all_sides, i) != i || handles >= max) {
       continue;
     }
+
     CTUI_WM_LHANDLE *h = &out[handles++];
     memset(h, 0, sizeof *h);
-    h->vertical = side_vertical(s[i].side);
-    int pmin = 0, pmax = 0;
+    h->vertical = side_vertical(all_sides[i].side);
+    int pmin = 0;
+    int pmax = 0;
+
     for (int j = 0; j < count; j++) {
-      if (find(s, j) != i || h->count >= CTUI_WM_LAYOUT_MAX_MEMBERS) {
+      if (find(all_sides, j) != i || h->count >= CTUI_WM_LAYOUT_MAX_MEMBERS) {
         continue;
       }
-      const CTUI_WM_LZONE *z = &zones[s[j].zone];
-      int pos = ctui_wm_layout_side_pos(z, s[j].side), lo, hi;
-      side_span(z, s[j].side, &lo, &hi);
+
+      const CTUI_WM_LZONE *z = &zones[all_sides[j].zone];
+      int pos = ctui_wm_layout_side_pos(z, all_sides[j].side);
+      int lo;
+      int hi;
+      side_span(z, all_sides[j].side, &lo, &hi);
+
       if (!h->count) {
         pmin = pmax = pos;
-        h->lo = lo, h->hi = hi;
+        h->lo = lo;
+        h->hi = hi;
       }
+
       pmin = pos < pmin ? pos : pmin;
       pmax = pos > pmax ? pos : pmax;
       h->lo = lo < h->lo ? lo : h->lo;
       h->hi = hi > h->hi ? hi : h->hi;
-      h->m[h->count].zone = s[j].zone;
-      h->m[h->count].side = s[j].side;
+      h->m[h->count].zone = all_sides[j].zone;
+      h->m[h->count].side = all_sides[j].side;
       h->count++;
     }
+
     h->pos = (pmin + pmax) / 2;
   }
-  free(s);
+
+  free(all_sides);
   return handles;
 }
 
-int ctui_wm_layout_move(CTUI_WM_LZONE *zones, int n, const CTUI_WM_LHANDLE *h,
-                        int delta, int out_w, int out_h, int min) {
-  int lo = -1000000, hi = 1000000;
+int ctui_wm_layout_move(CTUI_WM_LZONE *zones, int total,
+                        const CTUI_WM_LHANDLE *h, int delta, int out_w,
+                        int out_h, int min) {
+  int lo = -1000000;
+  int hi = 1000000;
+
   for (int i = 0; i < h->count; i++) {
-    if (h->m[i].zone < 0 || h->m[i].zone >= n) {
+    if (h->m[i].zone < 0 || h->m[i].zone >= total) {
       return 0;
     }
+
     const CTUI_WM_LZONE *z = &zones[h->m[i].zone];
-    int a, b; /* this member's range for delta */
+    /* this member's range for delta */
+    int a;
+    int b;
+
     switch (h->m[i].side) {
     case CTUI_WM_LSIDE_LEFT:
-      a = -z->x, b = z->w - min;
+      a = -z->x;
+      b = z->w - min;
       break;
     case CTUI_WM_LSIDE_RIGHT:
-      a = min - z->w, b = out_w - z->x - z->w;
+      a = min - z->w;
+      b = out_w - z->x - z->w;
       break;
     case CTUI_WM_LSIDE_TOP:
-      a = -z->y, b = z->h - min;
+      a = -z->y;
+      b = z->h - min;
       break;
     default:
-      a = min - z->h, b = out_h - z->y - z->h;
+      a = min - z->h;
+      b = out_h - z->y - z->h;
       break;
     }
+
     /* one smaller than min already doesn't have to grow, just not shrink */
     a = a < 0 ? a : 0;
     b = b > 0 ? b : 0;
     lo = a > lo ? a : lo;
     hi = b < hi ? b : hi;
   }
+
   if (lo > hi) {
     return 0;
   }
+
   delta = delta < lo ? lo : delta > hi ? hi : delta;
   for (int i = 0; i < h->count; i++) {
     CTUI_WM_LZONE *z = &zones[h->m[i].zone];
     switch (h->m[i].side) {
     case CTUI_WM_LSIDE_LEFT:
-      z->x += delta, z->w -= delta;
+      z->x += delta;
+      z->w -= delta;
       break;
     case CTUI_WM_LSIDE_RIGHT:
       z->w += delta;
       break;
     case CTUI_WM_LSIDE_TOP:
-      z->y += delta, z->h -= delta;
+      z->y += delta;
+      z->h -= delta;
       break;
     case CTUI_WM_LSIDE_BOTTOM:
       z->h += delta;
       break;
     }
   }
+
   return delta;
 }
 
-int ctui_wm_layout_zones(const CTUI_WM_CONFIG *cfg, const char *screen,
+int ctui_wm_layout_zones(const CTUI_WM_CONFIG *config, const char *screen,
                          int out_w, int out_h, CTUI_WM_LZONE *out, int max) {
-  int n = 0;
-  for (int s = 0; s < cfg->screen_count; s++) {
-    const CTUI_WM_SCREEN *scr = &cfg->screens[s];
-    if (strcmp(scr->name, screen) != 0) {
+  int count = 0;
+  for (int screen_at = 0; screen_at < config->screen_count; screen_at++) {
+    const CTUI_WM_SCREEN *screen_conf = &config->screens[screen_at];
+    if (strcmp(screen_conf->name, screen) != 0) {
       continue;
     }
-    for (int z = 0; z < scr->zone_count && n < max; z++) {
-      if (scr->zones[z].backdrop) {
+
+    for (int z = 0; z < screen_conf->zone_count && count < max; z++) {
+      if (screen_conf->zones[z].backdrop) {
         continue;
       }
-      CTUI_WM_RECT r = ctui_wm_zone_rect(&scr->zones[z], out_w, out_h);
-      CTUI_WM_LZONE *lz = &out[n++];
-      memset(lz, 0, sizeof *lz);
-      snprintf(lz->name, sizeof lz->name, "%s", scr->zones[z].name);
-      lz->edge = scr->zones[z].edge;
-      lz->x = r.x, lz->y = r.y, lz->w = r.w, lz->h = r.h;
+
+      CTUI_WM_RECT rect =
+          ctui_wm_zone_rect(&screen_conf->zones[z], out_w, out_h);
+      CTUI_WM_LZONE *zone = &out[count++];
+
+      memset(zone, 0, sizeof *zone);
+      snprintf(zone->name, sizeof zone->name, "%s", screen_conf->zones[z].name);
+      zone->edge = screen_conf->zones[z].edge;
+      zone->x = rect.x;
+      zone->y = rect.y;
+      zone->w = rect.w;
+      zone->h = rect.h;
     }
   }
-  return n;
+
+  return count;
 }
 
 /* --- the hub message --- */
 
 static const char *EDGE_NAMES[] = {"none", "top", "bottom", "left", "right"};
 
-void ctui_wm_layout_state_write(CTUI_BUF *b, const CTUI_WM_LAYOUT_STATE *st) {
-  ctui_buf_printf(b, "{\"layout\":{\"screen\":");
-  ctui_json_quote(b, st->screen);
-  ctui_buf_printf(b,
+void ctui_wm_layout_state_write(CTUI_BUF *buf, const CTUI_WM_LAYOUT_STATE *st) {
+  ctui_buf_printf(buf, "{\"layout\":{\"screen\":");
+  ctui_json_quote(buf, st->screen);
+  ctui_buf_printf(buf,
                   ",\"w\":%d,\"h\":%d,\"scale\":%g,\"unsaved\":%s,"
                   "\"zones\":[",
                   st->w, st->h, st->scale, st->unsaved ? "true" : "false");
+
   for (int i = 0; i < st->count; i++) {
     const CTUI_WM_LZONE *z = &st->zones[i];
-    ctui_buf_printf(b, "%s{\"name\":", i ? "," : "");
-    ctui_json_quote(b, z->name);
-    ctui_buf_printf(b,
+    ctui_buf_printf(buf, "%s{\"name\":", i ? "," : "");
+    ctui_json_quote(buf, z->name);
+    ctui_buf_printf(buf,
                     ",\"edge\":\"%s\",\"x\":%d,\"y\":%d,\"w\":%d,"
                     "\"h\":%d}",
                     EDGE_NAMES[z->edge], z->x, z->y, z->w, z->h);
   }
-  ctui_buf_add(b, "]}}", 3);
+
+  ctui_buf_add(buf, "]}}", 3);
 }
 
 int ctui_wm_layout_state_read(const CTUI_JSON *msg, CTUI_WM_LAYOUT_STATE *st) {
-  const CTUI_JSON *l = ctui_json_get(msg, "layout");
-  if (!l || l->type != CTUI_JSON_OBJECT) {
+  const CTUI_JSON *list = ctui_json_get(msg, "layout");
+  if (!list || list->type != CTUI_JSON_OBJECT) {
     return -1;
   }
+
   memset(st, 0, sizeof *st);
   snprintf(st->screen, sizeof st->screen, "%s",
-           ctui_json_str(ctui_json_get(l, "screen"), ""));
-  st->w = ctui_json_int(ctui_json_get(l, "w"), 0);
-  st->h = ctui_json_int(ctui_json_get(l, "h"), 0);
-  st->scale = ctui_json_num(ctui_json_get(l, "scale"), 1);
-  st->unsaved = ctui_json_bool(ctui_json_get(l, "unsaved"), 0);
-  const CTUI_JSON *zs = ctui_json_get(l, "zones");
-  for (int i = 0; zs && zs->type == CTUI_JSON_ARRAY && i < zs->count &&
-                  st->count < CTUI_WM_LAYOUT_MAX_ZONES;
+           ctui_json_str(ctui_json_get(list, "screen"), ""));
+  st->w = ctui_json_int(ctui_json_get(list, "w"), 0);
+  st->h = ctui_json_int(ctui_json_get(list, "h"), 0);
+  st->scale = ctui_json_num(ctui_json_get(list, "scale"), 1);
+  st->unsaved = ctui_json_bool(ctui_json_get(list, "unsaved"), 0);
+  const CTUI_JSON *zones_json = ctui_json_get(list, "zones");
+
+  for (int i = 0; zones_json && zones_json->type == CTUI_JSON_ARRAY &&
+                  i < zones_json->count && st->count < CTUI_WM_LAYOUT_MAX_ZONES;
        i++) {
-    const CTUI_JSON *v = &zs->items[i];
+    const CTUI_JSON *value = &zones_json->items[i];
     CTUI_WM_LZONE *z = &st->zones[st->count++];
     snprintf(z->name, sizeof z->name, "%s",
-             ctui_json_str(ctui_json_get(v, "name"), ""));
-    const char *edge = ctui_json_str(ctui_json_get(v, "edge"), "none");
-    for (int e = 0; e < 5; e++) {
-      if (strcmp(edge, EDGE_NAMES[e]) == 0) {
-        z->edge = (CTUI_WM_EDGE)e;
+             ctui_json_str(ctui_json_get(value, "name"), ""));
+    const char *edge = ctui_json_str(ctui_json_get(value, "edge"), "none");
+
+    for (int entry_at = 0; entry_at < 5; entry_at++) {
+      if (strcmp(edge, EDGE_NAMES[entry_at]) == 0) {
+        z->edge = (CTUI_WM_EDGE)entry_at;
       }
     }
-    z->x = ctui_json_int(ctui_json_get(v, "x"), 0);
-    z->y = ctui_json_int(ctui_json_get(v, "y"), 0);
-    z->w = ctui_json_int(ctui_json_get(v, "w"), 0);
-    z->h = ctui_json_int(ctui_json_get(v, "h"), 0);
+
+    z->x = ctui_json_int(ctui_json_get(value, "x"), 0);
+    z->y = ctui_json_int(ctui_json_get(value, "y"), 0);
+    z->w = ctui_json_int(ctui_json_get(value, "w"), 0);
+    z->h = ctui_json_int(ctui_json_get(value, "h"), 0);
   }
+
   return 0;
 }
 
@@ -285,85 +344,104 @@ typedef struct {
   char text[48];
 } EDIT;
 
-static int resolve(CTUI_WM_LEN len, int of) {
-  return (int)lround(len.percent ? len.value * of / 100.0 : len.value);
+static int resolve(CTUI_WM_LEN len, int whole) {
+  return (int)lround(len.percent ? len.value * whole / 100.0 : len.value);
 }
 
-/* px as a value written like v was; 0, or -1 if v can't be read */
-static int format_like(const CTUI_JSON *v, int px, int of, char *out,
+/* px as a value written like `value` was; 0, or -1 if `value` can't be read */
+static int format_like(const CTUI_JSON *value, int px, int whole, char *out,
                        size_t cap) {
   CTUI_WM_LEN len;
-  if (ctui_wm_len_parse(v, &len) != 0) {
+  if (ctui_wm_len_parse(value, &len) != 0) {
     return -1;
   }
-  if (v->type == CTUI_JSON_NUMBER) {
+
+  if (value->type == CTUI_JSON_NUMBER) {
     snprintf(out, cap, "%d", px);
     return 0;
   }
+
   if (!len.percent) {
-    size_t n = strlen(v->string);
-    int unit = n >= 2 && strcmp(v->string + n - 2, "px") == 0;
+    size_t text_len = strlen(value->string);
+    int unit = text_len >= 2 && strcmp(value->string + text_len - 2, "px") == 0;
+
     snprintf(out, cap, "\"%d%s\"", px, unit ? "px" : "");
     return 0;
   }
+
   /* the fewest decimals that still come out as px */
-  for (int d = 0; d <= 6; d++) {
-    double scale = pow(10, d);
-    double p = round(px * 100.0 / of * scale) / scale;
-    if (resolve((CTUI_WM_LEN){.value = p, .percent = 1}, of) == px || d == 6) {
-      snprintf(out, cap, "\"%.*f%%\"", d, p);
+  for (int digits = 0; digits <= 6; digits++) {
+    double scale = pow(10, digits);
+    double percent = round(px * 100.0 / whole * scale) / scale;
+
+    if (resolve((CTUI_WM_LEN){.value = percent, .percent = 1}, whole) == px ||
+        digits == 6) {
+      snprintf(out, cap, "\"%.*f%%\"", digits, percent);
       return 0;
     }
   }
+
   return -1;
 }
 
 static int edit_cmp(const void *a, const void *b) {
-  const EDIT *x = a, *y = b;
+  const EDIT *x = a;
+  const EDIT *y = b;
   return x->start < y->start ? 1 : x->start > y->start ? -1 : 0;
 }
 
 /* one rect key: an edit if its value resolves to something else than px */
-static int want(const CTUI_JSON *rect, const char *key, int px, int of,
+static int want(const CTUI_JSON *rect, const char *key, int px, int whole,
                 EDIT *edits, int *count, int max, char *err, size_t cap,
                 const char *zone) {
-  const CTUI_JSON *v = ctui_json_get(rect, key);
+  const CTUI_JSON *value = ctui_json_get(rect, key);
   CTUI_WM_LEN len;
-  if (!v || ctui_wm_len_parse(v, &len) != 0) {
+
+  if (!value || ctui_wm_len_parse(value, &len) != 0) {
     snprintf(err, cap, "zone \"%s\": no valid rect.%s", zone, key);
     return -1;
   }
-  if (resolve(len, of) == px) {
+
+  if (resolve(len, whole) == px) {
     return 0;
   }
+
   if (*count >= max) {
     snprintf(err, cap, "too many changes");
     return -1;
   }
-  EDIT *e = &edits[(*count)++];
-  e->start = v->start;
-  e->end = v->end;
-  return format_like(v, px, of, e->text, sizeof e->text);
+
+  EDIT *edit = &edits[(*count)++];
+  edit->start = value->start;
+  edit->end = value->end;
+
+  return format_like(value, px, whole, edit->text, sizeof edit->text);
 }
 
 char *ctui_wm_layout_rewrite(const char *text, const char *screen,
-                             const CTUI_WM_LZONE *zones, int n, int out_w,
-                             int out_h, char *err, size_t err_cap) {
+                             const CTUI_WM_LZONE *zones, int zone_count,
+                             int out_w, int out_h, char *err, size_t err_cap) {
   char perr[256];
   CTUI_JSON *doc = ctui_json_parse(text, perr, sizeof perr);
+
   if (!doc) {
     snprintf(err, err_cap, "%s", perr);
     return NULL;
   }
+
   const CTUI_JSON *scr = ctui_json_get(ctui_json_get(doc, "screens"), screen);
-  const CTUI_JSON *zs = ctui_json_get(scr, "zones");
-  int max = n * 4 + 1, count = 0, rc = 0;
+  const CTUI_JSON *zones_json = ctui_json_get(scr, "zones");
+  int max = zone_count * 4 + 1;
+  int count = 0;
+  int rc = 0;
   EDIT *edits = calloc((size_t)max, sizeof(*edits));
-  if (!zs) {
+
+  if (!zones_json) {
     snprintf(err, err_cap, "no screen \"%s\" with \"zones\"", screen);
     rc = -1;
   }
-  for (int i = 0; rc == 0 && i < n; i++) {
+
+  for (int i = 0; rc == 0 && i < zone_count; i++) {
     const CTUI_WM_LZONE *z = &zones[i];
     for (int j = 0; j < i; j++) {
       if (strcmp(zones[j].name, z->name) == 0) {
@@ -371,16 +449,20 @@ char *ctui_wm_layout_rewrite(const char *text, const char *screen,
         rc = -1;
       }
     }
+
     if (rc != 0) {
       break;
     }
-    const CTUI_JSON *rect = ctui_json_get(ctui_json_get(zs, z->name), "rect");
+
+    const CTUI_JSON *rect =
+        ctui_json_get(ctui_json_get(zones_json, z->name), "rect");
     if (!rect) {
       snprintf(err, err_cap, "no zone \"%s/%s\" with a \"rect\"", screen,
                z->name);
       rc = -1;
       break;
     }
+
     switch (z->edge) {
     case CTUI_WM_EDGE_TOP:
     case CTUI_WM_EDGE_BOTTOM:
@@ -407,35 +489,44 @@ char *ctui_wm_layout_rewrite(const char *text, const char *screen,
       break;
     }
   }
+
   ctui_json_free(doc);
   if (rc != 0) {
     free(edits);
     return NULL;
   }
+
   /* filled back to front, the edits sorted last first */
   qsort(edits, (size_t)count, sizeof(*edits), edit_cmp);
-  size_t tail = strlen(text), total = tail;
+  size_t tail = strlen(text);
+  size_t total = tail;
+
   for (int i = 0; i < count; i++) {
     if (edits[i].end > (i ? edits[i - 1].start : tail)) {
       snprintf(err, err_cap, "two changes to one value");
       free(edits);
       return NULL;
     }
+
     total = total - (edits[i].end - edits[i].start) + strlen(edits[i].text);
   }
-  char *res = malloc(total + 1);
+
+  char *buf = malloc(total + 1);
   size_t w = total;
-  res[w] = '\0';
+
+  buf[w] = '\0';
   for (int i = 0; i < count; i++) {
     size_t keep = tail - edits[i].end;
     w -= keep;
-    memcpy(res + w, text + edits[i].end, keep);
-    size_t tl = strlen(edits[i].text);
-    w -= tl;
-    memcpy(res + w, edits[i].text, tl);
+    memcpy(buf + w, text + edits[i].end, keep);
+    size_t len = strlen(edits[i].text);
+
+    w -= len;
+    memcpy(buf + w, edits[i].text, len);
     tail = edits[i].start;
   }
-  memcpy(res, text, tail);
+
+  memcpy(buf, text, tail);
   free(edits);
-  return res;
+  return buf;
 }

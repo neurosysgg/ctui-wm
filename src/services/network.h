@@ -85,7 +85,7 @@ struct CTUI_WM_NETWORK {
   int device_count, ap_count, active_count, saved_count;
   char *wg_message; /* the last WireGuard command that failed, and why */
   /* called after every change, e.g. to push the new state to the hub */
-  void (*changed)(CTUI_WM_NETWORK *n, void *userdata);
+  void (*changed)(CTUI_WM_NETWORK *network, void *userdata);
   void *userdata;
   /* set by ctui_wm_network_bus() */
   sd_bus *bus;
@@ -93,19 +93,20 @@ struct CTUI_WM_NETWORK {
   sd_bus_slot *slots[4];
 };
 
-void ctui_wm_network_init(CTUI_WM_NETWORK *n);
+void ctui_wm_network_init(CTUI_WM_NETWORK *network);
 /* drops the matches (if any) and every object, silently */
-void ctui_wm_network_free(CTUI_WM_NETWORK *n);
+void ctui_wm_network_free(CTUI_WM_NETWORK *network);
 /* forgets every object and the manager's state (NM went away) */
-void ctui_wm_network_clear(CTUI_WM_NETWORK *n);
+void ctui_wm_network_clear(CTUI_WM_NETWORK *network);
 
 /* the store's objects by path, created empty if missing */
-CTUI_WM_NET_DEVICE *ctui_wm_network_device(CTUI_WM_NETWORK *n,
+CTUI_WM_NET_DEVICE *ctui_wm_network_device(CTUI_WM_NETWORK *network,
                                            const char *path);
-CTUI_WM_NET_AP *ctui_wm_network_ap(CTUI_WM_NETWORK *n, const char *path);
-CTUI_WM_NET_ACTIVE *ctui_wm_network_active(CTUI_WM_NETWORK *n,
+CTUI_WM_NET_AP *ctui_wm_network_ap(CTUI_WM_NETWORK *network, const char *path);
+CTUI_WM_NET_ACTIVE *ctui_wm_network_active(CTUI_WM_NETWORK *network,
                                            const char *path);
-CTUI_WM_NET_SAVED *ctui_wm_network_saved(CTUI_WM_NETWORK *n, const char *path);
+CTUI_WM_NET_SAVED *ctui_wm_network_saved(CTUI_WM_NETWORK *network,
+                                         const char *path);
 /* sets a string field to value (NULL = "") */
 void ctui_wm_network_set(char **field, const char *value);
 /* an SSID's bytes as a string, losslessly: valid printable UTF-8 as is,
@@ -124,17 +125,17 @@ char *ctui_wm_network_ssid(const unsigned char *bytes, size_t len);
  * network's state: "active", "connecting" or "". Networks are the visible
  * SSIDs (one entry per SSID: its strongest access point, or the one in use),
  * the one in use first, then the saved ones, then by strength. */
-void ctui_wm_network_json(const CTUI_WM_NETWORK *n, CTUI_BUF *out);
+void ctui_wm_network_json(const CTUI_WM_NETWORK *network, CTUI_BUF *out);
 
 /* follows NetworkManager on bus. 0 on success. */
-int ctui_wm_network_bus(CTUI_WM_NETWORK *n, sd_bus *bus);
+int ctui_wm_network_bus(CTUI_WM_NETWORK *network, sd_bus *bus);
 
 /* the user asked: "wifi" (value 0/1: the Wi-Fi switch), "scan", "connect"
  * or "disconnect" a Wi-Fi network (ssid) or a wired device (device, its
  * interface name), "forget" a Wi-Fi network (ssid: its saved connections
  * deleted, passwords too). Async; -1 if there's nothing to do it to or no bus.
  */
-int ctui_wm_network_command(CTUI_WM_NETWORK *n, const char *action,
+int ctui_wm_network_command(CTUI_WM_NETWORK *network, const char *action,
                             const char *ssid, const char *device, int value);
 
 /* --- WireGuard tunnels (network_wg.c): NM's "wireguard" connections, the
@@ -143,14 +144,15 @@ int ctui_wm_network_command(CTUI_WM_NETWORK *n, const char *action,
 /* {"loaded","tunnels":[{"name","uuid","state","endpoint","address",
  *  "full"}],"message"}: the saved connections of type wireguard, by name;
  * state "connected", "connecting", "disconnecting" or "" */
-void ctui_wm_network_wireguard_json(const CTUI_WM_NETWORK *n, CTUI_BUF *out);
+void ctui_wm_network_wireguard_json(const CTUI_WM_NETWORK *network,
+                                    CTUI_BUF *out);
 
 /* "wg-up" / "wg-down" / "wg-delete" the tunnel key names (its uuid or
  * name), or "wg-import" a wg-quick .conf (conf, len bytes) as name: a new
  * connection owned by user, or the tunnel of that name updated (its
  * secrets too). Async; -1 if there's nothing to do it to (or the .conf
  * doesn't parse), the reason in wg_message. */
-int ctui_wm_network_wireguard(CTUI_WM_NETWORK *n, const char *action,
+int ctui_wm_network_wireguard(CTUI_WM_NETWORK *network, const char *action,
                               const char *key, const char *conf, size_t len,
                               const char *user);
 

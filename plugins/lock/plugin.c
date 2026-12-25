@@ -6,8 +6,8 @@
 
 #include "base/plugin.h"
 
-static int lock_init(const CTUI_WM_CONFIG *cfg) {
-  (void)cfg;
+static int lock_init(const CTUI_WM_CONFIG *config) {
+  (void)config;
   return 0;
 }
 

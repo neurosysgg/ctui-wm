@@ -71,14 +71,15 @@ typedef struct {
   const CTUI_WM_META_OPS *meta;
   int no_cache;
   /* now and then during the walk (every 256 folders) */
-  void (*progress)(void *ud, const CTUI_WM_FILES_IX_STATS *st);
+  void (*progress)(void *userdata, const CTUI_WM_FILES_IX_STATS *stats);
   void *ud;
 } CTUI_WM_FILES_IX_BUILD;
 
 /* the index of b's roots written to path (NULL: the default) as above:
  * 0, 1 when another build holds the lock (nothing done), -1 with why in
  * err (the old index left as it was) */
-int ctui_wm_files_index_build(const char *path, const CTUI_WM_FILES_IX_BUILD *b,
+int ctui_wm_files_index_build(const char *path,
+                              const CTUI_WM_FILES_IX_BUILD *build,
                               CTUI_WM_FILES_IX_STATS *st, char *err,
                               size_t cap);
 
@@ -94,7 +95,7 @@ typedef struct CTUI_WM_FILES_INDEX CTUI_WM_FILES_INDEX;
  * when asked for, and kept until close */
 CTUI_WM_FILES_INDEX *ctui_wm_files_index_open(const char *path, char *err,
                                               size_t cap);
-void ctui_wm_files_index_close(CTUI_WM_FILES_INDEX *ix);
+void ctui_wm_files_index_close(CTUI_WM_FILES_INDEX *index);
 
 typedef struct {
   long long built; /* when (unix time) */
@@ -102,20 +103,20 @@ typedef struct {
   int meta_version, meta_fields; /* 0 0: built without meta */
   long long bytes;
 } CTUI_WM_FILES_IX_INFO;
-void ctui_wm_files_index_info(const CTUI_WM_FILES_INDEX *ix,
+void ctui_wm_files_index_info(const CTUI_WM_FILES_INDEX *index,
                               CTUI_WM_FILES_IX_INFO *out);
 
 /* section name's value as it stands in the file (not NUL-terminated):
  * NULL when there's none */
-const char *ctui_wm_files_index_section(const CTUI_WM_FILES_INDEX *ix,
+const char *ctui_wm_files_index_section(const CTUI_WM_FILES_INDEX *index,
                                         const char *name, size_t *len);
 /* the i-th section's name (NULL past the last) */
-const char *ctui_wm_files_index_section_name(const CTUI_WM_FILES_INDEX *ix,
+const char *ctui_wm_files_index_section_name(const CTUI_WM_FILES_INDEX *index,
                                              int i);
 
 /* the folders and files read (once; every call below needs them): 0, or
  * -1 when they're broken (the index wants rebuilding) */
-int ctui_wm_files_index_tables(CTUI_WM_FILES_INDEX *ix);
+int ctui_wm_files_index_tables(CTUI_WM_FILES_INDEX *index);
 
 typedef struct {
   int parent; /* -1 for a root */
@@ -126,27 +127,27 @@ typedef struct {
 } CTUI_WM_FILES_IX_DIR;
 /* the folders alone read (once; dir() and find_dir() need only them): 0,
  * or -1 when they're broken */
-int ctui_wm_files_index_dirs(CTUI_WM_FILES_INDEX *ix);
+int ctui_wm_files_index_dirs(CTUI_WM_FILES_INDEX *index);
 /* folder i (0 .. dirs-1) */
 const CTUI_WM_FILES_IX_DIR *
-ctui_wm_files_index_dir(const CTUI_WM_FILES_INDEX *ix, int i);
+ctui_wm_files_index_dir(const CTUI_WM_FILES_INDEX *index, int i);
 /* the folder at abs (an absolute path, no "." / ".." / trailing '/'):
  * its id, -1 when the index doesn't hold it */
-int ctui_wm_files_index_find_dir(const CTUI_WM_FILES_INDEX *ix,
+int ctui_wm_files_index_find_dir(const CTUI_WM_FILES_INDEX *index,
                                  const char *abs);
 /* file id's folder and name */
-int ctui_wm_files_index_file_dir(const CTUI_WM_FILES_INDEX *ix, int id);
+int ctui_wm_files_index_file_dir(const CTUI_WM_FILES_INDEX *index, int id);
 /* (its bytes, not NUL-terminated, and *len) */
-const char *ctui_wm_files_index_name(const CTUI_WM_FILES_INDEX *ix, int id,
+const char *ctui_wm_files_index_name(const CTUI_WM_FILES_INDEX *index, int id,
                                      size_t *len);
 /* the absolute path of file id (or of folder dir with id -1) into out:
  * its length, 0 when it doesn't fit */
-size_t ctui_wm_files_index_path_of(const CTUI_WM_FILES_INDEX *ix, int dir,
+size_t ctui_wm_files_index_path_of(const CTUI_WM_FILES_INDEX *index, int dir,
                                    int id, char *out, size_t cap);
 
 /* a dense column (col.size, col.mtime, col.mode, col.flags): a value per
  * file, NULL when it's missing or broken */
-const long long *ctui_wm_files_index_dense(CTUI_WM_FILES_INDEX *ix,
+const long long *ctui_wm_files_index_dense(CTUI_WM_FILES_INDEX *index,
                                            const char *name);
 
 /* a sparse column (col.kind, col.<meta field>): n ids, ascending, and a
@@ -158,12 +159,12 @@ typedef struct {
   const char *const *str;
 } CTUI_WM_FILES_IX_SPARSE;
 /* 0, or -1 when it's missing or broken */
-int ctui_wm_files_index_sparse(CTUI_WM_FILES_INDEX *ix, const char *name,
+int ctui_wm_files_index_sparse(CTUI_WM_FILES_INDEX *index, const char *name,
                                CTUI_WM_FILES_IX_SPARSE *out);
 
 /* a list of ids (meta.none; later the tags'): how many, -1 when it's
  * missing or broken */
-int ctui_wm_files_index_ids(CTUI_WM_FILES_INDEX *ix, const char *name,
+int ctui_wm_files_index_ids(CTUI_WM_FILES_INDEX *index, const char *name,
                             const int **ids);
 
 /* the folders the index at path was built from (its first line's, read
@@ -172,7 +173,7 @@ int ctui_wm_files_index_ids(CTUI_WM_FILES_INDEX *ix, const char *name,
 int ctui_wm_files_index_roots(const char *path, char (*out)[PATH_MAX], int max);
 
 /* the file it was opened from */
-const char *ctui_wm_files_index_file(const CTUI_WM_FILES_INDEX *ix);
+const char *ctui_wm_files_index_file(const CTUI_WM_FILES_INDEX *index);
 
 /* --- the change file (ixchanges.c) ---
  *
@@ -215,27 +216,27 @@ CTUI_WM_FILES_IX_CHANGES *ctui_wm_files_index_changes_open(const char *index);
 /* folder dir (absolute) as noted at mtime_ns: NULL when it isn't (valid
  * until close) */
 const CTUI_WM_FILES_IX_NOTE *
-ctui_wm_files_index_changes_get(const CTUI_WM_FILES_IX_CHANGES *c,
+ctui_wm_files_index_changes_get(const CTUI_WM_FILES_IX_CHANGES *changes,
                                 const char *dir, long long mtime_ns);
-/* folder dir seen at mtime_ns as n says: appended unless it's there */
-void ctui_wm_files_index_changes_note(CTUI_WM_FILES_IX_CHANGES *c,
+/* folder dir seen at mtime_ns as `note` says: appended unless it's there */
+void ctui_wm_files_index_changes_note(CTUI_WM_FILES_IX_CHANGES *changes,
                                       const char *dir, long long mtime_ns,
-                                      const CTUI_WM_FILES_IX_NOTE *n);
+                                      const CTUI_WM_FILES_IX_NOTE *note);
 /* the folders it names (each once) */
-int ctui_wm_files_index_changes_count(const CTUI_WM_FILES_IX_CHANGES *c);
+int ctui_wm_files_index_changes_count(const CTUI_WM_FILES_IX_CHANGES *changes);
 
 /* a file's tags, rating and comment as ctui-files set them since the
  * rebuild (an attribute change touches no folder's mtime): a line
  * {"file":ABS,"tags":"a,b","rating":N,"comment":"..."} each, the last for
  * a file standing */
-void ctui_wm_files_index_changes_xattrs(CTUI_WM_FILES_IX_CHANGES *c,
+void ctui_wm_files_index_changes_xattrs(CTUI_WM_FILES_IX_CHANGES *changes,
                                         const char *path,
                                         const CTUI_WM_FILES_XATTRS *x);
 /* the i-th file noted so (NULL past the last), its attributes in *x */
-const char *ctui_wm_files_index_changes_file(const CTUI_WM_FILES_IX_CHANGES *c,
-                                             int i,
-                                             const CTUI_WM_FILES_XATTRS **x);
-void ctui_wm_files_index_changes_close(CTUI_WM_FILES_IX_CHANGES *c);
+const char *
+ctui_wm_files_index_changes_file(const CTUI_WM_FILES_IX_CHANGES *changes, int i,
+                                 const CTUI_WM_FILES_XATTRS **x);
+void ctui_wm_files_index_changes_close(CTUI_WM_FILES_IX_CHANGES *changes);
 /* index's change file's path into out */
 int ctui_wm_files_index_changes_path(const char *index, char *out, size_t cap);
 /* the lock beside index (index.lock): held by a rebuild throughout */

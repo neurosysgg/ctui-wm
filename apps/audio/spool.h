@@ -38,13 +38,13 @@ int ctui_wm_audio_spool_dir(char *out, size_t cap);
 
 /* a new, empty source in dir for up to max_frames frames (0: the default
  * room above): 0, or -1 (errno; nothing left behind) */
-int ctui_wm_audio_source_create(CTUI_WM_AUDIO_SOURCE *s, const char *dir,
+int ctui_wm_audio_source_create(CTUI_WM_AUDIO_SOURCE *source, const char *dir,
                                 int rate, int channels, const char *origin,
                                 size_t max_frames);
 
 /* the file has room for at least frames frames: 0, or -1 (out of disk, past
  * the mapping) */
-int ctui_wm_audio_source_reserve(CTUI_WM_AUDIO_SOURCE *s, size_t frames);
+int ctui_wm_audio_source_reserve(CTUI_WM_AUDIO_SOURCE *source, size_t frames);
 
 /* frame i's first sample */
 static inline float *ctui_wm_audio_source_at(const CTUI_WM_AUDIO_SOURCE *s,
@@ -67,24 +67,24 @@ static inline void ctui_wm_audio_source_publish(CTUI_WM_AUDIO_SOURCE *s,
 /* frames [from, to) made ready to be written without a page fault: the
  * file's blocks allocated (reserve) and the pages mapped in, so a realtime
  * thread writing there never waits on the disk or the kernel. 0, or -1 */
-int ctui_wm_audio_source_prefault(CTUI_WM_AUDIO_SOURCE *s, size_t from,
+int ctui_wm_audio_source_prefault(CTUI_WM_AUDIO_SOURCE *source, size_t from,
                                   size_t to);
 
 /* the sidecar rewritten with the frames so far: 0, or -1 */
-int ctui_wm_audio_source_sync(CTUI_WM_AUDIO_SOURCE *s);
+int ctui_wm_audio_source_sync(CTUI_WM_AUDIO_SOURCE *source);
 
 /* done writing: the file cut to its frames, the sidecar synced: 0, or -1 */
-int ctui_wm_audio_source_finish(CTUI_WM_AUDIO_SOURCE *s);
+int ctui_wm_audio_source_finish(CTUI_WM_AUDIO_SOURCE *source);
 
 /* a source left behind, from its sidecar (recovery): its frames are the
  * sidecar's, cut to what the file holds. 0, or -1 (a bad sidecar, a
  * missing file) */
-int ctui_wm_audio_source_open(CTUI_WM_AUDIO_SOURCE *s, const char *side);
+int ctui_wm_audio_source_open(CTUI_WM_AUDIO_SOURCE *source, const char *side);
 
 /* a source left behind (open()ed) made this instance's: its files renamed
  * under this pid, so no other instance's sweep takes it for left behind.
  * 0, or -1 (errno) */
-int ctui_wm_audio_source_adopt(CTUI_WM_AUDIO_SOURCE *s);
+int ctui_wm_audio_source_adopt(CTUI_WM_AUDIO_SOURCE *source);
 
 /* the spools in dir left by ctui-audios no longer running (the pid in the
  * name): an opened file's copy is removed (its file still has it), a
@@ -95,6 +95,6 @@ int ctui_wm_audio_spool_sweep(const char *dir, char kept[][CTUI_WM_AUDIO_PATH],
                               int cap);
 
 /* unmapped and closed; remove: the file and its sidecar deleted too */
-void ctui_wm_audio_source_close(CTUI_WM_AUDIO_SOURCE *s, int remove);
+void ctui_wm_audio_source_close(CTUI_WM_AUDIO_SOURCE *source, int remove);
 
 #endif

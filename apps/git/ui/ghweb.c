@@ -17,16 +17,18 @@ static const CTUI_WM_NET_OPS NET = {.http = cserve_net_http,
                                     .header = cserve_http_reply_header,
                                     .http_stream = cserve_net_http_stream};
 
-static int on_fetch(CTUI_WIDGET *self, CTUI_EVENT *ev) {
+static int on_fetch(CTUI_WIDGET *self, CTUI_EVENT *event) {
   GIT_UI *ui = self->widget_data;
-  (void)ev;
-  CTUI_WM_FETCHED r;
-  while (ctui_wm_fetch_take(ui->web.fx, &r)) {
-    if (!ctui_wm_webview_take(&ui->web.wv, &r) &&
-        !ctui_wm_page_take(&ui->web.card, &r)) {
-      ctui_wm_fetched_free(&r);
+  (void)event;
+  CTUI_WM_FETCHED fetched;
+
+  while (ctui_wm_fetch_take(ui->web.fx, &fetched)) {
+    if (!ctui_wm_webview_take(&ui->web.wv, &fetched) &&
+        !ctui_wm_page_take(&ui->web.card, &fetched)) {
+      ctui_wm_fetched_free(&fetched);
     }
   }
+
   return 1;
 }
 
@@ -34,26 +36,31 @@ int ctui_wm_git_web_init(GIT_UI *ui) {
   char dir[4096];
   ui->web.fx = ctui_wm_fetch_new(
       &NET, 4, ctui_wm_cache_dir(dir, sizeof dir) == 0 ? dir : NULL);
+
   if (!ui->web.fx) {
     return -1;
   }
+
   ctui_wm_webview_init(&ui->web.wv, &ui->web.views, &ui->sh, ui->web.fx, 0);
   ui->web.wv.page.reader = 0;
   ctui_wm_page_init(&ui->web.card, ui->web.fx);
+
   return 0;
 }
 
-void ctui_wm_git_web_start(GIT_UI *ui, int cols, int rows, CTUI_WIDGET *w) {
+void ctui_wm_git_web_start(GIT_UI *ui, int cols, int rows,
+                           CTUI_WIDGET *widget) {
   ctui_wm_webview_start(&ui->web.wv, cols, rows);
   ctui_wm_webview_setup(&ui->web.wv, &ui->web.card);
   ui->web.card.reader = 0;
-  ctui_io_watch(ctui_wm_fetch_fd(ui->web.fx), CTUI_IO_READ, w, on_fetch);
+  ctui_io_watch(ctui_wm_fetch_fd(ui->web.fx), CTUI_IO_READ, widget, on_fetch);
 }
 
 void ctui_wm_git_web_free(GIT_UI *ui) {
   if (!ui->web.fx) {
     return;
   }
+
   ctui_drawn_under_clear(&ui->web.card_under);
   free(ui->web.card_under.put);
   free(ui->web.card_under.next);
@@ -66,15 +73,19 @@ void ctui_wm_git_web_free(GIT_UI *ui) {
 CTUI_WM_PAGE *ctui_wm_git_web_readme(GIT_UI *ui) { return &ui->web.wv.page; }
 CTUI_WM_PAGE *ctui_wm_git_web_card(GIT_UI *ui) { return &ui->web.card; }
 
-void ctui_wm_git_web_draw(GIT_UI *ui, CTUI_WM_PAGE *p, CTUI_WIDGET *self,
+void ctui_wm_git_web_draw(GIT_UI *ui, CTUI_WM_PAGE *page, CTUI_WIDGET *self,
                           CTUI_COMPOSITOR *comp) {
   if (ctui_wm_webview_layout(&ui->web.wv)) {
     ctui_wm_markup_view_relayout(&ui->web.card.view);
   }
-  if (p == &ui->web.card) {
+
+  if (page == &ui->web.card) {
     ctui_wm_webview_hide(&ui->web.wv);
-    ctui_wm_webview_draw_page(&ui->web.wv, p, self, comp, &ui->web.card_under);
-  } else {
+    ctui_wm_webview_draw_page(&ui->web.wv, page, self, comp,
+                              &ui->web.card_under);
+  }
+
+  else {
     ctui_drawn_under_clear(&ui->web.card_under);
     ctui_wm_webview_draw(&ui->web.wv, self, comp);
   }

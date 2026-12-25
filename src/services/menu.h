@@ -54,9 +54,9 @@ struct CTUI_WM_MENU {
   int cell_h; /* logical px per line, so the popup can re-anchor itself */
 
   /* called after every change, e.g. to push the new state to the hub */
-  void (*changed)(CTUI_WM_MENU *m, void *userdata);
+  void (*changed)(CTUI_WM_MENU *menu, void *userdata);
   /* a local menu's item was clicked (before the menu closes) */
-  void (*clicked)(CTUI_WM_MENU *m, int id, void *userdata);
+  void (*clicked)(CTUI_WM_MENU *menu, int id, void *userdata);
   void *userdata;
 
   /* internal */
@@ -85,14 +85,14 @@ int ctui_wm_menu_has_icons(const CTUI_WM_MENU_NODE *node);
 /* how big the popup starts: as wide as the widest visible label in the
  * whole tree (plus room for a toggle and a submenu arrow), so it keeps its
  * width in a submenu, and as tall as the top level (a submenu resizes it) */
-void ctui_wm_menu_size(const CTUI_WM_MENU *m, int *cols, int *lines);
+void ctui_wm_menu_size(const CTUI_WM_MENU *menu, int *cols, int *lines);
 
 /* the state for the hub: {"menu": {"open", "gen", "key", "title", "up",
  * "anchor_y", "cell_h", "items": [{"id", "label", "enabled", "separator",
  * "toggle": ""|"check"|"radio", "state", "icon"?, "items"?: [...]}]}};
  * "icon" is icon_path when there is one; hidden items
  * are left out, a submenu has "items" */
-void ctui_wm_menu_json(const CTUI_WM_MENU *m, CTUI_BUF *out);
+void ctui_wm_menu_json(const CTUI_WM_MENU *menu, CTUI_BUF *out);
 
 /* --- on a bus --- */
 
@@ -102,24 +102,24 @@ int ctui_wm_menu_read_layout(sd_bus_message *msg, CTUI_WM_MENU_NODE *node);
 
 /* opens key's menu (the item's service and dbusmenu path) after closing
  * any open one; the tree arrives async. 0 on success. */
-int ctui_wm_menu_open(CTUI_WM_MENU *m, sd_bus *bus, const char *key,
+int ctui_wm_menu_open(CTUI_WM_MENU *menu, sd_bus *bus, const char *key,
                       const char *title, const char *service, const char *path);
 /* a local menu: one of ours, no app or bus behind it (the tasks row's
  * app menu). Closes any open menu and returns the root to fill in with
  * ctui_wm_menu_node_add(); ctui_wm_menu_loaded() then shows it. A click
- * goes to m->clicked. */
-CTUI_WM_MENU_NODE *ctui_wm_menu_open_local(CTUI_WM_MENU *m, const char *key,
+ * goes to menu->clicked. */
+CTUI_WM_MENU_NODE *ctui_wm_menu_open_local(CTUI_WM_MENU *menu, const char *key,
                                            const char *title);
-void ctui_wm_menu_loaded(CTUI_WM_MENU *m);
+void ctui_wm_menu_loaded(CTUI_WM_MENU *menu);
 
 /* closes it, telling the app; no-op if it's not open */
-void ctui_wm_menu_close(CTUI_WM_MENU *m);
+void ctui_wm_menu_close(CTUI_WM_MENU *menu);
 /* the user clicked item id: tells the app and closes the menu. -1 if
  * there's no such (enabled) item. */
-int ctui_wm_menu_click(CTUI_WM_MENU *m, int id);
+int ctui_wm_menu_click(CTUI_WM_MENU *menu, int id);
 /* the popup is showing submenu id: tells the app (which may update it) */
-int ctui_wm_menu_show(CTUI_WM_MENU *m, int id);
+int ctui_wm_menu_show(CTUI_WM_MENU *menu, int id);
 /* drops everything without telling anyone (shutdown, bus gone) */
-void ctui_wm_menu_free(CTUI_WM_MENU *m);
+void ctui_wm_menu_free(CTUI_WM_MENU *menu);
 
 #endif

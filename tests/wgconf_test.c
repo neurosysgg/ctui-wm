@@ -17,31 +17,34 @@
 #define PUB "xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg="
 #define PUB2 "TrMvSoP4jYQlY6RIzBgbssQqY3vxI2Pi+y71lOWWXX0="
 
-static int parse(const char *text, CTUI_WM_WG_CONF *c, char *err) {
-  return ctui_wm_wgconf_parse(text, strlen(text), c, err, 200);
+static int parse(const char *text, CTUI_WM_WG_CONF *conf, char *err) {
+  return ctui_wm_wgconf_parse(text, strlen(text), conf, err, 200);
 }
 
 /* text fails, its message holding want */
 static int refused(const char *text, const char *want) {
-  CTUI_WM_WG_CONF c = {0};
+  CTUI_WM_WG_CONF conf = {0};
   char err[200];
-  int r = parse(text, &c, err);
-  ctui_wm_wgconf_free(&c);
-  if (r == 0 || !strstr(err, want)) {
-    fprintf(stderr, "  expected \"%s\", got %d \"%s\"\n", want, r, err);
+  int rc = parse(text, &conf, err);
+
+  ctui_wm_wgconf_free(&conf);
+  if (rc == 0 || !strstr(err, want)) {
+    fprintf(stderr, "  expected \"%s\", got %d \"%s\"\n", want, rc, err);
     return 0;
   }
+
   return 1;
 }
 
-static void addr(const CTUI_WM_WG_ADDR *a, char *out) {
-  ctui_wm_wgconf_addr_str(a, 1, out, 64);
+static void addr(const CTUI_WM_WG_ADDR *wg_addr, char *out) {
+  ctui_wm_wgconf_addr_str(wg_addr, 1, out, 64);
 }
 
 int main(void) {
   ctui_log_init(E_ALL);
-  CTUI_WM_WG_CONF c = {0};
-  char err[200], s[64];
+  CTUI_WM_WG_CONF conf = {0};
+  char err[200];
+  char text[64];
 
   /* --- a full one, as a provider writes it --- */
   static const char WORK[] =
@@ -67,43 +70,46 @@ int main(void) {
       "PublicKey = " PUB2 "\n"
       "Endpoint = [2001:db8::1]:443\n"
       "AllowedIPs = 172.16.0.1\n";
-  CTUI_TEST_ASSERT(parse(WORK, &c, err) == 0, "a full .conf reads (%s)", err);
-  CTUI_TEST_ASSERT(strcmp(c.private_key, PRIV) == 0 && c.naddrs == 2 &&
-                       c.addrs[0].family == AF_INET &&
-                       c.addrs[1].family == AF_INET6 && c.mtu == 1380 &&
-                       c.listen_port == 51000 && c.fwmark == 0x1234 &&
-                       c.table == 0,
+  CTUI_TEST_ASSERT(parse(WORK, &conf, err) == 0, "a full .conf reads (%s)",
+                   err);
+  CTUI_TEST_ASSERT(strcmp(conf.private_key, PRIV) == 0 && conf.naddrs == 2 &&
+                       conf.addrs[0].family == AF_INET &&
+                       conf.addrs[1].family == AF_INET6 && conf.mtu == 1380 &&
+                       conf.listen_port == 51000 && conf.fwmark == 0x1234 &&
+                       conf.table == 0,
                    "the interface: key, both addresses, MTU, port, mark "
                    "(CRLF, comments, case-blind keys)");
-  addr(&c.addrs[1], s);
-  CTUI_TEST_ASSERT(strcmp(s, "fd00:8::2/64") == 0, "an IPv6 address (%s)", s);
-  CTUI_TEST_ASSERT(c.ndns == 2 && c.nsearch == 2 &&
-                       strcmp(c.search[0], "corp.example") == 0 &&
-                       strcmp(c.search[1], "lab.corp.example") == 0,
+  addr(&conf.addrs[1], text);
+  CTUI_TEST_ASSERT(strcmp(text, "fd00:8::2/64") == 0, "an IPv6 address (%s)",
+                   text);
+  CTUI_TEST_ASSERT(conf.ndns == 2 && conf.nsearch == 2 &&
+                       strcmp(conf.search[0], "corp.example") == 0 &&
+                       strcmp(conf.search[1], "lab.corp.example") == 0,
                    "DNS: addresses apart from search domains");
-  CTUI_TEST_ASSERT(strcmp(c.skipped, "PostUp, PostDown") == 0,
-                   "wg-quick's scripts skipped, named (%s)", c.skipped);
-  CTUI_TEST_ASSERT(c.npeers == 2 && c.peers[0].nallowed == 3 &&
-                       strcmp(c.peers[0].preshared_key, PUB2) == 0 &&
-                       c.peers[0].keepalive == 25 &&
-                       strcmp(c.peers[0].endpoint, "vpn.example.com:51820") ==
-                           0 &&
-                       strcmp(c.peers[1].endpoint, "[2001:db8::1]:443") == 0,
-                   "two peers ([peer] too), AllowedIPs over two lines, an "
-                   "IPv6 endpoint");
-  addr(&c.peers[1].allowed[0], s);
-  CTUI_TEST_ASSERT(strcmp(s, "172.16.0.1/32") == 0,
-                   "no prefix: the whole address (%s)", s);
-  CTUI_TEST_ASSERT(!ctui_wm_wgconf_full(&c), "not the default route");
+  CTUI_TEST_ASSERT(strcmp(conf.skipped, "PostUp, PostDown") == 0,
+                   "wg-quick's scripts skipped, named (%s)", conf.skipped);
+  CTUI_TEST_ASSERT(
+      conf.npeers == 2 && conf.peers[0].nallowed == 3 &&
+          strcmp(conf.peers[0].preshared_key, PUB2) == 0 &&
+          conf.peers[0].keepalive == 25 &&
+          strcmp(conf.peers[0].endpoint, "vpn.example.com:51820") == 0 &&
+          strcmp(conf.peers[1].endpoint, "[2001:db8::1]:443") == 0,
+      "two peers ([peer] too), AllowedIPs over two lines, an "
+      "IPv6 endpoint");
+  addr(&conf.peers[1].allowed[0], text);
+  CTUI_TEST_ASSERT(strcmp(text, "172.16.0.1/32") == 0,
+                   "no prefix: the whole address (%s)", text);
+  CTUI_TEST_ASSERT(!ctui_wm_wgconf_full(&conf), "not the default route");
 
   static const char FULL[] =
       "[Interface]\nPrivateKey=" PRIV "\nTable = off\n[Peer]\nPublicKey=" PUB
       "\nAllowedIPs = 0.0.0.0/0, ::/0\n";
-  CTUI_TEST_ASSERT(parse(FULL, &c, err) == 0 && ctui_wm_wgconf_full(&c) &&
-                       c.table == -1 && c.naddrs == 0 && !c.peers[0].endpoint,
+  CTUI_TEST_ASSERT(parse(FULL, &conf, err) == 0 && ctui_wm_wgconf_full(&conf) &&
+                       conf.table == -1 && conf.naddrs == 0 &&
+                       !conf.peers[0].endpoint,
                    "0.0.0.0/0: the default route; Table off; no endpoint "
                    "(it's the one dialled)");
-  ctui_wm_wgconf_free(&c);
+  ctui_wm_wgconf_free(&conf);
 
   /* --- what's refused, said where --- */
   CTUI_TEST_ASSERT(
@@ -152,14 +158,16 @@ int main(void) {
                            "\n",
                            "peers 1 and 2 share a PublicKey"),
                    "one peer twice");
+
   {
     static const char nul[] = "[Interface]\nPrivate\0Key = x\n";
-    CTUI_WM_WG_CONF n = {0};
-    CTUI_TEST_ASSERT(
-        ctui_wm_wgconf_parse(nul, sizeof nul - 1, &n, err, sizeof err) == -1 &&
-            strstr(err, "line 2: a NUL byte"),
-        "a NUL byte in a line (%s)", err);
-    ctui_wm_wgconf_free(&n);
+    CTUI_WM_WG_CONF wg_conf = {0};
+
+    CTUI_TEST_ASSERT(ctui_wm_wgconf_parse(nul, sizeof nul - 1, &wg_conf, err,
+                                          sizeof err) == -1 &&
+                         strstr(err, "line 2: a NUL byte"),
+                     "a NUL byte in a line (%s)", err);
+    ctui_wm_wgconf_free(&wg_conf);
   }
 
   /* --- names and ids --- */
@@ -169,11 +177,14 @@ int main(void) {
                    "an interface name: what's allowed, 15 bytes (%s)", ifname);
   ctui_wm_wgconf_ifname("öäü", ifname);
   CTUI_TEST_ASSERT(strcmp(ifname, "wg0") == 0, "nothing left: wg0");
-  char a[37], b[37];
+  char a[37];
+  char b[37];
+
   ctui_wm_wgconf_uuid(a);
   ctui_wm_wgconf_uuid(b);
   CTUI_TEST_ASSERT(strlen(a) == 36 && a[8] == '-' && a[14] == '4' &&
                        strchr("89ab", a[19]) && strcmp(a, b) != 0,
                    "a v4 uuid, a new one each time (%s)", a);
+
   return ctui_test_summary();
 }

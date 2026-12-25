@@ -16,48 +16,62 @@
 
 static void read_all(const char *path) {
   char err[256];
-  CTUI_WM_FILES_INDEX *ix = ctui_wm_files_index_open(path, err, sizeof err);
-  if (!ix) {
+  CTUI_WM_FILES_INDEX *index = ctui_wm_files_index_open(path, err, sizeof err);
+
+  if (!index) {
     return;
   }
+
   CTUI_WM_FILES_IX_INFO in;
-  ctui_wm_files_index_info(ix, &in);
-  if (ctui_wm_files_index_tables(ix) == 0) {
-    char p[PATH_MAX];
+  ctui_wm_files_index_info(index, &in);
+
+  if (ctui_wm_files_index_tables(index) == 0) {
+    char text[PATH_MAX];
     for (int i = 0; i < in.files; i++) {
-      size_t n = ctui_wm_files_index_path_of(ix, -1, i, p, sizeof p);
-      FUZZ_CHECK(n < sizeof p && strlen(p) == (n ? n : strlen(p)),
+      size_t size =
+          ctui_wm_files_index_path_of(index, -1, i, text, sizeof text);
+      FUZZ_CHECK(size < sizeof text &&
+                     strlen(text) == (size ? size : strlen(text)),
                  "a path's length");
       size_t len;
-      const char *name = ctui_wm_files_index_name(ix, i, &len);
+      const char *name = ctui_wm_files_index_name(index, i, &len);
+
       FUZZ_CHECK(name && len > 0 && !memchr(name, '\0', len), "a file's name");
     }
+
     for (int i = 0; i < in.dirs; i++) {
-      const CTUI_WM_FILES_IX_DIR *d = ctui_wm_files_index_dir(ix, i);
-      FUZZ_CHECK(d && d->parent < i, "a folder after its parent");
-      ctui_wm_files_index_path_of(ix, i, -1, p, sizeof p);
+      const CTUI_WM_FILES_IX_DIR *dir = ctui_wm_files_index_dir(index, i);
+      FUZZ_CHECK(dir && dir->parent < i, "a folder after its parent");
+      ctui_wm_files_index_path_of(index, i, -1, text, sizeof text);
     }
   }
-  for (int i = 0; ctui_wm_files_index_section_name(ix, i); i++) {
-    const char *name = ctui_wm_files_index_section_name(ix, i);
-    CTUI_WM_FILES_IX_SPARSE sp;
+
+  for (int i = 0; ctui_wm_files_index_section_name(index, i); i++) {
+    const char *name = ctui_wm_files_index_section_name(index, i);
+    CTUI_WM_FILES_IX_SPARSE sparse;
     const int *ids;
+
     if (!strcmp(name, "col.size")) {
-      ctui_wm_files_index_dense(ix, name);
-    } else if (!strcmp(name, "meta.none")) {
-      int n = ctui_wm_files_index_ids(ix, name, &ids);
-      for (int k = 1; k < n; k++) {
+      ctui_wm_files_index_dense(index, name);
+    }
+
+    else if (!strcmp(name, "meta.none")) {
+      int count = ctui_wm_files_index_ids(index, name, &ids);
+      for (int k = 1; k < count; k++) {
         FUZZ_CHECK(ids[k - 1] < ids[k] && ids[k] < in.files, "ids ascending");
       }
-    } else if (!strcmp(name, "col.title") &&
-               ctui_wm_files_index_sparse(ix, name, &sp) == 0) {
-      for (int k = 0; k < sp.n; k++) {
-        FUZZ_CHECK(sp.ids[k] < in.files && (sp.num || sp.str[k]),
+    }
+
+    else if (!strcmp(name, "col.title") &&
+             ctui_wm_files_index_sparse(index, name, &sparse) == 0) {
+      for (int k = 0; k < sparse.n; k++) {
+        FUZZ_CHECK(sparse.ids[k] < in.files && (sparse.num || sparse.str[k]),
                    "a sparse value");
       }
     }
   }
-  ctui_wm_files_index_close(ix);
+
+  ctui_wm_files_index_close(index);
 }
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
@@ -71,77 +85,94 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   /* the header W wide, then ,"name":VALUE\n for each */
   enum { W = 512 };
   char head[W];
-  int at = W, n = snprintf(head, sizeof head,
-                           "{\"ctui-files-index\":1,\"count\":{\"dirs\":%d,"
-                           "\"files\":%d},\"at\":{",
-                           dirs, files);
+  int at = W;
+  int written = snprintf(head, sizeof head,
+                         "{\"ctui-files-index\":1,\"count\":{\"dirs\":%d,"
+                         "\"files\":%d},\"at\":{",
+                         dirs, files);
+
   for (int i = 0; i < 5; i++) {
     at += (int)strlen(NAMES[i]) + 4;
-    n += snprintf(head + n, sizeof head - (size_t)n, "%s\"%s\":[%d,%zu]",
-                  i ? "," : "", NAMES[i], at, strlen(part[i + 1]));
+    written += snprintf(head + written, sizeof head - (size_t)written,
+                        "%s\"%s\":[%d,%zu]", i ? "," : "", NAMES[i], at,
+                        strlen(part[i + 1]));
     at += (int)strlen(part[i + 1]) + 1;
   }
-  snprintf(head + n, sizeof head - (size_t)n, "}");
+
+  snprintf(head + written, sizeof head - (size_t)written, "}");
   /* a file per process: -fork's workers share the folder, and one cutting
    * the file under another's map is a SIGBUS (the real index is replaced
    * by a rename, never cut) */
   char file[64];
   snprintf(file, sizeof file, "fuzz-index.%ld.json", (long)getpid());
-  FILE *f = fopen(file, "w");
-  if (f) {
-    fprintf(f, "%-*s\n", W - 1, head);
+  FILE *stream = fopen(file, "w");
+
+  if (stream) {
+    fprintf(stream, "%-*s\n", W - 1, head);
     for (int i = 0; i < 5; i++) {
-      fprintf(f, ",\"%s\":%s\n", NAMES[i], part[i + 1]);
+      fprintf(stream, ",\"%s\":%s\n", NAMES[i], part[i + 1]);
     }
-    fputs("}\n", f);
-    fclose(f);
+
+    fputs("}\n", stream);
+    fclose(stream);
     read_all(file);
   }
+
   for (int i = 0; i < N; i++) {
     free(part[i]);
   }
+
   /* the input as the change file beside it: read, a folder noted */
   char changes[96];
   snprintf(changes, sizeof changes, "fuzz-%ld/index.changes", (long)getpid());
   char folder[64];
+
   snprintf(folder, sizeof folder, "fuzz-%ld", (long)getpid());
   mkdir(folder, 0755);
-  f = fopen(changes, "w");
-  if (f) {
-    fwrite(data, 1, size, f);
-    fclose(f);
+  stream = fopen(changes, "w");
+
+  if (stream) {
+    fwrite(data, 1, size, stream);
+    fclose(stream);
     char index[96];
     snprintf(index, sizeof index, "%s/index.json", folder);
-    CTUI_WM_FILES_IX_CHANGES *c = ctui_wm_files_index_changes_open(index);
-    int before = ctui_wm_files_index_changes_count(c);
-    static const CTUI_WM_FILES_IX_ENTRY E[] = {{"x", 1, 2, 0100644, 0}};
-    static const char *const G[] = {"y"};
-    CTUI_WM_FILES_IX_NOTE note = {0, 1, 1, E, G};
-    ctui_wm_files_index_changes_note(c, "/a", 1, &note);
-    FUZZ_CHECK(ctui_wm_files_index_changes_count(c) <= before + 1,
+    CTUI_WM_FILES_IX_CHANGES *ix_changes =
+        ctui_wm_files_index_changes_open(index);
+    int before = ctui_wm_files_index_changes_count(ix_changes);
+    static const CTUI_WM_FILES_IX_ENTRY ENTRIES[] = {{"x", 1, 2, 0100644, 0}};
+    static const char *const GONE[] = {"y"};
+    CTUI_WM_FILES_IX_NOTE note = {0, 1, 1, ENTRIES, GONE};
+
+    ctui_wm_files_index_changes_note(ix_changes, "/a", 1, &note);
+    FUZZ_CHECK(ctui_wm_files_index_changes_count(ix_changes) <= before + 1,
                "one folder noted counts once");
     const CTUI_WM_FILES_IX_NOTE *got =
-        ctui_wm_files_index_changes_get(c, "/a", 1);
+        ctui_wm_files_index_changes_get(ix_changes, "/a", 1);
+
     FUZZ_CHECK(got && got->nadd >= 0 && got->ngone >= 0, "a note read back");
     for (int i = 0; got && i < got->nadd; i++) {
       FUZZ_CHECK(got->add[i].name && got->add[i].name[0] &&
                      !strchr(got->add[i].name, '/'),
                  "a noted entry's name");
     }
-    ctui_wm_files_index_changes_close(c);
+
+    ctui_wm_files_index_changes_close(ix_changes);
   }
+
   /* the input as the file itself */
-  f = fopen(file, "w");
-  if (f) {
-    fwrite(data, 1, size, f);
-    fclose(f);
+  stream = fopen(file, "w");
+  if (stream) {
+    fwrite(data, 1, size, stream);
+    fclose(stream);
     read_all(file);
     static char roots[8][PATH_MAX];
-    int nr = ctui_wm_files_index_roots(file, roots, 8);
-    for (int r = 0; r < nr; r++) {
+    int new_row = ctui_wm_files_index_roots(file, roots, 8);
+
+    for (int r = 0; r < new_row; r++) {
       FUZZ_CHECK(roots[r][0] == '/' && strlen(roots[r]) < PATH_MAX,
                  "a root read off the first line");
     }
   }
+
   return 0;
 }

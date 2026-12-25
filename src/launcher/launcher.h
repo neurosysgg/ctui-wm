@@ -97,37 +97,38 @@ typedef struct {
   int presel;   /* ... but for this candidate (a search), -1 if none */
 } CTUI_WM_LAUNCHER;
 
-void ctui_wm_launcher_init(CTUI_WM_LAUNCHER *l);
-void ctui_wm_launcher_free(CTUI_WM_LAUNCHER *l);
+void ctui_wm_launcher_init(CTUI_WM_LAUNCHER *launcher);
+void ctui_wm_launcher_free(CTUI_WM_LAUNCHER *launcher);
 
 /* lists the executables in path_env's dirs (NULL = $PATH) */
-void ctui_wm_launcher_scan_path(CTUI_WM_LAUNCHER *l, const char *path_env);
+void ctui_wm_launcher_scan_path(CTUI_WM_LAUNCHER *launcher,
+                                const char *path_env);
 
 /* recomputes cands (at most CTUI_WM_LAUNCHER_MAX, best first) for input */
 #define CTUI_WM_LAUNCHER_MAX 200
-void ctui_wm_launcher_complete(CTUI_WM_LAUNCHER *l, const char *input);
+void ctui_wm_launcher_complete(CTUI_WM_LAUNCHER *launcher, const char *input);
 
 /* where input's last word starts (leading blanks skipped), -1 while it's
  * still the first word: the line has arguments */
 int ctui_wm_launcher_arg_start(const char *input);
 
 /* Tier 2: puts zsh's rows (zcomp.h) for input's last word in front of
- * the candidates ctui_wm_launcher_complete(l, input) left, groups in
+ * the candidates ctui_wm_launcher_complete(`launcher`, input) left, groups in
  * zsh's order (each sorted unless zsh said not to), duplicates dropped.
  * Only for a line with arguments. */
-void ctui_wm_launcher_add_zsh(CTUI_WM_LAUNCHER *l, const char *input,
+void ctui_wm_launcher_add_zsh(CTUI_WM_LAUNCHER *launcher, const char *input,
                               const char *rows);
 
 /* Tab with candidate sel (-1 = none selected) for input: writes the new
  * input into out. With none selected, the candidates' longest common
  * insert (if it's longer than input), else the only candidate's. Returns
  * 1 if out differs from input. */
-int ctui_wm_launcher_tab(const CTUI_WM_LAUNCHER *l, const char *input, int sel,
-                         char *out, size_t cap);
+int ctui_wm_launcher_tab(const CTUI_WM_LAUNCHER *launcher, const char *input,
+                         int sel, char *out, size_t cap);
 
 /* Enter with candidate sel (-1 = the line as typed): what to run, the
  * argument (app id, line or path) written into arg */
-CTUI_WM_RUN_KIND ctui_wm_launcher_accept(const CTUI_WM_LAUNCHER *l,
+CTUI_WM_RUN_KIND ctui_wm_launcher_accept(const CTUI_WM_LAUNCHER *launcher,
                                          const char *input, int sel, char *arg,
                                          size_t cap);
 
@@ -136,25 +137,28 @@ CTUI_WM_RUN_KIND ctui_wm_launcher_accept(const CTUI_WM_LAUNCHER *l,
  * be (KEY is a command too), 0 if not. For 1 and 2: the site into *site
  * (may be NULL), its URL into url and the line as the history keeps it
  * (`!KEY query`, `? query`) into canon. */
-int ctui_wm_launcher_search(const CTUI_WM_LAUNCHER *l, const char *line,
+int ctui_wm_launcher_search(const CTUI_WM_LAUNCHER *launcher, const char *line,
                             const CTUI_WM_SITE **site, char *url,
                             size_t url_cap, char *canon, size_t canon_cap);
 
 /* --- the history --- */
 
 /* one more launch of key (app: an app id) at now */
-void ctui_wm_launcher_hist_add(CTUI_WM_LAUNCHER *l, int app, const char *key,
-                               long now);
+void ctui_wm_launcher_hist_add(CTUI_WM_LAUNCHER *launcher, int app,
+                               const char *key, long now);
 /* {"history":[{"key","app","count","last"},...]} */
-void ctui_wm_launcher_hist_json(const CTUI_WM_LAUNCHER *l, CTUI_BUF *out);
+void ctui_wm_launcher_hist_json(const CTUI_WM_LAUNCHER *launcher,
+                                CTUI_BUF *out);
 /* replaces the history with such an object's; 1 if it had one */
-int ctui_wm_launcher_hist_load(CTUI_WM_LAUNCHER *l, const CTUI_JSON *obj);
+int ctui_wm_launcher_hist_load(CTUI_WM_LAUNCHER *launcher,
+                               const CTUI_JSON *obj);
 /* the file: read (missing = empty) / written via a temp file */
-int ctui_wm_launcher_hist_read(CTUI_WM_LAUNCHER *l, const char *path);
-int ctui_wm_launcher_hist_write(const CTUI_WM_LAUNCHER *l, const char *path);
+int ctui_wm_launcher_hist_read(CTUI_WM_LAUNCHER *launcher, const char *path);
+int ctui_wm_launcher_hist_write(const CTUI_WM_LAUNCHER *launcher,
+                                const char *path);
 
-/* s with shell specials backslash-escaped (a leading ~ stays), and back */
-void ctui_wm_launcher_escape(const char *s, char *out, size_t cap);
-void ctui_wm_launcher_unescape(const char *s, char *out, size_t cap);
+/* `text` with shell specials backslash-escaped (a leading ~ stays), and back */
+void ctui_wm_launcher_escape(const char *text, char *out, size_t cap);
+void ctui_wm_launcher_unescape(const char *text, char *out, size_t cap);
 
 #endif

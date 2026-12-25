@@ -57,10 +57,12 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_JSON *msg,
   if (!msg) {
     return;
   }
+
   const char *role = ctui_wm_hub_role(hub, client);
   ctui_buf_printf(&g_heard, "%s ", role);
   ctui_json_write(&g_heard, msg);
   ctui_buf_add(&g_heard, "\n", 1);
+
   if (ctui_json_get(msg, "hello") && strcmp(role, "menu") == 0) {
     ctui_wm_hub_send(hub, client, MENU);
   }
@@ -68,20 +70,23 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_JSON *msg,
 
 static void hub_pump(void) {
   struct pollfd pfds[CTUI_WM_HUB_MAX_CLIENTS + 1];
-  int n = ctui_wm_hub_prepare(g_hub, pfds, CTUI_WM_HUB_MAX_CLIENTS + 1);
-  if (poll(pfds, (nfds_t)n, 0) > 0) {
-    ctui_wm_hub_dispatch(g_hub, pfds, n);
+  int count = ctui_wm_hub_prepare(g_hub, pfds, CTUI_WM_HUB_MAX_CLIENTS + 1);
+
+  if (poll(pfds, (nfds_t)count, 0) > 0) {
+    ctui_wm_hub_dispatch(g_hub, pfds, count);
   }
 }
 
-/* whether the hub heard a line holding s */
-static int heard(const char *s) { return g_heard.s && strstr(g_heard.s, s); }
+/* whether the hub heard a line holding `text` */
+static int heard(const char *text) {
+  return g_heard.s && strstr(g_heard.s, text);
+}
 
 static void write_text(const char *path, const char *text) {
-  FILE *f = fopen(path, "w");
-  if (f) {
-    fputs(text, f);
-    fclose(f);
+  FILE *file = fopen(path, "w");
+  if (file) {
+    fputs(text, file);
+    fclose(file);
   }
 }
 
@@ -95,21 +100,25 @@ static void sleep_ms(long ms) {
 static int asked(const char *const *want) {
   char path[300];
   snprintf(path, sizeof path, "%s/requests", kitty_dir);
-  char *t = ctui_wm_config_read(path);
-  int n = 0;
-  for (const char *l = t; l && *l;) {
-    const char *nl = strchr(l, '\n');
-    size_t len = nl ? (size_t)(nl - l) : strlen(l);
+  char *text = ctui_wm_config_read(path);
+  int count = 0;
+
+  for (const char *line = text; line && *line;) {
+    const char *newline = strchr(line, '\n');
+    size_t len = newline ? (size_t)(newline - line) : strlen(line);
     int all = 1;
+
     for (int i = 0; all && want[i]; i++) {
-      const char *hit = strstr(l, want[i]);
-      all = hit && hit < l + len;
+      const char *hit = strstr(line, want[i]);
+      all = hit && hit < line + len;
     }
-    n += all;
-    l = nl ? nl + 1 : NULL;
+
+    count += all;
+    line = newline ? newline + 1 : NULL;
   }
-  free(t);
-  return n;
+
+  free(text);
+  return count;
 }
 
 typedef struct {
@@ -119,37 +128,43 @@ typedef struct {
 
 /* reads what the child drew into g_drawn, and serves the hub, for ms */
 static void drain(ZONE *z, long ms) {
-  for (long t = 0; t < ms; t += 10) {
+  for (long when = 0; when < ms; when += 10) {
     char buf[8192];
-    ssize_t n;
-    while (z->master >= 0 && (n = read(z->master, buf, sizeof buf)) > 0) {
-      ctui_buf_add(&g_drawn, buf, (size_t)n);
+    ssize_t got;
+
+    while (z->master >= 0 && (got = read(z->master, buf, sizeof buf)) > 0) {
+      ctui_buf_add(&g_drawn, buf, (size_t)got);
     }
+
     hub_pump();
     sleep_ms(10);
   }
 }
 
-/* until the hub heard s (or the child drew it, drawn): 0, or -1 after
+/* until the hub heard `text` (or the child drew it, drawn): 0, or -1 after
  * 5 s */
-static int await_text(ZONE *z, const char *s, int drawn) {
+static int await_text(ZONE *z, const char *text, int drawn) {
   for (int i = 0; i < 250; i++) {
-    if (drawn ? g_drawn.s && strstr(g_drawn.s, s) != NULL : heard(s)) {
+    if (drawn ? g_drawn.s && strstr(g_drawn.s, text) != NULL : heard(text)) {
       return 0;
     }
+
     drain(z, 20);
   }
+
   return -1;
 }
 
-/* until n requests hold want's strings: 0, or -1 after 5 s */
-static int await_asked(ZONE *z, const char *const *want, int n) {
+/* until `count` requests hold want's strings: 0, or -1 after 5 s */
+static int await_asked(ZONE *z, const char *const *want, int count) {
   for (int i = 0; i < 250; i++) {
-    if (asked(want) >= n) {
+    if (asked(want) >= count) {
       return 0;
     }
+
     drain(z, 20);
   }
+
   return -1;
 }
 
@@ -162,22 +177,23 @@ static void child_exit(int rc) {
   if (__llvm_profile_write_file) {
     __llvm_profile_write_file();
   }
+
   _exit(rc);
 }
 
 /* what a child runs on its pty, with the config; arg is the test's */
-typedef int (*RUNNER)(const CTUI_WM_CONFIG *cfg, const char *arg);
+typedef int (*RUNNER)(const CTUI_WM_CONFIG *config, const char *arg);
 
 /* T-1/zone as the supervisor's zone command runs it; 42 when it wants a
  * re-exec */
-static int run_zone(const CTUI_WM_CONFIG *cfg, const char *zone) {
+static int run_zone(const CTUI_WM_CONFIG *config, const char *zone) {
   /* what the supervisor's zone command passes */
   ctui_wm_zone_set_box(1280, 30, 1);
-  int rc = ctui_wm_zone_run(cfg, "T-1", zone, E_ALL);
+  int rc = ctui_wm_zone_run(config, "T-1", zone, E_ALL);
   return ctui_wm_zone_reexec_wanted() ? 42 : rc;
 }
 
-/* run(cfg, arg) in a child on a pty of cols x rows, in dir (its
+/* run(`config`, arg) in a child on a pty of cols x rows, in dir (its
  * ctui.log); its exit status is run's */
 static ZONE child_start(const char *dir, RUNNER run, const char *arg, int cols,
                         int rows) {
@@ -185,22 +201,27 @@ static ZONE child_start(const char *dir, RUNNER run, const char *arg, int cols,
   if (z.master < 0 || grantpt(z.master) != 0 || unlockpt(z.master) != 0) {
     return z;
   }
-  struct winsize ws = {.ws_row = (unsigned short)rows,
-                       .ws_col = (unsigned short)cols,
-                       .ws_xpixel = (unsigned short)(cols * 10),
-                       .ws_ypixel = (unsigned short)(rows * 20)};
-  ioctl(z.master, TIOCSWINSZ, &ws);
+
+  struct winsize size = {.ws_row = (unsigned short)rows,
+                         .ws_col = (unsigned short)cols,
+                         .ws_xpixel = (unsigned short)(cols * 10),
+                         .ws_ypixel = (unsigned short)(rows * 20)};
+  ioctl(z.master, TIOCSWINSZ, &size);
   const char *slave = ptsname(z.master);
   char slave_path[128];
+
   snprintf(slave_path, sizeof slave_path, "%s", slave ? slave : "");
   fflush(stdout);
   z.pid = fork();
+
   if (z.pid == 0) {
     setsid();
     int fd = open(slave_path, O_RDWR);
+
     if (fd < 0) {
       _exit(120);
     }
+
     ioctl(fd, TIOCSCTTY, 0);
     dup2(fd, 0);
     dup2(fd, 1);
@@ -208,23 +229,31 @@ static ZONE child_start(const char *dir, RUNNER run, const char *arg, int cols,
     close(fd);
     close(z.master);
     char path[300];
+
     snprintf(path, sizeof path, "%s/%s", root, dir);
     mkdir(path, 0700);
+
     if (chdir(path) != 0) {
       _exit(121);
     }
+
     char err[256];
-    CTUI_WM_CONFIG *cfg = ctui_wm_config_load(cfg_path, err, sizeof err);
-    if (!cfg) {
+    CTUI_WM_CONFIG *config = ctui_wm_config_load(cfg_path, err, sizeof err);
+
+    if (!config) {
       _exit(122);
     }
-    child_exit(run(cfg, arg));
+
+    child_exit(run(config, arg));
   }
+
   fcntl(z.master, F_SETFL, O_NONBLOCK);
   g_drawn.len = 0;
+
   if (g_drawn.s) {
     g_drawn.s[0] = '\0';
   }
+
   return z;
 }
 
@@ -246,13 +275,16 @@ static int zone_wait(ZONE *z) {
   if (z->pid <= 0) {
     return -1;
   }
+
   for (int i = 0; i < 250; i++) {
     int status;
     if (waitpid(z->pid, &status, WNOHANG) == z->pid) {
       return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
     }
+
     drain(z, 20);
   }
+
   zone_kill(z, SIGKILL);
   waitpid(z->pid, NULL, 0);
   return -1;
@@ -280,6 +312,7 @@ static void test_bar(void) {
   /* an image's stream ends with an empty chunk: one per image */
   const char *const bg[] = {"\"cmd\":\"set-background-image\"", "\"data\":\"\"",
                             "\"layout\":\"tiled\"", NULL};
+
   CTUI_TEST_ASSERT(await_asked(&z, bg, 1) == 0,
                    "its bar in the look: kitty's background image, tiled");
 
@@ -309,28 +342,35 @@ static struct {
   int defaults;
 } g_link;
 
-static int link_frame(void *ctx, const CTUI_SCREEN *s) {
+static int link_frame(void *ctx, const CTUI_SCREEN *screen) {
   (void)ctx;
-  g_link.rows = s->rows;
-  g_link.cols = s->cols;
+  g_link.rows = screen->rows;
+  g_link.cols = screen->cols;
   g_link.frames++;
-  size_t o = 0;
-  for (int c = 0; c < s->cols && o + 8 < sizeof g_link.row0; c++) {
-    uint32_t ch = s->cells[c].ch;
-    g_link.row0[o++] = ch >= ' ' && ch < 0x7f ? (char)ch : ch == 0 ? ' ' : '?';
+  size_t off = 0;
+
+  for (int c = 0; c < screen->cols && off + 8 < sizeof g_link.row0; c++) {
+    uint32_t ch = screen->cells[c].ch;
+    g_link.row0[off++] = ch >= ' ' && ch < 0x7f ? (char)ch
+                         : ch == 0              ? ' '
+                                                : '?';
   }
-  g_link.row0[o] = '\0';
-  o = 0;
-  for (int r = 0; r < s->rows; r++) {
-    for (int c = 0; c < s->cols && o + 2 < sizeof g_link.text; c++) {
-      uint32_t ch = s->cells[r * s->cols + c].ch;
-      g_link.text[o++] = ch >= ' ' && ch < 0x7f ? (char)ch : ' ';
+
+  g_link.row0[off] = '\0';
+  off = 0;
+
+  for (int r = 0; r < screen->rows; r++) {
+    for (int c = 0; c < screen->cols && off + 2 < sizeof g_link.text; c++) {
+      uint32_t ch = screen->cells[r * screen->cols + c].ch;
+      g_link.text[off++] = ch >= ' ' && ch < 0x7f ? (char)ch : ' ';
     }
-    if (o + 2 < sizeof g_link.text) {
-      g_link.text[o++] = '\n';
+
+    if (off + 2 < sizeof g_link.text) {
+      g_link.text[off++] = '\n';
     }
   }
-  g_link.text[o] = '\0';
+
+  g_link.text[off] = '\0';
   return 0;
 }
 
@@ -346,22 +386,24 @@ static void link_default(void *ctx, uint32_t fg, uint32_t bg) {
 static int g_link_fd = -1, g_host_fd = -1;
 
 /* T-1/zone over the link on g_link_fd, as `ctui-wm zone --link=3` */
-static int run_linked(const CTUI_WM_CONFIG *cfg, const char *zone) {
+static int run_linked(const CTUI_WM_CONFIG *config, const char *zone) {
   ctui_wm_zone_set_box(1280, 30, 1);
   close(g_host_fd);
   ctui_wm_zone_set_link(g_link_fd);
-  return ctui_wm_zone_run(cfg, "T-1", zone, E_ALL);
+
+  return ctui_wm_zone_run(config, "T-1", zone, E_ALL);
 }
 
 /* the host's end read for ms, or until done() */
 static void link_pump(CTUI_WM_HUB *unused, CTUI_LINK_HOST *h, long ms,
                       int (*done)(void)) {
   (void)unused;
-  for (long t = 0; t < ms && !(done && done()); t += 10) {
-    struct pollfd p = {.fd = ctui_link_host_fd(h), .events = POLLIN};
-    if (poll(&p, 1, 10) > 0 && ctui_link_host_read(h) < 0) {
+  for (long when = 0; when < ms && !(done && done()); when += 10) {
+    struct pollfd poll_fd = {.fd = ctui_link_host_fd(h), .events = POLLIN};
+    if (poll(&poll_fd, 1, 10) > 0 && ctui_link_host_read(h) < 0) {
       return;
     }
+
     hub_pump();
   }
 }
@@ -377,76 +419,88 @@ static struct {
   int px_calls, x, y, w, h, iw, ih, z;
 } g_img;
 
-static void img_display(void *c, int r, int col, int cc, int cr,
+static void img_display(void *ctx, int row_at, int col, int cc, int corner,
                         const unsigned char *rgba, int w, int h, unsigned id,
                         int z) {
-  (void)c, (void)r, (void)col, (void)cc, (void)cr, (void)rgba, (void)w, (void)h,
-      (void)id, (void)z;
+  (void)ctx, (void)row_at, (void)col, (void)cc, (void)corner, (void)rgba,
+      (void)w, (void)h, (void)id, (void)z;
 }
-static unsigned char *img_begin(void *c, unsigned id, int w, int h, int keep) {
-  (void)c, (void)id, (void)keep;
+static unsigned char *img_begin(void *ctx, unsigned id, int w, int h,
+                                int keep) {
+  (void)ctx, (void)id, (void)keep;
   g_img.begun++;
   return (size_t)w * (size_t)h * 4 <= sizeof g_img.px ? g_img.px : NULL;
 }
-static void img_commit(void *c, unsigned id, int r, int col, int cc, int cr,
-                       int z) {
-  (void)c, (void)id, (void)r, (void)col, (void)cc, (void)cr, (void)z;
+static void img_commit(void *ctx, unsigned id, int row_at, int col, int cc,
+                       int corner, int z) {
+  (void)ctx, (void)id, (void)row_at, (void)col, (void)cc, (void)corner, (void)z;
   g_img.committed++;
 }
-static void img_id(void *c, unsigned id) { (void)c, (void)id; }
-static void img_file(void *c, unsigned id, const char *p, int cols, int rows) {
-  (void)c, (void)id, (void)p, (void)cols, (void)rows;
+static void img_id(void *ctx, unsigned id) { (void)ctx, (void)id; }
+static void img_file(void *ctx, unsigned id, const char *cur, int cols,
+                     int rows) {
+  (void)ctx, (void)id, (void)cur, (void)cols, (void)rows;
 }
-static void img_rgba(void *c, unsigned id, const unsigned char *rgba, int w,
+static void img_rgba(void *ctx, unsigned id, const unsigned char *rgba, int w,
                      int h, int cols, int rows) {
-  (void)c, (void)id, (void)rgba, (void)w, (void)h, (void)cols, (void)rows;
+  (void)ctx, (void)id, (void)rgba, (void)w, (void)h, (void)cols, (void)rows;
 }
-static void img_px(void *c, int r, int col, int cc, int cr, int x, int y, int w,
-                   int h, const unsigned char *rgba, int iw, int ih,
-                   unsigned id, int z) {
-  (void)c, (void)r, (void)col, (void)cc, (void)cr, (void)rgba, (void)id;
+static void img_px(void *ctx, int row_at, int col, int cc, int corner, int x,
+                   int y, int w, int h, const unsigned char *rgba, int image_w,
+                   int image_h, unsigned id, int z) {
+  (void)ctx, (void)row_at, (void)col, (void)cc, (void)corner, (void)rgba,
+      (void)id;
   g_img.px_calls++;
-  g_img.x = x, g_img.y = y, g_img.w = w, g_img.h = h;
-  g_img.iw = iw, g_img.ih = ih, g_img.z = z;
+  g_img.x = x;
+  g_img.y = y;
+  g_img.w = w;
+  g_img.h = h;
+  g_img.iw = image_w;
+  g_img.ih = image_h;
+  g_img.z = z;
 }
-static void img_wipe(void *c, unsigned id, unsigned l, unsigned m, double x,
-                     double v, double e) {
-  (void)c, (void)id, (void)l, (void)m, (void)x, (void)v, (void)e;
+static void img_wipe(void *ctx, unsigned id, unsigned count, unsigned total,
+                     double x, double value, double edge) {
+  (void)ctx, (void)id, (void)count, (void)total, (void)x, (void)value,
+      (void)edge;
 }
-static void img_put(void *c, unsigned id, unsigned p, int r, int col, int cols,
-                    int rows, int z) {
-  (void)c, (void)id, (void)p, (void)r, (void)col, (void)cols, (void)rows,
-      (void)z;
+static void img_put(void *ctx, unsigned id, unsigned placement, int row_at,
+                    int col, int cols, int rows, int z) {
+  (void)ctx, (void)id, (void)placement, (void)row_at, (void)col, (void)cols,
+      (void)rows, (void)z;
 }
-static void img_unput(void *c, unsigned id, unsigned p) {
-  (void)c, (void)id, (void)p;
+static void img_unput(void *ctx, unsigned id, unsigned placement) {
+  (void)ctx, (void)id, (void)placement;
 }
-static void img_flush(void *c) { (void)c; }
+static void img_flush(void *ctx) { (void)ctx; }
 
-static const CTUI_GFX_SINK g_gs = {
+static const CTUI_GFX_SINK g_gfx_sink = {
     img_display, img_begin, img_commit, img_id,   img_id,
     img_file,    img_rgba,  img_px,     img_wipe, img_put,
     img_unput,   img_flush, NULL,       NULL};
 
 static void test_link(void) {
-  int sp[2];
-  CTUI_TEST_ASSERT(socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sp) ==
-                       0,
-                   "a socketpair for the link");
+  int pair[2];
+  CTUI_TEST_ASSERT(
+      socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, pair) == 0,
+      "a socketpair for the link");
   int asked_before = asked((const char *[]){"\"cmd\":", NULL});
+
   memset(&g_link, 0, sizeof g_link);
   memset(&g_img, 0, sizeof g_img);
   CTUI_LINK_HOST_SINKS sinks = {.screen =
                                     &(CTUI_SCREEN_SINK){.frame = link_frame},
-                                .gfx = &g_gs,
+                                .gfx = &g_gfx_sink,
                                 .set_default = link_default};
-  CTUI_LINK_HOST *h = ctui_link_host_new(sp[0], &sinks);
+  CTUI_LINK_HOST *h = ctui_link_host_new(pair[0], &sinks);
+
   CTUI_TEST_ASSERT(h && ctui_link_host_grid(h, 1, 120, 10, 20) == 0,
                    "the host's end: a 120x1 grid");
-  g_link_fd = sp[1];
-  g_host_fd = sp[0];
+  g_link_fd = pair[1];
+  g_host_fd = pair[0];
   ZONE z = child_start("bar", run_linked, "bar", 120, 1);
-  close(sp[1]);
+
+  close(pair[1]);
   /* no pty to read: the child's terminal is this suite's, unused */
   link_pump(NULL, h, 5000, link_drew);
   CTUI_TEST_ASSERT(
@@ -476,39 +530,45 @@ static void test_link(void) {
 
   zone_kill(&z, SIGTERM);
   int rc = -1;
+
   for (int i = 0; i < 250 && rc < 0; i++) {
     int status;
     if (waitpid(z.pid, &status, WNOHANG) == z.pid) {
       rc = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
     }
+
     /* (returns at once when the zone closed its end) */
     link_pump(NULL, h, 20, NULL);
     sleep_ms(20);
   }
+
   CTUI_TEST_ASSERT(rc == 0, "SIGTERM: it ends, cleanly (%d)", rc);
   ctui_link_host_free(h);
 
   /* the host going ends it too */
-  CTUI_TEST_ASSERT(socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sp) ==
-                       0,
-                   "another socketpair");
+  CTUI_TEST_ASSERT(
+      socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, pair) == 0,
+      "another socketpair");
   memset(&g_link, 0, sizeof g_link);
-  h = ctui_link_host_new(sp[0], &sinks);
+  h = ctui_link_host_new(pair[0], &sinks);
   ctui_link_host_grid(h, 1, 120, 10, 20);
-  g_link_fd = sp[1];
-  g_host_fd = sp[0];
+  g_link_fd = pair[1];
+  g_host_fd = pair[0];
   z = child_start("bar", run_linked, "bar", 120, 1);
-  close(sp[1]);
+  close(pair[1]);
   link_pump(NULL, h, 5000, link_drew);
   ctui_link_host_free(h);
   rc = -1;
+
   for (int i = 0; i < 250 && rc < 0; i++) {
     int status;
     if (waitpid(z.pid, &status, WNOHANG) == z.pid) {
       rc = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
     }
+
     sleep_ms(20);
   }
+
   CTUI_TEST_ASSERT(rc == 0, "the host closing its end: it ends (%d)", rc);
   g_link_fd = -1;
 }
@@ -519,35 +579,40 @@ static int img_sent(void) { return g_img.committed > 0; }
  * gfx renderer runs only when the tier is exactly CTUI_GFX_KITTY, so a
  * link opened as TRUECOLOR | KITTY drew the text bars instead */
 static void test_link_viz(void) {
-  int sp[2];
-  CTUI_TEST_ASSERT(socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sp) ==
-                       0,
-                   "a socketpair for the viz's link");
+  int pair[2];
+  CTUI_TEST_ASSERT(
+      socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, pair) == 0,
+      "a socketpair for the viz's link");
   memset(&g_link, 0, sizeof g_link);
   memset(&g_img, 0, sizeof g_img);
   CTUI_LINK_HOST_SINKS sinks = {.screen =
                                     &(CTUI_SCREEN_SINK){.frame = link_frame},
-                                .gfx = &g_gs,
+                                .gfx = &g_gfx_sink,
                                 .set_default = link_default};
-  CTUI_LINK_HOST *h = ctui_link_host_new(sp[0], &sinks);
+  CTUI_LINK_HOST *h = ctui_link_host_new(pair[0], &sinks);
+
   ctui_link_host_grid(h, 2, 40, 9, 19);
-  g_link_fd = sp[1];
-  g_host_fd = sp[0];
+  g_link_fd = pair[1];
+  g_host_fd = pair[0];
   ZONE z = child_start("viz", run_linked, "viz", 40, 2);
-  close(sp[1]);
+
+  close(pair[1]);
   link_pump(NULL, h, 5000, img_sent);
   CTUI_TEST_ASSERT(z.pid > 0 && g_img.begun > 0 && g_img.committed > 0,
                    "the viz's frame through the link as an image (%d begun, "
                    "%d committed)",
                    g_img.begun, g_img.committed);
   zone_kill(&z, SIGTERM);
+
   for (int i = 0; i < 250; i++) {
     if (waitpid(z.pid, NULL, WNOHANG) == z.pid) {
       break;
     }
+
     link_pump(NULL, h, 20, NULL);
     sleep_ms(20);
   }
+
   ctui_link_host_free(h);
   g_link_fd = -1;
 }
@@ -559,6 +624,7 @@ static void test_reexec(void) {
   const char *const bg[] = {"\"cmd\":\"set-background-image\"", "\"data\":\"\"",
                             NULL};
   int before = asked(bg);
+
   CTUI_TEST_ASSERT(await_asked(&z, bg, before + 1) == 0, "the bar again");
   zone_kill(&z, SIGWINCH);
   drain(&z, 300);
@@ -576,33 +642,35 @@ static void test_hangup(void) {
   drain(&z, 500);
   zone_close(&z);
   int rc = zone_wait(&z);
+
   CTUI_TEST_ASSERT(rc >= 0, "its terminal hung up: it ends (%d)", rc);
 }
 
-static int run_wpopup(const CTUI_WM_CONFIG *cfg, const char *zone) {
+static int run_wpopup(const CTUI_WM_CONFIG *config, const char *zone) {
   ctui_wm_zone_parse_window("300x0@1");
-  return ctui_wm_widget_popup_run(cfg, "T-1", zone, 0, NULL, E_ALL);
+  return ctui_wm_widget_popup_run(config, "T-1", zone, 0, NULL, E_ALL);
 }
 
-static int run_menu(const CTUI_WM_CONFIG *cfg, const char *arg) {
+static int run_menu(const CTUI_WM_CONFIG *config, const char *arg) {
   (void)arg;
-  return ctui_wm_menu_run(cfg, E_ALL);
+  return ctui_wm_menu_run(config, E_ALL);
 }
 
 /* the app's own messages a host is sent: a popup's settings */
 static char g_app[256];
-static void link_app(void *ctx, const void *msg, size_t n) {
+static void link_app(void *ctx, const void *msg, size_t len) {
   (void)ctx;
-  n = n < sizeof g_app - 1 ? n : sizeof g_app - 1;
-  memcpy(g_app, msg, n);
-  g_app[n] = '\0';
+  len = len < sizeof g_app - 1 ? len : sizeof g_app - 1;
+  memcpy(g_app, msg, len);
+  g_app[len] = '\0';
 }
 
-static int run_linked_wpopup(const CTUI_WM_CONFIG *cfg, const char *zone) {
+static int run_linked_wpopup(const CTUI_WM_CONFIG *config, const char *zone) {
   close(g_host_fd);
   ctui_wm_zone_set_link(g_link_fd);
   ctui_wm_zone_parse_window("300x0@1");
-  return ctui_wm_widget_popup_run(cfg, "T-1", zone, 0, NULL, E_ALL);
+
+  return ctui_wm_widget_popup_run(config, "T-1", zone, 0, NULL, E_ALL);
 }
 
 static int heard_hello(void) {
@@ -618,27 +686,31 @@ static int popup_up(void) { return heard_hello() && g_link.frames > 0; }
  * link, fitting itself to its cells through the host (kitty's
  * resize-os-window otherwise), closed by the host's focus-out */
 static void test_link_popup(void) {
-  int sp[2];
-  CTUI_TEST_ASSERT(socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sp) ==
-                       0,
-                   "a socketpair for the popup's link");
+  int pair[2];
+  CTUI_TEST_ASSERT(
+      socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, pair) == 0,
+      "a socketpair for the popup's link");
   memset(&g_link, 0, sizeof g_link);
   g_app[0] = '\0';
   g_heard.len = 0;
+
   if (g_heard.s) {
     g_heard.s[0] = '\0';
   }
+
   CTUI_LINK_HOST_SINKS sinks = {.screen =
                                     &(CTUI_SCREEN_SINK){.frame = link_frame},
-                                .gfx = &g_gs,
+                                .gfx = &g_gfx_sink,
                                 .set_default = link_default,
                                 .app = link_app};
-  CTUI_LINK_HOST *h = ctui_link_host_new(sp[0], &sinks);
+  CTUI_LINK_HOST *h = ctui_link_host_new(pair[0], &sinks);
+
   ctui_link_host_grid(h, 6, 40, 10, 20);
-  g_link_fd = sp[1];
-  g_host_fd = sp[0];
+  g_link_fd = pair[1];
+  g_host_fd = pair[0];
   ZONE z = child_start("wpopup", run_linked_wpopup, "free", 40, 6);
-  close(sp[1]);
+
+  close(pair[1]);
   link_pump(NULL, h, 10000, popup_up);
   link_pump(NULL, h, 5000, app_said);
   CTUI_TEST_ASSERT(heard_hello() && g_link.frames > 0,
@@ -647,29 +719,35 @@ static void test_link_popup(void) {
                    "its width fitted to its whole cells through the host: "
                    "\"columns=40\" (%s)",
                    g_app);
-  CTUI_EVENT ev = {.type = CTUI_FOCUS_EVENT,
-                   .event_data = &(CTUI_FOCUS_EVENT_DATA){.focused = 1}};
-  ctui_link_host_event(h, &ev);
-  ev.event_data = &(CTUI_FOCUS_EVENT_DATA){.focused = 0};
-  ctui_link_host_event(h, &ev);
+  CTUI_EVENT event = {.type = CTUI_FOCUS_EVENT,
+                      .event_data = &(CTUI_FOCUS_EVENT_DATA){.focused = 1}};
+
+  ctui_link_host_event(h, &event);
+  event.event_data = &(CTUI_FOCUS_EVENT_DATA){.focused = 0};
+  ctui_link_host_event(h, &event);
   /* (the link closes as it ends: the hub read on after it) */
   link_pump(NULL, h, 5000, heard_closing);
+
   for (int i = 0; i < 250 && !heard_closing(); i++) {
     hub_pump();
     sleep_ms(10);
   }
+
   CTUI_TEST_ASSERT(heard_closing(),
                    "the host's focus-out: it tells the supervisor it closes");
   int rc = -1;
+
   for (int i = 0; i < 250 && rc < 0; i++) {
     int status;
     if (waitpid(z.pid, &status, WNOHANG) == z.pid) {
       rc = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
     }
+
     /* (returns at once once the popup closed its end) */
     link_pump(NULL, h, 20, NULL);
     sleep_ms(20);
   }
+
   CTUI_TEST_ASSERT(rc == 0, "and ends (%d)", rc);
   zone_close(&z);
   ctui_link_host_free(h);
@@ -751,13 +829,14 @@ static const struct {
     {"popup", "popup", NULL, NULL, ctui_wm_popup_run},
 };
 
-static int run_overlay_named(const CTUI_WM_CONFIG *cfg, const char *name) {
+static int run_overlay_named(const CTUI_WM_CONFIG *config, const char *name) {
   for (size_t i = 0; i < sizeof OVERLAYS / sizeof *OVERLAYS; i++) {
     if (strcmp(OVERLAYS[i].name, name) == 0) {
       ctui_wm_zone_parse_window("400x0@1");
-      return OVERLAYS[i].run(cfg, E_ALL);
+      return OVERLAYS[i].run(config, E_ALL);
     }
   }
+
   return 99;
 }
 
@@ -770,20 +849,26 @@ static void test_overlays(void) {
     ZONE z = child_start(OVERLAYS[i].name, run_overlay_named, OVERLAYS[i].name,
                          50, 8);
     char hello[64];
+
     snprintf(hello, sizeof hello, "%s {\"hello\"", OVERLAYS[i].role);
     CTUI_TEST_ASSERT(await_text(&z, hello, 0) == 0, "%s: says hello",
                      OVERLAYS[i].name);
+
     if (OVERLAYS[i].show) {
       ctui_wm_hub_broadcast(g_hub, OVERLAYS[i].role, OVERLAYS[i].show);
       CTUI_TEST_ASSERT(await_text(&z, "Volume", 1) == 0, "%s: shows it",
                        OVERLAYS[i].name);
     }
+
     if (OVERLAYS[i].close) {
       ctui_wm_hub_broadcast(g_hub, OVERLAYS[i].role, OVERLAYS[i].close);
-    } else {
+    }
+
+    else {
       ctui_wm_hub_close(g_hub);
       g_hub = ctui_wm_hub_open(ctui_wm_hub_socket(), on_hub, NULL);
     }
+
     CTUI_TEST_ASSERT(zone_wait(&z) == 0, "%s: %s, it ends", OVERLAYS[i].name,
                      OVERLAYS[i].close ? OVERLAYS[i].close
                                        : "the supervisor gone");
@@ -794,14 +879,16 @@ static void test_overlays(void) {
 /* the launcher popup reads the apps and $PATH only after its first
  * frame (launchview.c handle_scan): the list has them all the same once
  * typed into -- here $PATH a dir holding one command of its own */
-static int run_launcher_path(const CTUI_WM_CONFIG *cfg, const char *dir) {
+static int run_launcher_path(const CTUI_WM_CONFIG *config, const char *dir) {
   setenv("PATH", dir, 1);
   ctui_wm_zone_parse_window("400x0@1");
-  return ctui_wm_launcher_popup_run(cfg, E_ALL);
+  return ctui_wm_launcher_popup_run(config, E_ALL);
 }
 
 static void test_launcher_scan(void) {
-  char dir[300], exe[340];
+  char dir[300];
+  char exe[340];
+
   snprintf(dir, sizeof dir, "%s/scanpath", root);
   mkdir(dir, 0700);
   snprintf(exe, sizeof exe, "%s/zzscanprobe", dir);
@@ -810,6 +897,7 @@ static void test_launcher_scan(void) {
   g_heard.len = 0;
   g_heard.s[0] = '\0';
   ZONE z = child_start("launcher-scan", run_launcher_path, dir, 50, 8);
+
   CTUI_TEST_ASSERT(await_text(&z, "launcher {\"hello\"", 0) == 0,
                    "launcher: says hello");
   (void)!write(z.master, "zzscan", 6);
@@ -826,10 +914,10 @@ static void test_launcher_scan(void) {
  * its hello, drawn over the link (the OSD's label too), ended by the
  * supervisor's word or its going */
 static const char *g_overlay;
-static int run_linked_overlay(const CTUI_WM_CONFIG *cfg, const char *name) {
+static int run_linked_overlay(const CTUI_WM_CONFIG *config, const char *name) {
   close(g_host_fd);
   ctui_wm_zone_set_link(g_link_fd);
-  return run_overlay_named(cfg, name);
+  return run_overlay_named(config, name);
 }
 static int overlay_up(void) {
   char hello[64];
@@ -841,59 +929,70 @@ static int link_volume(void) { return strstr(g_link.text, "Volume") != NULL; }
 static void test_link_overlays(void) {
   CTUI_LINK_HOST_SINKS sinks = {.screen =
                                     &(CTUI_SCREEN_SINK){.frame = link_frame},
-                                .gfx = &g_gs,
+                                .gfx = &g_gfx_sink,
                                 .set_default = link_default,
                                 .app = link_app};
   for (size_t i = 0; i < sizeof OVERLAYS / sizeof *OVERLAYS; i++) {
-    int sp[2];
-    if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sp) != 0) {
+    int pair[2];
+    if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, pair) != 0) {
       CTUI_TEST_ASSERT(0, "a socketpair for %s's link", OVERLAYS[i].name);
       return;
     }
+
     memset(&g_link, 0, sizeof g_link);
     g_heard.len = 0;
     g_heard.s[0] = '\0';
     g_overlay = OVERLAYS[i].role;
-    CTUI_LINK_HOST *h = ctui_link_host_new(sp[0], &sinks);
+    CTUI_LINK_HOST *h = ctui_link_host_new(pair[0], &sinks);
+
     ctui_link_host_grid(h, 8, 50, 10, 20);
-    g_link_fd = sp[1];
-    g_host_fd = sp[0];
+    g_link_fd = pair[1];
+    g_host_fd = pair[0];
     ZONE z = child_start(OVERLAYS[i].name, run_linked_overlay, OVERLAYS[i].name,
                          50, 8);
-    close(sp[1]);
+
+    close(pair[1]);
     link_pump(NULL, h, 10000, overlay_up);
     CTUI_TEST_ASSERT(overlay_up(),
                      "%s on ctui-host: its hello, drawn over "
                      "the link",
                      OVERLAYS[i].name);
+
     if (OVERLAYS[i].show) {
       ctui_wm_hub_broadcast(g_hub, OVERLAYS[i].role, OVERLAYS[i].show);
       link_pump(NULL, h, 5000, link_volume);
       CTUI_TEST_ASSERT(link_volume(), "%s on ctui-host: shows it",
                        OVERLAYS[i].name);
     }
+
     if (OVERLAYS[i].close) {
       ctui_wm_hub_broadcast(g_hub, OVERLAYS[i].role, OVERLAYS[i].close);
-    } else {
+    }
+
+    else {
       ctui_wm_hub_close(g_hub);
       g_hub = ctui_wm_hub_open(ctui_wm_hub_socket(), on_hub, NULL);
     }
+
     int rc = -1;
-    for (int t = 0; t < 250 && rc < 0; t++) {
+    for (int try_at = 0; try_at < 250 && rc < 0; try_at++) {
       int status;
       if (waitpid(z.pid, &status, WNOHANG) == z.pid) {
         rc = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
       }
+
       /* its pty read too: its last writes mustn't block it */
       link_pump(NULL, h, 10, NULL);
       drain(&z, 10);
     }
+
     CTUI_TEST_ASSERT(rc == 0, "%s on ctui-host: ends (%d)", OVERLAYS[i].name,
                      rc);
     if (rc < 0) {
       zone_kill(&z, SIGKILL);
       waitpid(z.pid, NULL, 0);
     }
+
     zone_close(&z);
     ctui_link_host_free(h);
     g_link_fd = -1;
@@ -909,6 +1008,7 @@ static void test_vms(void) {
                        await_text(&z, "test", 1) == 0,
                    "the vms bar: the guest's row and the host's");
   const char *click = "\x1b[<0;3;1M\x1b[<0;3;1m";
+
   (void)!write(z.master, click, strlen(click));
   CTUI_TEST_ASSERT(await_text(&z, "\"cmd\":\"app\",\"action\":\"tab\"", 0) ==
                            0 &&
@@ -929,11 +1029,13 @@ int main(int argc, char **argv) {
   if (argc > 1 && strcmp(argv[1], "fake-kitty") == 0) {
     return kitty_fake_main(argc - 2, argv + 2);
   }
+
   ctui_log_init(E_ALL);
   if (!mkdtemp(root)) {
     perror("mkdtemp");
     return 1;
   }
+
   char path[300];
   snprintf(path, sizeof path, "%s/run", root);
   mkdir(path, 0700);
@@ -947,7 +1049,9 @@ int main(int argc, char **argv) {
   mkdir(ctui_wm_runtime_dir(), 0700);
   /* the plugins (vms.so) from the checkout: the zones run in dirs of
    * their own */
-  char cwd[4096], plugins[4200];
+  char cwd[4096];
+  char plugins[4200];
+
   if (getcwd(cwd, sizeof cwd)) {
     snprintf(plugins, sizeof plugins, "%s/plugins", cwd);
     setenv("CTUI_WM_PLUGIN_PATH", plugins, 1);
@@ -958,19 +1062,24 @@ int main(int argc, char **argv) {
   mkdir(kitty_dir, 0700);
   snprintf(kitty_sock, sizeof kitty_sock, "%s/kitty.sock", root);
   char listen[300];
+
   snprintf(listen, sizeof listen, "--listen-on=unix:%s", kitty_sock);
   fflush(stdout);
   pid_t kitty = fork();
+
   if (kitty == 0) {
     if (chdir(kitty_dir) != 0) {
       _exit(1);
     }
+
     char *args[] = {listen, NULL};
     _exit(kitty_fake_main(1, args));
   }
+
   for (int i = 0; i < 200 && access(kitty_sock, F_OK) != 0; i++) {
     sleep_ms(10);
   }
+
   snprintf(path, sizeof path, "unix:%s", kitty_sock);
   setenv("KITTY_LISTEN_ON", path, 1);
   setenv("KITTY_WINDOW_ID", "1", 1);
@@ -1015,10 +1124,12 @@ int main(int argc, char **argv) {
 
   kill(kitty, SIGKILL);
   waitpid(kitty, NULL, 0);
+
   if (!getenv("CTUI_WM_TEST_KEEP")) {
     char cmd[400];
     snprintf(cmd, sizeof cmd, "rm -rf '%s'", root);
     CTUI_TEST_ASSERT(system(cmd) == 0, "scratch dir removed");
   }
+
   return ctui_test_summary();
 }

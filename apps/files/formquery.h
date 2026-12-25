@@ -32,8 +32,8 @@ typedef struct {
   char also[1024]; /* more query, as typed */
 } CTUI_WM_FILES_FORM;
 
-/* the choices of a CTUI_WM_FILES_FORM_* row: their labels, *n of them */
-const char *const *ctui_wm_files_form_options(int which, int *n);
+/* the choices of a CTUI_WM_FILES_FORM_* row: their labels, *count of them */
+const char *const *ctui_wm_files_form_options(int which, int *count);
 
 /* type's own fields that schema has (meta's: none without the plugin),
  * their names into out: how many. more: its other fields after them */
@@ -43,10 +43,10 @@ int ctui_wm_files_form_kind_fields(int type, int more,
 /* how many of type's fields `more` adds (0: no "More fields" to show) */
 int ctui_wm_files_form_more_count(int type, const CTUI_QUERY_SCHEMA *schema);
 
-/* f as query text into out ("" for an empty form): 0, or -1 when it
+/* `form` as query text into out ("" for an empty form): 0, or -1 when it
  * doesn't fit. schema: the fields kind's values are read against (their
  * names from ctui_wm_files_form_kind_fields) */
-int ctui_wm_files_form_query(const CTUI_WM_FILES_FORM *f,
+int ctui_wm_files_form_query(const CTUI_WM_FILES_FORM *form,
                              const CTUI_QUERY_SCHEMA *schema, char *out,
                              size_t cap);
 

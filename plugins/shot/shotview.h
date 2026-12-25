@@ -69,22 +69,22 @@ int ctui_wm_shot_png_size(const char *file, int *w, int *h);
 int ctui_wm_shot_copy_file(const char *src, const char *dst);
 
 /* what a button does, with its effects: files saved/deleted here, the hub
- * command for the supervisor (copy) in out (1 if one), v->quit set when
+ * command for the supervisor (copy) in out (1 if one), view->quit set when
  * the popup should close */
-int ctui_wm_shotview_press(CTUI_WM_SHOTVIEW *v, CTUI_WM_SHOT_BUTTON b,
+int ctui_wm_shotview_press(CTUI_WM_SHOTVIEW *view, CTUI_WM_SHOT_BUTTON button,
                            char *out, size_t cap);
 /* a key: the same (1 and out for a hub command) */
-int ctui_wm_shotview_key(CTUI_WM_SHOTVIEW *v, int type, uint32_t ch,
+int ctui_wm_shotview_key(CTUI_WM_SHOTVIEW *view, int type, uint32_t ch,
                          unsigned mods, char *out, size_t cap);
 /* the button at widget-relative (row, col), or -1 */
-int ctui_wm_shotview_hit(const CTUI_WM_SHOTVIEW *v, int row, int col);
+int ctui_wm_shotview_hit(const CTUI_WM_SHOTVIEW *view, int row, int col);
 
 void ctui_wm_shotview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 
-/* the plugin's widget slot; settings {"file": ...} plus the config's
- * "screenshot" object from cfg (NULL: defaults) */
-CTUI_WIDGET *ctui_wm_shotview_build(const CTUI_JSON *settings,
-                                    const CTUI_WM_CONFIG *cfg, char *err,
+/* the plugin's widget slot; `section` {"file": ...} plus the config's
+ * "screenshot" object from `config` (NULL: defaults) */
+CTUI_WIDGET *ctui_wm_shotview_build(const CTUI_JSON *section,
+                                    const CTUI_WM_CONFIG *config, char *err,
                                     size_t cap);
 
 #endif

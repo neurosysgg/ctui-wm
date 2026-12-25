@@ -107,11 +107,11 @@ int ctui_wm_rwm_action_parse(const char *text, CTUI_WM_RWM_KEY *out);
 /* the i-th default binding ("super+q", "close"): 0, or -1 past the last */
 int ctui_wm_rwm_default_key(int i, const char **key, const char **action);
 
-/* the box (an output) among boxes[0..n) lying from boxes[from] towards
+/* the box (an output) among boxes[0..count) lying from boxes[from] towards
  * (dx, dy) (one of them -1 or 1, the other 0): its middle past from's that
  * way, one sharing a stretch of from's edge first, then the nearest; -1 if
  * none */
-int ctui_wm_rwm_box_toward(const CTUI_WM_RWM_BOX *boxes, int n, int from,
+int ctui_wm_rwm_box_toward(const CTUI_WM_RWM_BOX *boxes, int count, int from,
                            int dx, int dy);
 /* "move"'s direction: dx/dy of "left", "right", "up", "down"; -1 if it's
  * none of them */
@@ -126,14 +126,14 @@ int ctui_wm_rwm_key_same(const CTUI_WM_RWM_KEY *a, const CTUI_WM_RWM_KEY *b);
  * override the default keys ("" unbinds one). 0, or -1 with why in err
  * (a bad key or action names itself); out is set up either way and needs
  * ctui_wm_rwm_rules_free() */
-int ctui_wm_rwm_rules_load(const CTUI_WM_CONFIG *cfg, CTUI_WM_RWM_RULES *out,
+int ctui_wm_rwm_rules_load(const CTUI_WM_CONFIG *config, CTUI_WM_RWM_RULES *out,
                            char *err, size_t err_cap);
-void ctui_wm_rwm_rules_free(CTUI_WM_RWM_RULES *r);
+void ctui_wm_rwm_rules_free(CTUI_WM_RWM_RULES *rwm_rules);
 
 /* what the rules matching app_id say, key by key: the first rule that has
  * a key wins it. app_id in out is NULL */
-void ctui_wm_rwm_rule_match(const CTUI_WM_RWM_RULES *r, const char *app_id,
-                            CTUI_WM_RWM_RULE *out);
+void ctui_wm_rwm_rule_match(const CTUI_WM_RWM_RULES *rwm_rules,
+                            const char *app_id, CTUI_WM_RWM_RULE *out);
 
 /* the swept box from a drag starting at x, y by dx, dy: any direction */
 CTUI_WM_RWM_BOX ctui_wm_rwm_sweep_box(int x, int y, int dx, int dy);
@@ -142,19 +142,19 @@ CTUI_WM_RWM_BOX ctui_wm_rwm_sweep_box(int x, int y, int dx, int dy);
  * coordinates): its zone with "windows": true if it has one, else what
  * the layer surfaces leave free (free, when known: has_free), else the
  * whole output */
-CTUI_WM_RWM_BOX ctui_wm_rwm_area(const CTUI_WM_CONFIG *cfg, const char *screen,
-                                 CTUI_WM_RWM_BOX out, CTUI_WM_RWM_BOX free,
-                                 int has_free);
+CTUI_WM_RWM_BOX ctui_wm_rwm_area(const CTUI_WM_CONFIG *config,
+                                 const char *screen, CTUI_WM_RWM_BOX out,
+                                 CTUI_WM_RWM_BOX free, int has_free);
 /* zone name of screen as a box in the layout (out as above); -1 if the
  * screen has no such zone */
-int ctui_wm_rwm_zone_box(const CTUI_WM_CONFIG *cfg, const char *screen,
+int ctui_wm_rwm_zone_box(const CTUI_WM_CONFIG *config, const char *screen,
                          const char *zone, CTUI_WM_RWM_BOX out,
                          CTUI_WM_RWM_BOX *box);
 
 /* a w x h window centered on within, kept inside it where it fits */
 CTUI_WM_RWM_BOX ctui_wm_rwm_center(CTUI_WM_RWM_BOX within, int w, int h);
-/* area less padding on every side (never below 1x1) */
-CTUI_WM_RWM_BOX ctui_wm_rwm_inset(CTUI_WM_RWM_BOX area, int padding);
+/* `a` less padding on every side (never below 1x1) */
+CTUI_WM_RWM_BOX ctui_wm_rwm_inset(CTUI_WM_RWM_BOX a, int padding);
 
 /* the size a floating window gets when it leaves its area without one of
  * its own: two thirds of the area, within the window's min/max (0 = no

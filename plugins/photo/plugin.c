@@ -9,10 +9,10 @@
 #include "ctuirs/photo.h"
 
 /* the session is ctuirs' opaque one under our name */
-#define DEV(d) ((CTUIRS_PHOTO_DEV *)(void *)(d))
+#define DEV(dev) ((CTUIRS_PHOTO_DEV *)(void *)(dev))
 
-static int photo_init(const CTUI_WM_CONFIG *cfg) {
-  (void)cfg;
+static int photo_init(const CTUI_WM_CONFIG *config) {
+  (void)config;
   return 0;
 }
 
@@ -29,57 +29,62 @@ static CTUI_WM_PHOTO_DEV *dev_open_rgba(const unsigned char *rgba, int w, int h,
       rgba, w, h, max_edge, err, err_cap);
 }
 
-static int dev_size(const CTUI_WM_PHOTO_DEV *d, int *w, int *h, int *nw,
-                    int *nh, int *raw) {
-  return ctuirs_photo_dev_size((const CTUIRS_PHOTO_DEV *)(const void *)d, w, h,
-                               nw, nh, raw);
+static int dev_size(const CTUI_WM_PHOTO_DEV *dev, int *w, int *h, int *new_w,
+                    int *new_h, int *raw) {
+  return ctuirs_photo_dev_size((const CTUIRS_PHOTO_DEV *)(const void *)dev, w,
+                               h, new_w, new_h, raw);
 }
 
-static int dev_get(const CTUI_WM_PHOTO_DEV *d, const char *id, double *v) {
-  return ctuirs_photo_dev_get((const CTUIRS_PHOTO_DEV *)(const void *)d, id, v);
+static int dev_get(const CTUI_WM_PHOTO_DEV *dev, const char *id,
+                   double *values) {
+  return ctuirs_photo_dev_get((const CTUIRS_PHOTO_DEV *)(const void *)dev, id,
+                              values);
 }
 
-static int dev_set(CTUI_WM_PHOTO_DEV *d, const char *id, double v) {
-  return ctuirs_photo_dev_set(DEV(d), id, v);
+static int dev_set(CTUI_WM_PHOTO_DEV *dev, const char *id, double value) {
+  return ctuirs_photo_dev_set(DEV(dev), id, value);
 }
 
-static char *dev_settings(const CTUI_WM_PHOTO_DEV *d) {
-  return ctuirs_photo_dev_settings((const CTUIRS_PHOTO_DEV *)(const void *)d);
+static char *dev_settings(const CTUI_WM_PHOTO_DEV *dev) {
+  return ctuirs_photo_dev_settings((const CTUIRS_PHOTO_DEV *)(const void *)dev);
 }
 
-static int dev_merge(CTUI_WM_PHOTO_DEV *d, const char *json, char *err,
+static int dev_merge(CTUI_WM_PHOTO_DEV *dev, const char *json, char *err,
                      size_t err_cap) {
-  return ctuirs_photo_dev_merge(DEV(d), json, err, err_cap);
+  return ctuirs_photo_dev_merge(DEV(dev), json, err, err_cap);
 }
 
-static int dev_reset(CTUI_WM_PHOTO_DEV *d, int auto_tone) {
-  return ctuirs_photo_dev_reset(DEV(d), auto_tone);
+static int dev_reset(CTUI_WM_PHOTO_DEV *dev, int auto_tone) {
+  return ctuirs_photo_dev_reset(DEV(dev), auto_tone);
 }
 
-static int dev_render(CTUI_WM_PHOTO_DEV *d, int max_w, int max_h, int draft,
+static int dev_render(CTUI_WM_PHOTO_DEV *dev, int max_w, int max_h, int draft,
                       unsigned char **rgba, int *w, int *h, unsigned int *hist,
                       char *err, size_t err_cap) {
-  return ctuirs_photo_dev_render(DEV(d), max_w, max_h, draft, rgba, w, h, hist,
-                                 err, err_cap);
+  return ctuirs_photo_dev_render(DEV(dev), max_w, max_h, draft, rgba, w, h,
+                                 hist, err, err_cap);
 }
 
-static void dev_free(CTUI_WM_PHOTO_DEV *d) { ctuirs_photo_dev_free(DEV(d)); }
+static void dev_free(CTUI_WM_PHOTO_DEV *dev) {
+  ctuirs_photo_dev_free(DEV(dev));
+}
 
 static int stroke(unsigned char *rgba, int w, int h,
-                  const CTUI_WM_PHOTO_BRUSH *b, const double *xy, int n,
+                  const CTUI_WM_PHOTO_BRUSH *brush, const double *xy, int count,
                   const unsigned char *mask, int *box) {
-  if (!b) {
-    return ctuirs_photo_stroke(rgba, w, h, NULL, xy, n, mask, box);
+  if (!brush) {
+    return ctuirs_photo_stroke(rgba, w, h, NULL, xy, count, mask, box);
   }
-  CTUIRS_PHOTO_BRUSH rb = {
-      .size = b->size,
-      .hardness = b->hardness,
-      .opacity = b->opacity,
-      .flow = b->flow,
-      .spacing = b->spacing,
-      .color = {b->color[0], b->color[1], b->color[2], b->color[3]},
-      .aliased = b->aliased};
-  return ctuirs_photo_stroke(rgba, w, h, &rb, xy, n, mask, box);
+
+  CTUIRS_PHOTO_BRUSH rs_brush = {.size = brush->size,
+                                 .hardness = brush->hardness,
+                                 .opacity = brush->opacity,
+                                 .flow = brush->flow,
+                                 .spacing = brush->spacing,
+                                 .color = {brush->color[0], brush->color[1],
+                                           brush->color[2], brush->color[3]},
+                                 .aliased = brush->aliased};
+  return ctuirs_photo_stroke(rgba, w, h, &rs_brush, xy, count, mask, box);
 }
 
 static const CTUI_WM_PHOTO_OPS PHOTO = {

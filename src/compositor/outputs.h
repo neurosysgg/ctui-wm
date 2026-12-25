@@ -35,9 +35,10 @@ void ctui_wm_outputs_watch_close(CTUI_WM_OUTPUTS_WATCH *w);
  * differ from what it last reported -- not for the ones there at open --,
  * and -1 (logged) once when the compositor has gone away; after that
  * prepare hands out no pollfd */
-int ctui_wm_outputs_watch_prepare(CTUI_WM_OUTPUTS_WATCH *w, struct pollfd *pfd);
+int ctui_wm_outputs_watch_prepare(CTUI_WM_OUTPUTS_WATCH *w,
+                                  struct pollfd *poll_fds);
 int ctui_wm_outputs_watch_dispatch(CTUI_WM_OUTPUTS_WATCH *w,
-                                   const struct pollfd *pfd);
+                                   const struct pollfd *poll_fds);
 
 /* the outputs a watch knows about, like ctui_wm_outputs_query() */
 int ctui_wm_outputs_watch_list(const CTUI_WM_OUTPUTS_WATCH *w,

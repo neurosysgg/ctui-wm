@@ -13,40 +13,46 @@
 #include <strings.h>
 #include <sys/stat.h>
 
-void ctui_wm_dial_init(CTUI_WM_DIAL *d, const CTUI_WM_DIAL_CFG *cfg,
-                       CTUI_WM_LAUNCHER *l, CTUI_WM_DIRS *dirs,
+void ctui_wm_dial_init(CTUI_WM_DIAL *dial, const CTUI_WM_DIAL_CFG *cfg,
+                       CTUI_WM_LAUNCHER *launcher, CTUI_WM_DIRS *dirs,
                        const char *here, long now) {
-  *d = (CTUI_WM_DIAL){.cfg = cfg, .l = l, .here = here, .now = now, .open = -1};
-  d->home = l && l->home ? l->home : getenv("HOME");
-  if (!d->home) {
-    d->home = "/";
+  *dial = (CTUI_WM_DIAL){
+      .cfg = cfg, .l = launcher, .here = here, .now = now, .open = -1};
+  dial->home = launcher && launcher->home ? launcher->home : getenv("HOME");
+
+  if (!dial->home) {
+    dial->home = "/";
   }
+
   if (dirs) {
-    d->dirs = *dirs;
+    dial->dirs = *dirs;
     *dirs = (CTUI_WM_DIRS){0};
   }
-  ctui_wm_dirs_rank(&d->dirs, now);
+
+  ctui_wm_dirs_rank(&dial->dirs, now);
 }
 
-void ctui_wm_dial_free(CTUI_WM_DIAL *d) {
-  ctui_wm_dirs_free(&d->dirs);
-  ctui_wm_dirs_free(&d->progs);
+void ctui_wm_dial_free(CTUI_WM_DIAL *dial) {
+  ctui_wm_dirs_free(&dial->dirs);
+  ctui_wm_dirs_free(&dial->progs);
 }
 
-void ctui_wm_dial_set_progs(CTUI_WM_DIAL *d, CTUI_WM_DIRS *progs) {
-  ctui_wm_dirs_free(&d->progs);
-  d->progs = *progs;
+void ctui_wm_dial_set_progs(CTUI_WM_DIAL *dial, CTUI_WM_DIRS *progs) {
+  ctui_wm_dirs_free(&dial->progs);
+  dial->progs = *progs;
   *progs = (CTUI_WM_DIRS){0};
-  ctui_wm_dirs_rank(&d->progs, d->now);
+  ctui_wm_dirs_rank(&dial->progs, dial->now);
 }
 
 void ctui_wm_dial_tilde(const char *home, const char *path, char *out,
                         size_t cap) {
-  size_t n = home ? strlen(home) : 0;
-  if (n > 1 && strncmp(path, home, n) == 0 &&
-      (path[n] == '/' || path[n] == '\0')) {
-    snprintf(out, cap, "~%s", path + n);
-  } else {
+  size_t len = home ? strlen(home) : 0;
+  if (len > 1 && strncmp(path, home, len) == 0 &&
+      (path[len] == '/' || path[len] == '\0')) {
+    snprintf(out, cap, "~%s", path + len);
+  }
+
+  else {
     snprintf(out, cap, "%s", path);
   }
 }
@@ -55,59 +61,77 @@ void ctui_wm_dial_expand(const char *home, const char *here, const char *path,
                          char *out, size_t cap) {
   if (path[0] == '~' && (path[1] == '/' || path[1] == '\0')) {
     snprintf(out, cap, "%s%s", home, path + 1);
-  } else if (path[0] == '/') {
+  }
+
+  else if (path[0] == '/') {
     snprintf(out, cap, "%s", path);
-  } else {
+  }
+
+  else {
     snprintf(out, cap, "%s/%s", here ? here : home, path);
   }
 }
 
-static const CTUI_WM_APP *tile_app(const CTUI_WM_DIAL *d,
-                                   const CTUI_WM_DIAL_TILE *t) {
-  return t->app && d->l ? ctui_wm_apps_find(&d->l->apps, t->app) : NULL;
+static const CTUI_WM_APP *tile_app(const CTUI_WM_DIAL *dial,
+                                   const CTUI_WM_DIAL_TILE *tile) {
+  return tile->app && dial->l ? ctui_wm_apps_find(&dial->l->apps, tile->app)
+                              : NULL;
 }
 
 /* a command's first word, its last part */
 static int first_word(const char *line, char *out, size_t cap) {
   line += strspn(line, " \t");
-  size_t n = strcspn(line, " \t");
-  if (!n || n >= cap) {
+  size_t len = strcspn(line, " \t");
+
+  if (!len || len >= cap) {
     return 0;
   }
-  memcpy(out, line, n);
-  out[n] = '\0';
+
+  memcpy(out, line, len);
+  out[len] = '\0';
   char *slash = strrchr(out, '/');
+
   if (slash) {
     memmove(out, slash + 1, strlen(slash + 1) + 1);
   }
+
   return *out != '\0';
 }
 
-int ctui_wm_dial_tile_prog(const CTUI_WM_DIAL *d, int i, char *out,
+int ctui_wm_dial_tile_prog(const CTUI_WM_DIAL *dial, int i, char *out,
                            size_t cap) {
-  const CTUI_WM_DIAL_TILE *t = &d->cfg->tiles[i];
-  if (t->kind == CTUI_WM_DIAL_WORKSPACE) {
+  const CTUI_WM_DIAL_TILE *tile = &dial->cfg->tiles[i];
+  if (tile->kind == CTUI_WM_DIAL_WORKSPACE) {
     /* the first pane that asks for its folder: its program's */
-    const CTUI_WM_DIAL_WS *ws = &d->cfg->workspaces[t->ws];
-    for (int k = 0; k < ws->pane_count; k++) {
-      if (ws->panes[k].dir && strcmp(ws->panes[k].dir, "ask") == 0) {
-        return ws->panes[k].run && first_word(ws->panes[k].run, out, cap);
+    const CTUI_WM_DIAL_WS *workspace = &dial->cfg->workspaces[tile->ws];
+    for (int k = 0; k < workspace->pane_count; k++) {
+      if (workspace->panes[k].dir &&
+          strcmp(workspace->panes[k].dir, "ask") == 0) {
+        return workspace->panes[k].run &&
+               first_word(workspace->panes[k].run, out, cap);
       }
     }
+
     return 0;
   }
-  if (t->dir) {
+
+  if (tile->dir) {
     return 0;
   }
-  if (t->kind == CTUI_WM_DIAL_RUN) {
-    return first_word(t->run, out, cap);
+
+  if (tile->kind == CTUI_WM_DIAL_RUN) {
+    return first_word(tile->run, out, cap);
   }
-  const CTUI_WM_APP *a = t->kind == CTUI_WM_DIAL_APP ? tile_app(d, t) : NULL;
-  if (!a || !a->terminal) {
+
+  const CTUI_WM_APP *app =
+      tile->kind == CTUI_WM_DIAL_APP ? tile_app(dial, tile) : NULL;
+  if (!app || !app->terminal) {
     return 0;
   }
-  char **argv = ctui_wm_apps_argv(a);
+
+  char **argv = ctui_wm_apps_argv(app);
   int ok = argv && argv[0] && first_word(argv[0], out, cap);
+
   ctui_wm_apps_argv_free(argv);
   return ok;
 }
@@ -115,70 +139,83 @@ int ctui_wm_dial_tile_prog(const CTUI_WM_DIAL *d, int i, char *out,
 #define DIAL_PROG_DIRS 9
 
 /* tile i's folders' indices in progs, best first; how many */
-static int tile_dirs(const CTUI_WM_DIAL *d, int i, int *out) {
+static int tile_dirs(const CTUI_WM_DIAL *dial, int i, int *out) {
   char prog[256];
-  return d->cfg && i >= 0 && i < d->cfg->tile_count &&
-                 ctui_wm_dial_tile_prog(d, i, prog, sizeof prog)
-             ? ctui_wm_dirs_of_prog(&d->progs, prog, out, DIAL_PROG_DIRS)
+  return dial->cfg && i >= 0 && i < dial->cfg->tile_count &&
+                 ctui_wm_dial_tile_prog(dial, i, prog, sizeof prog)
+             ? ctui_wm_dirs_of_prog(&dial->progs, prog, out, DIAL_PROG_DIRS)
              : 0;
 }
 
-int ctui_wm_dial_tile_dirs(const CTUI_WM_DIAL *d, int i) {
+int ctui_wm_dial_tile_dirs(const CTUI_WM_DIAL *dial, int i) {
   int idx[DIAL_PROG_DIRS];
-  return tile_dirs(d, i, idx);
+  return tile_dirs(dial, i, idx);
 }
 
 /* a workspace whose folder is asked for */
-static int asks(const CTUI_WM_DIAL *d, int tile) {
-  const CTUI_WM_DIAL_TILE *t = &d->cfg->tiles[tile];
-  return t->kind == CTUI_WM_DIAL_WORKSPACE && d->cfg->workspaces[t->ws].asks;
+static int asks(const CTUI_WM_DIAL *dial, int tile) {
+  const CTUI_WM_DIAL_TILE *dial_tile = &dial->cfg->tiles[tile];
+  return dial_tile->kind == CTUI_WM_DIAL_WORKSPACE &&
+         dial->cfg->workspaces[dial_tile->ws].asks;
 }
 
-int ctui_wm_dial_opens(const CTUI_WM_DIAL *d, int i) {
-  return ctui_wm_dial_tile_dirs(d, i) > 0 || (asks(d, i) && d->dirs.count > 0);
+int ctui_wm_dial_opens(const CTUI_WM_DIAL *dial, int i) {
+  return ctui_wm_dial_tile_dirs(dial, i) > 0 ||
+         (asks(dial, i) && dial->dirs.count > 0);
 }
 
-int ctui_wm_dial_open(CTUI_WM_DIAL *d, int tile) {
-  if (tile >= 0 && !ctui_wm_dial_opens(d, tile)) {
+int ctui_wm_dial_open(CTUI_WM_DIAL *dial, int tile) {
+  if (tile >= 0 && !ctui_wm_dial_opens(dial, tile)) {
     return 0;
   }
-  int was = d->open;
-  d->open = tile;
+
+  int was = dial->open;
+  dial->open = tile;
   return was != tile;
 }
 
-void ctui_wm_dial_tile_label(const CTUI_WM_DIAL *d, int i, char *out,
+void ctui_wm_dial_tile_label(const CTUI_WM_DIAL *dial, int i, char *out,
                              size_t cap) {
-  const CTUI_WM_DIAL_TILE *t = &d->cfg->tiles[i];
-  if (t->label) {
-    snprintf(out, cap, "%s", t->label);
-  } else if (t->kind == CTUI_WM_DIAL_APP) {
-    const CTUI_WM_APP *a = tile_app(d, t);
-    snprintf(out, cap, "%s", a ? a->name : t->app);
-  } else if (t->kind == CTUI_WM_DIAL_RUN) {
-    snprintf(out, cap, "%s", t->run);
-  } else {
-    ctui_wm_dial_tilde(d->home, t->dir, out, cap);
+  const CTUI_WM_DIAL_TILE *tile = &dial->cfg->tiles[i];
+  if (tile->label) {
+    snprintf(out, cap, "%s", tile->label);
+  }
+
+  else if (tile->kind == CTUI_WM_DIAL_APP) {
+    const CTUI_WM_APP *app = tile_app(dial, tile);
+    snprintf(out, cap, "%s", app ? app->name : tile->app);
+  }
+
+  else if (tile->kind == CTUI_WM_DIAL_RUN) {
+    snprintf(out, cap, "%s", tile->run);
+  }
+
+  else {
+    ctui_wm_dial_tilde(dial->home, tile->dir, out, cap);
   }
 }
 
 /* how well needle matches a tile (0: not): its label, else its parts */
-static int tile_match(const CTUI_WM_DIAL *d, int i, const char *needle) {
-  const CTUI_WM_DIAL_TILE *t = &d->cfg->tiles[i];
+static int tile_match(const CTUI_WM_DIAL *dial, int i, const char *needle) {
+  const CTUI_WM_DIAL_TILE *tile = &dial->cfg->tiles[i];
   char label[1024];
-  ctui_wm_dial_tile_label(d, i, label, sizeof label);
+
+  ctui_wm_dial_tile_label(dial, i, label, sizeof label);
   if (strncasecmp(label, needle, strlen(needle)) == 0) {
     return 3;
   }
+
   if (strcasestr(label, needle)) {
     return 2;
   }
-  const char *parts[] = {t->dir, t->app, t->run};
+
+  const char *parts[] = {tile->dir, tile->app, tile->run};
   for (size_t k = 0; k < sizeof parts / sizeof *parts; k++) {
     if (parts[k] && strcasestr(parts[k], needle)) {
       return 1;
     }
   }
+
   return 0;
 }
 
@@ -187,315 +224,395 @@ static int tile_match(const CTUI_WM_DIAL *d, int i, const char *needle) {
 static int dir_match(const char *path, const char *needle) {
   const char *base = strrchr(path, '/');
   base = base ? base + 1 : path;
+
   if (strncasecmp(base, needle, strlen(needle)) == 0) {
     return 3;
   }
+
   if (strcasestr(base, needle)) {
     return 2;
   }
+
   return strcasestr(path, needle) ? 1 : 0;
 }
 
-static void row_add(CTUI_WM_DIAL *d, CTUI_WM_DIAL_ROW_KIND kind, int index,
-                    int key) {
-  if (d->row_count < CTUI_WM_DIAL_ROWS) {
-    d->rows[d->row_count++] = (CTUI_WM_DIAL_ROW){kind, index, -1, key};
+static void row_add(CTUI_WM_DIAL *dial, CTUI_WM_DIAL_ROW_KIND kind, int index,
+                    int digit) {
+  if (dial->row_count < CTUI_WM_DIAL_ROWS) {
+    dial->rows[dial->row_count++] = (CTUI_WM_DIAL_ROW){kind, index, -1, digit};
   }
 }
 
 /* tile's folders as rows: those whose shown path matches needle (all for
  * ""), keyed by digit when keyed */
-static void progdir_rows(CTUI_WM_DIAL *d, int tile, const char *needle,
+static void progdir_rows(CTUI_WM_DIAL *dial, int tile, const char *needle,
                          int keyed) {
   int idx[DIAL_PROG_DIRS];
-  int n = tile_dirs(d, tile, idx), k = 0;
-  for (int i = 0; i < n && d->row_count < CTUI_WM_DIAL_ROWS; i++) {
+  int count = tile_dirs(dial, tile, idx);
+  int row_count = 0;
+
+  for (int i = 0; i < count && dial->row_count < CTUI_WM_DIAL_ROWS; i++) {
     char shown[4096];
-    ctui_wm_dial_tilde(d->home, d->progs.d[idx[i]].path, shown, sizeof shown);
+    ctui_wm_dial_tilde(dial->home, dial->progs.d[idx[i]].path, shown,
+                       sizeof shown);
+
     if (*needle && !strcasestr(shown, needle)) {
       continue;
     }
-    d->rows[d->row_count++] = (CTUI_WM_DIAL_ROW){
-        CTUI_WM_DIAL_ROW_PROGDIR, idx[i], tile, keyed ? ++k : -1};
+
+    dial->rows[dial->row_count++] = (CTUI_WM_DIAL_ROW){
+        CTUI_WM_DIAL_ROW_PROGDIR, idx[i], tile, keyed ? ++row_count : -1};
   }
 }
 
 /* the i-th digit key: 1..9, then 0; -1 past ten */
 static int digit_key(int i) { return i < 9 ? i + 1 : i == 9 ? 0 : -1; }
 
-void ctui_wm_dial_filter(CTUI_WM_DIAL *d, const char *input) {
-  d->row_count = d->tile_rows = d->prog_rows = d->dir_rows = 0;
+void ctui_wm_dial_filter(CTUI_WM_DIAL *dial, const char *input) {
+  dial->row_count = dial->tile_rows = dial->prog_rows = dial->dir_rows = 0;
   while (*input == ' ') {
     input++;
   }
-  int recent = d->cfg ? d->cfg->recent : 8;
-  int tiles = d->cfg ? d->cfg->tile_count : 0;
-  if (d->open >= 0 && d->open < tiles) {
+
+  int recent = dial->cfg ? dial->cfg->recent : 8;
+  int tiles = dial->cfg ? dial->cfg->tile_count : 0;
+
+  if (dial->open >= 0 && dial->open < tiles) {
     /* a tile opened: its folders (the line filters them), then itself,
      * which runs here */
-    progdir_rows(d, d->open, input, 1);
-    d->prog_rows = d->row_count;
-    if (asks(d, d->open)) { /* a workspace's folder: the recent ones too */
-      for (int i = 0; i < d->dirs.count && d->row_count < 9; i++) {
+    progdir_rows(dial, dial->open, input, 1);
+    dial->prog_rows = dial->row_count;
+
+    if (asks(dial, dial->open)) {
+      /* a workspace's folder: the recent ones too */
+      for (int i = 0; i < dial->dirs.count && dial->row_count < 9; i++) {
         int dup = 0;
-        for (int r = 0; r < d->prog_rows && !dup; r++) {
-          dup =
-              strcmp(d->progs.d[d->rows[r].index].path, d->dirs.d[i].path) == 0;
+        for (int r = 0; r < dial->prog_rows && !dup; r++) {
+          dup = strcmp(dial->progs.d[dial->rows[r].index].path,
+                       dial->dirs.d[i].path) == 0;
         }
+
         char shown[4096];
-        ctui_wm_dial_tilde(d->home, d->dirs.d[i].path, shown, sizeof shown);
+        ctui_wm_dial_tilde(dial->home, dial->dirs.d[i].path, shown,
+                           sizeof shown);
+
         if (!dup && (!*input || strcasestr(shown, input))) {
-          row_add(d, CTUI_WM_DIAL_ROW_DIR, i, d->row_count + 1);
+          row_add(dial, CTUI_WM_DIAL_ROW_DIR, i, dial->row_count + 1);
         }
       }
-      d->dir_rows = d->row_count - d->prog_rows;
+
+      dial->dir_rows = dial->row_count - dial->prog_rows;
     }
-    row_add(d, CTUI_WM_DIAL_ROW_TILE, d->open, 0);
+
+    row_add(dial, CTUI_WM_DIAL_ROW_TILE, dial->open, 0);
     return;
   }
+
   if (!*input) {
     for (int i = 0; i < tiles; i++) {
-      row_add(d, CTUI_WM_DIAL_ROW_TILE, i, digit_key(i));
+      row_add(dial, CTUI_WM_DIAL_ROW_TILE, i, digit_key(i));
     }
-    d->tile_rows = d->row_count;
-    for (int i = 0; i < d->dirs.count && i < recent; i++) {
-      row_add(d, CTUI_WM_DIAL_ROW_DIR, i, digit_key(i));
+
+    dial->tile_rows = dial->row_count;
+    for (int i = 0; i < dial->dirs.count && i < recent; i++) {
+      row_add(dial, CTUI_WM_DIAL_ROW_DIR, i, digit_key(i));
     }
-    d->dir_rows = d->row_count - d->tile_rows;
+
+    dial->dir_rows = dial->row_count - dial->tile_rows;
     return;
   }
+
   /* the line has arguments: only the launcher's completion fits it */
   int words = strpbrk(input, " \t") != NULL;
   for (int pass = 3; pass >= 1 && !words; pass--) {
     for (int i = 0; i < tiles; i++) {
-      if (tile_match(d, i, input) == pass) {
-        row_add(d, CTUI_WM_DIAL_ROW_TILE, i, digit_key(i));
+      if (tile_match(dial, i, input) == pass) {
+        row_add(dial, CTUI_WM_DIAL_ROW_TILE, i, digit_key(i));
       }
     }
   }
-  d->tile_rows = d->row_count;
+
+  dial->tile_rows = dial->row_count;
   /* a matched tile's program's folders right after the tiles: typing
    * "claude" offers "claude in ..." */
-  for (int r = 0; r < d->tile_rows; r++) {
+  for (int r = 0; r < dial->tile_rows; r++) {
     char prog[256];
-    if (d->cfg->tiles[d->rows[r].index].kind != CTUI_WM_DIAL_WORKSPACE &&
-        ctui_wm_dial_tile_prog(d, d->rows[r].index, prog, sizeof prog) &&
+    if (dial->cfg->tiles[dial->rows[r].index].kind != CTUI_WM_DIAL_WORKSPACE &&
+        ctui_wm_dial_tile_prog(dial, dial->rows[r].index, prog, sizeof prog) &&
         strncasecmp(prog, input, strlen(input)) == 0) {
-      progdir_rows(d, d->rows[r].index, "", 0);
+      progdir_rows(dial, dial->rows[r].index, "", 0);
     }
   }
-  d->prog_rows = d->row_count - d->tile_rows;
+
+  dial->prog_rows = dial->row_count - dial->tile_rows;
   int shown = 0;
+
   for (int pass = 3; pass >= 1 && !words; pass--) {
-    for (int i = 0; i < d->dirs.count && shown < recent; i++) {
+    for (int i = 0; i < dial->dirs.count && shown < recent; i++) {
       char shown_as[4096]; /* as shown: home's own path isn't matched */
-      ctui_wm_dial_tilde(d->home, d->dirs.d[i].path, shown_as, sizeof shown_as);
+      ctui_wm_dial_tilde(dial->home, dial->dirs.d[i].path, shown_as,
+                         sizeof shown_as);
+
       if (dir_match(shown_as, input) == pass) {
-        row_add(d, CTUI_WM_DIAL_ROW_DIR, i, -1);
+        row_add(dial, CTUI_WM_DIAL_ROW_DIR, i, -1);
         shown++;
       }
     }
   }
-  d->dir_rows = d->row_count - d->tile_rows - d->prog_rows;
-  if (d->l) {
-    int zsh = d->zsh_rows && words;
-    d->l->zsh = zsh; /* zsh's rows take the place of the paths */
-    ctui_wm_launcher_complete(d->l, input);
+
+  dial->dir_rows = dial->row_count - dial->tile_rows - dial->prog_rows;
+  if (dial->l) {
+    int zsh = dial->zsh_rows && words;
+    dial->l->zsh = zsh; /* zsh's rows take the place of the paths */
+    ctui_wm_launcher_complete(dial->l, input);
+
     if (zsh) {
-      ctui_wm_launcher_add_zsh(d->l, input, d->zsh_rows);
+      ctui_wm_launcher_add_zsh(dial->l, input, dial->zsh_rows);
     }
-    d->l->zsh = 0;
-    for (int i = 0; i < d->l->cand_count; i++) {
-      row_add(d, CTUI_WM_DIAL_ROW_CAND, i, -1);
+
+    dial->l->zsh = 0;
+    for (int i = 0; i < dial->l->cand_count; i++) {
+      row_add(dial, CTUI_WM_DIAL_ROW_CAND, i, -1);
     }
   }
 }
 
-int ctui_wm_dial_key_row(const CTUI_WM_DIAL *d, int digit, int alt) {
-  for (int i = 0; i < d->row_count; i++) {
-    const CTUI_WM_DIAL_ROW *r = &d->rows[i];
-    if (r->key == digit &&
-        (alt ? r->kind == CTUI_WM_DIAL_ROW_DIR
-             : r->kind == CTUI_WM_DIAL_ROW_TILE ||
-                   r->kind == CTUI_WM_DIAL_ROW_PROGDIR ||
-                   (d->open >= 0 && r->kind == CTUI_WM_DIAL_ROW_DIR))) {
+int ctui_wm_dial_key_row(const CTUI_WM_DIAL *dial, int digit, int alt) {
+  for (int i = 0; i < dial->row_count; i++) {
+    const CTUI_WM_DIAL_ROW *row = &dial->rows[i];
+    if (row->key == digit &&
+        (alt ? row->kind == CTUI_WM_DIAL_ROW_DIR
+             : row->kind == CTUI_WM_DIAL_ROW_TILE ||
+                   row->kind == CTUI_WM_DIAL_ROW_PROGDIR ||
+                   (dial->open >= 0 && row->kind == CTUI_WM_DIAL_ROW_DIR))) {
       return i;
     }
   }
+
   return -1;
 }
 
-/* s single-quoted for a POSIX shell (and fish: no backslash inside) */
-static void quote(CTUI_BUF *b, const char *s) {
-  ctui_buf_add(b, "'", 1);
-  for (; *s; s++) {
-    if (*s == '\'') {
-      ctui_buf_add(b, "'\\''", 4);
-    } else {
-      ctui_buf_add(b, s, 1);
+/* `text` single-quoted for a POSIX shell (and fish: no backslash inside) */
+static void quote(CTUI_BUF *buf, const char *text) {
+  ctui_buf_add(buf, "'", 1);
+  for (; *text; text++) {
+    if (*text == '\'') {
+      ctui_buf_add(buf, "'\\''", 4);
+    }
+
+    else {
+      ctui_buf_add(buf, text, 1);
     }
   }
-  ctui_buf_add(b, "'", 1);
+
+  ctui_buf_add(buf, "'", 1);
 }
 
 static int is_dir(const char *path) {
-  struct stat st;
-  return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
+  struct stat file_info;
+  return stat(path, &file_info) == 0 && S_ISDIR(file_info.st_mode);
 }
 
 /* an app: a terminal one runs here as a line, the rest elsewhere */
-static CTUI_WM_DIAL_ACT_KIND
-app_act(const CTUI_WM_DIAL *d, const CTUI_WM_APP *app, CTUI_WM_DIAL_ACT *a) {
+static CTUI_WM_DIAL_ACT_KIND app_act(const CTUI_WM_DIAL *dial,
+                                     const CTUI_WM_APP *app,
+                                     CTUI_WM_DIAL_ACT *act) {
   if (!app->terminal) {
     /* elsewhere: the shell left here */
-    snprintf(a->cwd, sizeof a->cwd, "%s", d->here ? d->here : d->home);
-    snprintf(a->arg, sizeof a->arg, "%s", app->id);
-    return a->kind = CTUI_WM_DIAL_GUI;
+    snprintf(act->cwd, sizeof act->cwd, "%s",
+             dial->here ? dial->here : dial->home);
+    snprintf(act->arg, sizeof act->arg, "%s", app->id);
+    return act->kind = CTUI_WM_DIAL_GUI;
   }
+
   char **argv = ctui_wm_apps_argv(app);
   if (!argv || !argv[0]) {
     ctui_wm_apps_argv_free(argv);
-    return a->kind = CTUI_WM_DIAL_NONE;
+    return act->kind = CTUI_WM_DIAL_NONE;
   }
-  CTUI_BUF b = {0};
+
+  CTUI_BUF buf = {0};
   for (int i = 0; argv[i]; i++) {
     if (i) {
-      ctui_buf_add(&b, " ", 1);
+      ctui_buf_add(&buf, " ", 1);
     }
-    quote(&b, argv[i]);
+
+    quote(&buf, argv[i]);
   }
+
   ctui_wm_apps_argv_free(argv);
-  int fits = b.len < sizeof a->arg;
-  snprintf(a->arg, sizeof a->arg, "%s", fits ? b.s : "");
-  free(b.s);
-  return a->kind = fits ? CTUI_WM_DIAL_LINE : CTUI_WM_DIAL_NONE;
+  int fits = buf.len < sizeof act->arg;
+
+  snprintf(act->arg, sizeof act->arg, "%s", fits ? buf.s : "");
+  free(buf.s);
+  return act->kind = fits ? CTUI_WM_DIAL_LINE : CTUI_WM_DIAL_NONE;
 }
 
-/* workspace ws with its asked folder (NULL: none asked: here) into a */
-static CTUI_WM_DIAL_ACT_KIND ws_act(const CTUI_WM_DIAL *d,
-                                    const CTUI_WM_DIAL_WS *ws,
-                                    const char *asked, CTUI_WM_DIAL_ACT *a) {
-  const char *here = d->here ? d->here : d->home;
-  CTUI_BUF b = {0};
-  ctui_buf_printf(&b, "%s", ws->layout);
-  for (int k = 0; k < ws->pane_count; k++) {
-    const char *dir = ws->panes[k].dir, *run = ws->panes[k].run;
+/* `workspace` with its asked folder (NULL: none asked: here) into a */
+static CTUI_WM_DIAL_ACT_KIND ws_act(const CTUI_WM_DIAL *dial,
+                                    const CTUI_WM_DIAL_WS *workspace,
+                                    const char *asked, CTUI_WM_DIAL_ACT *act) {
+  const char *here = dial->here ? dial->here : dial->home;
+  CTUI_BUF buf = {0};
+
+  ctui_buf_printf(&buf, "%s", workspace->layout);
+  for (int k = 0; k < workspace->pane_count; k++) {
+    const char *dir = workspace->panes[k].dir;
+    const char *run = workspace->panes[k].run;
     char where[4096];
+
     if (!dir || strcmp(dir, "ask") == 0) {
       snprintf(where, sizeof where, "%s", asked ? asked : here);
-    } else {
-      ctui_wm_dial_expand(d->home, here, dir, where, sizeof where);
     }
-    if (k == 0) { /* the dial's own pane: it execs this */
-      snprintf(a->cwd, sizeof a->cwd, "%s", where);
-      snprintf(a->arg, sizeof a->arg, "%s", run ? run : "");
-      a->kind = run ? CTUI_WM_DIAL_LINE : CTUI_WM_DIAL_SHELL;
+
+    else {
+      ctui_wm_dial_expand(dial->home, here, dir, where, sizeof where);
+    }
+
+    if (k == 0) {
+      /* the dial's own pane: it execs this */
+      snprintf(act->cwd, sizeof act->cwd, "%s", where);
+      snprintf(act->arg, sizeof act->arg, "%s", run ? run : "");
+      act->kind = run ? CTUI_WM_DIAL_LINE : CTUI_WM_DIAL_SHELL;
       continue;
     }
-    ctui_buf_printf(&b, "\t%s\t%s", where, run ? run : "");
+
+    ctui_buf_printf(&buf, "\t%s\t%s", where, run ? run : "");
   }
-  int fits = b.len < sizeof a->ws;
-  snprintf(a->ws, sizeof a->ws, "%s", fits ? b.s : "");
-  free(b.s);
-  return fits ? a->kind : (a->kind = CTUI_WM_DIAL_NONE);
+
+  int fits = buf.len < sizeof act->ws;
+  snprintf(act->ws, sizeof act->ws, "%s", fits ? buf.s : "");
+  free(buf.s);
+
+  return fits ? act->kind : (act->kind = CTUI_WM_DIAL_NONE);
 }
 
-CTUI_WM_DIAL_ACT_KIND ctui_wm_dial_accept(const CTUI_WM_DIAL *d,
+CTUI_WM_DIAL_ACT_KIND ctui_wm_dial_accept(const CTUI_WM_DIAL *dial,
                                           const char *input, int row,
-                                          CTUI_WM_DIAL_ACT *a) {
-  *a = (CTUI_WM_DIAL_ACT){.kind = CTUI_WM_DIAL_SHELL};
-  const char *here = d->here ? d->here : d->home;
-  snprintf(a->cwd, sizeof a->cwd, "%s", here);
-  if (row >= 0 && row < d->row_count) {
-    const CTUI_WM_DIAL_ROW *r = &d->rows[row];
+                                          CTUI_WM_DIAL_ACT *act) {
+  *act = (CTUI_WM_DIAL_ACT){.kind = CTUI_WM_DIAL_SHELL};
+  const char *here = dial->here ? dial->here : dial->home;
+
+  snprintf(act->cwd, sizeof act->cwd, "%s", here);
+  if (row >= 0 && row < dial->row_count) {
+    const CTUI_WM_DIAL_ROW *dial_row = &dial->rows[row];
     /* a workspace: its own tile (its folder here), or a folder picked for
      * it while it's open */
-    int wt = r->kind == CTUI_WM_DIAL_ROW_TILE      ? r->index
-             : r->kind == CTUI_WM_DIAL_ROW_PROGDIR ? r->tile
-             : r->kind == CTUI_WM_DIAL_ROW_DIR     ? d->open
-                                                   : -1;
-    if (wt >= 0 && d->cfg->tiles[wt].kind == CTUI_WM_DIAL_WORKSPACE) {
-      const char *asked =
-          r->kind == CTUI_WM_DIAL_ROW_PROGDIR ? d->progs.d[r->index].path
-          : r->kind == CTUI_WM_DIAL_ROW_DIR   ? d->dirs.d[r->index].path
-                                              : NULL;
-      return ws_act(d, &d->cfg->workspaces[d->cfg->tiles[wt].ws], asked, a);
+    int want_tile = dial_row->kind == CTUI_WM_DIAL_ROW_TILE ? dial_row->index
+                    : dial_row->kind == CTUI_WM_DIAL_ROW_PROGDIR
+                        ? dial_row->tile
+                    : dial_row->kind == CTUI_WM_DIAL_ROW_DIR ? dial->open
+                                                             : -1;
+
+    if (want_tile >= 0 &&
+        dial->cfg->tiles[want_tile].kind == CTUI_WM_DIAL_WORKSPACE) {
+      const char *asked = dial_row->kind == CTUI_WM_DIAL_ROW_PROGDIR
+                              ? dial->progs.d[dial_row->index].path
+                          : dial_row->kind == CTUI_WM_DIAL_ROW_DIR
+                              ? dial->dirs.d[dial_row->index].path
+                              : NULL;
+      return ws_act(dial,
+                    &dial->cfg->workspaces[dial->cfg->tiles[want_tile].ws],
+                    asked, act);
     }
-    if (r->kind == CTUI_WM_DIAL_ROW_DIR) {
-      snprintf(a->cwd, sizeof a->cwd, "%s", d->dirs.d[r->index].path);
-      return a->kind;
+
+    if (dial_row->kind == CTUI_WM_DIAL_ROW_DIR) {
+      snprintf(act->cwd, sizeof act->cwd, "%s",
+               dial->dirs.d[dial_row->index].path);
+      return act->kind;
     }
-    if (r->kind == CTUI_WM_DIAL_ROW_TILE ||
-        r->kind == CTUI_WM_DIAL_ROW_PROGDIR) {
-      int tile = r->kind == CTUI_WM_DIAL_ROW_TILE ? r->index : r->tile;
-      const CTUI_WM_DIAL_TILE *t = &d->cfg->tiles[tile];
-      if (r->kind == CTUI_WM_DIAL_ROW_PROGDIR) {
-        snprintf(a->cwd, sizeof a->cwd, "%s", d->progs.d[r->index].path);
-      } else if (t->dir) {
-        ctui_wm_dial_expand(d->home, here, t->dir, a->cwd, sizeof a->cwd);
+
+    if (dial_row->kind == CTUI_WM_DIAL_ROW_TILE ||
+        dial_row->kind == CTUI_WM_DIAL_ROW_PROGDIR) {
+      int tile = dial_row->kind == CTUI_WM_DIAL_ROW_TILE ? dial_row->index
+                                                         : dial_row->tile;
+      const CTUI_WM_DIAL_TILE *dial_tile = &dial->cfg->tiles[tile];
+
+      if (dial_row->kind == CTUI_WM_DIAL_ROW_PROGDIR) {
+        snprintf(act->cwd, sizeof act->cwd, "%s",
+                 dial->progs.d[dial_row->index].path);
       }
-      if (t->kind == CTUI_WM_DIAL_APP) {
-        const CTUI_WM_APP *app = tile_app(d, t);
-        return app ? app_act(d, app, a) : (a->kind = CTUI_WM_DIAL_NONE);
+
+      else if (dial_tile->dir) {
+        ctui_wm_dial_expand(dial->home, here, dial_tile->dir, act->cwd,
+                            sizeof act->cwd);
       }
-      if (t->kind == CTUI_WM_DIAL_RUN) {
-        snprintf(a->arg, sizeof a->arg, "%s", t->run);
-        a->kind = CTUI_WM_DIAL_LINE;
+
+      if (dial_tile->kind == CTUI_WM_DIAL_APP) {
+        const CTUI_WM_APP *app = tile_app(dial, dial_tile);
+        return app ? app_act(dial, app, act) : (act->kind = CTUI_WM_DIAL_NONE);
       }
-      return a->kind;
+
+      if (dial_tile->kind == CTUI_WM_DIAL_RUN) {
+        snprintf(act->arg, sizeof act->arg, "%s", dial_tile->run);
+        act->kind = CTUI_WM_DIAL_LINE;
+      }
+
+      return act->kind;
     }
   }
-  if (!d->l) {
+
+  if (!dial->l) {
     if (*input) {
-      snprintf(a->arg, sizeof a->arg, "%s", input);
-      a->kind = CTUI_WM_DIAL_LINE;
+      snprintf(act->arg, sizeof act->arg, "%s", input);
+      act->kind = CTUI_WM_DIAL_LINE;
     }
-    return a->kind;
+
+    return act->kind;
   }
-  int sel = row >= 0 && row < d->row_count &&
-                    d->rows[row].kind == CTUI_WM_DIAL_ROW_CAND
-                ? d->rows[row].index
+
+  int sel = row >= 0 && row < dial->row_count &&
+                    dial->rows[row].kind == CTUI_WM_DIAL_ROW_CAND
+                ? dial->rows[row].index
                 : -1;
   char arg[4096];
-  switch (ctui_wm_launcher_accept(d->l, input, sel, arg, sizeof arg)) {
+
+  switch (ctui_wm_launcher_accept(dial->l, input, sel, arg, sizeof arg)) {
   case CTUI_WM_RUN_NONE:
-    return a->kind; /* an empty line: the shell here */
+    return act->kind; /* an empty line: the shell here */
   case CTUI_WM_RUN_APP: {
-    const CTUI_WM_APP *app = ctui_wm_apps_find(&d->l->apps, arg);
-    return app ? app_act(d, app, a) : (a->kind = CTUI_WM_DIAL_NONE);
+    const CTUI_WM_APP *app = ctui_wm_apps_find(&dial->l->apps, arg);
+    return app ? app_act(dial, app, act) : (act->kind = CTUI_WM_DIAL_NONE);
   }
+
   case CTUI_WM_RUN_LINE:
-    snprintf(a->arg, sizeof a->arg, "%s", arg);
-    return a->kind = CTUI_WM_DIAL_LINE;
+    snprintf(act->arg, sizeof act->arg, "%s", arg);
+    return act->kind = CTUI_WM_DIAL_LINE;
   case CTUI_WM_RUN_OPEN:
     if (is_dir(arg)) {
-      snprintf(a->cwd, sizeof a->cwd, "%s", arg);
-      return a->kind = CTUI_WM_DIAL_SHELL;
+      snprintf(act->cwd, sizeof act->cwd, "%s", arg);
+      return act->kind = CTUI_WM_DIAL_SHELL;
     }
-    snprintf(a->arg, sizeof a->arg, "%s", arg);
-    return a->kind = CTUI_WM_DIAL_OPEN;
+
+    snprintf(act->arg, sizeof act->arg, "%s", arg);
+    return act->kind = CTUI_WM_DIAL_OPEN;
   case CTUI_WM_RUN_SEARCH:
     /* arg is the line as the history keeps it; its URL again from it */
-    if (ctui_wm_launcher_search(d->l, arg, NULL, a->url, sizeof a->url, a->arg,
-                                sizeof a->arg) == 0) {
-      return a->kind = CTUI_WM_DIAL_NONE;
+    if (ctui_wm_launcher_search(dial->l, arg, NULL, act->url, sizeof act->url,
+                                act->arg, sizeof act->arg) == 0) {
+      return act->kind = CTUI_WM_DIAL_NONE;
     }
-    return a->kind = CTUI_WM_DIAL_SEARCH;
+
+    return act->kind = CTUI_WM_DIAL_SEARCH;
   }
-  return a->kind;
+
+  return act->kind;
 }
 
-void ctui_wm_dial_argv(const char *shell, const CTUI_WM_DIAL_ACT *a,
+void ctui_wm_dial_argv(const char *shell, const CTUI_WM_DIAL_ACT *act,
                        char *argv[6]) {
   memset(argv, 0, 6 * sizeof *argv);
   argv[0] = (char *)shell;
-  if (a->kind != CTUI_WM_DIAL_LINE) {
+
+  if (act->kind != CTUI_WM_DIAL_LINE) {
     return;
   }
+
   const char *base = strrchr(shell, '/');
   int fish = strcmp(base ? base + 1 : shell, "fish") == 0;
+
   argv[1] = "-ic";
   argv[2] = fish ? "eval $argv[2]; exec $argv[1]" : "eval \"$1\"; exec \"$0\"";
   argv[3] = (char *)shell;
-  argv[4] = (char *)a->arg;
+  argv[4] = (char *)act->arg;
 }

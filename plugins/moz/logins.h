@@ -26,11 +26,11 @@ typedef struct {
   long long used;
 } CTUI_WM_MOZ_LOGIN;
 
-/* logins.json's text into *out (count in *n; entries without an origin
+/* logins.json's text into *out (count in *total; entries without an origin
  * or their encrypted fields left out): 0, or -1 with why in err */
-int ctui_wm_moz_logins_parse(const char *json, CTUI_WM_MOZ_LOGIN **out, int *n,
-                             char *err, size_t err_cap);
-void ctui_wm_moz_logins_free(CTUI_WM_MOZ_LOGIN *l, int n);
+int ctui_wm_moz_logins_parse(const char *json, CTUI_WM_MOZ_LOGIN **out,
+                             int *total, char *err, size_t err_cap);
+void ctui_wm_moz_logins_free(CTUI_WM_MOZ_LOGIN *login, int count);
 
 /* whether realm, a space-separated scope list, holds scope */
 int ctui_wm_moz_realm_has(const char *realm, const char *scope);

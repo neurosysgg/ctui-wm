@@ -23,12 +23,12 @@ extern const int ctui_wm_default_kind_count;
 /* the installed apps that open k's first type, into out (at most max):
  * the current default first, then by name; the count */
 int ctui_wm_defaults_candidates(const CTUI_WM_APPS *apps,
-                                const CTUI_WM_DEFAULT_KIND *k,
+                                const CTUI_WM_DEFAULT_KIND *kind,
                                 const CTUI_WM_APP **out, int max);
 
-/* mimeapps.list's text with id the default for every type of k: a new
+/* mimeapps.list's text with id the default for every type of `kind`: a new
  * string */
-char *ctui_wm_defaults_write(const char *text, const CTUI_WM_DEFAULT_KIND *k,
+char *ctui_wm_defaults_write(const char *text, const CTUI_WM_DEFAULT_KIND *kind,
                              const char *id);
 
 /* $XDG_CONFIG_HOME/mimeapps.list into out */
@@ -47,12 +47,12 @@ typedef struct {
 } CTUI_WM_AUTOSTART;
 
 /* the autostart entries (user dir, then $XDG_CONFIG_DIRS'), by name: an
- * array (free()) and its count in *n */
-CTUI_WM_AUTOSTART *ctui_wm_autostart_list(int *n);
+ * array (free()) and its count in *count */
+CTUI_WM_AUTOSTART *ctui_wm_autostart_list(int *count);
 
 /* a on or off: the user's copy gets Hidden (a system one is copied
  * there first). 0, or -1 */
-int ctui_wm_autostart_set(const CTUI_WM_AUTOSTART *a, int enabled);
+int ctui_wm_autostart_set(const CTUI_WM_AUTOSTART *autostart, int enabled);
 
 /* --- date and time --- */
 

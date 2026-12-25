@@ -56,6 +56,7 @@ static void say(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 static void say(const char *fmt, ...) {
   char line[1024];
   va_list ap;
+
   va_start(ap, fmt);
   vsnprintf(line, sizeof line, fmt, ap);
   va_end(ap);
@@ -77,88 +78,104 @@ typedef struct {
   int tls;
 } ENVELOPE;
 
-static void envelope_reset(ENVELOPE *e) {
-  for (int i = 0; i < e->nto; i++) {
-    free(e->to[i]);
+static void envelope_reset(ENVELOPE *envelope) {
+  for (int i = 0; i < envelope->nto; i++) {
+    free(envelope->to[i]);
   }
-  e->nto = 0;
-  e->mail = 0;
-  e->from[0] = '\0';
+
+  envelope->nto = 0;
+  envelope->mail = 0;
+  envelope->from[0] = '\0';
 }
 
-static int write_file(const char *path, const char *data, size_t n) {
+static int write_file(const char *path, const char *data, size_t len) {
   char tmp[4200];
   snprintf(tmp, sizeof tmp, "%s.tmp", path);
   int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+
   if (fd < 0) {
     return -1;
   }
-  while (n > 0) {
-    ssize_t w = write(fd, data, n);
+
+  while (len > 0) {
+    ssize_t w = write(fd, data, len);
     if (w < 0 && errno == EINTR) {
       continue;
     }
+
     if (w <= 0) {
       close(fd);
       unlink(tmp);
       return -1;
     }
+
     data += w;
-    n -= (size_t)w;
+    len -= (size_t)w;
   }
+
   close(fd);
   return rename(tmp, path);
 }
 
-/* the mail (data, n bytes) and its envelope into DIR: its number, or -1 */
-static int keep(const ENVELOPE *e, const char *data, size_t n) {
+/* the mail (data, `text_len` bytes) and its envelope into DIR: its number, or
+ * -1 */
+static int keep(const ENVELOPE *envelope, const char *data, size_t text_len) {
   pthread_mutex_lock(&G.lock);
   int num = G.next++;
   pthread_mutex_unlock(&G.lock);
   char path[4200];
+
   snprintf(path, sizeof path, "%s/%d.eml", G.dir, num);
-  if (write_file(path, data, n) != 0) {
+  if (write_file(path, data, text_len) != 0) {
     return -1;
   }
-  CTUI_BUF b = {0};
-  ctui_buf_printf(&b, "{\"n\": %d, \"time\": %lld, \"size\": %zu, ", num,
-                  (long long)time(NULL), n);
-  ctui_buf_add(&b, "\"from\": ", 8);
-  ctui_json_quote(&b, e->from);
-  ctui_buf_add(&b, ", \"to\": [", 9);
-  for (int i = 0; i < e->nto; i++) {
+
+  CTUI_BUF buf = {0};
+  ctui_buf_printf(&buf, "{\"n\": %d, \"time\": %lld, \"size\": %zu, ", num,
+                  (long long)time(NULL), text_len);
+  ctui_buf_add(&buf, "\"from\": ", 8);
+  ctui_json_quote(&buf, envelope->from);
+  ctui_buf_add(&buf, ", \"to\": [", 9);
+
+  for (int i = 0; i < envelope->nto; i++) {
     if (i) {
-      ctui_buf_add(&b, ", ", 2);
+      ctui_buf_add(&buf, ", ", 2);
     }
-    ctui_json_quote(&b, e->to[i]);
+
+    ctui_json_quote(&buf, envelope->to[i]);
   }
-  ctui_buf_add(&b, "], \"auth\": ", 11);
-  ctui_json_quote(&b, e->auth);
-  ctui_buf_add(&b, ", \"helo\": ", 10);
-  ctui_json_quote(&b, e->helo);
-  ctui_buf_add(&b, ", \"peer\": ", 10);
-  ctui_json_quote(&b, e->peer);
-  ctui_buf_printf(&b, ", \"tls\": %s}\n", e->tls ? "true" : "false");
+
+  ctui_buf_add(&buf, "], \"auth\": ", 11);
+  ctui_json_quote(&buf, envelope->auth);
+  ctui_buf_add(&buf, ", \"helo\": ", 10);
+  ctui_json_quote(&buf, envelope->helo);
+  ctui_buf_add(&buf, ", \"peer\": ", 10);
+  ctui_json_quote(&buf, envelope->peer);
+  ctui_buf_printf(&buf, ", \"tls\": %s}\n", envelope->tls ? "true" : "false");
   snprintf(path, sizeof path, "%s/%d.json", G.dir, num);
-  int ok = write_file(path, b.s, b.len);
-  free(b.s);
+  int ok = write_file(path, buf.s, buf.len);
+
+  free(buf.s);
   return ok == 0 ? num : -1;
 }
 
 /* the highest N.eml in DIR, plus one */
 static int scan_next(void) {
-  DIR *d = opendir(G.dir);
+  DIR *folder = opendir(G.dir);
   int next = 1;
-  struct dirent *de;
-  while (d && (de = readdir(d))) {
-    int n = atoi(de->d_name);
-    if (n >= next && strstr(de->d_name, ".eml")) {
-      next = n + 1;
+  struct dirent *entry;
+
+  while (folder && (entry = readdir(folder))) {
+    int number = atoi(entry->d_name);
+    if (number >= next && strstr(entry->d_name, ".eml")) {
+      next = number + 1;
     }
   }
-  if (d) {
-    closedir(d);
+
+  if (folder) {
+    closedir(folder);
   }
+
   return next;
 }
 
@@ -171,11 +188,13 @@ typedef struct {
   char err[256];
 } SESSION;
 
-static int reply(SESSION *s, const char *text) {
-  size_t n = strlen(text);
+static int reply(SESSION *session, const char *text) {
+  size_t len = strlen(text);
   char buf[1024];
+
   snprintf(buf, sizeof buf, "%s\r\n", text);
-  return cserve_conn_write(s->c, buf, n + 2, s->err, sizeof s->err);
+  return cserve_conn_write(session->c, buf, len + 2, session->err,
+                           sizeof session->err);
 }
 
 /* the address inside "<...>" after a verb's colon ("FROM:<a@b> SIZE=1"):
@@ -185,10 +204,12 @@ static const char *path_arg(const char *arg, char *out, size_t cap) {
   if (*arg != '<') {
     return NULL;
   }
+
   const char *end = strchr(arg, '>');
   if (!end || (size_t)(end - arg - 1) >= cap) {
     return NULL;
   }
+
   memcpy(out, arg + 1, (size_t)(end - arg - 1));
   out[end - arg - 1] = '\0';
   return end + 1;
@@ -196,360 +217,453 @@ static const char *path_arg(const char *arg, char *out, size_t cap) {
 
 /* a line of base64 decoded (NUL-terminated) into out: its length, or -1 */
 static long unbase64(const char *in, char *out, size_t cap) {
-  size_t n = strlen(in);
-  if (n / 4 * 3 + 3 >= cap) {
+  size_t len = strlen(in);
+  if (len / 4 * 3 + 3 >= cap) {
     return -1;
   }
-  size_t k = ctui_wm_mail_b64_decode(in, n, (unsigned char *)out);
-  out[k] = '\0';
-  return (long)k;
+
+  size_t slot = ctui_wm_mail_b64_decode(in, len, (unsigned char *)out);
+  out[slot] = '\0';
+  return (long)slot;
 }
 
 /* the client's next line: its length and text in *line, or -1 */
-static ssize_t next_line(SESSION *s, const char **line) {
-  cserve_conn_deadline(s->c, cserve_net_now() + 300000);
-  return cserve_conn_line(s->c, line, LINE_MAX_SMTP, s->err, sizeof s->err);
+static ssize_t next_line(SESSION *session, const char **line) {
+  cserve_conn_deadline(session->c, cserve_net_now() + 300000);
+  return cserve_conn_line(session->c, line, LINE_MAX_SMTP, session->err,
+                          sizeof session->err);
 }
 
-static int auth_check(SESSION *s, const char *user, const char *pass) {
+static int auth_check(SESSION *session, const char *user, const char *pass) {
   if (G.user && (strcmp(user, G.user) != 0 || !pass ||
                  strcmp(pass, G.pass ? G.pass : "") != 0)) {
-    say("%s AUTH as \"%s\" refused", s->e.peer, user);
-    return reply(s, "535 5.7.8 Authentication credentials invalid");
+    say("%s AUTH as \"%s\" refused", session->e.peer, user);
+    return reply(session, "535 5.7.8 Authentication credentials invalid");
   }
-  snprintf(s->e.auth, sizeof s->e.auth, "%s", user);
-  s->authed = 1;
-  say("%s AUTH as \"%s\"", s->e.peer, user);
-  return reply(s, "235 2.7.0 Authentication successful");
+
+  snprintf(session->e.auth, sizeof session->e.auth, "%s", user);
+  session->authed = 1;
+  say("%s AUTH as \"%s\"", session->e.peer, user);
+
+  return reply(session, "235 2.7.0 Authentication successful");
 }
 
-static int do_auth(SESSION *s, const char *arg) {
+static int do_auth(SESSION *session, const char *arg) {
   char mech[32] = "";
   sscanf(arg, "%31s", mech);
   const char *init = arg + strlen(mech);
   init += strspn(init, " ");
   char buf[LINE_MAX_SMTP];
   const char *line;
-  if (s->authed) {
-    return reply(s, "503 5.5.1 Already authenticated");
+
+  if (session->authed) {
+    return reply(session, "503 5.5.1 Already authenticated");
   }
+
   if (strcasecmp(mech, "PLAIN") == 0) {
     if (!*init) {
-      if (reply(s, "334 ") != 0 || next_line(s, &line) < 0) {
+      if (reply(session, "334 ") != 0 || next_line(session, &line) < 0) {
         return -1;
       }
+
       init = line;
     }
+
     if (strcmp(init, "*") == 0) {
-      return reply(s, "501 5.0.0 Authentication cancelled");
+      return reply(session, "501 5.0.0 Authentication cancelled");
     }
+
     /* authzid NUL authcid NUL password */
-    long n = unbase64(init, buf, sizeof buf);
+    long number = unbase64(init, buf, sizeof buf);
     const char *authz = buf;
-    const char *user = n >= 0 ? memchr(buf, '\0', (size_t)n) : NULL;
+    const char *user = number >= 0 ? memchr(buf, '\0', (size_t)number) : NULL;
     const char *pass =
-        user ? memchr(user + 1, '\0', (size_t)(buf + n - user - 1)) : NULL;
+        user ? memchr(user + 1, '\0', (size_t)(buf + number - user - 1)) : NULL;
+
     if (!user || !pass) {
-      return reply(s, "501 5.5.2 Cannot decode the response");
+      return reply(session, "501 5.5.2 Cannot decode the response");
     }
+
     (void)authz;
-    return auth_check(s, user + 1, pass + 1);
+    return auth_check(session, user + 1, pass + 1);
   }
+
   if (strcasecmp(mech, "LOGIN") == 0) {
-    char user[320], pass[320];
+    char user[320];
+    char pass[320];
+
     if (*init) {
       if (unbase64(init, user, sizeof user) < 0) {
-        return reply(s, "501 5.5.2 Cannot decode the response");
-      }
-    } else {
-      if (reply(s, "334 VXNlcm5hbWU6") != 0 || next_line(s, &line) < 0) {
-        return -1;
-      }
-      if (unbase64(line, user, sizeof user) < 0) {
-        return reply(s, "501 5.5.2 Cannot decode the response");
+        return reply(session, "501 5.5.2 Cannot decode the response");
       }
     }
-    if (reply(s, "334 UGFzc3dvcmQ6") != 0 || next_line(s, &line) < 0) {
+
+    else {
+      if (reply(session, "334 VXNlcm5hbWU6") != 0 ||
+          next_line(session, &line) < 0) {
+        return -1;
+      }
+
+      if (unbase64(line, user, sizeof user) < 0) {
+        return reply(session, "501 5.5.2 Cannot decode the response");
+      }
+    }
+
+    if (reply(session, "334 UGFzc3dvcmQ6") != 0 ||
+        next_line(session, &line) < 0) {
       return -1;
     }
+
     if (strcmp(line, "*") == 0) {
-      return reply(s, "501 5.0.0 Authentication cancelled");
+      return reply(session, "501 5.0.0 Authentication cancelled");
     }
+
     if (unbase64(line, pass, sizeof pass) < 0) {
-      return reply(s, "501 5.5.2 Cannot decode the response");
+      return reply(session, "501 5.5.2 Cannot decode the response");
     }
-    int r = auth_check(s, user, pass);
+
+    int rc = auth_check(session, user, pass);
     explicit_bzero(pass, sizeof pass);
-    return r;
+    return rc;
   }
+
   if (strcasecmp(mech, "XOAUTH2") == 0) {
     if (!*init) {
-      if (reply(s, "334 ") != 0 || next_line(s, &line) < 0) {
+      if (reply(session, "334 ") != 0 || next_line(session, &line) < 0) {
         return -1;
       }
+
       init = line;
     }
+
     /* "user=U\1auth=Bearer T\1\1": any token is taken for the user */
-    long n = unbase64(init, buf, sizeof buf);
-    if (n < 0 || strncmp(buf, "user=", 5) != 0 ||
+    long decoded_len = unbase64(init, buf, sizeof buf);
+    if (decoded_len < 0 || strncmp(buf, "user=", 5) != 0 ||
         !strstr(buf, "\1auth=Bearer ")) {
-      return reply(s, "501 5.5.2 Cannot decode the response");
+      return reply(session, "501 5.5.2 Cannot decode the response");
     }
+
     char *soh = strchr(buf, '\1');
     *soh = '\0';
+
     if (G.user && strcmp(buf + 5, G.user) != 0) {
-      say("%s XOAUTH2 as \"%s\" refused", s->e.peer, buf + 5);
-      return reply(s, "535 5.7.8 Authentication credentials invalid");
+      say("%s XOAUTH2 as \"%s\" refused", session->e.peer, buf + 5);
+      return reply(session, "535 5.7.8 Authentication credentials invalid");
     }
-    snprintf(s->e.auth, sizeof s->e.auth, "%s", buf + 5);
-    s->authed = 1;
-    say("%s XOAUTH2 as \"%s\"", s->e.peer, buf + 5);
-    return reply(s, "235 2.7.0 Authentication successful");
+
+    snprintf(session->e.auth, sizeof session->e.auth, "%s", buf + 5);
+    session->authed = 1;
+    say("%s XOAUTH2 as \"%s\"", session->e.peer, buf + 5);
+
+    return reply(session, "235 2.7.0 Authentication successful");
   }
-  return reply(s, "504 5.5.4 Unrecognized authentication type");
+
+  return reply(session, "504 5.5.4 Unrecognized authentication type");
 }
 
 /* DATA's lines up to the lone ".", unstuffed: 0 (reply sent), -1 */
-static int do_data(SESSION *s) {
-  if (reply(s, "354 End data with <CR><LF>.<CR><LF>") != 0) {
+static int do_data(SESSION *session) {
+  if (reply(session, "354 End data with <CR><LF>.<CR><LF>") != 0) {
     return -1;
   }
-  CTUI_BUF m = {0};
+
+  CTUI_BUF buf = {0};
   int big = 0;
+
   for (;;) {
     const char *line;
-    ssize_t n = next_line(s, &line);
-    if (n < 0) {
-      free(m.s);
+    ssize_t got = next_line(session, &line);
+
+    if (got < 0) {
+      free(buf.s);
       return -1;
     }
-    if (n == 1 && line[0] == '.') {
+
+    if (got == 1 && line[0] == '.') {
       break;
     }
+
     if (line[0] == '.') {
       line++;
-      n--;
+      got--;
     }
-    if (big || (long long)m.len + n + 2 > G.max_size) {
+
+    if (big || (long long)buf.len + got + 2 > G.max_size) {
       big = 1;
       continue;
     }
-    ctui_buf_add(&m, line, (size_t)n);
-    ctui_buf_add(&m, "\r\n", 2);
+
+    ctui_buf_add(&buf, line, (size_t)got);
+    ctui_buf_add(&buf, "\r\n", 2);
   }
-  int r;
+
+  int reply_rc;
   if (big) {
-    say("%s a mail over %lld bytes refused", s->e.peer, G.max_size);
-    r = reply(s, "552 5.3.4 Message too big");
-  } else {
-    int num = keep(&s->e, m.s ? m.s : "", m.len);
+    say("%s a mail over %lld bytes refused", session->e.peer, G.max_size);
+    reply_rc = reply(session, "552 5.3.4 Message too big");
+  }
+
+  else {
+    int num = keep(&session->e, buf.s ? buf.s : "", buf.len);
     char text[128];
+
     if (num < 0) {
-      say("%s couldn't keep a mail: %s", s->e.peer, strerror(errno));
-      r = reply(s, "451 4.3.0 Couldn't keep it");
-    } else {
-      say("%s mail %d from <%s> to %d recipient(s), %zu bytes", s->e.peer, num,
-          s->e.from, s->e.nto, m.len);
+      say("%s couldn't keep a mail: %s", session->e.peer, strerror(errno));
+      reply_rc = reply(session, "451 4.3.0 Couldn't keep it");
+    }
+
+    else {
+      say("%s mail %d from <%s> to %d recipient(s), %zu bytes", session->e.peer,
+          num, session->e.from, session->e.nto, buf.len);
       snprintf(text, sizeof text, "250 2.0.0 Ok: queued as %d", num);
-      r = reply(s, text);
+      reply_rc = reply(session, text);
     }
   }
-  free(m.s);
-  envelope_reset(&s->e);
-  return r;
+
+  free(buf.s);
+  envelope_reset(&session->e);
+  return reply_rc;
 }
 
-static int ehlo(SESSION *s, const char *name) {
-  snprintf(s->e.helo, sizeof s->e.helo, "%s", name);
-  s->helo = 1;
-  envelope_reset(&s->e);
-  CTUI_BUF b = {0};
-  ctui_buf_printf(&b, "250-mailsink greets %s\r\n", name);
-  ctui_buf_printf(&b, "250-SIZE %lld\r\n", G.max_size);
-  ctui_buf_add(&b, "250-8BITMIME\r\n250-SMTPUTF8\r\n", 28);
-  ctui_buf_add(&b, "250-ENHANCEDSTATUSCODES\r\n", 25);
-  if (G.tls && !cserve_conn_tls(s->c)) {
-    ctui_buf_add(&b, "250-STARTTLS\r\n", 14);
+static int ehlo(SESSION *session, const char *name) {
+  snprintf(session->e.helo, sizeof session->e.helo, "%s", name);
+  session->helo = 1;
+  envelope_reset(&session->e);
+  CTUI_BUF buf = {0};
+
+  ctui_buf_printf(&buf, "250-mailsink greets %s\r\n", name);
+  ctui_buf_printf(&buf, "250-SIZE %lld\r\n", G.max_size);
+  ctui_buf_add(&buf, "250-8BITMIME\r\n250-SMTPUTF8\r\n", 28);
+  ctui_buf_add(&buf, "250-ENHANCEDSTATUSCODES\r\n", 25);
+
+  if (G.tls && !cserve_conn_tls(session->c)) {
+    ctui_buf_add(&buf, "250-STARTTLS\r\n", 14);
   }
-  ctui_buf_add(&b, "250 AUTH PLAIN LOGIN XOAUTH2\r\n", 30);
-  int r = cserve_conn_write(s->c, b.s, b.len, s->err, sizeof s->err);
-  free(b.s);
-  return r;
+
+  ctui_buf_add(&buf, "250 AUTH PLAIN LOGIN XOAUTH2\r\n", 30);
+  int rc = cserve_conn_write(session->c, buf.s, buf.len, session->err,
+                             sizeof session->err);
+
+  free(buf.s);
+  return rc;
 }
 
 /* one command: 0 to go on, 1 to end the session (QUIT), -1 on failure */
-static int command(SESSION *s, char *line) {
+static int command(SESSION *session, char *line) {
   char *arg = line + strcspn(line, " ");
   if (*arg) {
     *arg++ = '\0';
   }
+
   const char *verb = line;
-  int tls_ok = !G.require_tls || cserve_conn_tls(s->c);
+  int tls_ok = !G.require_tls || cserve_conn_tls(session->c);
+
   if (strcasecmp(verb, "EHLO") == 0) {
-    return ehlo(s, *arg ? arg : "(nobody)");
+    return ehlo(session, *arg ? arg : "(nobody)");
   }
+
   if (strcasecmp(verb, "HELO") == 0) {
-    snprintf(s->e.helo, sizeof s->e.helo, "%s", arg);
-    s->helo = 1;
-    return reply(s, "250 mailsink");
+    snprintf(session->e.helo, sizeof session->e.helo, "%s", arg);
+    session->helo = 1;
+    return reply(session, "250 mailsink");
   }
+
   if (strcasecmp(verb, "QUIT") == 0) {
-    reply(s, "221 2.0.0 Bye");
+    reply(session, "221 2.0.0 Bye");
     return 1;
   }
+
   if (strcasecmp(verb, "NOOP") == 0) {
-    return reply(s, "250 2.0.0 Ok");
+    return reply(session, "250 2.0.0 Ok");
   }
+
   if (strcasecmp(verb, "RSET") == 0) {
-    envelope_reset(&s->e);
-    return reply(s, "250 2.0.0 Ok");
+    envelope_reset(&session->e);
+    return reply(session, "250 2.0.0 Ok");
   }
+
   if (strcasecmp(verb, "VRFY") == 0) {
-    return reply(s, "252 2.1.5 Send some mail, I'll try my best");
+    return reply(session, "252 2.1.5 Send some mail, I'll try my best");
   }
-  if (!s->helo) {
-    s->errors++;
-    return reply(s, "503 5.5.1 EHLO first");
+
+  if (!session->helo) {
+    session->errors++;
+    return reply(session, "503 5.5.1 EHLO first");
   }
+
   if (strcasecmp(verb, "STARTTLS") == 0) {
-    if (!G.tls || cserve_conn_tls(s->c)) {
-      return reply(s, "502 5.5.1 Not now");
+    if (!G.tls || cserve_conn_tls(session->c)) {
+      return reply(session, "502 5.5.1 Not now");
     }
-    if (reply(s, "220 2.0.0 Ready to start TLS") != 0) {
+
+    if (reply(session, "220 2.0.0 Ready to start TLS") != 0) {
       return -1;
     }
-    if (cserve_conn_accept_tls(s->c, G.tls, s->err, sizeof s->err) != 0) {
-      say("%s STARTTLS failed: %s", s->e.peer, s->err);
+
+    if (cserve_conn_accept_tls(session->c, G.tls, session->err,
+                               sizeof session->err) != 0) {
+      say("%s STARTTLS failed: %s", session->e.peer, session->err);
       return -1;
     }
+
     /* RFC 3207: everything known before is forgotten */
-    s->e.tls = 1;
-    s->helo = 0;
-    s->authed = 0;
-    s->e.auth[0] = '\0';
-    envelope_reset(&s->e);
+    session->e.tls = 1;
+    session->helo = 0;
+    session->authed = 0;
+    session->e.auth[0] = '\0';
+    envelope_reset(&session->e);
+
     return 0;
   }
+
   if (strcasecmp(verb, "AUTH") == 0) {
     if (!tls_ok) {
-      return reply(s, "538 5.7.11 Encryption required for requested "
-                      "authentication mechanism");
+      return reply(session, "538 5.7.11 Encryption required for requested "
+                            "authentication mechanism");
     }
-    return do_auth(s, arg);
+
+    return do_auth(session, arg);
   }
+
   if (strcasecmp(verb, "MAIL") == 0) {
     if (!tls_ok) {
-      return reply(s, "530 5.7.0 Must issue a STARTTLS command first");
+      return reply(session, "530 5.7.0 Must issue a STARTTLS command first");
     }
-    if (G.user && !s->authed) {
-      return reply(s, "530 5.7.0 Authentication required");
+
+    if (G.user && !session->authed) {
+      return reply(session, "530 5.7.0 Authentication required");
     }
-    if (s->e.mail) {
-      return reply(s, "503 5.5.1 Nested MAIL command");
+
+    if (session->e.mail) {
+      return reply(session, "503 5.5.1 Nested MAIL command");
     }
-    const char *params = strncasecmp(arg, "FROM:", 5) == 0
-                             ? path_arg(arg + 5, s->e.from, sizeof s->e.from)
-                             : NULL;
+
+    const char *params =
+        strncasecmp(arg, "FROM:", 5) == 0
+            ? path_arg(arg + 5, session->e.from, sizeof session->e.from)
+            : NULL;
     if (!params) {
-      s->errors++;
-      return reply(s, "501 5.5.4 Syntax: MAIL FROM:<address>");
+      session->errors++;
+      return reply(session, "501 5.5.4 Syntax: MAIL FROM:<address>");
     }
+
     const char *size = strcasestr(params, "SIZE=");
     if (size && atoll(size + 5) > G.max_size) {
-      s->e.from[0] = '\0';
-      return reply(s, "552 5.3.4 Message size exceeds fixed limit");
+      session->e.from[0] = '\0';
+      return reply(session, "552 5.3.4 Message size exceeds fixed limit");
     }
-    s->e.mail = 1;
-    return reply(s, "250 2.1.0 Ok");
+
+    session->e.mail = 1;
+    return reply(session, "250 2.1.0 Ok");
   }
+
   if (strcasecmp(verb, "RCPT") == 0) {
     char to[512];
-    if (!s->e.mail) {
-      return reply(s, "503 5.5.1 MAIL first");
+    if (!session->e.mail) {
+      return reply(session, "503 5.5.1 MAIL first");
     }
+
     const char *params = strncasecmp(arg, "TO:", 3) == 0
                              ? path_arg(arg + 3, to, sizeof to)
                              : NULL;
     if (!params || !to[0]) {
-      s->errors++;
-      return reply(s, "501 5.5.4 Syntax: RCPT TO:<address>");
+      session->errors++;
+      return reply(session, "501 5.5.4 Syntax: RCPT TO:<address>");
     }
-    if (s->e.nto == RCPT_MAX) {
-      return reply(s, "452 4.5.3 Too many recipients");
+
+    if (session->e.nto == RCPT_MAX) {
+      return reply(session, "452 4.5.3 Too many recipients");
     }
+
     if (strncasecmp(to, "reject@", 7) == 0) {
-      say("%s RCPT <%s> refused (as asked)", s->e.peer, to);
-      return reply(s, "550 5.1.1 Recipient address rejected: as asked");
+      say("%s RCPT <%s> refused (as asked)", session->e.peer, to);
+      return reply(session, "550 5.1.1 Recipient address rejected: as asked");
     }
+
     char *copy = strdup(to);
     if (!copy) {
-      return reply(s, "452 4.3.1 Out of memory");
+      return reply(session, "452 4.3.1 Out of memory");
     }
-    s->e.to[s->e.nto++] = copy;
-    return reply(s, "250 2.1.5 Ok");
+
+    session->e.to[session->e.nto++] = copy;
+    return reply(session, "250 2.1.5 Ok");
   }
+
   if (strcasecmp(verb, "DATA") == 0) {
-    if (!s->e.nto) {
-      return reply(s, "554 5.5.1 No valid recipients");
+    if (!session->e.nto) {
+      return reply(session, "554 5.5.1 No valid recipients");
     }
-    return do_data(s);
+
+    return do_data(session);
   }
-  s->errors++;
-  return reply(s, "500 5.5.2 Command not recognized");
+
+  session->errors++;
+  return reply(session, "500 5.5.2 Command not recognized");
 }
 
-static void smtp_session(CSERVE_CONN *c, const char *peer, int implicit) {
-  SESSION *s = calloc(1, sizeof *s);
-  if (!s) {
-    cserve_conn_close(c);
+static void smtp_session(CSERVE_CONN *conn, const char *peer, int implicit) {
+  SESSION *session = calloc(1, sizeof *session);
+  if (!session) {
+    cserve_conn_close(conn);
     return;
   }
-  s->c = c;
-  snprintf(s->e.peer, sizeof s->e.peer, "%s", peer);
+
+  session->c = conn;
+  snprintf(session->e.peer, sizeof session->e.peer, "%s", peer);
   say("%s connected (SMTP%s)", peer, implicit ? "S" : "");
+
   if (implicit) {
-    if (cserve_conn_accept_tls(c, G.tls, s->err, sizeof s->err) != 0) {
-      say("%s TLS failed: %s", peer, s->err);
+    if (cserve_conn_accept_tls(conn, G.tls, session->err,
+                               sizeof session->err) != 0) {
+      say("%s TLS failed: %s", peer, session->err);
       goto done;
     }
-    s->e.tls = 1;
+
+    session->e.tls = 1;
   }
-  if (reply(s, "220 mailsink ESMTP (catches everything, relays nothing)") !=
-      0) {
+
+  if (reply(session,
+            "220 mailsink ESMTP (catches everything, relays nothing)") != 0) {
     goto done;
   }
+
   for (;;) {
     const char *line;
-    ssize_t n = next_line(s, &line);
-    if (n < 0) {
+    ssize_t got = next_line(session, &line);
+
+    if (got < 0) {
       break;
     }
+
     char copy[LINE_MAX_SMTP + 1];
-    memcpy(copy, line, (size_t)n + 1);
-    int r = command(s, copy);
-    if (r != 0) {
+    memcpy(copy, line, (size_t)got + 1);
+    int rc = command(session, copy);
+
+    if (rc != 0) {
       break;
     }
-    if (s->errors >= 10) {
-      reply(s, "421 4.7.0 Too many errors");
+
+    if (session->errors >= 10) {
+      reply(session, "421 4.7.0 Too many errors");
       break;
     }
   }
+
   say("%s gone", peer);
 done:
-  envelope_reset(&s->e);
-  cserve_conn_close(c);
-  free(s);
+  envelope_reset(&session->e);
+  cserve_conn_close(conn);
+  free(session);
 }
 
-static void on_smtp(CSERVE_CONN *c, const char *peer, void *ud) {
-  (void)ud;
-  smtp_session(c, peer, 0);
+static void on_smtp(CSERVE_CONN *conn, const char *peer, void *ctx) {
+  (void)ctx;
+  smtp_session(conn, peer, 0);
 }
 
-static void on_smtps(CSERVE_CONN *c, const char *peer, void *ud) {
-  (void)ud;
-  smtp_session(c, peer, 1);
+static void on_smtps(CSERVE_CONN *conn, const char *peer, void *ctx) {
+  (void)ctx;
+  smtp_session(conn, peer, 1);
 }
 
 /* --- the web pages --- */
@@ -567,20 +681,24 @@ static const char *STYLE =
 
 /* a file into a new string (at most max bytes), or NULL */
 static char *slurp(const char *path, size_t max, size_t *len) {
-  FILE *f = fopen(path, "rb");
-  if (!f) {
+  FILE *file = fopen(path, "rb");
+  if (!file) {
     return NULL;
   }
-  char *s = malloc(max + 1);
-  size_t n = s ? fread(s, 1, max, f) : 0;
-  fclose(f);
-  if (s) {
-    s[n] = '\0';
+
+  char *text = malloc(max + 1);
+  size_t got = text ? fread(text, 1, max, file) : 0;
+
+  fclose(file);
+  if (text) {
+    text[got] = '\0';
   }
+
   if (len) {
-    *len = n;
+    *len = got;
   }
-  return s;
+
+  return text;
 }
 
 /* a header's value (unfolded, as sent: encoded words stay) from a mail's
@@ -588,34 +706,43 @@ static char *slurp(const char *path, size_t max, size_t *len) {
 static void header(const char *mail, const char *name, char *out, size_t cap) {
   out[0] = '\0';
   size_t nl = strlen(name);
-  for (const char *p = mail;
-       *p && !(p[0] == '\r' && p[1] == '\n') && *p != '\n';) {
-    if (strncasecmp(p, name, nl) == 0 && p[nl] == ':') {
-      const char *v = p + nl + 1;
-      size_t o = 0;
-      for (; *v; v++) {
-        if (*v == '\r' || *v == '\n') {
-          const char *n = v + (v[0] == '\r' && v[1] == '\n' ? 2 : 1);
-          if (*n != ' ' && *n != '\t') {
+
+  for (const char *cur = mail;
+       *cur && !(cur[0] == '\r' && cur[1] == '\n') && *cur != '\n';) {
+    if (strncasecmp(cur, name, nl) == 0 && cur[nl] == ':') {
+      const char *value = cur + nl + 1;
+      size_t off = 0;
+
+      for (; *value; value++) {
+        if (*value == '\r' || *value == '\n') {
+          const char *header_name =
+              value + (value[0] == '\r' && value[1] == '\n' ? 2 : 1);
+          if (*header_name != ' ' && *header_name != '\t') {
             break;
           }
-          v = n - 1;
+
+          value = header_name - 1;
           continue;
         }
-        if (o + 1 < cap) {
-          out[o++] = *v;
+
+        if (off + 1 < cap) {
+          out[off++] = *value;
         }
       }
-      out[o] = '\0';
-      char *t = out + strspn(out, " \t");
-      memmove(out, t, strlen(t) + 1);
+
+      out[off] = '\0';
+      char *text = out + strspn(out, " \t");
+
+      memmove(out, text, strlen(text) + 1);
       return;
     }
-    const char *nx = strchr(p, '\n');
-    if (!nx) {
+
+    const char *next = strchr(cur, '\n');
+    if (!next) {
       break;
     }
-    p = nx + 1;
+
+    cur = next + 1;
   }
 }
 
@@ -623,198 +750,246 @@ static int cmp_desc(const void *a, const void *b) {
   return *(const int *)b - *(const int *)a;
 }
 
-/* s into b, HTML-escaped (c-serve's escape, over a CTUI_BUF) */
-static void buf_add(void *b, const char *s, size_t n) { ctui_buf_add(b, s, n); }
-static void escape(CTUI_BUF *b, const char *s) {
-  cserve_httpd_escape(buf_add, b, s);
+/* `text` into b, HTML-escaped (c-serve's escape, over a CTUI_BUF) */
+static void buf_add(void *buf, const char *text, size_t len) {
+  ctui_buf_add(buf, text, len);
+}
+static void escape(CTUI_BUF *buf, const char *text) {
+  cserve_httpd_escape(buf_add, buf, text);
 }
 
-static void page_list(CSERVE_HTTPD_REPLY *rep) {
-  int nums[4096], n = 0;
-  DIR *d = opendir(G.dir);
-  struct dirent *de;
-  while (d && (de = readdir(d)) && n < 4096) {
-    size_t l = strlen(de->d_name);
-    if (l > 5 && strcmp(de->d_name + l - 5, ".json") == 0) {
-      nums[n++] = atoi(de->d_name);
+static void page_list(CSERVE_HTTPD_REPLY *httpd_reply) {
+  int nums[4096];
+  int total = 0;
+  DIR *folder = opendir(G.dir);
+  struct dirent *entry;
+
+  while (folder && (entry = readdir(folder)) && total < 4096) {
+    size_t text_len = strlen(entry->d_name);
+    if (text_len > 5 && strcmp(entry->d_name + text_len - 5, ".json") == 0) {
+      nums[total++] = atoi(entry->d_name);
     }
   }
-  if (d) {
-    closedir(d);
+
+  if (folder) {
+    closedir(folder);
   }
-  qsort(nums, (size_t)n, sizeof *nums, cmp_desc);
-  CTUI_BUF b = {0};
-  ctui_buf_printf(&b,
+
+  qsort(nums, (size_t)total, sizeof *nums, cmp_desc);
+  CTUI_BUF buf = {0};
+
+  ctui_buf_printf(&buf,
                   "<!doctype html><meta charset=utf-8>"
                   "<meta name=viewport content='width=device-width'>"
                   "<meta http-equiv=refresh content=5>"
                   "<title>mailsink (%d)</title>%s<h1>mailsink</h1>"
                   "<p class=dim>%d caught in ",
-                  n, STYLE, n);
-  escape(&b, G.dir);
-  ctui_buf_add(&b, " &middot; refreshes every 5 s</p>", 33);
-  if (n) {
-    ctui_buf_printf(&b, "%s",
+                  total, STYLE, total);
+  escape(&buf, G.dir);
+  ctui_buf_add(&buf, " &middot; refreshes every 5 s</p>", 33);
+
+  if (total) {
+    ctui_buf_printf(&buf, "%s",
                     "<form method=post action=/clear><button>Clear all"
                     "</button></form><table><tr><th>#<th>When<th>From"
                     "<th>To<th>Subject<th>Size<th>Via</tr>");
   }
-  for (int i = 0; i < n; i++) {
+
+  for (int i = 0; i < total; i++) {
     char path[4200];
     snprintf(path, sizeof path, "%s/%d.json", G.dir, nums[i]);
     char *js = slurp(path, 1 << 16, NULL);
     char jerr[128];
-    CTUI_JSON *j = js ? ctui_json_parse(js, jerr, sizeof jerr) : NULL;
+    CTUI_JSON *json = js ? ctui_json_parse(js, jerr, sizeof jerr) : NULL;
+
     free(js);
     snprintf(path, sizeof path, "%s/%d.eml", G.dir, nums[i]);
     char *mail = slurp(path, 1 << 16, NULL);
-    char subject[512] = "", when[32] = "?";
+    char subject[512] = "";
+    char when[32] = "?";
+
     if (mail) {
       header(mail, "Subject", subject, sizeof subject);
     }
+
     free(mail);
-    time_t t = (time_t)ctui_json_num(ctui_json_get(j, "time"), 0);
+    time_t now_time = (time_t)ctui_json_num(ctui_json_get(json, "time"), 0);
     struct tm tm;
-    localtime_r(&t, &tm);
+    localtime_r(&now_time, &tm);
     strftime(when, sizeof when, "%Y-%m-%d %H:%M:%S", &tm);
-    ctui_buf_printf(&b, "<tr><td><a href=/m/%d>%d</a><td>%s<td>", nums[i],
+    ctui_buf_printf(&buf, "<tr><td><a href=/m/%d>%d</a><td>%s<td>", nums[i],
                     nums[i], when);
-    escape(&b, ctui_json_str(ctui_json_get(j, "from"), ""));
-    ctui_buf_add(&b, "<td>", 4);
-    const CTUI_JSON *to = ctui_json_get(j, "to");
+    escape(&buf, ctui_json_str(ctui_json_get(json, "from"), ""));
+    ctui_buf_add(&buf, "<td>", 4);
+    const CTUI_JSON *to = ctui_json_get(json, "to");
+
     for (int k = 0; to && k < to->count; k++) {
       if (k) {
-        ctui_buf_add(&b, "<br>", 4);
+        ctui_buf_add(&buf, "<br>", 4);
       }
-      escape(&b, ctui_json_str(&to->items[k], ""));
+
+      escape(&buf, ctui_json_str(&to->items[k], ""));
     }
-    ctui_buf_printf(&b, "<td><a href=/m/%d>", nums[i]);
-    escape(&b, subject[0] ? subject : "(no subject)");
-    const char *auth = ctui_json_str(ctui_json_get(j, "auth"), "");
-    ctui_buf_printf(&b, "</a><td>%.0f B<td>%s%s",
-                    ctui_json_num(ctui_json_get(j, "size"), 0),
-                    ctui_json_bool(ctui_json_get(j, "tls"), 0) ? "TLS"
-                                                               : "plain",
+
+    ctui_buf_printf(&buf, "<td><a href=/m/%d>", nums[i]);
+    escape(&buf, subject[0] ? subject : "(no subject)");
+    const char *auth = ctui_json_str(ctui_json_get(json, "auth"), "");
+
+    ctui_buf_printf(&buf, "</a><td>%.0f B<td>%s%s",
+                    ctui_json_num(ctui_json_get(json, "size"), 0),
+                    ctui_json_bool(ctui_json_get(json, "tls"), 0) ? "TLS"
+                                                                  : "plain",
                     auth[0] ? ", AUTH " : "");
-    escape(&b, auth);
-    ctui_buf_add(&b, "</tr>", 5);
-    ctui_json_free(j);
+    escape(&buf, auth);
+    ctui_buf_add(&buf, "</tr>", 5);
+    ctui_json_free(json);
   }
-  if (n) {
-    ctui_buf_add(&b, "</table>", 8);
+
+  if (total) {
+    ctui_buf_add(&buf, "</table>", 8);
   }
-  cserve_httpd_take(rep, 200, "text/html; charset=utf-8", b.s, b.len);
+
+  cserve_httpd_take(httpd_reply, 200, "text/html; charset=utf-8", buf.s,
+                    buf.len);
 }
 
-static void page_mail(int num, int raw, CSERVE_HTTPD_REPLY *rep) {
+static void page_mail(int num, int raw, CSERVE_HTTPD_REPLY *httpd_reply) {
   char path[4200];
   snprintf(path, sizeof path, "%s/%d.eml", G.dir, num);
   size_t len = 0;
   char *mail = slurp(path, (size_t)G.max_size, &len);
+
   if (!mail) {
-    cserve_httpd_text(rep, 404, "text/plain; charset=utf-8", "no such mail\n",
-                      13);
+    cserve_httpd_text(httpd_reply, 404, "text/plain; charset=utf-8",
+                      "no such mail\n", 13);
     return;
   }
+
   if (raw) {
-    rep->status = 200;
-    rep->type = "text/plain; charset=utf-8";
-    rep->body = mail;
-    rep->len = len;
-    rep->owned = 1;
-    snprintf(rep->headers, sizeof rep->headers,
+    httpd_reply->status = 200;
+    httpd_reply->type = "text/plain; charset=utf-8";
+    httpd_reply->body = mail;
+    httpd_reply->len = len;
+    httpd_reply->owned = 1;
+    snprintf(httpd_reply->headers, sizeof httpd_reply->headers,
              "Content-Disposition: inline; filename=\"%d.eml\"\r\n", num);
+
     return;
   }
+
   snprintf(path, sizeof path, "%s/%d.json", G.dir, num);
   char *js = slurp(path, 1 << 16, NULL);
   char jerr[128];
-  CTUI_JSON *j = js ? ctui_json_parse(js, jerr, sizeof jerr) : NULL;
+  CTUI_JSON *json = js ? ctui_json_parse(js, jerr, sizeof jerr) : NULL;
   free(js);
   char subject[512];
   header(mail, "Subject", subject, sizeof subject);
-  CTUI_BUF b = {0};
-  ctui_buf_printf(&b,
+  CTUI_BUF buf = {0};
+
+  ctui_buf_printf(&buf,
                   "<!doctype html><meta charset=utf-8>"
                   "<meta name=viewport content='width=device-width'>"
                   "<title>mailsink #%d</title>%s<p><a href=/>&larr; all</a>"
                   " &middot; <a href=/m/%d.eml>raw</a></p><h2>",
                   num, STYLE, num);
-  escape(&b, subject[0] ? subject : "(no subject)");
-  ctui_buf_add(&b, "</h2><table>", 12);
+  escape(&buf, subject[0] ? subject : "(no subject)");
+  ctui_buf_add(&buf, "</h2><table>", 12);
   static const char *const KEYS[] = {"from", "auth", "helo", "peer"};
+
   for (size_t k = 0; k < sizeof KEYS / sizeof *KEYS; k++) {
-    ctui_buf_printf(&b, "<tr><th>envelope %s<td>", KEYS[k]);
-    escape(&b, ctui_json_str(ctui_json_get(j, KEYS[k]), ""));
+    ctui_buf_printf(&buf, "<tr><th>envelope %s<td>", KEYS[k]);
+    escape(&buf, ctui_json_str(ctui_json_get(json, KEYS[k]), ""));
   }
-  ctui_buf_add(&b, "<tr><th>envelope to<td>", 23);
-  const CTUI_JSON *to = ctui_json_get(j, "to");
+
+  ctui_buf_add(&buf, "<tr><th>envelope to<td>", 23);
+  const CTUI_JSON *to = ctui_json_get(json, "to");
+
   for (int k = 0; to && k < to->count; k++) {
     if (k) {
-      ctui_buf_add(&b, "<br>", 4);
+      ctui_buf_add(&buf, "<br>", 4);
     }
-    escape(&b, ctui_json_str(&to->items[k], ""));
+
+    escape(&buf, ctui_json_str(&to->items[k], ""));
   }
-  ctui_buf_printf(&b, "<tr><th>via<td>%s</table><pre>",
-                  ctui_json_bool(ctui_json_get(j, "tls"), 0) ? "TLS" : "plain");
-  escape(&b, mail);
-  ctui_buf_add(&b, "</pre>", 6);
-  ctui_json_free(j);
+
+  ctui_buf_printf(&buf, "<tr><th>via<td>%s</table><pre>",
+                  ctui_json_bool(ctui_json_get(json, "tls"), 0) ? "TLS"
+                                                                : "plain");
+  escape(&buf, mail);
+  ctui_buf_add(&buf, "</pre>", 6);
+  ctui_json_free(json);
   free(mail);
-  cserve_httpd_take(rep, 200, "text/html; charset=utf-8", b.s, b.len);
+  cserve_httpd_take(httpd_reply, 200, "text/html; charset=utf-8", buf.s,
+                    buf.len);
 }
 
 static void clear_all(void) {
-  DIR *d = opendir(G.dir);
-  struct dirent *de;
-  while (d && (de = readdir(d))) {
-    size_t l = strlen(de->d_name);
-    if (l > 4 && (strcmp(de->d_name + l - 4, ".eml") == 0 ||
-                  (l > 5 && strcmp(de->d_name + l - 5, ".json") == 0))) {
+  DIR *folder = opendir(G.dir);
+  struct dirent *entry;
+
+  while (folder && (entry = readdir(folder))) {
+    size_t len = strlen(entry->d_name);
+    if (len > 4 &&
+        (strcmp(entry->d_name + len - 4, ".eml") == 0 ||
+         (len > 5 && strcmp(entry->d_name + len - 5, ".json") == 0))) {
       char path[4400];
-      snprintf(path, sizeof path, "%s/%s", G.dir, de->d_name);
+      snprintf(path, sizeof path, "%s/%s", G.dir, entry->d_name);
       unlink(path);
     }
   }
-  if (d) {
-    closedir(d);
+
+  if (folder) {
+    closedir(folder);
   }
+
   say("cleared");
 }
 
-static void on_request(const CSERVE_HTTPD_REQ *r, const char *body,
-                       CSERVE_HTTPD_REPLY *rep, void *ud) {
+static void on_request(const CSERVE_HTTPD_REQ *req, const char *body,
+                       CSERVE_HTTPD_REPLY *httpd_reply, void *ctx) {
   (void)body;
-  (void)ud;
-  int get = strcmp(r->method, "GET") == 0 || strcmp(r->method, "HEAD") == 0;
+  (void)ctx;
+  int get = strcmp(req->method, "GET") == 0 || strcmp(req->method, "HEAD") == 0;
   int num = 0;
   char tail[16] = "";
-  if (strcmp(r->path, "/clear") == 0 && strcmp(r->method, "POST") == 0) {
+
+  if (strcmp(req->path, "/clear") == 0 && strcmp(req->method, "POST") == 0) {
     clear_all();
-    rep->status = 303;
-    snprintf(rep->headers, sizeof rep->headers, "Location: /\r\n");
+    httpd_reply->status = 303;
+    snprintf(httpd_reply->headers, sizeof httpd_reply->headers,
+             "Location: /\r\n");
+
     return;
   }
+
   if (!get) {
-    cserve_httpd_text(rep, 405, "text/plain; charset=utf-8",
+    cserve_httpd_text(httpd_reply, 405, "text/plain; charset=utf-8",
                       "GET, HEAD, or POST /clear\n", 26);
-    snprintf(rep->headers, sizeof rep->headers, "Allow: GET, HEAD, POST\r\n");
+    snprintf(httpd_reply->headers, sizeof httpd_reply->headers,
+             "Allow: GET, HEAD, POST\r\n");
     return;
   }
-  if (strcmp(r->path, "/") == 0) {
-    page_list(rep);
-  } else if (sscanf(r->path, "/m/%d%15s", &num, tail) >= 1 && num > 0 &&
-             (!tail[0] || strcmp(tail, ".eml") == 0)) {
-    page_mail(num, tail[0] != '\0', rep);
-  } else {
-    cserve_httpd_text(rep, 404, "text/plain; charset=utf-8", "not here\n", 9);
+
+  if (strcmp(req->path, "/") == 0) {
+    page_list(httpd_reply);
+  }
+
+  else if (sscanf(req->path, "/m/%d%15s", &num, tail) >= 1 && num > 0 &&
+           (!tail[0] || strcmp(tail, ".eml") == 0)) {
+    page_mail(num, tail[0] != '\0', httpd_reply);
+  }
+
+  else {
+    cserve_httpd_text(httpd_reply, 404, "text/plain; charset=utf-8",
+                      "not here\n", 9);
   }
 }
 
-static void on_http(CSERVE_CONN *c, const char *peer, void *ud) {
-  (void)ud;
+static void on_http(CSERVE_CONN *conn, const char *peer, void *ctx) {
+  (void)ctx;
   CSERVE_HTTPD h = {.handler = on_request, .server = "mailsink"};
-  cserve_httpd_serve(&h, c, peer);
+
+  cserve_httpd_serve(&h, conn, peer);
 }
 
 /* --- main --- */
@@ -822,6 +997,7 @@ static void on_http(CSERVE_CONN *c, const char *peer, void *ud) {
 static void on_signal(int sig) {
   (void)sig;
   ssize_t w = write(g_stop[1], "x", 1);
+
   (void)w;
 }
 
@@ -836,52 +1012,85 @@ static int usage(void) {
 }
 
 int main(int argc, char **argv) {
-  const char *host = "127.0.0.1", *cert = NULL, *key = NULL;
-  int smtp = 2525, smtps = 4650, http = 8025;
-  const char *rt = getenv("XDG_RUNTIME_DIR");
-  if (rt && *rt) {
-    snprintf(G.dir, sizeof G.dir, "%s/mailsink", rt);
-  } else {
+  const char *host = "127.0.0.1";
+  const char *cert = NULL;
+  const char *key = NULL;
+  int smtp = 2525;
+  int smtps = 4650;
+  int http = 8025;
+  const char *value = getenv("XDG_RUNTIME_DIR");
+
+  if (value && *value) {
+    snprintf(G.dir, sizeof G.dir, "%s/mailsink", value);
+  }
+
+  else {
     snprintf(G.dir, sizeof G.dir, "/tmp/mailsink-%d", (int)getuid());
   }
+
   for (int i = 1; i < argc; i++) {
-    const char *a = argv[i];
-    const char *v = i + 1 < argc ? argv[i + 1] : NULL;
-    if (strcmp(a, "--require-tls") == 0) {
+    const char *arg = argv[i];
+    const char *val = i + 1 < argc ? argv[i + 1] : NULL;
+
+    if (strcmp(arg, "--require-tls") == 0) {
       G.require_tls = 1;
       continue;
     }
-    if (!v) {
+
+    if (!val) {
       return usage();
     }
+
     i++;
-    if (strcmp(a, "--dir") == 0) {
-      snprintf(G.dir, sizeof G.dir, "%s", v);
-    } else if (strcmp(a, "--host") == 0) {
-      host = v;
-    } else if (strcmp(a, "--smtp") == 0) {
-      smtp = atoi(v);
-    } else if (strcmp(a, "--smtps") == 0) {
-      smtps = atoi(v);
-    } else if (strcmp(a, "--http") == 0) {
-      http = atoi(v);
-    } else if (strcmp(a, "--cert") == 0) {
-      cert = v;
-    } else if (strcmp(a, "--key") == 0) {
-      key = v;
-    } else if (strcmp(a, "--user") == 0) {
-      G.user = v;
-    } else if (strcmp(a, "--pass") == 0) {
-      G.pass = v;
-    } else if (strcmp(a, "--max-size") == 0) {
-      G.max_size = atoll(v);
-    } else {
+    if (strcmp(arg, "--dir") == 0) {
+      snprintf(G.dir, sizeof G.dir, "%s", val);
+    }
+
+    else if (strcmp(arg, "--host") == 0) {
+      host = val;
+    }
+
+    else if (strcmp(arg, "--smtp") == 0) {
+      smtp = atoi(val);
+    }
+
+    else if (strcmp(arg, "--smtps") == 0) {
+      smtps = atoi(val);
+    }
+
+    else if (strcmp(arg, "--http") == 0) {
+      http = atoi(val);
+    }
+
+    else if (strcmp(arg, "--cert") == 0) {
+      cert = val;
+    }
+
+    else if (strcmp(arg, "--key") == 0) {
+      key = val;
+    }
+
+    else if (strcmp(arg, "--user") == 0) {
+      G.user = val;
+    }
+
+    else if (strcmp(arg, "--pass") == 0) {
+      G.pass = val;
+    }
+
+    else if (strcmp(arg, "--max-size") == 0) {
+      G.max_size = atoll(val);
+    }
+
+    else {
       return usage();
     }
   }
+
   if (!cert != !key) {
     return usage();
   }
+
   char err[256];
   if (cert) {
     G.tls = cserve_tls_server_new(cert, key, NULL, err, sizeof err);
@@ -889,23 +1098,30 @@ int main(int argc, char **argv) {
       fprintf(stderr, "mailsink: %s\n", err);
       return 1;
     }
-  } else {
+  }
+
+  else {
     smtps = 0;
   }
+
   if (mkdir(G.dir, 0700) != 0 && errno != EEXIST) {
     fprintf(stderr, "mailsink: %s: %s\n", G.dir, strerror(errno));
     return 1;
   }
+
   G.next = scan_next();
   if (pipe2(g_stop, O_CLOEXEC) != 0) {
     return 1;
   }
+
   signal(SIGPIPE, SIG_IGN);
-  struct sigaction sa = {.sa_handler = on_signal};
-  sigaction(SIGINT, &sa, NULL);
-  sigaction(SIGTERM, &sa, NULL);
-  CSERVE_LISTEN *ls[3];
-  int n = 0;
+  struct sigaction action = {.sa_handler = on_signal};
+
+  sigaction(SIGINT, &action, NULL);
+  sigaction(SIGTERM, &action, NULL);
+  CSERVE_LISTEN *listeners[3];
+  int count = 0;
+
   struct {
     int port;
     CSERVE_LISTEN_FN fn;
@@ -917,28 +1133,35 @@ int main(int argc, char **argv) {
     if (want[i].port <= 0) {
       continue;
     }
-    ls[n] = cserve_listen_new(host, want[i].port, want[i].fn, NULL, err,
-                              sizeof err);
-    if (!ls[n]) {
+
+    listeners[count] = cserve_listen_new(host, want[i].port, want[i].fn, NULL,
+                                         err, sizeof err);
+    if (!listeners[count]) {
       fprintf(stderr, "mailsink: %s\n", err);
       return 1;
     }
-    say("%s on %s:%d", want[i].what, host, ls[n]->port);
-    n++;
+
+    say("%s on %s:%d", want[i].what, host, listeners[count]->port);
+    count++;
   }
+
   say("keeping mail in %s (next: %d)%s", G.dir, G.next,
       G.user ? ", AUTH required" : "");
-  int ret = cserve_listen_serve(ls, n, g_stop[0], err, sizeof err);
+  int ret = cserve_listen_serve(listeners, count, g_stop[0], err, sizeof err);
+
   if (ret != 0) {
     fprintf(stderr, "mailsink: %s\n", err);
   }
-  for (int i = 0; i < n; i++) {
-    cserve_listen_free(ls[i]);
+
+  for (int i = 0; i < count; i++) {
+    cserve_listen_free(listeners[i]);
   }
+
   /* connections still running have a moment to finish */
   for (int i = 0; i < 20 && cserve_listen_active() > 0; i++) {
     usleep(50000);
   }
+
   cserve_tls_server_free(G.tls);
   say("stopped");
   return ret ? 1 : 0;

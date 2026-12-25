@@ -9,7 +9,7 @@
 #include "meta.h"
 #include "tagtext.h"
 
-static const char *const AS[][2] = {
+static const char *const KINDS[][2] = {
     {"a.mp3", "audio/mpeg"},
     {"a.flac", "audio/flac"},
     {"a.ogg", "audio/ogg"},
@@ -42,49 +42,65 @@ static const char *const AS[][2] = {
     {"a.epub", "application/epub+zip"},
     {"a.wmv", "video/x-ms-wmv"}};
 
-static int utf8(const char *s) {
-  size_t n = strlen(s), w;
-  for (size_t i = 0; i < n; i += w) {
-    if ((w = meta_utf8_len((const unsigned char *)s + i, n - i)) == 0) {
+static int utf8(const char *text) {
+  size_t len = strlen(text);
+  size_t w;
+
+  for (size_t i = 0; i < len; i += w) {
+    if ((w = meta_utf8_len((const unsigned char *)text + i, len - i)) == 0) {
       return 0;
     }
   }
-  return n > 0;
+
+  return len > 0;
 }
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   if (size < 1) {
     return 0;
   }
-  const char *const *as = AS[(data[0] & 0x7F) % (sizeof AS / sizeof *AS)];
+
+  const char *const *as_names =
+      KINDS[(data[0] & 0x7F) % (sizeof KINDS / sizeof *KINDS)];
   int flags = data[0] & 0x80 ? CTUI_WM_META_COVER : 0;
-  META_SRC s = {-1, data + 1, (long long)size - 1};
-  META_REC *r = NULL;
+  META_SRC source = {-1, data + 1, (long long)size - 1};
+  META_REC *record = NULL;
   char err[256];
-  int rc = ctui_wm_meta_read_src(&s, as[0], as[1], flags, &r, err, sizeof err);
-  FUZZ_CHECK((rc == 0) == (r != NULL), "rc %d but a record %p", rc, (void *)r);
-  for (int i = 0; r && i < META_NFIELDS; i++) {
-    const CTUI_QUERY_VALUE *v = &r->v[i];
-    if (!v->has) {
+  int rc = ctui_wm_meta_read_src(&source, as_names[0], as_names[1], flags,
+                                 &record, err, sizeof err);
+
+  FUZZ_CHECK((rc == 0) == (record != NULL), "rc %d but a record %p", rc,
+             (void *)record);
+  for (int i = 0; record && i < META_NFIELDS; i++) {
+    const CTUI_QUERY_VALUE *value = &record->v[i];
+    if (!value->has) {
       continue;
     }
+
     if (ctui_wm_meta_fields[i].kind == CTUI_QUERY_TEXT) {
-      FUZZ_CHECK(v->s && utf8(v->s), "%s isn't UTF-8 text",
+      FUZZ_CHECK(value->s && utf8(value->s), "%s isn't UTF-8 text",
                  ctui_wm_meta_fields[i].name);
-    } else if (ctui_wm_meta_fields[i].kind != CTUI_QUERY_DATE) {
-      FUZZ_CHECK(v->n >= 0, "%s is %lld", ctui_wm_meta_fields[i].name, v->n);
+    }
+
+    else if (ctui_wm_meta_fields[i].kind != CTUI_QUERY_DATE) {
+      FUZZ_CHECK(value->n >= 0, "%s is %lld", ctui_wm_meta_fields[i].name,
+                 value->n);
     }
   }
-  if (r && r->pub.cover) {
-    FUZZ_CHECK(flags && r->pub.cover_len > 0 && r->pub.cover_mime &&
-                   strchr(r->pub.cover_mime, '/'),
-               "a cover of %zu bytes", r->pub.cover_len);
+
+  if (record && record->pub.cover) {
+    FUZZ_CHECK(flags && record->pub.cover_len > 0 && record->pub.cover_mime &&
+                   strchr(record->pub.cover_mime, '/'),
+               "a cover of %zu bytes", record->pub.cover_len);
     unsigned sum = 0;
-    for (size_t i = 0; i < r->pub.cover_len; i++) {
-      sum += r->pub.cover[i];
+
+    for (size_t i = 0; i < record->pub.cover_len; i++) {
+      sum += record->pub.cover[i];
     }
+
     (void)sum;
   }
-  ctui_wm_meta_free(r ? &r->pub : NULL);
+
+  ctui_wm_meta_free(record ? &record->pub : NULL);
   return 0;
 }

@@ -160,25 +160,25 @@ struct TERM_UI {
  * when the last tab went */
 void term_ui_changed(TERM_UI *ui);
 /* a pane the mux just made: a shell in it, or it goes again. 0/-1 */
-int term_ui_spawn(TERM_UI *ui, CTUI_WM_TERM_PANE *p);
+int term_ui_spawn(TERM_UI *ui, CTUI_WM_TERM_PANE *pane);
 /* the same running line first, in an interactive shell that stays */
-int term_ui_spawn_line(TERM_UI *ui, CTUI_WM_TERM_PANE *p, const char *line);
-/* a blank tab's program (--blank) in p, else the shell; titled by the
+int term_ui_spawn_line(TERM_UI *ui, CTUI_WM_TERM_PANE *pane, const char *line);
+/* a blank tab's program (--blank) in `pane`, else the shell; titled by the
  * shell's name, which it execs. 0/-1 */
-int term_ui_spawn_blank(TERM_UI *ui, CTUI_WM_TERM_PANE *p);
+int term_ui_spawn_blank(TERM_UI *ui, CTUI_WM_TERM_PANE *pane);
 /* a blank new tab where the focused pane is */
 void term_ui_new_tab(TERM_UI *ui);
-/* the blank program in p in place of its idle shell (`dial`, super+d),
+/* the blank program in `pane` in place of its idle shell (`dial`, super+d),
  * in the shell's folder; 0, or -1 with why in why (no --blank, a
  * program running in front of the shell) */
-int term_ui_redial(TERM_UI *ui, CTUI_WM_TERM_PANE *p, char *why, size_t cap);
+int term_ui_redial(TERM_UI *ui, CTUI_WM_TERM_PANE *pane, char *why, size_t cap);
 /* in a pane --on-exit reopened: ctrl+d in the dial then closes it */
 #define TERM_REOPENED_ENV "CTUI_WM_DIAL_REOPENED"
 
 /* termcwd.c: the panes' working directories, read from /proc (the
  * foreground process group's, else the shell's) */
 /* p's cwd brought up to date; with --blank a new one is noted */
-void term_ui_cwd_refresh(TERM_UI *ui, CTUI_WM_TERM_PANE *p);
+void term_ui_cwd_refresh(TERM_UI *ui, CTUI_WM_TERM_PANE *pane);
 /* the focused pane's: before a new tab or split copies it */
 void term_ui_cwd_focused(TERM_UI *ui);
 /* from the tick: every pane's, every TERM_CWD_TICKS ticks */
@@ -192,13 +192,14 @@ void term_ui_pointer(TERM_UI *ui, const char *shape);
 /* a pane by its mux id; the one at the window's cell row, col and its
  * place in the grid (r: the grid widget's cells) -- NULL for none */
 TERM_PANE *term_ui_pane(TERM_UI *ui, int id);
-TERM_PANE *term_ui_pane_at(TERM_UI *ui, int row, int col, CTUI_WM_TERM_RECT *r);
+TERM_PANE *term_ui_pane_at(TERM_UI *ui, int row, int col,
+                           CTUI_WM_TERM_RECT *rect);
 
 /* a pane's title (its program set it), the clipboard set to text (a
  * program's OSC 52): main.c's, for the link too */
-void term_ui_pane_title(TERM_PANE *tp, const char *title);
-const char *term_ui_pane_title_of(TERM_PANE *tp);
-void term_ui_clip_text(TERM_UI *ui, const char *data, size_t n);
+void term_ui_pane_title(TERM_PANE *term_pane, const char *title);
+const char *term_ui_pane_title_of(TERM_PANE *term_pane);
+void term_ui_clip_text(TERM_UI *ui, const char *data, size_t len);
 
 /* ctui apps over the link (termlink.c, notes/terminal.md t4): the socket
  * ($CTUI_TERM_LINK for the panes) opened before the first pane, watched
@@ -207,23 +208,23 @@ int term_link_open(TERM_UI *ui);
 void term_link_watch(TERM_UI *ui);
 void term_link_close(TERM_UI *ui);
 /* the pane's app when it's drawing it (not aside), NULL */
-TERM_LINKED *term_link_shown(const TERM_PANE *tp);
-/* its cells into the pane's place r (the widget's), its pictures there */
-void term_link_draw(TERM_PANE *tp, CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
-                    CTUI_WM_TERM_RECT r);
+TERM_LINKED *term_link_shown(const TERM_PANE *pane);
+/* its cells into the pane's place `rect` (the widget's), its pictures there */
+void term_link_draw(TERM_PANE *pane, CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
+                    CTUI_WM_TERM_RECT rect);
 /* after a frame: the pictures of linked panes it didn't draw go */
 void term_link_frame_done(TERM_UI *ui);
 /* the pointer's shape it asked for (NULL: not linked) */
-const char *term_link_pointer(const TERM_PANE *tp);
+const char *term_link_pointer(const TERM_PANE *pane);
 /* the pane's size changed: the app's grid follows */
-void term_link_resized(TERM_PANE *tp);
+void term_link_resized(TERM_PANE *pane);
 /* input for the pane (keys, the mouse at the pane's cells, focus): 1 when
  * its app took it */
-int term_link_event(TERM_PANE *tp, const CTUI_EVENT *ev);
+int term_link_event(TERM_PANE *pane, const CTUI_EVENT *event);
 /* a whole OSC 72 code for the pane (termdnd's): 1 when its app took it */
-int term_link_osc(TERM_PANE *tp, const char *b, size_t n);
+int term_link_osc(TERM_PANE *pane, const char *buf, size_t len);
 /* the pane going: its apps' links closed */
-void term_link_pane_gone(TERM_PANE *tp);
+void term_link_pane_gone(TERM_PANE *pane);
 
 /* drag and drop over the window (termdrop.c): on link (NULL: none);
  * before the panes start, after they've gone */
@@ -235,18 +236,18 @@ void term_drop_free(TERM_UI *ui);
  * the screen (0-based); after its cells in a frame. term_pics_hide()
  * takes away those of panes the frame didn't draw (another tab's),
  * term_pics_drop() a pane's own */
-void term_pics_draw(TERM_PANE *tp, int row0, int col0);
+void term_pics_draw(TERM_PANE *pane, int row0, int col0);
 void term_pics_hide(TERM_UI *ui);
-void term_pics_drop(TERM_PANE *tp);
+void term_pics_drop(TERM_PANE *pane);
 
 /* the tab strip (termstrip.c): its widget's render and layout, and the
  * mouse over it (1 when something changed) */
 void term_strip_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void term_strip_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
-int term_strip_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev);
+int term_strip_mouse(CTUI_WIDGET *self, CTUI_EVENT *event);
 /* the menu and the rename prompt: their keys first (1 when taken), the
  * overlay widget (full size, last) drawing them */
-int term_strip_key(TERM_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *k);
+int term_strip_key(TERM_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *data);
 int term_strip_modal(const TERM_UI *ui);
 void term_overlay_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void term_overlay_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);

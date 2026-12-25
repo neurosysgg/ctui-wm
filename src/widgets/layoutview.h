@@ -47,19 +47,19 @@ typedef struct {
 } CTUI_WM_LAYOUTVIEW;
 
 /* the index of the handle that has zone's side, -1 if none */
-int ctui_wm_layoutview_handle_of(const CTUI_WM_LAYOUTVIEW *lv, int zone,
+int ctui_wm_layoutview_handle_of(const CTUI_WM_LAYOUTVIEW *view, int zone,
                                  CTUI_WM_LSIDE side);
 
 /* the handle nearest logical px (x, y) within tol px, -1 if none */
-int ctui_wm_layoutview_hit(const CTUI_WM_LAYOUTVIEW *lv, double x, double y,
+int ctui_wm_layoutview_hit(const CTUI_WM_LAYOUTVIEW *view, double x, double y,
                            double tol);
 
 /* recomputes the handles (and the lines drawn for them) from zones */
-void ctui_wm_layoutview_update(CTUI_WM_LAYOUTVIEW *lv);
+void ctui_wm_layoutview_update(CTUI_WM_LAYOUTVIEW *view);
 
 /* a heap widget filling the overlay; connects to the hub once the app
  * runs (ctui_wm_after_init) */
-CTUI_WIDGET *ctui_wm_layoutview_new(const CTUI_WM_CONFIG *cfg,
+CTUI_WIDGET *ctui_wm_layoutview_new(const CTUI_WM_CONFIG *config,
                                     const char *screen);
 
 #endif

@@ -28,25 +28,25 @@ typedef struct {
 
 typedef struct {
   int hidden; /* dot-entries too */
-  /* each match (f->name its path from the start: "a/b.flac"; valid during
+  /* each match (file->name its path from the start: "a/b.flac"; valid during
    * the call); nonzero stops the walk */
-  int (*found)(void *ud, const CTUI_WM_FILE *f);
+  int (*found)(void *userdata, const CTUI_WM_FILE *file);
   /* now and then (every 64 folders, or progress_ms), and at the end */
-  void (*progress)(void *ud, const CTUI_WM_FILES_WALK_STATS *st);
+  void (*progress)(void *userdata, const CTUI_WM_FILES_WALK_STATS *stats);
   int progress_ms; /* 0: by folders only */
-  /* optional: each folder as it's opened, before its entries -- rel its
-   * path from the start ("" the start itself), id its place in the walk
-   * (0 the start; one counted for every folder queued, so an unreadable
-   * one takes an id it's never called with), parent the id of the folder
-   * holding it (-1 for the start), st its fstat. Nonzero stops the walk */
-  int (*folder)(void *ud, const char *rel, int id, int parent,
-                const struct stat *st);
+  /* optional: each folder as it's opened, before its entries -- rel its path
+   * from the start ("" the start itself), id its place in the walk (0 the
+   * start; one counted for every folder queued, so an unreadable one takes an
+   * id it's never called with), parent the id of the folder holding it (-1
+   * for the start), `file_info` its fstat. Nonzero stops the walk */
+  int (*folder)(void *userdata, const char *rel, int id, int parent,
+                const struct stat *file_info);
   void *ud;
 } CTUI_WM_FILES_WALK;
 
-/* walks below root, q (NULL: everything) over fields.h's schema; *st
+/* walks below root, `query` (NULL: everything) over fields.h's schema; *st
  * counted. 0 done, 1 stopped by found(), -1 root unreadable (errno) */
-int ctui_wm_files_walk(const char *root, const CTUI_QUERY *q,
+int ctui_wm_files_walk(const char *root, const CTUI_QUERY *query,
                        const CTUI_WM_FILES_WALK *w,
                        CTUI_WM_FILES_WALK_STATS *st);
 
@@ -64,24 +64,27 @@ void ctui_wm_files_search_argv(const char *self, const char *query,
                                const char *fields, char *limit_buf, size_t cap,
                                const char **argv);
 
-/* the fields a results pane shows beside Name, Folder, Size, Modified
- * for q: the kinds' fields it names (ff's past fields.h's), each kind's
- * companions first -- a song's field brings artist, album and length, a
- * photo's camera and taken. Indexes into ff, at most max: how many */
-int ctui_wm_files_search_columns(const CTUI_WM_FILES_FIELDS *ff,
-                                 const CTUI_QUERY *q, int *out, int max);
+/* the fields a results pane shows beside Name, Folder, Size, Modified for
+ * `query`: the kinds' fields it names (`files_fields`'s past fields.h's),
+ * each kind's companions first -- a song's field brings artist, album and
+ * length, a photo's camera and taken. Indexes into `files_fields`, at most
+ * max: how many */
+int ctui_wm_files_search_columns(const CTUI_WM_FILES_FIELDS *files_fields,
+                                 const CTUI_QUERY *query, int *out, int max);
 
-/* a result line's values of fields (n indexes into ff) as texts, \x1f
- * between them, into out: a length as 3:25, a date as 2025-06-01, "" for
- * none */
-void ctui_wm_files_search_cols(const char *line, const CTUI_WM_FILES_FIELDS *ff,
-                               const int *fields, int n, char *out, size_t cap);
+/* a result line's values of fields (`count` indexes into `files_fields`) as
+ * texts, \x1f between them, into out: a length as 3:25, a date as 2025-06-01,
+ * "" for none */
+void ctui_wm_files_search_cols(const char *line,
+                               const CTUI_WM_FILES_FIELDS *files_fields,
+                               const int *fields, int count, char *out,
+                               size_t cap);
 
-/* one of the child's lines: 1 a result (*f filled, f->name = name: its
+/* one of the child's lines: 1 a result (*file filled, file->name = name: its
  * path from root, cap bytes), 2 a progress line (*st filled), 0 neither
  * (bad, or outside root) */
 int ctui_wm_files_search_line(const char *line, const char *root,
-                              CTUI_WM_FILE *f, char *name, size_t cap,
+                              CTUI_WM_FILE *file, char *name, size_t cap,
                               CTUI_WM_FILES_WALK_STATS *st);
 
 /* what's said where meta's fields were wanted and plugins/meta isn't

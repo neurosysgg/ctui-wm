@@ -20,16 +20,17 @@ typedef struct {
 } CTUI_WM_MAIL_ADDR;
 
 /* a list as typed ("Anna <a@x.org>, b@y.de; \"Berg, Bob\" <bob@z>") into
- * *out (malloc'd, NULL when empty), its count in *n: 0, or -1 with the
+ * *out (malloc'd, NULL when empty), its count in *count: 0, or -1 with the
  * first entry that isn't an address in err */
-int ctui_wm_mail_addrs(const char *typed, CTUI_WM_MAIL_ADDR **out, int *n,
+int ctui_wm_mail_addrs(const char *typed, CTUI_WM_MAIL_ADDR **out, int *count,
                        char *err, size_t err_cap);
 /* a as a header shows it, appended to b ("Anna Berg <a@x.org>", quoted or
  * encoded where it must be) */
-void ctui_wm_mail_addr_format(const CTUI_WM_MAIL_ADDR *a, CTUI_BUF *b);
+void ctui_wm_mail_addr_format(const CTUI_WM_MAIL_ADDR *mail_addr,
+                              CTUI_BUF *buf);
 /* a as it's typed (a To field's text), appended to b: the name as it
  * reads, quoted where a comma or such would split it */
-void ctui_wm_mail_addr_typed(const CTUI_WM_MAIL_ADDR *a, CTUI_BUF *b);
+void ctui_wm_mail_addr_typed(const CTUI_WM_MAIL_ADDR *mail_addr, CTUI_BUF *buf);
 
 typedef struct {
   const char *from_name, *from_addr;
@@ -49,15 +50,15 @@ typedef struct {
   char msgid[256]; /* its Message-ID, "<...>" */
 } CTUI_WM_MAIL_BUILT;
 
-/* o made into b (zeroed first): 0, or -1 with why in err (no recipient,
+/* `out` made into b (zeroed first): 0, or -1 with why in err (no recipient,
  * an entry that isn't an address, no sender) */
-int ctui_wm_mail_build(const CTUI_WM_MAIL_OUT *o, CTUI_WM_MAIL_BUILT *b,
+int ctui_wm_mail_build(const CTUI_WM_MAIL_OUT *out, CTUI_WM_MAIL_BUILT *built,
                        char *err, size_t err_cap);
-void ctui_wm_mail_built_free(CTUI_WM_MAIL_BUILT *b);
+void ctui_wm_mail_built_free(CTUI_WM_MAIL_BUILT *built);
 
 /* s as an RFC 5322 date ("Tue, 30 Sep 2026 19:40:16 +0200", local time)
  * into out */
-void ctui_wm_mail_rfc_date(long long t, char *out, size_t cap);
+void ctui_wm_mail_rfc_date(long long when, char *out, size_t cap);
 
 /* --- replies and forwards --- */
 
@@ -66,11 +67,11 @@ void ctui_wm_mail_rfc_date(long long t, char *out, size_t cap);
 void ctui_wm_mail_re_subject(const char *subject, int forward, char *out,
                              size_t cap);
 /* who a reply goes to, from the message's head: its Reply-To or From
- * (the To again when the message was our own, me = our address); with
+ * (the To again when the message was our own, my_name = our address); with
  * all, the others it went to as Cc, us left out. Lists as typed, into to
  * and cc */
-void ctui_wm_mail_reply_to(const CTUI_WM_MAIL_HEAD *h, const char *me, int all,
-                           CTUI_BUF *to, CTUI_BUF *cc);
+void ctui_wm_mail_reply_to(const CTUI_WM_MAIL_HEAD *h, const char *my_name,
+                           int all, CTUI_BUF *to, CTUI_BUF *cc);
 /* a reply's body: two empty lines to write in, "On DATE, WHO wrote:",
  * then text quoted ("> ", and ">" before a line already quoted). A new
  * string, or NULL */

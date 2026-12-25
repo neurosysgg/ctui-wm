@@ -54,52 +54,54 @@ typedef struct {
   char path[CTUI_WM_PHOTO_PATH]; /* "" until opened or saved */
 } CTUI_WM_PHOTO_DOC;
 
-/* a document over px (w x h, taken over: free()d with it), its first state
- * called first ("Open"); max_bytes the history's cap (0: 1 GiB) */
-void ctui_wm_photo_doc_init(CTUI_WM_PHOTO_DOC *d, unsigned char *px, int w,
+/* a document over px (w x h, taken over: free()`photo` with it), its first
+ * state called first ("Open"); max_bytes the history's cap (0: 1 GiB) */
+void ctui_wm_photo_doc_init(CTUI_WM_PHOTO_DOC *photo, unsigned char *px, int w,
                             int h, const char *first, size_t max_bytes);
-void ctui_wm_photo_doc_free(CTUI_WM_PHOTO_DOC *d);
+void ctui_wm_photo_doc_free(CTUI_WM_PHOTO_DOC *photo);
 
 /* a new step called label about to change the box x, y, w, h (clamped to
  * the picture): its pixels and the selection kept as they are now. 0, or
  * -1 (out of memory; nothing begun) */
-int ctui_wm_photo_doc_begin(CTUI_WM_PHOTO_DOC *d, const char *label, int x,
+int ctui_wm_photo_doc_begin(CTUI_WM_PHOTO_DOC *photo, const char *label, int x,
                             int y, int w, int h);
 /* the same for the whole picture, whose size may change before commit
- * (d->px, w, h replaced: the old buffer is the step's) */
-int ctui_wm_photo_doc_begin_full(CTUI_WM_PHOTO_DOC *d, const char *label);
+ * (photo->px, w, h replaced: the old buffer is the step's) */
+int ctui_wm_photo_doc_begin_full(CTUI_WM_PHOTO_DOC *photo, const char *label);
 /* the box the stroke reached is wider than begun with: grow it (pixels
  * outside the old box are still as they were). 0, or -1 */
-int ctui_wm_photo_doc_grow(CTUI_WM_PHOTO_DOC *d, int x, int y, int w, int h);
+int ctui_wm_photo_doc_grow(CTUI_WM_PHOTO_DOC *photo, int x, int y, int w,
+                           int h);
 /* the change made: the step kept (the undone ones dropped). 0, or -1 */
-int ctui_wm_photo_doc_commit(CTUI_WM_PHOTO_DOC *d);
+int ctui_wm_photo_doc_commit(CTUI_WM_PHOTO_DOC *photo);
 /* the change abandoned: the pixels and selection put back */
-void ctui_wm_photo_doc_cancel(CTUI_WM_PHOTO_DOC *d);
+void ctui_wm_photo_doc_cancel(CTUI_WM_PHOTO_DOC *photo);
 
 /* the selection replaced by mask (taken over; NULL: deselect) as a step
  * called label. 0, or -1 */
-int ctui_wm_photo_doc_select(CTUI_WM_PHOTO_DOC *d, const char *label,
+int ctui_wm_photo_doc_select(CTUI_WM_PHOTO_DOC *photo, const char *label,
                              unsigned char *mask);
 
 /* back / forward one step: 0, or -1 (nothing that way) */
-int ctui_wm_photo_doc_undo(CTUI_WM_PHOTO_DOC *d);
-int ctui_wm_photo_doc_redo(CTUI_WM_PHOTO_DOC *d);
+int ctui_wm_photo_doc_undo(CTUI_WM_PHOTO_DOC *photo);
+int ctui_wm_photo_doc_redo(CTUI_WM_PHOTO_DOC *photo);
 /* to state i (0 the first, i steps done) */
-void ctui_wm_photo_doc_goto(CTUI_WM_PHOTO_DOC *d, int i);
+void ctui_wm_photo_doc_goto(CTUI_WM_PHOTO_DOC *photo, int i);
 
 /* a state's label: 0 the first, i the i-th step's */
-const char *ctui_wm_photo_doc_state(const CTUI_WM_PHOTO_DOC *d, int i);
+const char *ctui_wm_photo_doc_state(const CTUI_WM_PHOTO_DOC *photo, int i);
 /* changed since it was saved (or opened) */
-int ctui_wm_photo_doc_dirty(const CTUI_WM_PHOTO_DOC *d);
-void ctui_wm_photo_doc_saved(CTUI_WM_PHOTO_DOC *d);
+int ctui_wm_photo_doc_dirty(const CTUI_WM_PHOTO_DOC *photo);
+void ctui_wm_photo_doc_saved(CTUI_WM_PHOTO_DOC *photo);
 
 /* the selection's bounding box (coverage >= 1): 0, or -1 (none) */
-int ctui_wm_photo_doc_sel_box(const CTUI_WM_PHOTO_DOC *d,
-                              CTUI_WM_PHOTO_RECT *r);
+int ctui_wm_photo_doc_sel_box(const CTUI_WM_PHOTO_DOC *photo,
+                              CTUI_WM_PHOTO_RECT *rect);
 
 /* a's and b's union / intersection; an empty one has w or h 0 */
 CTUI_WM_PHOTO_RECT ctui_wm_photo_rect_union(CTUI_WM_PHOTO_RECT a,
                                             CTUI_WM_PHOTO_RECT b);
-CTUI_WM_PHOTO_RECT ctui_wm_photo_rect_clip(CTUI_WM_PHOTO_RECT a, int w, int h);
+CTUI_WM_PHOTO_RECT ctui_wm_photo_rect_clip(CTUI_WM_PHOTO_RECT rect, int w,
+                                           int h);
 
 #endif

@@ -61,15 +61,15 @@ void ctui_wm_settings_status(SETTINGS_UI *ui, int err, const char *fmt, ...)
 
 /* --- rows.c: the rows' hints and checks, saving --- */
 
-int ctui_wm_settings_layout_row(const PAGE *p);
-int ctui_wm_settings_xkb_check(CTUI_WM_CHECK c);
-void ctui_wm_settings_refresh(SETTINGS_UI *ui, PAGE *p);
+int ctui_wm_settings_layout_row(const PAGE *page);
+int ctui_wm_settings_xkb_check(CTUI_WM_CHECK check);
+void ctui_wm_settings_refresh(SETTINGS_UI *ui, PAGE *page);
 void ctui_wm_settings_show_all(SETTINGS_UI *ui, const char *text,
                                int keep_dirty);
 int ctui_wm_settings_commit(SETTINGS_UI *ui, const char *text, const char *cur,
                             const char *held);
 void ctui_wm_settings_save_now(SETTINGS_UI *ui);
-void ctui_wm_settings_changed(SETTINGS_UI *ui, PAGE *p, int i);
+void ctui_wm_settings_changed(SETTINGS_UI *ui, PAGE *page, int i);
 
 /* --- dialog.c: the dialog, a box over the page, a form in one --- */
 
@@ -93,7 +93,7 @@ void ctui_wm_settings_dialog_open(SETTINGS_UI *ui, const char *title,
                                   ...) __attribute__((sentinel));
 void ctui_wm_settings_dlg_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_settings_dlg_result(SETTINGS_UI *ui, int what);
-int ctui_wm_settings_section_off_ask(SETTINGS_UI *ui, PAGE *p, int i);
+int ctui_wm_settings_section_off_ask(SETTINGS_UI *ui, PAGE *page, int i);
 void ctui_wm_settings_draw_box(SETTINGS_UI *ui, CTUI_WIDGET *self,
                                CTUI_COMPOSITOR *comp, int x, int y, int w,
                                int h, const char *title, const char *hint);
@@ -102,8 +102,9 @@ void ctui_wm_settings_box_open(SETTINGS_UI *ui, const char *title,
                                void (*save)(SETTINGS_UI *ui),
                                void (*hints)(SETTINGS_UI *ui));
 int ctui_wm_settings_box_key(SETTINGS_UI *ui,
-                             const CTUI_KEYPRESS_EVENT_DATA *kp);
-int ctui_wm_settings_box_mouse(SETTINGS_UI *ui, const CTUI_MOUSE_EVENT_DATA *m);
+                             const CTUI_KEYPRESS_EVENT_DATA *keypress);
+int ctui_wm_settings_box_mouse(SETTINGS_UI *ui,
+                               const CTUI_MOUSE_EVENT_DATA *mouse);
 void ctui_wm_settings_box_form_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_settings_box_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 
@@ -128,16 +129,16 @@ typedef struct {
   void (*chosen)(SETTINGS_UI *ui, const char *name);
 } PICKER;
 
-void ctui_wm_settings_pick_open(SETTINGS_UI *ui, PAGE *p, int row);
+void ctui_wm_settings_pick_open(SETTINGS_UI *ui, PAGE *page, int row);
 void ctui_wm_settings_pick_show(SETTINGS_UI *ui, const char *now);
 void ctui_wm_settings_pick_close(SETTINGS_UI *ui);
 void ctui_wm_settings_pick_table_layout(CTUI_WIDGET *self,
                                         CTUI_COMPOSITOR *comp);
 void ctui_wm_settings_pick_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 int ctui_wm_settings_pick_key(SETTINGS_UI *ui,
-                              const CTUI_KEYPRESS_EVENT_DATA *kp);
+                              const CTUI_KEYPRESS_EVENT_DATA *keypress);
 int ctui_wm_settings_pick_mouse(SETTINGS_UI *ui,
-                                const CTUI_MOUSE_EVENT_DATA *m);
+                                const CTUI_MOUSE_EVENT_DATA *mouse);
 
 /* --- page_lists.c: keys, window rules --- */
 
@@ -154,10 +155,10 @@ void ctui_wm_settings_list_commit(SETTINGS_UI *ui,
 void ctui_wm_settings_key_action_ask(SETTINGS_UI *ui, const char *key,
                                      const char *action, const char *problem);
 int ctui_wm_settings_keys_key(SETTINGS_UI *ui,
-                              const CTUI_KEYPRESS_EVENT_DATA *kp);
+                              const CTUI_KEYPRESS_EVENT_DATA *keypress);
 void ctui_wm_settings_rule_edit(SETTINGS_UI *ui, int index);
 int ctui_wm_settings_rules_key(SETTINGS_UI *ui,
-                               const CTUI_KEYPRESS_EVENT_DATA *kp);
+                               const CTUI_KEYPRESS_EVENT_DATA *keypress);
 void ctui_wm_settings_lists_init(SETTINGS_UI *ui);
 void ctui_wm_settings_lists_free(SETTINGS_UI *ui);
 
@@ -167,7 +168,7 @@ void ctui_wm_settings_saved_load(SETTINGS_UI *ui, const CTUI_JSON *doc);
 void ctui_wm_settings_disp_open(SETTINGS_UI *ui);
 void ctui_wm_settings_disp_edit(SETTINGS_UI *ui, int i);
 int ctui_wm_settings_disp_key(SETTINGS_UI *ui,
-                              const CTUI_KEYPRESS_EVENT_DATA *kp);
+                              const CTUI_KEYPRESS_EVENT_DATA *keypress);
 void ctui_wm_settings_displays_init(SETTINGS_UI *ui);
 void ctui_wm_settings_displays_free(SETTINGS_UI *ui);
 
@@ -185,17 +186,17 @@ typedef struct {
   int started;
 } LIVE_PAGE;
 
-int ctui_wm_settings_live_of(const PAGE *p);
-void ctui_wm_settings_live_fix(SETTINGS_UI *ui, int k, int dir);
+int ctui_wm_settings_live_of(const PAGE *page);
+void ctui_wm_settings_live_fix(SETTINGS_UI *ui, int slot, int dir);
 void ctui_wm_settings_live_controls(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
-void ctui_wm_settings_live_start(SETTINGS_UI *ui, int k);
-void ctui_wm_settings_live_send(SETTINGS_UI *ui, int k, const char *verb);
-int ctui_wm_settings_live_key(SETTINGS_UI *ui, int k,
-                              const CTUI_KEYPRESS_EVENT_DATA *kp);
+void ctui_wm_settings_live_start(SETTINGS_UI *ui, int slot);
+void ctui_wm_settings_live_send(SETTINGS_UI *ui, int slot, const char *verb);
+int ctui_wm_settings_live_key(SETTINGS_UI *ui, int slot,
+                              const CTUI_KEYPRESS_EVENT_DATA *keypress);
 int ctui_wm_settings_in_path(const char *name);
 int ctui_wm_settings_spawn_detached(const char *prog);
 int ctui_wm_settings_system_key(SETTINGS_UI *ui, CTUI_WM_SET_PAGE_KIND kind,
-                                const CTUI_KEYPRESS_EVENT_DATA *kp);
+                                const CTUI_KEYPRESS_EVENT_DATA *keypress);
 CTUI_TABLE *ctui_wm_settings_system_table(SETTINGS_UI *ui,
                                           CTUI_WM_SET_PAGE_KIND kind);
 void ctui_wm_settings_system_read(SETTINGS_UI *ui, CTUI_WM_SET_PAGE_KIND kind);
@@ -235,7 +236,7 @@ typedef struct {
 void ctui_wm_settings_look_read(SETTINGS_UI *ui);
 void ctui_wm_settings_look_changed(SETTINGS_UI *ui, int row);
 int ctui_wm_settings_look_key(SETTINGS_UI *ui,
-                              const CTUI_KEYPRESS_EVENT_DATA *kp);
+                              const CTUI_KEYPRESS_EVENT_DATA *keypress);
 void ctui_wm_settings_look_free(SETTINGS_UI *ui);
 
 /* --- page_zones.c --- */
@@ -246,7 +247,7 @@ void ctui_wm_settings_zone_open(SETTINGS_UI *ui, int i);
 void ctui_wm_settings_zone_into(SETTINGS_UI *ui, int i);
 void ctui_wm_settings_zone_settings(SETTINGS_UI *ui, int i);
 int ctui_wm_settings_zones_key(SETTINGS_UI *ui,
-                               const CTUI_KEYPRESS_EVENT_DATA *kp);
+                               const CTUI_KEYPRESS_EVENT_DATA *keypress);
 void ctui_wm_settings_zones_init(SETTINGS_UI *ui);
 void ctui_wm_settings_zones_free(SETTINGS_UI *ui);
 
@@ -498,7 +499,7 @@ void ctui_wm_settings_status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 
 /* --- input.c --- */
 
-int ctui_wm_settings_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev);
-int ctui_wm_settings_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev);
+int ctui_wm_settings_on_key(CTUI_WIDGET *self, CTUI_EVENT *event);
+int ctui_wm_settings_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *event);
 
 #endif

@@ -27,10 +27,12 @@ static void drawn_begin(void) {
   const char *old = getenv("XDG_RUNTIME_DIR");
   g_drawn_old_runtime = old ? strdup(old) : NULL;
   snprintf(g_drawn_root, sizeof g_drawn_root, "/tmp/drawn_test.XXXXXX");
+
   if (!mkdtemp(g_drawn_root)) {
     g_drawn_root[0] = '\0';
     return;
   }
+
   setenv("XDG_RUNTIME_DIR", g_drawn_root, 1);
   CTUI_LOOK l;
   ctui_look_builtin("win95", &l);
@@ -44,10 +46,12 @@ static void drawn_end(void) {
   ctui_icon_reset();
   ctui_drawn_cell(0, 0);
   ctui_wm_lookicons_set(NULL);
+
   if (g_drawn_root[0]) {
     char dir[128];
     snprintf(dir, sizeof dir, "%s/ctui-wm", g_drawn_root);
     DIR *d = opendir(dir);
+
     for (struct dirent *e; d && (e = readdir(d));) {
       if (e->d_name[0] != '.') {
         char p[512];
@@ -55,17 +59,22 @@ static void drawn_end(void) {
         unlink(p);
       }
     }
+
     if (d) {
       closedir(d);
     }
+
     rmdir(dir);
     rmdir(g_drawn_root);
   }
+
   if (g_drawn_old_runtime) {
     setenv("XDG_RUNTIME_DIR", g_drawn_old_runtime, 1);
     free(g_drawn_old_runtime);
     g_drawn_old_runtime = NULL;
-  } else {
+  }
+
+  else {
     unsetenv("XDG_RUNTIME_DIR");
   }
 }
@@ -80,6 +89,7 @@ static inline int drawn_at(const CTUI_SCREEN *s, int row, int col, int n) {
       return 0;
     }
   }
+
   int after = col + n;
   return after >= s->cols || r[after].ch != CTUI_GFX_KITTY_PLACEHOLDER ||
          memcmp(&r[after].fg_r, &r[col].fg_r, 3) != 0;
@@ -91,6 +101,7 @@ static inline int drawn_cells(const CTUI_SCREEN *s, int row) {
   for (int c = 0; c < s->cols; c++) {
     n += s->cells[row * s->cols + c].ch == CTUI_GFX_KITTY_PLACEHOLDER;
   }
+
   return n;
 }
 

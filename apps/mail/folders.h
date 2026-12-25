@@ -31,15 +31,15 @@ typedef struct {
   long long messages, unseen; /* -1: not known yet */
 } CTUI_WM_MAIL_FOLDER;
 
-/* a LIST response into f: 1, or 0 if r isn't one */
-int ctui_wm_mail_folder_from(const CTUI_WM_IMAP_RESP *r,
-                             CTUI_WM_MAIL_FOLDER *f);
+/* a LIST response into `folder`: 1, or 0 if `resp` isn't one */
+int ctui_wm_mail_folder_from(const CTUI_WM_IMAP_RESP *resp,
+                             CTUI_WM_MAIL_FOLDER *folder);
 
-/* f[0..n) into the reader's order (above) */
-void ctui_wm_mail_folders_sort(CTUI_WM_MAIL_FOLDER *f, int n);
+/* folder[0..count) into the reader's order (above) */
+void ctui_wm_mail_folders_sort(CTUI_WM_MAIL_FOLDER *folder, int count);
 
 /* a mailbox name in IMAP's modified UTF-7 (RFC 3501 5.1.3: "Entw&APw-rfe")
  * as UTF-8 appended to out; a bad shift sequence is kept as it is */
-void ctui_wm_mail_mutf7(const char *s, CTUI_BUF *out);
+void ctui_wm_mail_mutf7(const char *text, CTUI_BUF *out);
 
 #endif

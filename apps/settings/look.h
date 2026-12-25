@@ -20,13 +20,13 @@ typedef enum {
 char **ctui_wm_look_themes(CTUI_WM_LOOK_KIND kind);
 void ctui_wm_look_free(char **names);
 
-/* s as a GVariant string ('it''s' -> 'it\'s') into out */
-void ctui_wm_look_quote(const char *s, char *out, size_t cap);
+/* `text` as a GVariant string ('it''s' -> 'it\'s') into out */
+void ctui_wm_look_quote(const char *text, char *out, size_t cap);
 /* `gsettings get`'s output ('Adwaita'\n, 24\n) as plain text into out */
-void ctui_wm_look_unquote(const char *s, char *out, size_t cap);
+void ctui_wm_look_unquote(const char *text, char *out, size_t cap);
 
 /* GTK's settings.ini keys for the gsettings ones this page writes
  * ("gtk-theme" -> "gtk-theme-name"), NULL for none */
-const char *ctui_wm_look_ini_key(const char *gsettings_key);
+const char *ctui_wm_look_ini_key(const char *key);
 
 #endif

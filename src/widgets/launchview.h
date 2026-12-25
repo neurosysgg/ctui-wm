@@ -81,19 +81,19 @@ typedef struct {
 } CTUI_WM_LAUNCHVIEW;
 
 CTUI_WM_LAUNCHVIEW ctui_wm_launchview_make(void);
-void ctui_wm_launchview_free(CTUI_WM_LAUNCHVIEW *lv);
+void ctui_wm_launchview_free(CTUI_WM_LAUNCHVIEW *view);
 
 /* recomputes the candidates for the input (after it or the history
  * changed); the first is selected unless the line has arguments. With
  * zsh running and arguments, asks zsh and keeps the list until the
  * answer is in (zsh_pending). */
-void ctui_wm_launchview_refresh(CTUI_WM_LAUNCHVIEW *lv);
+void ctui_wm_launchview_refresh(CTUI_WM_LAUNCHVIEW *view);
 
 /* takes the supervisor's {"launcher": {"history": [...]}}: ranks by it,
  * and offers its apps and the pinned ones even if they're NoDisplay; or
  * its {"launcher_icons": {"<Icon= name>": "<png>", ...}}. 1 if msg was
  * one of them */
-int ctui_wm_launchview_load(CTUI_WM_LAUNCHVIEW *lv, const CTUI_JSON *msg);
+int ctui_wm_launchview_load(CTUI_WM_LAUNCHVIEW *view, const CTUI_JSON *msg);
 
 void ctui_wm_launchview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 
@@ -101,15 +101,15 @@ void ctui_wm_launchview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
  * {"cmd":"launcher","action":"icons","names":[...]} (malloc'd; they count
  * as asked from now on); NULL if there are none. The render sends it when
  * icons are on. */
-char *ctui_wm_launchview_icon_request(CTUI_WM_LAUNCHVIEW *lv);
+char *ctui_wm_launchview_icon_request(CTUI_WM_LAUNCHVIEW *view);
 
 /* a key / a mouse action at widget-relative (row, col) (wheel: +1 up, -1
  * down, 0 for a click; motion: a hover), against the last render's
  * layout. Return CTUI_WM_LAUNCHVIEW_* bits; a command goes into out. */
-int ctui_wm_launchview_key(CTUI_WM_LAUNCHVIEW *lv,
-                           const CTUI_KEYPRESS_EVENT_DATA *kp, char *out,
+int ctui_wm_launchview_key(CTUI_WM_LAUNCHVIEW *view,
+                           const CTUI_KEYPRESS_EVENT_DATA *keypress, char *out,
                            size_t cap);
-int ctui_wm_launchview_mouse(CTUI_WM_LAUNCHVIEW *lv, int row, int col,
+int ctui_wm_launchview_mouse(CTUI_WM_LAUNCHVIEW *view, int row, int col,
                              int wheel, int motion, char *out, size_t cap);
 
 /* indexes apps and $PATH, registers the hub connection and input; run

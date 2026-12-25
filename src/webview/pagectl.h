@@ -23,11 +23,11 @@
  * panels (the look's face, a hue's tint), shadows raised, fieldsets as
  * group boxes. */
 
-/* v drawn into self (as ctui_wm_markup_view_draw()), its controls under
- * their text through u, on paper (0xRRGGBB: the page's, around a check
+/* `view` drawn into self (as ctui_wm_markup_view_draw()), its controls under
+ * their text through `under`, on paper (0xRRGGBB: the page's, around a check
  * box) */
-void ctui_wm_pagectl_draw(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
-                          CTUI_COMPOSITOR *comp, CTUI_DRAWN_UNDER *u,
+void ctui_wm_pagectl_draw(CTUI_WM_MARKUP_VIEW *view, CTUI_WIDGET *self,
+                          CTUI_COMPOSITOR *comp, CTUI_DRAWN_UNDER *under,
                           uint32_t paper);
 
 /* the look's control for a view's (CMARKUP_CTL_* bits), on paper */
@@ -40,7 +40,7 @@ CTUI_LOOK_CONTROL ctui_wm_pagectl_focus(uint32_t ink, uint32_t ground);
  * edges, a table's, a code block's field, an icon), on paper, a flat
  * line in ink (CTUI_LOOK_CTL_TINT | 0xRRGGBB; 0: the look's shadow), fill
  * inside (the same; 0: the paper) */
-CTUI_LOOK_CONTROL ctui_wm_pagectl_frame(const CMARKUP_FRAME *f, int line,
+CTUI_LOOK_CONTROL ctui_wm_pagectl_frame(const CMARKUP_FRAME *frame, int line,
                                         uint32_t paper, uint32_t ink,
                                         uint32_t fill);
 /* the picture files a program made ($XDG_RUNTIME_DIR/ctui-wm/pic-*.png,
@@ -75,17 +75,17 @@ typedef struct {
  * rows cells big (a markup view's picture), drawn the way a 90s browser
  * showed it (look/filter.h: the web colours, dithered) at the cells'
  * pixels into a PNG named by key (the picture's: its URL's hash) and the
- * size, which kitty loads (made again when gone; kept in pf); 0 when
+ * size, which kitty loads (made again when gone; kept in `pics`); 0 when
  * controls aren't drawn or the cell size isn't known, or while its file
  * is being made */
-unsigned ctui_wm_pagectl_picture(CTUI_WM_PAGECTL_PICS *pf,
+unsigned ctui_wm_pagectl_picture(CTUI_WM_PAGECTL_PICS *pics,
                                  const unsigned char *rgba, int w, int h,
                                  uint64_t key, int cols, int rows);
 /* the same for an animation: rgba its first frame (shown gap0 ms), more
  * the nmore after it (w x h each); when it's placed, each frame's file
  * too (pic-KEY-WxH-N.png) as kitty's frames of it, which kitty plays.
  * fit: CSS's object-fit (CMARKUP_CSS_FIT_*; FILL stretches) */
-unsigned ctui_wm_pagectl_animation(CTUI_WM_PAGECTL_PICS *pf,
+unsigned ctui_wm_pagectl_animation(CTUI_WM_PAGECTL_PICS *pics,
                                    const unsigned char *rgba, int w, int h,
                                    int gap0, const CTUI_WM_IMAGE_FRAME *more,
                                    int nmore, int fit, uint64_t key, int cols,
@@ -93,19 +93,19 @@ unsigned ctui_wm_pagectl_animation(CTUI_WM_PAGECTL_PICS *pf,
 /* the file the last ctui_wm_pagectl_animation() couldn't make, the
  * first time it couldn't (later calls skip it: 0 without trying), else
  * NULL: what a caller says once */
-const char *ctui_wm_pagectl_failed(const CTUI_WM_PAGECTL_PICS *pf);
+const char *ctui_wm_pagectl_failed(const CTUI_WM_PAGECTL_PICS *pics);
 /* a fetch result: 1 if it was one of pf's files made (noted, or failed:
  * said by the next draw asking for it; the caller draws again) */
-int ctui_wm_pagectl_take(CTUI_WM_PAGECTL_PICS *pf, CTUI_WM_FETCHED *r);
-/* the picture files pf made removed (at exit), the failed ones
+int ctui_wm_pagectl_take(CTUI_WM_PAGECTL_PICS *pics, CTUI_WM_FETCHED *fetched);
+/* the picture files `pics` made removed (at exit), the failed ones
  * forgotten, those being made dropped */
-void ctui_wm_pagectl_pictures_clear(CTUI_WM_PAGECTL_PICS *pf);
+void ctui_wm_pagectl_pictures_clear(CTUI_WM_PAGECTL_PICS *pics);
 
 /* the colours a page's backgrounds are painted in, on paper, by their
  * CMARKUP_CSS_PANEL_* (out: CMARKUP_CSS_PANELS of them, CTUI_LOOK_CTL_TINT
  * | 0xRRGGBB, 0 none): the paper, the look's face and halfway to it, a
  * hue's colour (v's) faint on the paper; all 0 without a look */
-void ctui_wm_pagectl_panels(const CTUI_WM_MARKUP_VIEW *v, uint32_t paper,
+void ctui_wm_pagectl_panels(const CTUI_WM_MARKUP_VIEW *view, uint32_t paper,
                             uint32_t *out);
 
 #endif

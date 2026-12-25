@@ -41,14 +41,14 @@ typedef struct {
 
 /* (re)reads the index from dirs (NULL-terminated applications dirs in
  * precedence order; NULL = the XDG ones above) */
-void ctui_wm_apps_scan(CTUI_WM_APPS *a, const char *const *dirs);
+void ctui_wm_apps_scan(CTUI_WM_APPS *apps, const char *const *dirs);
 /* the same, but only the files of these ids (with or without
  * ".desktop"), looked up directly at each dir's top: a few entries known
  * by id before the full scan (the dial's pinned apps for its first
  * frame), not every file read */
-void ctui_wm_apps_scan_ids(CTUI_WM_APPS *a, const char *const *dirs,
+void ctui_wm_apps_scan_ids(CTUI_WM_APPS *apps, const char *const *dirs,
                            const char *const *ids, int id_count);
-void ctui_wm_apps_free(CTUI_WM_APPS *a);
+void ctui_wm_apps_free(CTUI_WM_APPS *apps);
 
 /* parses one file's text into app (id and path are the caller's to set).
  * lang like "en_GB" ("" = unlocalized), desktops like "KDE" or
@@ -60,7 +60,7 @@ int ctui_wm_apps_parse(CTUI_WM_APP *app, const char *text, const char *lang,
 void ctui_wm_app_free(CTUI_WM_APP *app);
 
 /* by desktop id, with or without ".desktop"; NULL if absent */
-const CTUI_WM_APP *ctui_wm_apps_find(const CTUI_WM_APPS *a, const char *id);
+const CTUI_WM_APP *ctui_wm_apps_find(const CTUI_WM_APPS *apps, const char *id);
 
 /* the Exec line as argv (NULL-terminated, free with
  * ctui_wm_apps_argv_free()), quoting undone and field codes applied with
@@ -84,7 +84,7 @@ char **ctui_wm_apps_action_argv(const CTUI_WM_APP *app, int i);
 int ctui_wm_apps_owns(const CTUI_WM_APP *app, const char *win_app,
                       const char *cls);
 /* the first app that owns such a window, or NULL */
-const CTUI_WM_APP *ctui_wm_apps_owner(const CTUI_WM_APPS *a,
+const CTUI_WM_APP *ctui_wm_apps_owner(const CTUI_WM_APPS *apps,
                                       const char *win_app, const char *cls);
 
 #endif

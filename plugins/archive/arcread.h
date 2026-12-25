@@ -9,10 +9,11 @@
  * tests link this directly. Touches nothing of the host's. */
 
 int ctui_wm_archive_list(const char *archive, CTUI_WM_ARCHIVE_ENTRY **out,
-                         int *n, char *err, size_t err_cap);
-void ctui_wm_archive_list_free(CTUI_WM_ARCHIVE_ENTRY *e, int n);
+                         int *count, char *err, size_t err_cap);
+void ctui_wm_archive_list_free(CTUI_WM_ARCHIVE_ENTRY *entry, int count);
 int ctui_wm_archive_extract(const char *archive, const char *const *members,
-                            int n, const char *dest, char *err, size_t err_cap);
+                            int count, const char *dest, char *err,
+                            size_t err_cap);
 
 /* an entry's path as list() gives it: "./a//b/" -> "a/b"; NULL when
  * nothing is left or it climbs out (".." anywhere). Returns out. */

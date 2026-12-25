@@ -38,14 +38,15 @@ typedef struct {
 int ctui_wm_rwm_instance(int fd, char *instance, size_t cap);
 
 /* appends one (no dedup: the caller builds a fresh memory each time) */
-void ctui_wm_rwm_mem_add(CTUI_WM_RWM_MEMORY *m, const CTUI_WM_RWM_MEM *item);
-const CTUI_WM_RWM_MEM *ctui_wm_rwm_mem_find(const CTUI_WM_RWM_MEMORY *m,
+void ctui_wm_rwm_mem_add(CTUI_WM_RWM_MEMORY *memory,
+                         const CTUI_WM_RWM_MEM *item);
+const CTUI_WM_RWM_MEM *ctui_wm_rwm_mem_find(const CTUI_WM_RWM_MEMORY *memory,
                                             const char *id);
-void ctui_wm_rwm_mem_clear(CTUI_WM_RWM_MEMORY *m);
+void ctui_wm_rwm_mem_clear(CTUI_WM_RWM_MEMORY *memory);
 
 /* the file's JSON (malloc'd) and back: parsing keeps only entries of
  * instance (another river's, or a bad file, gives an empty memory) */
-char *ctui_wm_rwm_mem_json(const CTUI_WM_RWM_MEMORY *m);
+char *ctui_wm_rwm_mem_json(const CTUI_WM_RWM_MEMORY *memory);
 void ctui_wm_rwm_mem_parse(const char *text, const char *instance,
                            CTUI_WM_RWM_MEMORY *out);
 

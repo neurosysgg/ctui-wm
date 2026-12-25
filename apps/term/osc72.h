@@ -21,14 +21,17 @@ typedef struct {
   char body[CTUI_WM_TERM_OSC72_MAX + 1];
 } CTUI_WM_TERM_OSC72;
 
-/* the bytes that aren't OSC 72, in runs (n may be 0) */
-typedef void (*CTUI_WM_TERM_OSC72_OUT)(void *ctx, const uint8_t *p, size_t n);
-/* a code's body (after "72;", NUL-terminated at n) */
-typedef void (*CTUI_WM_TERM_OSC72_CODE)(void *ctx, const char *body, size_t n);
+/* the bytes that aren't OSC 72, in runs (`len` may be 0) */
+typedef void (*CTUI_WM_TERM_OSC72_OUT)(void *ctx, const uint8_t *bytes,
+                                       size_t len);
+/* a code's body (after "72;", NUL-terminated at `len`) */
+typedef void (*CTUI_WM_TERM_OSC72_CODE)(void *ctx, const char *body,
+                                        size_t len);
 
-/* p's n bytes through the filter: the rest into out, codes into code */
-void ctui_wm_term_osc72(CTUI_WM_TERM_OSC72 *s, const uint8_t *p, size_t n,
-                        CTUI_WM_TERM_OSC72_OUT out,
+/* p's `text_len` bytes through the filter: the rest into out, codes into
+ * code */
+void ctui_wm_term_osc72(CTUI_WM_TERM_OSC72 *osc72, const uint8_t *bytes,
+                        size_t text_len, CTUI_WM_TERM_OSC72_OUT out,
                         CTUI_WM_TERM_OSC72_CODE code, void *ctx);
 
 #endif

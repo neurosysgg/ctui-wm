@@ -105,51 +105,54 @@ typedef struct {
 
 /* c's SCREEN choices from now on: doc's "screens" (the rows made before
  * keep theirs) */
-void ctui_wm_settings_screens(CTUI_WM_SETTINGS_CHOICES *c,
+void ctui_wm_settings_screens(CTUI_WM_SETTINGS_CHOICES *choices,
                               const CTUI_JSON *doc);
 
 /* an entry's buffer per text row */
 #define CTUI_WM_SET_TEXT_CAP 256
 
-/* rows[0..n) made for settings (the choices' option lists, from c; a
- * slider's range); texts[i] is row i's entry buffer when it's a text row.
- * The rows point into c, s, texts and entries: keep them alive together. */
-void ctui_wm_settings_rows(CTUI_WM_SETTINGS_CHOICES *c,
-                           const CTUI_WM_SETTING *s, int n, CTUI_FORM_ROW *rows,
-                           CTUI_ENTRY *entries,
+/* rows[0..count) made for settings (the choices' option lists, from
+ * `choices`; a slider's range); texts[i] is row i's entry buffer when it's a
+ * text row. The rows point into `choices`, `setting`, texts and entries: keep
+ * them alive together. */
+void ctui_wm_settings_rows(CTUI_WM_SETTINGS_CHOICES *choices,
+                           const CTUI_WM_SETTING *setting, int count,
+                           CTUI_FORM_ROW *rows, CTUI_ENTRY *entries,
                            char (*texts)[CTUI_WM_SET_TEXT_CAP]);
 
 /* row shows s's value in doc (the parsed config) */
-void ctui_wm_settings_show(const CTUI_JSON *doc, const CTUI_WM_SETTING *s,
+void ctui_wm_settings_show(const CTUI_JSON *doc, const CTUI_WM_SETTING *setting,
                            CTUI_FORM_ROW *row);
 
-/* 0 if s is `inside` and the object holding it isn't in doc; else 1 */
-int ctui_wm_settings_there(const CTUI_JSON *doc, const CTUI_WM_SETTING *s);
+/* 0 if `setting` is `inside` and the object holding it isn't in doc; else 1 */
+int ctui_wm_settings_there(const CTUI_JSON *doc,
+                           const CTUI_WM_SETTING *setting);
 
 /* how many members the object at s's path has in doc (a SECTION's: what
  * turning it off takes with it); 0 if it isn't there */
-int ctui_wm_settings_members(const CTUI_JSON *doc, const CTUI_WM_SETTING *s);
+int ctui_wm_settings_members(const CTUI_JSON *doc,
+                             const CTUI_WM_SETTING *setting);
 
 /* a text row's own check (CTUI_WM_CHECK_RGB; the xkb ones are the app's):
  * 0, or -1 with the problem in out */
-int ctui_wm_settings_check(const CTUI_WM_SETTING *s, const char *text,
+int ctui_wm_settings_check(const CTUI_WM_SETTING *setting, const char *text,
                            char *out, size_t cap);
 
 /* row's value for the config: 1 with it in out (a string points into the
  * row's entry), or 0 = unset (the key goes) */
-int ctui_wm_settings_value(const CTUI_WM_SETTING *s, const CTUI_FORM_ROW *row,
-                           CTUI_JSON *out);
+int ctui_wm_settings_value(const CTUI_WM_SETTING *setting,
+                           const CTUI_FORM_ROW *row, CTUI_JSON *out);
 
 /* text with rows i where dirty[i] written into it, in order: a new
  * string, or NULL with err */
-char *ctui_wm_settings_write(const char *text, const CTUI_WM_SETTING *s,
+char *ctui_wm_settings_write(const char *text, const CTUI_WM_SETTING *setting,
                              const CTUI_FORM_ROW *rows,
-                             const unsigned char *dirty, int n, char *err,
-                             size_t err_cap);
+                             const unsigned char *dirty, int row_count,
+                             char *err, size_t err_cap);
 
 /* the dim text after row's control for the generic kinds ("5 min",
  * "never", "river's: 40/s"); "" for the rest */
-void ctui_wm_settings_hint(const CTUI_WM_SETTING *s, const CTUI_FORM_ROW *row,
-                           char *out, size_t cap);
+void ctui_wm_settings_hint(const CTUI_WM_SETTING *setting,
+                           const CTUI_FORM_ROW *row, char *out, size_t cap);
 
 #endif

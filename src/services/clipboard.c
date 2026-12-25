@@ -20,370 +20,437 @@
 #define CTUI_WM_CLIPBOARD_PATH "/klipper"
 #define CTUI_WM_CLIPBOARD_IFACE "org.kde.klipper.klipper"
 
-void ctui_wm_clipboard_init(CTUI_WM_CLIPBOARD *c) {
-  *c = (CTUI_WM_CLIPBOARD){.history = 50};
+void ctui_wm_clipboard_init(CTUI_WM_CLIPBOARD *clipboard) {
+  *clipboard = (CTUI_WM_CLIPBOARD){.history = 50};
 }
 
-void ctui_wm_clipboard_free(CTUI_WM_CLIPBOARD *c) {
-  for (int i = 0; i < c->count; i++) {
-    free(c->items[i].text);
+void ctui_wm_clipboard_free(CTUI_WM_CLIPBOARD *clipboard) {
+  for (int i = 0; i < clipboard->count; i++) {
+    free(clipboard->items[i].text);
   }
-  free(c->items);
-  free(c->path);
-  if (c->bus) {
-    sd_bus_release_name(c->bus, CTUI_WM_CLIPBOARD_NAME);
+
+  free(clipboard->items);
+  free(clipboard->path);
+
+  if (clipboard->bus) {
+    sd_bus_release_name(clipboard->bus, CTUI_WM_CLIPBOARD_NAME);
   }
-  sd_bus_slot_unref(c->slot);
-  ctui_wm_clipboard_init(c);
+
+  sd_bus_slot_unref(clipboard->slot);
+  ctui_wm_clipboard_init(clipboard);
 }
 
-static void changed(CTUI_WM_CLIPBOARD *c) {
-  c->dirty = 1;
-  if (c->bus) {
-    sd_bus_emit_signal(c->bus, CTUI_WM_CLIPBOARD_PATH, CTUI_WM_CLIPBOARD_IFACE,
-                       "clipboardHistoryUpdated", "");
+static void changed(CTUI_WM_CLIPBOARD *clipboard) {
+  clipboard->dirty = 1;
+  if (clipboard->bus) {
+    sd_bus_emit_signal(clipboard->bus, CTUI_WM_CLIPBOARD_PATH,
+                       CTUI_WM_CLIPBOARD_IFACE, "clipboardHistoryUpdated", "");
   }
-  if (c->changed) {
-    c->changed(c, c->userdata);
+
+  if (clipboard->changed) {
+    clipboard->changed(clipboard, clipboard->userdata);
   }
 }
 
-static int index_of(const CTUI_WM_CLIPBOARD *c, unsigned id) {
-  for (int i = 0; i < c->count; i++) {
-    if (c->items[i].id == id) {
+static int index_of(const CTUI_WM_CLIPBOARD *clipboard, unsigned id) {
+  for (int i = 0; i < clipboard->count; i++) {
+    if (clipboard->items[i].id == id) {
       return i;
     }
   }
+
   return -1;
 }
 
-CTUI_WM_CLIP *ctui_wm_clipboard_find(CTUI_WM_CLIPBOARD *c, unsigned id) {
-  int i = index_of(c, id);
-  return i < 0 ? NULL : &c->items[i];
+CTUI_WM_CLIP *ctui_wm_clipboard_find(CTUI_WM_CLIPBOARD *clipboard,
+                                     unsigned id) {
+  int i = index_of(clipboard, id);
+  return i < 0 ? NULL : &clipboard->items[i];
 }
 
 /* moves item i to the top */
-static void to_top(CTUI_WM_CLIPBOARD *c, int i) {
-  CTUI_WM_CLIP item = c->items[i];
-  memmove(&c->items[1], &c->items[0], (size_t)i * sizeof *c->items);
-  c->items[0] = item;
+static void to_top(CTUI_WM_CLIPBOARD *clipboard, int i) {
+  CTUI_WM_CLIP item = clipboard->items[i];
+  memmove(&clipboard->items[1], &clipboard->items[0],
+          (size_t)i * sizeof *clipboard->items);
+  clipboard->items[0] = item;
 }
 
-static void trim(CTUI_WM_CLIPBOARD *c) {
-  while (c->count > c->history) {
-    CTUI_WM_CLIP *last = &c->items[--c->count];
-    if (last->id == c->current) {
-      c->current = 0;
+static void trim(CTUI_WM_CLIPBOARD *clipboard) {
+  while (clipboard->count > clipboard->history) {
+    CTUI_WM_CLIP *last = &clipboard->items[--clipboard->count];
+    if (last->id == clipboard->current) {
+      clipboard->current = 0;
     }
+
     free(last->text);
   }
 }
 
 /* puts text on top as a new entry (no dedup, no notification) */
-static unsigned push(CTUI_WM_CLIPBOARD *c, const char *text, size_t len) {
-  c->items = realloc(c->items, (size_t)(c->count + 1) * sizeof *c->items);
-  memmove(&c->items[1], &c->items[0], (size_t)c->count * sizeof *c->items);
-  c->count++;
-  c->items[0] = (CTUI_WM_CLIP){
-      .id = ++c->next_id, .text = strndup(text, len), .len = len};
-  c->items[0].len = strlen(c->items[0].text);
-  return c->items[0].id;
+static unsigned push(CTUI_WM_CLIPBOARD *clipboard, const char *text,
+                     size_t len) {
+  clipboard->items = realloc(clipboard->items, (size_t)(clipboard->count + 1) *
+                                                   sizeof *clipboard->items);
+  memmove(&clipboard->items[1], &clipboard->items[0],
+          (size_t)clipboard->count * sizeof *clipboard->items);
+  clipboard->count++;
+  clipboard->items[0] = (CTUI_WM_CLIP){
+      .id = ++clipboard->next_id, .text = strndup(text, len), .len = len};
+  clipboard->items[0].len = strlen(clipboard->items[0].text);
+
+  return clipboard->items[0].id;
 }
 
-unsigned ctui_wm_clipboard_add(CTUI_WM_CLIPBOARD *c, const char *text,
+unsigned ctui_wm_clipboard_add(CTUI_WM_CLIPBOARD *clipboard, const char *text,
                                size_t len) {
-  size_t n = strnlen(text, len);
-  if (n == 0 || n > CTUI_WM_CLIPBOARD_MAX_TEXT || c->history < 1) {
-    if (n > CTUI_WM_CLIPBOARD_MAX_TEXT) {
+  size_t text_len = strnlen(text, len);
+  if (text_len == 0 || text_len > CTUI_WM_CLIPBOARD_MAX_TEXT ||
+      clipboard->history < 1) {
+    if (text_len > CTUI_WM_CLIPBOARD_MAX_TEXT) {
       ctui_logf(E_INF, "[CTUI_WM:CLIP] - %zu bytes copied: too big to keep\n",
-                n);
+                text_len);
     }
-    ctui_wm_clipboard_foreign(c);
+
+    ctui_wm_clipboard_foreign(clipboard);
     return 0;
   }
-  for (int i = 0; i < c->count; i++) {
-    CTUI_WM_CLIP *item = &c->items[i];
-    if (item->len == n && memcmp(item->text, text, n) == 0) {
-      if (i == 0 && c->current == item->id) {
+
+  for (int i = 0; i < clipboard->count; i++) {
+    CTUI_WM_CLIP *item = &clipboard->items[i];
+    if (item->len == text_len && memcmp(item->text, text, text_len) == 0) {
+      if (i == 0 && clipboard->current == item->id) {
         return item->id; /* copied again: nothing new */
       }
-      to_top(c, i);
-      c->current = c->items[0].id;
-      changed(c);
-      return c->current;
+
+      to_top(clipboard, i);
+      clipboard->current = clipboard->items[0].id;
+      changed(clipboard);
+
+      return clipboard->current;
     }
   }
-  c->current = push(c, text, n);
-  trim(c);
-  changed(c);
-  return c->current;
+
+  clipboard->current = push(clipboard, text, text_len);
+  trim(clipboard);
+  changed(clipboard);
+
+  return clipboard->current;
 }
 
-void ctui_wm_clipboard_foreign(CTUI_WM_CLIPBOARD *c) {
-  if (c->current) {
-    c->current = 0;
-    if (c->changed) {
-      c->changed(c, c->userdata);
+void ctui_wm_clipboard_foreign(CTUI_WM_CLIPBOARD *clipboard) {
+  if (clipboard->current) {
+    clipboard->current = 0;
+    if (clipboard->changed) {
+      clipboard->changed(clipboard, clipboard->userdata);
     }
   }
 }
 
-int ctui_wm_clipboard_select(CTUI_WM_CLIPBOARD *c, unsigned id) {
-  int i = index_of(c, id);
+int ctui_wm_clipboard_select(CTUI_WM_CLIPBOARD *clipboard, unsigned id) {
+  int i = index_of(clipboard, id);
   if (i < 0) {
     return -1;
   }
-  to_top(c, i);
-  c->current = id;
-  if (c->own) {
-    c->own(c, c->items[0].text, c->items[0].len, c->userdata);
+
+  to_top(clipboard, i);
+  clipboard->current = id;
+
+  if (clipboard->own) {
+    clipboard->own(clipboard, clipboard->items[0].text, clipboard->items[0].len,
+                   clipboard->userdata);
   }
-  changed(c);
+
+  changed(clipboard);
   return 0;
 }
 
-int ctui_wm_clipboard_remove(CTUI_WM_CLIPBOARD *c, unsigned id) {
-  int i = index_of(c, id);
+int ctui_wm_clipboard_remove(CTUI_WM_CLIPBOARD *clipboard, unsigned id) {
+  int i = index_of(clipboard, id);
   if (i < 0) {
     return -1;
   }
-  free(c->items[i].text);
-  memmove(&c->items[i], &c->items[i + 1],
-          (size_t)(c->count - i - 1) * sizeof *c->items);
-  c->count--;
-  if (c->current == id) {
-    c->current = 0;
+
+  free(clipboard->items[i].text);
+  memmove(&clipboard->items[i], &clipboard->items[i + 1],
+          (size_t)(clipboard->count - i - 1) * sizeof *clipboard->items);
+  clipboard->count--;
+
+  if (clipboard->current == id) {
+    clipboard->current = 0;
   }
-  changed(c);
+
+  changed(clipboard);
   return 0;
 }
 
-void ctui_wm_clipboard_clear(CTUI_WM_CLIPBOARD *c) {
-  for (int i = 0; i < c->count; i++) {
-    free(c->items[i].text);
+void ctui_wm_clipboard_clear(CTUI_WM_CLIPBOARD *clipboard) {
+  for (int i = 0; i < clipboard->count; i++) {
+    free(clipboard->items[i].text);
   }
-  c->count = 0;
-  c->current = 0;
-  changed(c);
+
+  clipboard->count = 0;
+  clipboard->current = 0;
+  changed(clipboard);
 }
 
-void ctui_wm_clipboard_set_history(CTUI_WM_CLIPBOARD *c, int history) {
-  c->history = history > 0 ? history : 1;
-  if (c->count > c->history) {
-    trim(c);
-    changed(c);
+void ctui_wm_clipboard_set_history(CTUI_WM_CLIPBOARD *clipboard, int history) {
+  clipboard->history = history > 0 ? history : 1;
+  if (clipboard->count > clipboard->history) {
+    trim(clipboard);
+    changed(clipboard);
   }
 }
 
-/* the first max bytes of s, not ending inside a UTF-8 sequence */
-static size_t utf8_cut(const char *s, size_t len, size_t max) {
+/* the first max bytes of `text`, not ending inside a UTF-8 sequence */
+static size_t utf8_cut(const char *text, size_t len, size_t max) {
   if (len <= max) {
     return len;
   }
-  size_t n = max;
-  while (n > 0 && ((unsigned char)s[n] & 0xc0) == 0x80) {
-    n--;
+
+  size_t size = max;
+  while (size > 0 && ((unsigned char)text[size] & 0xc0) == 0x80) {
+    size--;
   }
-  return n;
+
+  return size;
 }
 
-void ctui_wm_clipboard_json(const CTUI_WM_CLIPBOARD *c, CTUI_BUF *out) {
+void ctui_wm_clipboard_json(const CTUI_WM_CLIPBOARD *clipboard, CTUI_BUF *out) {
   ctui_buf_printf(out, "{\"clipboard\":{\"current\":%u,\"items\":[",
-                  c->current);
-  for (int i = 0; i < c->count; i++) {
-    const CTUI_WM_CLIP *item = &c->items[i];
+                  clipboard->current);
+  for (int i = 0; i < clipboard->count; i++) {
+    const CTUI_WM_CLIP *item = &clipboard->items[i];
     int lines = 1;
+
     for (size_t k = 0; k < item->len; k++) {
       /* a trailing newline doesn't start another line */
       lines += item->text[k] == '\n' && k + 1 < item->len;
     }
-    size_t n = utf8_cut(item->text, item->len, CTUI_WM_CLIPBOARD_PREVIEW);
-    char *preview = strndup(item->text, n);
+
+    size_t size = utf8_cut(item->text, item->len, CTUI_WM_CLIPBOARD_PREVIEW);
+    char *preview = strndup(item->text, size);
+
     ctui_buf_printf(out, "%s{\"id\":%u,\"lines\":%d,\"size\":%zu,\"text\":",
                     i ? "," : "", item->id, lines, item->len);
     ctui_json_quote(out, preview);
     ctui_buf_add(out, "}", 1);
     free(preview);
   }
+
   ctui_buf_add(out, "]}}", 3);
 }
 
 /* --- the save file --- */
 
-int ctui_wm_clipboard_save(CTUI_WM_CLIPBOARD *c) {
-  c->dirty = 0;
-  if (!c->path) {
+int ctui_wm_clipboard_save(CTUI_WM_CLIPBOARD *clipboard) {
+  clipboard->dirty = 0;
+  if (!clipboard->path) {
     return 0;
   }
-  CTUI_BUF b = {0};
-  ctui_buf_add(&b, "{\"items\":[", 10);
-  for (int i = 0; i < c->count; i++) {
-    ctui_buf_add(&b, i ? ",\n" : "\n", i ? 2 : 1);
-    ctui_json_quote(&b, c->items[i].text);
-  }
-  ctui_buf_add(&b, "\n]}\n", 4);
 
-  size_t plen = strlen(c->path);
+  CTUI_BUF buf = {0};
+  ctui_buf_add(&buf, "{\"items\":[", 10);
+
+  for (int i = 0; i < clipboard->count; i++) {
+    ctui_buf_add(&buf, i ? ",\n" : "\n", i ? 2 : 1);
+    ctui_json_quote(&buf, clipboard->items[i].text);
+  }
+
+  ctui_buf_add(&buf, "\n]}\n", 4);
+
+  size_t plen = strlen(clipboard->path);
   char tmp[plen + 5];
-  snprintf(tmp, sizeof tmp, "%s.tmp", c->path);
+  snprintf(tmp, sizeof tmp, "%s.tmp", clipboard->path);
   int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
   int ok = fd >= 0;
-  for (size_t off = 0; ok && off < b.len;) {
-    ssize_t n = write(fd, b.s + off, b.len - off);
-    if (n < 0 && errno == EINTR) {
+
+  for (size_t off = 0; ok && off < buf.len;) {
+    ssize_t sent = write(fd, buf.s + off, buf.len - off);
+    if (sent < 0 && errno == EINTR) {
       continue;
     }
-    ok = n > 0;
-    off += n > 0 ? (size_t)n : 0;
+
+    ok = sent > 0;
+    off += sent > 0 ? (size_t)sent : 0;
   }
+
   if (fd >= 0 && close(fd) != 0) {
     ok = 0;
   }
-  if (ok && rename(tmp, c->path) != 0) {
+
+  if (ok && rename(tmp, clipboard->path) != 0) {
     ok = 0;
   }
-  free(b.s);
+
+  free(buf.s);
   if (!ok) {
-    ctui_logf(E_WRN, "[CTUI_WM:CLIP] - can't save %s: %s\n", c->path,
+    ctui_logf(E_WRN, "[CTUI_WM:CLIP] - can't save %s: %s\n", clipboard->path,
               strerror(errno));
     unlink(tmp);
     return -1;
   }
+
   return 0;
 }
 
-int ctui_wm_clipboard_load(CTUI_WM_CLIPBOARD *c) {
-  if (!c->path) {
+int ctui_wm_clipboard_load(CTUI_WM_CLIPBOARD *clipboard) {
+  if (!clipboard->path) {
     return 0;
   }
-  char *text = ctui_wm_file_read(c->path, NULL);
+
+  char *text = ctui_wm_file_read(clipboard->path, NULL);
   if (!text) {
     return errno == ENOENT ? 0 : -1;
   }
+
   char err[256];
   CTUI_JSON *doc = text[0] ? ctui_json_parse(text, err, sizeof err) : NULL;
   free(text);
   const CTUI_JSON *items = ctui_json_get(doc, "items");
+
   if (!items || items->type != CTUI_JSON_ARRAY) {
     ctui_logf(E_WRN, "[CTUI_WM:CLIP] - %s: not a saved history, ignored\n",
-              c->path);
+              clipboard->path);
     ctui_json_free(doc);
     return -1;
   }
-  for (int i = 0; i < c->count; i++) {
-    free(c->items[i].text);
+
+  for (int i = 0; i < clipboard->count; i++) {
+    free(clipboard->items[i].text);
   }
-  c->count = 0;
-  c->current = 0;
+
+  clipboard->count = 0;
+  clipboard->current = 0;
+
   /* oldest first, so the newest ends up on top */
   for (int i = items->count - 1; i >= 0; i--) {
     const char *str = ctui_json_str(&items->items[i], "");
     if (*str) {
-      push(c, str, strlen(str));
+      push(clipboard, str, strlen(str));
     }
   }
-  trim(c);
+
+  trim(clipboard);
   ctui_json_free(doc);
-  c->dirty = 0;
+  clipboard->dirty = 0;
+
   return 0;
 }
 
 /* --- klipper's DBus interface --- */
 
-static int method_get_contents(sd_bus_message *m, void *userdata,
+static int method_get_contents(sd_bus_message *msg, void *userdata,
                                sd_bus_error *err) {
   (void)err;
-  CTUI_WM_CLIPBOARD *c = userdata;
-  CTUI_WM_CLIP *cur = ctui_wm_clipboard_find(c, c->current);
-  return sd_bus_reply_method_return(m, "s", cur ? cur->text : "");
+  CTUI_WM_CLIPBOARD *clipboard = userdata;
+  CTUI_WM_CLIP *cur = ctui_wm_clipboard_find(clipboard, clipboard->current);
+
+  return sd_bus_reply_method_return(msg, "s", cur ? cur->text : "");
 }
 
-static int method_set_contents(sd_bus_message *m, void *userdata,
+static int method_set_contents(sd_bus_message *msg, void *userdata,
                                sd_bus_error *err) {
   (void)err;
-  CTUI_WM_CLIPBOARD *c = userdata;
+  CTUI_WM_CLIPBOARD *clipboard = userdata;
   const char *text;
-  int r = sd_bus_message_read(m, "s", &text);
-  if (r < 0) {
-    return r;
+  int rc = sd_bus_message_read(msg, "s", &text);
+
+  if (rc < 0) {
+    return rc;
   }
-  unsigned id = ctui_wm_clipboard_add(c, text, strlen(text));
+
+  unsigned id = ctui_wm_clipboard_add(clipboard, text, strlen(text));
   if (id) {
-    ctui_wm_clipboard_select(c, id);
+    ctui_wm_clipboard_select(clipboard, id);
   }
-  return sd_bus_reply_method_return(m, "");
+
+  return sd_bus_reply_method_return(msg, "");
 }
 
-static int method_history_menu(sd_bus_message *m, void *userdata,
+static int method_history_menu(sd_bus_message *msg, void *userdata,
                                sd_bus_error *err) {
   (void)err;
-  CTUI_WM_CLIPBOARD *c = userdata;
+  CTUI_WM_CLIPBOARD *clipboard = userdata;
   sd_bus_message *reply;
-  int r = sd_bus_message_new_method_return(m, &reply);
-  if (r >= 0) {
-    r = sd_bus_message_open_container(reply, 'a', "s");
+  int rc = sd_bus_message_new_method_return(msg, &reply);
+
+  if (rc >= 0) {
+    rc = sd_bus_message_open_container(reply, 'a', "s");
   }
-  for (int i = 0; r >= 0 && i < c->count; i++) {
-    r = sd_bus_message_append(reply, "s", c->items[i].text);
+
+  for (int i = 0; rc >= 0 && i < clipboard->count; i++) {
+    rc = sd_bus_message_append(reply, "s", clipboard->items[i].text);
   }
-  if (r >= 0) {
-    r = sd_bus_message_close_container(reply);
+
+  if (rc >= 0) {
+    rc = sd_bus_message_close_container(reply);
   }
-  if (r >= 0) {
-    r = sd_bus_send(NULL, reply, NULL);
+
+  if (rc >= 0) {
+    rc = sd_bus_send(NULL, reply, NULL);
   }
+
   sd_bus_message_unref(reply);
-  return r;
+  return rc;
 }
 
-static int method_history_item(sd_bus_message *m, void *userdata,
+static int method_history_item(sd_bus_message *msg, void *userdata,
                                sd_bus_error *err) {
   (void)err;
-  CTUI_WM_CLIPBOARD *c = userdata;
+  CTUI_WM_CLIPBOARD *clipboard = userdata;
   int i;
-  int r = sd_bus_message_read(m, "i", &i);
-  if (r < 0) {
-    return r;
+  int rc = sd_bus_message_read(msg, "i", &i);
+
+  if (rc < 0) {
+    return rc;
   }
+
   return sd_bus_reply_method_return(
-      m, "s", i >= 0 && i < c->count ? c->items[i].text : "");
+      msg, "s", i >= 0 && i < clipboard->count ? clipboard->items[i].text : "");
 }
 
-static int method_clear_history(sd_bus_message *m, void *userdata,
+static int method_clear_history(sd_bus_message *msg, void *userdata,
                                 sd_bus_error *err) {
   (void)err;
   ctui_wm_clipboard_clear(userdata);
-  return sd_bus_reply_method_return(m, "");
+  return sd_bus_reply_method_return(msg, "");
 }
 
 /* klipper empties the clipboard and drops its top entry */
-static int method_clear_contents(sd_bus_message *m, void *userdata,
+static int method_clear_contents(sd_bus_message *msg, void *userdata,
                                  sd_bus_error *err) {
   (void)err;
-  CTUI_WM_CLIPBOARD *c = userdata;
-  if (c->count > 0) {
-    ctui_wm_clipboard_remove(c, c->items[0].id);
+  CTUI_WM_CLIPBOARD *clipboard = userdata;
+
+  if (clipboard->count > 0) {
+    ctui_wm_clipboard_remove(clipboard, clipboard->items[0].id);
   }
-  if (c->own) {
-    c->own(c, NULL, 0, c->userdata);
+
+  if (clipboard->own) {
+    clipboard->own(clipboard, NULL, 0, clipboard->userdata);
   }
-  return sd_bus_reply_method_return(m, "");
+
+  return sd_bus_reply_method_return(msg, "");
 }
 
-static int method_popup(sd_bus_message *m, void *userdata, sd_bus_error *err) {
+static int method_popup(sd_bus_message *msg, void *userdata,
+                        sd_bus_error *err) {
   (void)err;
-  CTUI_WM_CLIPBOARD *c = userdata;
-  if (c->popup) {
-    c->popup(c, c->userdata);
+  CTUI_WM_CLIPBOARD *clipboard = userdata;
+
+  if (clipboard->popup) {
+    clipboard->popup(clipboard, clipboard->userdata);
   }
-  return sd_bus_reply_method_return(m, "");
+
+  return sd_bus_reply_method_return(msg, "");
 }
 
-static int method_nothing(sd_bus_message *m, void *userdata,
+static int method_nothing(sd_bus_message *msg, void *userdata,
                           sd_bus_error *err) {
   (void)userdata;
   (void)err;
-  return sd_bus_reply_method_return(m, "");
+  return sd_bus_reply_method_return(msg, "");
 }
 
 static const sd_bus_vtable CLIPBOARD_VTABLE[] = {
@@ -409,40 +476,48 @@ static const sd_bus_vtable CLIPBOARD_VTABLE[] = {
                   SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_SIGNAL("clipboardHistoryUpdated", "", 0), SD_BUS_VTABLE_END};
 
-static int name_acquired(sd_bus_message *m, void *userdata, sd_bus_error *err) {
+static int name_acquired(sd_bus_message *msg, void *userdata,
+                         sd_bus_error *err) {
   (void)userdata;
   (void)err;
-  const sd_bus_error *e = sd_bus_message_get_error(m);
-  if (e) {
+  const sd_bus_error *bus_err = sd_bus_message_get_error(msg);
+
+  if (bus_err) {
     ctui_logf(E_WRN, "[CTUI_WM:CLIP] - can't own %s: %s\n",
-              CTUI_WM_CLIPBOARD_NAME, e->message);
+              CTUI_WM_CLIPBOARD_NAME, bus_err->message);
     return 0;
   }
+
   unsigned result = 0;
-  sd_bus_message_read(m, "u", &result);
+  sd_bus_message_read(msg, "u", &result);
   ctui_logf(
       E_INF, "[CTUI_WM:CLIP] - %s: %s @ tick %d\n", CTUI_WM_CLIPBOARD_NAME,
       result == 1 ? "owned" : "queued (klipper has it)", ctui_tick_advance());
+
   return 0;
 }
 
-int ctui_wm_clipboard_bus(CTUI_WM_CLIPBOARD *c, sd_bus *bus) {
-  int r =
-      sd_bus_add_object_vtable(bus, &c->slot, CTUI_WM_CLIPBOARD_PATH,
-                               CTUI_WM_CLIPBOARD_IFACE, CLIPBOARD_VTABLE, c);
-  if (r < 0) {
+int ctui_wm_clipboard_bus(CTUI_WM_CLIPBOARD *clipboard, sd_bus *bus) {
+  int rc = sd_bus_add_object_vtable(
+      bus, &clipboard->slot, CTUI_WM_CLIPBOARD_PATH, CTUI_WM_CLIPBOARD_IFACE,
+      CLIPBOARD_VTABLE, clipboard);
+  if (rc < 0) {
     ctui_logf(E_ERR, "[CTUI_WM:CLIP] - can't export %s: %s\n",
-              CTUI_WM_CLIPBOARD_PATH, strerror(-r));
+              CTUI_WM_CLIPBOARD_PATH, strerror(-rc));
     return -1;
   }
-  c->bus = bus;
-  r = sd_bus_request_name_async(
-      bus, NULL, CTUI_WM_CLIPBOARD_NAME,
-      SD_BUS_NAME_QUEUE | SD_BUS_NAME_ALLOW_REPLACEMENT, name_acquired, c);
-  if (r < 0) {
+
+  clipboard->bus = bus;
+  rc = sd_bus_request_name_async(bus, NULL, CTUI_WM_CLIPBOARD_NAME,
+                                 SD_BUS_NAME_QUEUE |
+                                     SD_BUS_NAME_ALLOW_REPLACEMENT,
+                                 name_acquired, clipboard);
+
+  if (rc < 0) {
     ctui_logf(E_ERR, "[CTUI_WM:CLIP] - can't request %s: %s\n",
-              CTUI_WM_CLIPBOARD_NAME, strerror(-r));
+              CTUI_WM_CLIPBOARD_NAME, strerror(-rc));
     return -1;
   }
+
   return 0;
 }

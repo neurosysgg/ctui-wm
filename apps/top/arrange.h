@@ -54,18 +54,18 @@ void ctui_wm_top_layout(int rows, int cols, unsigned shown, int ndisks,
 
 /* the seam whose edge cells (the box's border either side of it) hold
  * row, col in a layout b: its CTUI_WM_TOP_SEAM_*, or -1 */
-int ctui_wm_top_seam_at(const CTUI_WM_TOP_RECT b[CTUI_WM_TOP_BOXES], int row,
-                        int col);
+int ctui_wm_top_seam_at(const CTUI_WM_TOP_RECT boxes[CTUI_WM_TOP_BOXES],
+                        int row, int col);
 
 /* the seam's line (the first row or column past it) in b: -1 if it's not
  * there */
-int ctui_wm_top_seam_line(const CTUI_WM_TOP_RECT b[CTUI_WM_TOP_BOXES],
+int ctui_wm_top_seam_line(const CTUI_WM_TOP_RECT boxes[CTUI_WM_TOP_BOXES],
                           int seam);
 
 /* seam moved so its line is at line (in the rows x cols b was laid out
  * over): sizes->at[seam] set to it (the layout clamps it) */
 void ctui_wm_top_seam_drag(CTUI_WM_TOP_SIZES *sizes,
-                           const CTUI_WM_TOP_RECT b[CTUI_WM_TOP_BOXES],
+                           const CTUI_WM_TOP_RECT boxes[CTUI_WM_TOP_BOXES],
                            int rows, int cols, int seam, int line);
 
 #endif

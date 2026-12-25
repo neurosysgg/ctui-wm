@@ -30,30 +30,38 @@ static int host_fake_main(int argc, char **argv) {
       path = argv[i] + 9;
     }
   }
+
   prctl(PR_SET_PDEATHSIG, SIGTERM);
   struct sockaddr_un sa = {.sun_family = AF_UNIX};
+
   if (!path || strlen(path) >= sizeof sa.sun_path) {
     return 2;
   }
+
   memcpy(sa.sun_path, path, strlen(path) + 1);
   int ls = socket(AF_UNIX, SOCK_SEQPACKET, 0);
+
   unlink(path);
   if (ls < 0 || bind(ls, (struct sockaddr *)&sa, sizeof sa) != 0 ||
       listen(ls, 8) != 0) {
     return 1;
   }
+
   for (;;) {
     int c = accept(ls, NULL, NULL);
     if (c < 0) {
       continue;
     }
+
     char buf[CTUI_WM_HOSTMSG_MAX + 1];
     int fd;
     long n;
+
     while ((n = ctui_wm_hostmsg_recv(c, buf, sizeof buf - 1, &fd)) > 0) {
       for (long i = 0; i < n; i++) {
         buf[i] = buf[i] == '\n' ? '|' : buf[i];
       }
+
       FILE *f = fopen("requests", "a");
       if (f) {
         fprintf(f, "%.*s fd=%d\n", (int)n, buf, fd >= 0);
@@ -61,6 +69,7 @@ static int host_fake_main(int argc, char **argv) {
       }
       /* fd, if any, stays open: the zone's link */
     }
+
     close(c);
   }
 }

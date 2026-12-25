@@ -53,10 +53,12 @@ typedef struct {
 } CTUI_WM_CHOOSER_REQ;
 
 struct CTUI_WM_CHOOSER {
-  /* show a chooser for q: 0, or -1 (then it's ended) */
-  int (*start)(CTUI_WM_CHOOSER *ch, CTUI_WM_CHOOSER_REQ *q, void *userdata);
-  /* the portal closed q (Request.Close): take its chooser down */
-  void (*close)(CTUI_WM_CHOOSER *ch, CTUI_WM_CHOOSER_REQ *q, void *userdata);
+  /* show a chooser for `req`: 0, or -1 (then it's ended) */
+  int (*start)(CTUI_WM_CHOOSER *chooser, CTUI_WM_CHOOSER_REQ *req,
+               void *userdata);
+  /* the portal closed `req` (Request.Close): take its chooser down */
+  void (*close)(CTUI_WM_CHOOSER *chooser, CTUI_WM_CHOOSER_REQ *req,
+                void *userdata);
   void *userdata;
   /* internal */
   sd_bus *bus;
@@ -77,7 +79,7 @@ CTUI_WM_CHOOSER_REQ *ctui_wm_chooser_find(CTUI_WM_CHOOSER *ch, unsigned id);
 /* request id picked paths (absolute): for SaveFiles one folder, the
  * files' names go into it. Replies and forgets the request. */
 void ctui_wm_chooser_answer(CTUI_WM_CHOOSER *ch, unsigned id,
-                            const char *const *paths, int n);
+                            const char *const *paths, int total);
 
 /* request id ended without paths (a CTUI_WM_CHOOSER_* response) */
 void ctui_wm_chooser_cancel(CTUI_WM_CHOOSER *ch, unsigned id, int response);

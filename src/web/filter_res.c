@@ -119,16 +119,20 @@ int ctui_wm_filter_resource(const char *name, const char **body, size_t *len,
   if (!name) {
     return -1;
   }
-  size_t n = strcspn(name, ":"); /* its priority after a colon */
+
+  size_t text_len = strcspn(name, ":"); /* its priority after a colon */
   for (size_t i = 0; i < sizeof RES / sizeof *RES; i++) {
-    for (const char *a = RES[i].names; *a; a += strlen(a) + 1) {
-      if (strlen(a) == n && !strncmp(a, name, n)) {
+    for (const char *alias_at = RES[i].names; *alias_at;
+         alias_at += strlen(alias_at) + 1) {
+      if (strlen(alias_at) == text_len && !strncmp(alias_at, name, text_len)) {
         *body = RES[i].body;
         *len = RES[i].len;
         *type = RES[i].type;
+
         return 0;
       }
     }
   }
+
   return -1;
 }

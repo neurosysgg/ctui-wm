@@ -35,72 +35,85 @@ enum { ROW_TAGS, ROW_RATING, ROW_COMMENT, ROW_SAVE, ROW_CANCEL };
 
 /* the tags in use: the index's (every one), then the folder's files' */
 static void known_load(FILES_UI *ui) {
-  FILES_UI_TAGS *tg = &ui->tg;
-  char err[256], list[CTUI_WM_FILES_TAGS_MAX * 2];
-  tg->known[0] = '\0';
-  CTUI_WM_FILES_INDEX *ix = ctui_wm_files_index_open(NULL, err, sizeof err);
-  CTUI_WM_FILES_IX_SPARSE sp;
-  if (ix && ctui_wm_files_index_sparse(ix, "col.xtags", &sp) == 0) {
-    for (int i = 0; i < sp.n && sp.str; i++) {
-      snprintf(list, sizeof list, "%s,%s", tg->known, sp.str[i]);
-      ctui_wm_files_tags_tidy(list, tg->known, sizeof tg->known);
+  FILES_UI_TAGS *tags = &ui->tg;
+  char err[256];
+  char list[CTUI_WM_FILES_TAGS_MAX * 2];
+  tags->known[0] = '\0';
+  CTUI_WM_FILES_INDEX *index = ctui_wm_files_index_open(NULL, err, sizeof err);
+  CTUI_WM_FILES_IX_SPARSE sparse;
+
+  if (index && ctui_wm_files_index_sparse(index, "col.xtags", &sparse) == 0) {
+    for (int i = 0; i < sparse.n && sparse.str; i++) {
+      snprintf(list, sizeof list, "%s,%s", tags->known, sparse.str[i]);
+      ctui_wm_files_tags_tidy(list, tags->known, sizeof tags->known);
     }
   }
-  ctui_wm_files_index_close(ix);
+
+  ctui_wm_files_index_close(index);
   for (int i = 0; i < ui->dir.shown_count && i < 4096; i++) {
-    CTUI_WM_FILE *f = ctui_wm_files_at(&ui->dir, i);
+    CTUI_WM_FILE *file = ctui_wm_files_at(&ui->dir, i);
     char path[PATH_MAX];
     CTUI_WM_FILES_XATTRS x;
-    if (ctui_wm_files_join(&ui->dir, f->name, path, sizeof path) == 0 &&
+
+    if (ctui_wm_files_join(&ui->dir, file->name, path, sizeof path) == 0 &&
         ctui_wm_files_xattrs_read(path, &x) && x.tags[0]) {
-      snprintf(list, sizeof list, "%s,%s", tg->known, x.tags);
-      ctui_wm_files_tags_tidy(list, tg->known, sizeof tg->known);
+      snprintf(list, sizeof list, "%s,%s", tags->known, x.tags);
+      ctui_wm_files_tags_tidy(list, tags->known, sizeof tags->known);
     }
   }
 }
 
-static CTUI_FORM_ROW entry_row(const char *label, CTUI_ENTRY *e, char *buf,
+static CTUI_FORM_ROW entry_row(const char *label, CTUI_ENTRY *entry, char *buf,
                                size_t cap, const char *hint) {
-  *e = (CTUI_ENTRY){
+  *entry = (CTUI_ENTRY){
       .buf = buf, .cap = cap, .cursor = strlen(buf), .placeholder = hint};
-  return (CTUI_FORM_ROW){.kind = CTUI_FORM_ENTRY, .label = label, .entry = e};
+  return (CTUI_FORM_ROW){
+      .kind = CTUI_FORM_ENTRY, .label = label, .entry = entry};
 }
 
 void ctui_wm_files_ui_tags_open(FILES_UI *ui) {
-  FILES_UI_TAGS *tg = &ui->tg;
+  FILES_UI_TAGS *tags = &ui->tg;
   if (in_archive(ui) || ctui_wm_files_ui_in_trash(ui)) {
     ctui_wm_files_ui_status(ui, "no tags in %s",
                             in_archive(ui) ? "an archive" : "the trash");
     return;
   }
-  int n;
-  char **paths = ctui_wm_files_ui_targets(ui, &n);
-  if (!n) {
-    ctui_wm_files_ui_paths_free(paths, n);
+
+  int total;
+  char **paths = ctui_wm_files_ui_targets(ui, &total);
+
+  if (!total) {
+    ctui_wm_files_ui_paths_free(paths, total);
     ctui_wm_files_ui_status(ui, "nothing to tag");
     return;
   }
+
   ctui_wm_files_ui_tags_close(ui);
-  tg->paths = paths;
-  tg->npaths = n;
-  ctui_wm_files_xattrs_shared(paths, n, &tg->before, &tg->mixed);
-  memcpy(tg->tags, tg->before.tags, sizeof tg->tags);
-  memcpy(tg->comment, tg->before.comment, sizeof tg->comment);
+  tags->paths = paths;
+  tags->npaths = total;
+  ctui_wm_files_xattrs_shared(paths, total, &tags->before, &tags->mixed);
+  memcpy(tags->tags, tags->before.tags, sizeof tags->tags);
+  memcpy(tags->comment, tags->before.comment, sizeof tags->comment);
   known_load(ui);
   const char *slash = strrchr(paths[0], '/');
-  if (n == 1) {
-    snprintf(tg->title, sizeof tg->title, "Tags: %s",
+
+  if (total == 1) {
+    snprintf(tags->title, sizeof tags->title, "Tags: %s",
              slash ? slash + 1 : paths[0]);
-  } else {
-    snprintf(tg->title, sizeof tg->title, "Tags: %d files", n);
   }
-  int mixed_r = tg->mixed & CTUI_WM_FILES_MIXED_RATING;
-  int stars = ctui_wm_files_stars(tg->before.rating);
-  tg->rows[ROW_TAGS] =
-      entry_row("Tags", &tg->tags_e, tg->tags, sizeof tg->tags,
-                n > 1 ? "what all of them have (their others stay)"
-                      : "a, b, c (tab completes one in use)");
-  tg->rows[ROW_RATING] =
+
+  else {
+    snprintf(tags->title, sizeof tags->title, "Tags: %d files", total);
+  }
+
+  int mixed_r = tags->mixed & CTUI_WM_FILES_MIXED_RATING;
+  int stars = ctui_wm_files_stars(tags->before.rating);
+
+  tags->rows[ROW_TAGS] =
+      entry_row("Tags", &tags->tags_e, tags->tags, sizeof tags->tags,
+                total > 1 ? "what all of them have (their others stay)"
+                          : "a, b, c (tab completes one in use)");
+  tags->rows[ROW_RATING] =
       (CTUI_FORM_ROW){.kind = CTUI_FORM_CHOICE,
                       .label = "Rating",
                       .value = mixed_r     ? 0
@@ -108,30 +121,30 @@ void ctui_wm_files_ui_tags_open(FILES_UI *ui) {
                                            : stars,
                       .options = mixed_r ? STARS_MIXED : STARS,
                       .option_count = mixed_r ? 7 : 6};
-  tg->rows[ROW_COMMENT] = entry_row(
-      "Comment", &tg->comment_e, tg->comment, sizeof tg->comment,
-      tg->mixed & CTUI_WM_FILES_MIXED_COMMENT ? "(mixed: kept unless typed)"
-                                              : "a line");
-  tg->rows[ROW_SAVE] =
+  tags->rows[ROW_COMMENT] = entry_row(
+      "Comment", &tags->comment_e, tags->comment, sizeof tags->comment,
+      tags->mixed & CTUI_WM_FILES_MIXED_COMMENT ? "(mixed: kept unless typed)"
+                                                : "a line");
+  tags->rows[ROW_SAVE] =
       (CTUI_FORM_ROW){.kind = CTUI_FORM_BUTTON, .label = "Save"};
-  tg->rows[ROW_CANCEL] =
+  tags->rows[ROW_CANCEL] =
       (CTUI_FORM_ROW){.kind = CTUI_FORM_BUTTON, .label = "Cancel"};
-  tg->form = (CTUI_FORM){.rows = tg->rows,
-                         .count = 5,
-                         .drag = -1,
-                         .label_width = 10,
-                         .style = &ui->sh.style};
-  ctui_form_focus(&tg->form, ROW_TAGS);
-  tg->open = 1;
+  tags->form = (CTUI_FORM){.rows = tags->rows,
+                           .count = 5,
+                           .drag = -1,
+                           .label_width = 10,
+                           .style = &ui->sh.style};
+  ctui_form_focus(&tags->form, ROW_TAGS);
+  tags->open = 1;
   ui->status[0] = '\0';
 }
 
 void ctui_wm_files_ui_tags_close(FILES_UI *ui) {
-  FILES_UI_TAGS *tg = &ui->tg;
-  ctui_wm_files_ui_paths_free(tg->paths, tg->npaths);
-  tg->paths = NULL;
-  tg->npaths = 0;
-  tg->open = 0;
+  FILES_UI_TAGS *tags = &ui->tg;
+  ctui_wm_files_ui_paths_free(tags->paths, tags->npaths);
+  tags->paths = NULL;
+  tags->npaths = 0;
+  tags->open = 0;
 }
 
 /* each file written: the index's change file told */
@@ -139,44 +152,57 @@ typedef struct {
   CTUI_WM_FILES_IX_CHANGES *changes;
 } TOLD;
 
-static void told(void *ud, const char *path, const CTUI_WM_FILES_XATTRS *x) {
-  TOLD *t = ud;
-  ctui_wm_files_index_changes_xattrs(t->changes, path, x);
+static void told(void *ctx, const char *path, const CTUI_WM_FILES_XATTRS *x) {
+  TOLD *told_ctx = ctx;
+  ctui_wm_files_index_changes_xattrs(told_ctx->changes, path, x);
 }
 
 static void save(FILES_UI *ui) {
-  FILES_UI_TAGS *tg = &ui->tg;
-  CTUI_WM_FILES_XATTRS after = tg->before;
-  ctui_wm_files_tags_tidy(tg->tags, after.tags, sizeof after.tags);
-  memcpy(after.comment, tg->comment, sizeof after.comment);
-  int r = tg->rows[ROW_RATING].value;
-  if (tg->mixed & CTUI_WM_FILES_MIXED_RATING) {
-    r--; /* "(mixed)" first: left alone */
+  FILES_UI_TAGS *tags = &ui->tg;
+  CTUI_WM_FILES_XATTRS after = tags->before;
+
+  ctui_wm_files_tags_tidy(tags->tags, after.tags, sizeof after.tags);
+  memcpy(after.comment, tags->comment, sizeof after.comment);
+  int rating = tags->rows[ROW_RATING].value;
+
+  if (tags->mixed & CTUI_WM_FILES_MIXED_RATING) {
+    rating--; /* "(mixed)" first: left alone */
   }
+
   /* a rating left as it was keeps Dolphin's half stars */
-  if (r >= 0 && !(r == ctui_wm_files_stars(tg->before.rating) ||
-                  (r == 0 && tg->before.rating < 0))) {
-    after.rating = r ? r * 2 : -1;
+  if (rating >= 0 && !(rating == ctui_wm_files_stars(tags->before.rating) ||
+                       (rating == 0 && tags->before.rating < 0))) {
+    after.rating = rating ? rating * 2 : -1;
   }
+
   char index[PATH_MAX];
-  TOLD t = {NULL};
+  TOLD told_ctx = {NULL};
+
   if (ctui_wm_files_index_path(index, sizeof index) == 0 &&
       ctui_wm_files_index_stale(index) >= 0) {
-    t.changes = ctui_wm_files_index_changes_open(index);
+    told_ctx.changes = ctui_wm_files_index_changes_open(index);
   }
-  int n = ctui_wm_files_xattrs_apply(tg->paths, tg->npaths, &tg->before, &after,
-                                     told, &t);
-  int e = errno;
-  ctui_wm_files_index_changes_close(t.changes);
-  if (n < 0) {
+
+  int count = ctui_wm_files_xattrs_apply(
+      tags->paths, tags->npaths, &tags->before, &after, told, &told_ctx);
+  int saved_errno = errno;
+
+  ctui_wm_files_index_changes_close(told_ctx.changes);
+  if (count < 0) {
     ctui_wm_files_ui_status(ui, "can't tag: %s",
-                            e == ENOTSUP ? "this file system keeps no tags"
-                                         : strerror(e));
-  } else if (n < tg->npaths) {
-    ctui_wm_files_ui_status(ui, "tagged %d of %d files", n, tg->npaths);
-  } else {
-    ctui_wm_files_ui_status(ui, "%s", n == 1 ? "saved" : "saved on each");
+                            saved_errno == ENOTSUP
+                                ? "this file system keeps no tags"
+                                : strerror(saved_errno));
   }
+
+  else if (count < tags->npaths) {
+    ctui_wm_files_ui_status(ui, "tagged %d of %d files", count, tags->npaths);
+  }
+
+  else {
+    ctui_wm_files_ui_status(ui, "%s", count == 1 ? "saved" : "saved on each");
+  }
+
   ctui_wm_files_ui_tags_close(ui);
   ui->pv_name[0] = '\0'; /* the preview's card says them */
   ctui_wm_files_ui_preview_update(ui);
@@ -185,80 +211,99 @@ static void save(FILES_UI *ui) {
 /* Tab in Tags: the tag being typed (after the last comma) completed from
  * the first in use that starts so and isn't in the list yet */
 static void complete(FILES_UI *ui) {
-  FILES_UI_TAGS *tg = &ui->tg;
-  char *last = strrchr(tg->tags, ',');
-  char *part = last ? last + 1 : tg->tags;
+  FILES_UI_TAGS *tags = &ui->tg;
+  char *last = strrchr(tags->tags, ',');
+  char *part = last ? last + 1 : tags->tags;
+
   while (*part == ' ') {
     part++;
   }
-  size_t pl = strlen(part);
-  const char *p = tg->known;
+
+  size_t len = strlen(part);
+  const char *cur = tags->known;
   const char *first = NULL;
   size_t first_len = 0;
-  while (*p) {
-    size_t n = strcspn(p, ",");
+
+  while (*cur) {
+    size_t text_len = strcspn(cur, ",");
     char tag[CTUI_WM_FILES_TAGS_MAX];
-    snprintf(tag, sizeof tag, "%.*s", (int)n, p);
-    if (n > pl && !strncasecmp(p, part, pl) &&
-        !ctui_wm_files_tags_has(tg->tags, tag)) {
-      first = p;
-      first_len = n;
+
+    snprintf(tag, sizeof tag, "%.*s", (int)text_len, cur);
+    if (text_len > len && !strncasecmp(cur, part, len) &&
+        !ctui_wm_files_tags_has(tags->tags, tag)) {
+      first = cur;
+      first_len = text_len;
       break;
     }
-    p += n + (p[n] == ',');
+
+    cur += text_len + (cur[text_len] == ',');
   }
+
   if (!first) {
     return;
   }
-  size_t at = (size_t)(part - tg->tags);
-  if (at + first_len + 3 > sizeof tg->tags) {
+
+  size_t at = (size_t)(part - tags->tags);
+  if (at + first_len + 3 > sizeof tags->tags) {
     return;
   }
-  memcpy(tg->tags + at, first, first_len);
-  memcpy(tg->tags + at + first_len, ", ", 3);
-  tg->tags_e.cursor = strlen(tg->tags);
+
+  memcpy(tags->tags + at, first, first_len);
+  memcpy(tags->tags + at + first_len, ", ", 3);
+  tags->tags_e.cursor = strlen(tags->tags);
 }
 
 static void result(FILES_UI *ui, int what) {
-  FILES_UI_TAGS *tg = &ui->tg;
+  FILES_UI_TAGS *tags = &ui->tg;
   if (what != CTUI_FORM_PRESSED) {
     return;
   }
-  if (tg->form.focus == ROW_CANCEL) {
+
+  if (tags->form.focus == ROW_CANCEL) {
     ctui_wm_files_ui_tags_close(ui);
-  } else {
+  }
+
+  else {
     save(ui); /* Save, or Enter in a text row */
   }
 }
 
 int ctui_wm_files_ui_tags_key(FILES_UI *ui,
-                              const CTUI_KEYPRESS_EVENT_DATA *kp) {
-  FILES_UI_TAGS *tg = &ui->tg;
-  if (kp->type == CTUI_KEY_ESC && !ctui_form_list_open(&tg->form)) {
+                              const CTUI_KEYPRESS_EVENT_DATA *keypress) {
+  FILES_UI_TAGS *tags = &ui->tg;
+  if (keypress->type == CTUI_KEY_ESC && !ctui_form_list_open(&tags->form)) {
     ctui_wm_files_ui_tags_close(ui);
     return 1;
   }
-  if (kp->type == CTUI_KEY_TAB && tg->form.focus == ROW_TAGS) {
+
+  if (keypress->type == CTUI_KEY_TAB && tags->form.focus == ROW_TAGS) {
     complete(ui);
     return 1;
   }
-  if (kp->type == CTUI_KEY_ENTER && !ctui_form_list_open(&tg->form) &&
-      tg->form.focus == ROW_RATING) {
+
+  if (keypress->type == CTUI_KEY_ENTER && !ctui_form_list_open(&tags->form) &&
+      tags->form.focus == ROW_RATING) {
     save(ui);
     return 1;
   }
-  result(ui, ctui_form_key(&tg->form, kp));
+
+  result(ui, ctui_form_key(&tags->form, keypress));
   return 1;
 }
 
-int ctui_wm_files_ui_tags_mouse(FILES_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
-  FILES_UI_TAGS *tg = &ui->tg;
-  int inside = m->col >= tg->form_w.x && m->col < tg->form_w.x + tg->form_w.w &&
-               m->row >= tg->form_w.y && m->row < tg->form_w.y + tg->form_w.h;
-  int what = inside ? ctui_form_mouse(&tg->form, &tg->form_w, m) : 0;
+int ctui_wm_files_ui_tags_mouse(FILES_UI *ui,
+                                const CTUI_MOUSE_EVENT_DATA *mouse) {
+  FILES_UI_TAGS *tags = &ui->tg;
+  int inside = mouse->col >= tags->form_w.x &&
+               mouse->col < tags->form_w.x + tags->form_w.w &&
+               mouse->row >= tags->form_w.y &&
+               mouse->row < tags->form_w.y + tags->form_w.h;
+  int what = inside ? ctui_form_mouse(&tags->form, &tags->form_w, mouse) : 0;
+
   if (what != CTUI_FORM_HOVER) {
     result(ui, what);
   }
+
   return 1;
 }
 
@@ -273,36 +318,42 @@ void ctui_wm_files_ui_tags_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 
 void ctui_wm_files_ui_tags_render(FILES_UI *ui, CTUI_WIDGET *self,
                                   CTUI_COMPOSITOR *comp) {
-  FILES_UI_TAGS *tg = &ui->tg;
-  const CTUI_STYLE *st = &ui->sh.style;
+  FILES_UI_TAGS *tags = &ui->tg;
+  const CTUI_STYLE *style = &ui->sh.style;
   int w = self->w - 4 < 72 ? self->w - 4 : 72;
   /* the rows (the rating's list drops under its row, inside the box),
    * the tags in use, the keys */
   int h = ROW_RATING + 1 + 7 + 4;
+
   if (h > self->h - 1) {
     h = self->h - 1;
   }
+
   if (w < 36 || h < 10) {
     return;
   }
-  tg->w = w;
-  tg->h = h;
-  tg->x = self->x + (self->w - w) / 2;
-  tg->y = self->y + (self->h > h + 3 ? 2 : 0);
-  ctui_wm_appshell_box(&ui->sh, self, comp, tg->y - self->y, tg->x - self->x, w,
-                       h, tg->title,
+
+  tags->w = w;
+  tags->h = h;
+  tags->x = self->x + (self->w - w) / 2;
+  tags->y = self->y + (self->h > h + 3 ? 2 : 0);
+  ctui_wm_appshell_box(&ui->sh, self, comp, tags->y - self->y,
+                       tags->x - self->x, w, h, tags->title,
                        "\xe2\x86\x91\xe2\x86\x93 move \xc2\xb7 tab complete "
                        "\xc2\xb7 enter save \xc2\xb7 esc cancel");
-  ctui_widget_init(&tg->form_w, comp);
-  ctui_widget_dispatch_render(&tg->form_w, comp);
-  int row = tg->y - self->y + h - 3;
-  ctui_widget_puts(self, comp, row, tg->x - self->x + 2, "in use:", st->dim_fg,
-                   st->bg);
-  char shown[sizeof tg->known];
-  snprintf(shown, sizeof shown, "%s", tg->known[0] ? tg->known : "(none yet)");
+  ctui_widget_init(&tags->form_w, comp);
+  ctui_widget_dispatch_render(&tags->form_w, comp);
+  int row = tags->y - self->y + h - 3;
+  ctui_widget_puts(self, comp, row, tags->x - self->x + 2,
+                   "in use:", style->dim_fg, style->bg);
+  char shown[sizeof tags->known];
+
+  snprintf(shown, sizeof shown, "%s",
+           tags->known[0] ? tags->known : "(none yet)");
   for (char *c = shown; *c; c++) {
     *c = *c == ',' ? ' ' : *c;
   }
-  ctui_widget_puts_cut(self, comp, row, tg->x - self->x + 10, shown, w - 12,
-                       st->fg, st->bg);
+
+  ctui_widget_puts_cut(self, comp, row, tags->x - self->x + 10, shown, w - 12,
+                       style->fg, style->bg);
 }

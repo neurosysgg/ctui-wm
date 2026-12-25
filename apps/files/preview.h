@@ -20,11 +20,11 @@ typedef struct {
   size_t len;
 } CTUI_WM_FILES_PREVIEW;
 
-/* fills p for f, found at path (now: the times' reference). Always gives
- * the info; the body only when it could be read. */
-void ctui_wm_files_preview(CTUI_WM_FILES_PREVIEW *p, const char *path,
-                           const CTUI_WM_FILE *f, time_t now);
-void ctui_wm_files_preview_free(CTUI_WM_FILES_PREVIEW *p);
+/* fills `view` for `file`, found at path (now: the times' reference). Always
+ * gives the info; the body only when it could be read. */
+void ctui_wm_files_preview(CTUI_WM_FILES_PREVIEW *view, const char *path,
+                           const CTUI_WM_FILE *file, time_t now);
+void ctui_wm_files_preview_free(CTUI_WM_FILES_PREVIEW *view);
 
 /* "drwxr-xr-x"-style for mode */
 void ctui_wm_files_perms(mode_t mode, char out[11]);

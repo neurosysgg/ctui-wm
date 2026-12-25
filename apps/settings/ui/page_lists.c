@@ -20,6 +20,7 @@ void ctui_wm_settings_add_name(char (*names)[64], const char **opts, int *count,
       return;
     }
   }
+
   if (*count <= MAX_NAMES) {
     snprintf(names[*count - 1], 64, "%s", name);
     opts[*count] = names[*count - 1];
@@ -37,18 +38,25 @@ void ctui_wm_settings_list_commit(SETTINGS_UI *ui,
                                                  size_t cap)) {
   char err[512];
   char *text = ctui_wm_jsonedit_load(ui->sh.config, err, sizeof err);
+
   if (!text) {
     ctui_wm_settings_status(ui, 1, "Can't read the config: %s", err);
     return;
   }
+
   char *cur = write(ui, text, err, sizeof err);
   if (!cur) {
     ctui_wm_settings_status(ui, 1, "Not saved: %s", err);
-  } else if (ctui_wm_settings_commit(ui, text, cur, "") == 0) {
+  }
+
+  else if (ctui_wm_settings_commit(ui, text, cur, "") == 0) {
     ctui_wm_settings_show_all(ui, cur, 1);
-  } else {
+  }
+
+  else {
     ctui_wm_settings_show_all(ui, text, 1); /* the lists back to what's saved */
   }
+
   free(cur);
   free(text);
 }
@@ -64,35 +72,40 @@ static const CTUI_TABLE_COLUMN KEY_COLUMNS[] = {
 static const char *key_cell(void *ctx, int row, int col, char *scratch,
                             size_t cap) {
   SETTINGS_UI *ui = ctx;
-  const CTUI_WM_KEYS_ITEM *it = &ui->keys.items[row];
+  const CTUI_WM_KEYS_ITEM *item = &ui->keys.items[row];
+
   if (col == 0) {
-    return it->key;
+    return item->key;
   }
+
   if (col == 1) {
-    if (it->from == CTUI_WM_KEYS_UNBOUND) {
-      snprintf(scratch, cap, "nothing (was: %s)", it->dflt);
+    if (item->from == CTUI_WM_KEYS_UNBOUND) {
+      snprintf(scratch, cap, "nothing (was: %s)", item->dflt);
       return scratch;
     }
-    if (it->from == CTUI_WM_KEYS_CHANGED) {
-      snprintf(scratch, cap, "%s (was: %s)", it->action, it->dflt);
+
+    if (item->from == CTUI_WM_KEYS_CHANGED) {
+      snprintf(scratch, cap, "%s (was: %s)", item->action, item->dflt);
       return scratch;
     }
-    return it->action[0] ? it->action : "nothing";
+
+    return item->action[0] ? item->action : "nothing";
   }
-  return it->bad                            ? "✗ refused"
-         : it->from == CTUI_WM_KEYS_CHANGED ? "yours"
-         : it->from == CTUI_WM_KEYS_UNBOUND ? "unbound"
-         : it->from == CTUI_WM_KEYS_ADDED   ? "yours"
-                                            : "";
+
+  return item->bad                            ? "✗ refused"
+         : item->from == CTUI_WM_KEYS_CHANGED ? "yours"
+         : item->from == CTUI_WM_KEYS_UNBOUND ? "unbound"
+         : item->from == CTUI_WM_KEYS_ADDED   ? "yours"
+                                              : "";
 }
 
 static unsigned char key_fg(void *ctx, int row) {
   SETTINGS_UI *ui = ctx;
-  const CTUI_WM_KEYS_ITEM *it = &ui->keys.items[row];
-  return it->bad                            ? ui->sh.style.error_fg
-         : it->from == CTUI_WM_KEYS_UNBOUND ? ui->sh.style.dim_fg
-         : it->from != CTUI_WM_KEYS_DEFAULT ? ui->sh.style.mark_fg
-                                            : 0;
+  const CTUI_WM_KEYS_ITEM *item = &ui->keys.items[row];
+  return item->bad                            ? ui->sh.style.error_fg
+         : item->from == CTUI_WM_KEYS_UNBOUND ? ui->sh.style.dim_fg
+         : item->from != CTUI_WM_KEYS_DEFAULT ? ui->sh.style.mark_fg
+                                              : 0;
 }
 
 static char *key_write(SETTINGS_UI *ui, const char *text, char *err,
@@ -107,6 +120,7 @@ static void key_set(SETTINGS_UI *ui, const char *key, const char *action) {
   ui->lists.write_action = action;
   ctui_wm_settings_list_commit(ui, key_write);
   int i = ctui_wm_keys_find(&ui->keys, key);
+
   if (i >= 0) {
     ctui_table_select(&ui->keys_table, i);
   }
@@ -116,14 +130,17 @@ static void key_action_done(SETTINGS_UI *ui, int pick) {
   if (pick != 0) {
     return;
   }
+
   char why[256];
   if (ui->dlg_buf[0] &&
       ctui_wm_keys_check_action(ui->dlg_buf, why, sizeof why) != 0) {
     char again[256];
     snprintf(again, sizeof again, "%s", ui->dlg_buf);
     ctui_wm_settings_key_action_ask(ui, ui->lists.edit_key, again, why);
+
     return;
   }
+
   key_set(ui, ui->lists.edit_key, ui->dlg_buf);
 }
 
@@ -137,6 +154,7 @@ void ctui_wm_settings_key_action_ask(SETTINGS_UI *ui, const char *key,
            problem ? "✗ " : "", problem ? problem : "", problem ? ". " : "",
            acts);
   char title[96];
+
   snprintf(title, sizeof title, "What %s does", key);
   ctui_wm_settings_dialog_open(ui, title, key_action_done, 0, "Save", "Cancel",
                                DLG_END);
@@ -155,19 +173,25 @@ static void key_new_done(SETTINGS_UI *ui, int pick) {
   if (pick != 0) {
     return;
   }
-  char why[256], spec[sizeof ui->dlg_buf];
+
+  char why[256];
+  char spec[sizeof ui->dlg_buf];
+
   snprintf(spec, sizeof spec, "%s", ui->dlg_buf);
   if (ctui_wm_keys_check_key(spec, why, sizeof why) != 0) {
     key_new_ask(ui, spec, why);
     return;
   }
+
   int i = ctui_wm_keys_find(&ui->keys, spec);
-  if (i >= 0) { /* bound already: that one, to change */
+  if (i >= 0) {
+    /* bound already: that one, to change */
     ctui_table_select(&ui->keys_table, i);
     ctui_wm_settings_key_action_ask(ui, ui->keys.items[i].key,
                                     ui->keys.items[i].action, NULL);
     return;
   }
+
   ctui_wm_settings_key_action_ask(ui, spec, "", NULL);
 }
 
@@ -190,37 +214,52 @@ static void key_new_ask(SETTINGS_UI *ui, const char *spec,
 }
 
 int ctui_wm_settings_keys_key(SETTINGS_UI *ui,
-                              const CTUI_KEYPRESS_EVENT_DATA *kp) {
-  const CTUI_WM_KEYS_ITEM *it =
+                              const CTUI_KEYPRESS_EVENT_DATA *keypress) {
+  const CTUI_WM_KEYS_ITEM *item =
       ui->keys.count ? &ui->keys.items[ui->keys_table.selected] : NULL;
-  int ch = kp->type == CTUI_KEY_CHAR ? (int)kp->ch : 0;
-  if (it && (kp->type == CTUI_KEY_ENTER || ch == 'e')) {
-    ctui_wm_settings_key_action_ask(ui, it->key, it->action, NULL);
-  } else if (ch == 'a' || ch == 'n') {
+  int ch = keypress->type == CTUI_KEY_CHAR ? (int)keypress->ch : 0;
+
+  if (item && (keypress->type == CTUI_KEY_ENTER || ch == 'e')) {
+    ctui_wm_settings_key_action_ask(ui, item->key, item->action, NULL);
+  }
+
+  else if (ch == 'a' || ch == 'n') {
     key_new_ask(ui, "", NULL);
-  } else if (it && (ch == 'd' || kp->type == CTUI_KEY_DELETE)) {
-    if (!it->action[0] && it->from != CTUI_WM_KEYS_ADDED) {
-      ctui_wm_settings_status(ui, 0, "%s does nothing already.", it->key);
-    } else {
+  }
+
+  else if (item && (ch == 'd' || keypress->type == CTUI_KEY_DELETE)) {
+    if (!item->action[0] && item->from != CTUI_WM_KEYS_ADDED) {
+      ctui_wm_settings_status(ui, 0, "%s does nothing already.", item->key);
+    }
+
+    else {
       char key[64];
-      snprintf(key, sizeof key, "%s", it->key);
+      snprintf(key, sizeof key, "%s", item->key);
       key_set(ui, key, "");
     }
-  } else if (it && ch == 'r') {
-    if (it->from == CTUI_WM_KEYS_CHANGED || it->from == CTUI_WM_KEYS_UNBOUND) {
+  }
+
+  else if (item && ch == 'r') {
+    if (item->from == CTUI_WM_KEYS_CHANGED ||
+        item->from == CTUI_WM_KEYS_UNBOUND) {
       char key[64];
-      snprintf(key, sizeof key, "%s", it->key);
+      snprintf(key, sizeof key, "%s", item->key);
       key_set(ui, key, NULL);
-    } else {
+    }
+
+    else {
       ctui_wm_settings_status(ui, 0, "%s",
-                              it->from == CTUI_WM_KEYS_ADDED
+                              item->from == CTUI_WM_KEYS_ADDED
                                   ? "One of yours: no default to go back to (d "
                                     "removes it)."
                                   : "That's the default already.");
     }
-  } else {
-    return ctui_table_key(&ui->keys_table, kp) != CTUI_TABLE_NONE;
   }
+
+  else {
+    return ctui_table_key(&ui->keys_table, keypress) != CTUI_TABLE_NONE;
+  }
+
   return 1;
 }
 
@@ -234,11 +273,13 @@ static const CTUI_TABLE_COLUMN RULE_COLUMNS[] = {
 static const char *rule_cell(void *ctx, int row, int col, char *scratch,
                              size_t cap) {
   SETTINGS_UI *ui = ctx;
-  const CTUI_WM_RULE_ITEM *r = &ui->rules.items[row];
+  const CTUI_WM_RULE_ITEM *item = &ui->rules.items[row];
+
   if (col == 0) {
-    return r->app_id;
+    return item->app_id;
   }
-  ctui_wm_rules_describe(r, scratch, cap);
+
+  ctui_wm_rules_describe(item, scratch, cap);
   return scratch[0] ? scratch : "nothing";
 }
 
@@ -264,12 +305,14 @@ static int opt_of(const char **opts, int *count, char (*names)[64],
   if (!name[0]) {
     return 0;
   }
+
   ctui_wm_settings_add_name(names, opts, count, name);
   for (int i = 1; i < *count; i++) {
     if (strcmp(opts[i], name) == 0) {
       return i;
     }
   }
+
   return 0;
 }
 
@@ -278,7 +321,8 @@ static void rule_hints(SETTINGS_UI *ui);
 
 void ctui_wm_settings_rule_edit(SETTINGS_UI *ui, int index) {
   const CTUI_WM_RULE_ITEM blank = {.frame = -1, .floating = -1};
-  const CTUI_WM_RULE_ITEM *r = index >= 0 ? &ui->rules.items[index] : &blank;
+  const CTUI_WM_RULE_ITEM *item = index >= 0 ? &ui->rules.items[index] : &blank;
+
   ui->lists.re.index = index;
   ui->lists.re.problem[0] = '\0';
   ui->lists.re.app_entry =
@@ -286,8 +330,9 @@ void ctui_wm_settings_rule_edit(SETTINGS_UI *ui, int index) {
                    .cap = sizeof ui->lists.re.app,
                    .placeholder = "zen, org.kde.*, steam_app_*",
                    .style = &ui->sh.style};
-  ctui_entry_set(&ui->lists.re.app_entry, r->app_id);
+  ctui_entry_set(&ui->lists.re.app_entry, item->app_id);
   CTUI_FORM_ROW *w = ui->lists.re.rows;
+
   w[RE_APP] = (CTUI_FORM_ROW){.kind = CTUI_FORM_ENTRY,
                               .label = "App id",
                               .entry = &ui->lists.re.app_entry};
@@ -295,27 +340,27 @@ void ctui_wm_settings_rule_edit(SETTINGS_UI *ui, int index) {
                                 .label = "Frame",
                                 .options = FRAME_OPTS,
                                 .option_count = 3,
-                                .value = r->frame < 0 ? 0
-                                         : r->frame   ? 1
-                                                      : 2};
+                                .value = item->frame < 0 ? 0
+                                         : item->frame   ? 1
+                                                         : 2};
   w[RE_FLOAT] = (CTUI_FORM_ROW){.kind = CTUI_FORM_CHOICE,
                                 .label = "Opens",
                                 .options = FLOAT_OPTS,
                                 .option_count = 3,
-                                .value = r->floating < 0 ? 0
-                                         : r->floating   ? 1
-                                                         : 2};
-  w[RE_ZONE] = (CTUI_FORM_ROW){
-      .kind = CTUI_FORM_CHOICE,
-      .label = "Fills zone",
-      .value = opt_of(ui->zone_opts, &ui->zone_count, ui->zone_names, r->zone)};
+                                .value = item->floating < 0 ? 0
+                                         : item->floating   ? 1
+                                                            : 2};
+  w[RE_ZONE] = (CTUI_FORM_ROW){.kind = CTUI_FORM_CHOICE,
+                               .label = "Fills zone",
+                               .value = opt_of(ui->zone_opts, &ui->zone_count,
+                                               ui->zone_names, item->zone)};
   w[RE_ZONE].options = ui->zone_opts;
   w[RE_ZONE].option_count = ui->zone_count;
   w[RE_OUTPUT] =
       (CTUI_FORM_ROW){.kind = CTUI_FORM_CHOICE,
                       .label = "On monitor",
                       .value = opt_of(ui->output_opts, &ui->output_count,
-                                      ui->output_names, r->output)};
+                                      ui->output_names, item->output)};
   w[RE_OUTPUT].options = ui->output_opts;
   w[RE_OUTPUT].option_count = ui->output_count;
   w[RE_GAP] = (CTUI_FORM_ROW){.kind = CTUI_FORM_HEADING, .label = ""};
@@ -344,19 +389,23 @@ static void rule_save(SETTINGS_UI *ui) {
     ctui_form_focus(&ui->box.form, RE_APP);
     return;
   }
+
   int added = ui->lists.re.index < 0;
   int i = added ? ctui_wm_rules_add(&ui->rules) : ui->lists.re.index;
+
   if (i < 0) {
     return;
   }
-  CTUI_WM_RULE_ITEM *r = &ui->rules.items[i];
+
+  CTUI_WM_RULE_ITEM *item = &ui->rules.items[i];
   const CTUI_FORM_ROW *w = ui->lists.re.rows;
-  snprintf(r->app_id, sizeof r->app_id, "%s", ui->lists.re.app);
-  r->frame = w[RE_FRAME].value == 0 ? -1 : w[RE_FRAME].value == 1;
-  r->floating = w[RE_FLOAT].value == 0 ? -1 : w[RE_FLOAT].value == 1;
-  snprintf(r->zone, sizeof r->zone, "%s",
+
+  snprintf(item->app_id, sizeof item->app_id, "%s", ui->lists.re.app);
+  item->frame = w[RE_FRAME].value == 0 ? -1 : w[RE_FRAME].value == 1;
+  item->floating = w[RE_FLOAT].value == 0 ? -1 : w[RE_FLOAT].value == 1;
+  snprintf(item->zone, sizeof item->zone, "%s",
            w[RE_ZONE].value ? w[RE_ZONE].options[w[RE_ZONE].value] : "");
-  snprintf(r->output, sizeof r->output, "%s",
+  snprintf(item->output, sizeof item->output, "%s",
            w[RE_OUTPUT].value ? w[RE_OUTPUT].options[w[RE_OUTPUT].value] : "");
   ui->box.open = 0;
   rules_commit(ui, added ? CTUI_WM_RULES_ADD : CTUI_WM_RULES_SET, i);
@@ -371,29 +420,39 @@ static void rule_delete_done(SETTINGS_UI *ui, int pick) {
 }
 
 int ctui_wm_settings_rules_key(SETTINGS_UI *ui,
-                               const CTUI_KEYPRESS_EVENT_DATA *kp) {
+                               const CTUI_KEYPRESS_EVENT_DATA *keypress) {
   int sel = ui->rules_table.selected;
   int have = ui->rules.count > 0;
-  int ch = kp->type == CTUI_KEY_CHAR ? (int)kp->ch : 0;
-  if (have && (kp->type == CTUI_KEY_ENTER || ch == 'e')) {
+  int ch = keypress->type == CTUI_KEY_CHAR ? (int)keypress->ch : 0;
+
+  if (have && (keypress->type == CTUI_KEY_ENTER || ch == 'e')) {
     ctui_wm_settings_rule_edit(ui, sel);
-  } else if (ch == 'a' || ch == 'n') {
+  }
+
+  else if (ch == 'a' || ch == 'n') {
     ctui_wm_settings_rule_edit(ui, -1);
-  } else if (have && (ch == 'd' || kp->type == CTUI_KEY_DELETE)) {
+  }
+
+  else if (have && (ch == 'd' || keypress->type == CTUI_KEY_DELETE)) {
     ui->lists.del_rule = sel;
     snprintf(ui->dlg_text, sizeof ui->dlg_text, "The rule for \"%s\" goes.",
              ui->rules.items[sel].app_id);
     ctui_wm_settings_dialog_open(ui, "Delete the rule?", rule_delete_done, 1,
                                  "Delete", "Keep it", DLG_END);
-  } else if (have && (ch == '[' || ch == ']')) {
+  }
+
+  else if (have && (ch == '[' || ch == ']')) {
     int to = ctui_wm_rules_move(&ui->rules, sel, ch == '[' ? -1 : 1);
     if (to != sel) {
       rules_commit(ui, CTUI_WM_RULES_SWAP, to < sel ? to : sel);
       ctui_table_select(&ui->rules_table, to);
     }
-  } else {
-    return ctui_table_key(&ui->rules_table, kp) != CTUI_TABLE_NONE;
   }
+
+  else {
+    return ctui_table_key(&ui->rules_table, keypress) != CTUI_TABLE_NONE;
+  }
+
   return 1;
 }
 

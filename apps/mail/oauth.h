@@ -30,13 +30,13 @@ int ctui_wm_mail_oauth_load(const char *profile, char *err, size_t err_cap);
 /* host's provider, or NULL */
 const CTUI_WM_MAIL_OAUTH *ctui_wm_mail_oauth_for(const char *host);
 /* its scope for a server type ("imap", "smtp"), or NULL */
-const char *ctui_wm_mail_oauth_scope(const CTUI_WM_MAIL_OAUTH *o,
+const char *ctui_wm_mail_oauth_scope(const CTUI_WM_MAIL_OAUTH *oauth,
                                      const char *type);
 
 /* the token request refreshing refresh for scope (form-encoded): a new
  * string (explicit_bzero() it), or NULL */
-char *ctui_wm_mail_oauth_form(const CTUI_WM_MAIL_OAUTH *o, const char *refresh,
-                              const char *scope);
+char *ctui_wm_mail_oauth_form(const CTUI_WM_MAIL_OAUTH *oauth,
+                              const char *refresh, const char *scope);
 /* the provider's reply (HTTP status, JSON body): 0 with *access (a new
  * string: explicit_bzero() it), *expires_s and *rotated (it sent a new
  * refresh token, which we don't keep: Thunderbird's stays valid), or -1
@@ -46,9 +46,9 @@ int ctui_wm_mail_oauth_reply(int status, const char *body, const char *refresh,
                              char **access, int *expires_s, int *rotated,
                              char *err, size_t err_cap);
 /* both, over the net (blocking, timeout_ms) */
-int ctui_wm_mail_oauth_refresh(const CTUI_WM_MAIL_OAUTH *o, const char *refresh,
-                               const char *scope, int timeout_ms, char **access,
-                               int *expires_s, int *rotated, char *err,
-                               size_t err_cap);
+int ctui_wm_mail_oauth_refresh(const CTUI_WM_MAIL_OAUTH *oauth,
+                               const char *refresh, const char *scope,
+                               int timeout_ms, char **access, int *expires_s,
+                               int *rotated, char *err, size_t err_cap);
 
 #endif

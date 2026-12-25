@@ -15,22 +15,27 @@
 
 #include "ctui.h"
 
-static void check_tree(const CMARKUP_DOM *d) {
-  FUZZ_CHECK(d->nnodes >= 1 && d->nodes[0].parent == -1, "the document");
-  for (int i = 0; i < d->nnodes; i++) {
-    const CMARKUP_DOM_NODE *n = &d->nodes[i];
-    FUZZ_CHECK((size_t)n->off + n->len <= d->len, "node %d past the end", i);
-    FUZZ_CHECK(i == 0 || (n->parent >= 0 && n->parent < i),
-               "node %d's parent %d", i, n->parent);
-    FUZZ_CHECK(n->next < 0 || d->nodes[n->next].prev == i, "node %d's next", i);
-    FUZZ_CHECK(n->first < 0 || d->nodes[n->first].parent == i,
+static void check_tree(const CMARKUP_DOM *dom) {
+  FUZZ_CHECK(dom->nnodes >= 1 && dom->nodes[0].parent == -1, "the document");
+  for (int i = 0; i < dom->nnodes; i++) {
+    const CMARKUP_DOM_NODE *node = &dom->nodes[i];
+    FUZZ_CHECK((size_t)node->off + node->len <= dom->len,
+               "node %d past the end", i);
+    FUZZ_CHECK(i == 0 || (node->parent >= 0 && node->parent < i),
+               "node %d's parent %d", i, node->parent);
+    FUZZ_CHECK(node->next < 0 || dom->nodes[node->next].prev == i,
+               "node %d's next", i);
+    FUZZ_CHECK(node->first < 0 || dom->nodes[node->first].parent == i,
                "node %d's first child", i);
-    FUZZ_CHECK(n->attr + n->nattr <= (uint32_t)d->nattrs, "node %d's attrs", i);
-    FUZZ_CHECK(n->name < d->pool.len, "node %d's name", i);
+    FUZZ_CHECK(node->attr + node->nattr <= (uint32_t)dom->nattrs,
+               "node %d's attrs", i);
+    FUZZ_CHECK(node->name < dom->pool.len, "node %d's name", i);
   }
-  for (int a = 0; a < d->nattrs; a++) {
-    FUZZ_CHECK((size_t)d->attrs[a].raw + d->attrs[a].raw_len <= d->len,
-               "attribute %d's value", a);
+
+  for (int attr_at = 0; attr_at < dom->nattrs; attr_at++) {
+    FUZZ_CHECK((size_t)dom->attrs[attr_at].raw + dom->attrs[attr_at].raw_len <=
+                   dom->len,
+               "attribute %d's value", attr_at);
   }
 }
 
@@ -42,12 +47,13 @@ typedef struct {
 
 static const char *linked_get(void *ctx, const char *from, const char *href,
                               size_t *len, const char **url) {
-  const LINKED *l = ctx;
+  const LINKED *linked = ctx;
   (void)from;
   FUZZ_CHECK(href && *href, "a linked sheet without an href");
-  *len = l->n;
+  *len = linked->n;
   *url = href;
-  return l->s;
+
+  return linked->s;
 }
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
@@ -56,102 +62,127 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     ctui_log_init(0);
     init = 1;
   }
+
   const uint8_t *nul = memchr(data, 0, size);
-  size_t sl = nul ? (size_t)(nul - data) : size;
-  if (sl > 512) {
+  size_t suffix_len = nul ? (size_t)(nul - data) : size;
+
+  if (suffix_len > 512) {
     return 0;
   }
-  char *sel = malloc(sl + 1);
-  memcpy(sel, data, sl);
-  sel[sl] = '\0';
+
+  char *sel = malloc(suffix_len + 1);
+  memcpy(sel, data, suffix_len);
+  sel[suffix_len] = '\0';
   const uint8_t *rest = nul ? nul + 1 : data + size;
-  size_t rl = (size_t)(data + size - rest);
-  const uint8_t *nul2 = memchr(rest, 0, rl);
-  size_t hl = nul2 ? (size_t)(nul2 - rest) : rl;
-  char *html = malloc(hl ? hl : 1);
-  memcpy(html, rest, hl);
-  size_t cl = nul2 ? rl - hl - 1 : 0;
-  char *css = malloc(cl ? cl : 1);
-  memcpy(css, nul2 ? nul2 + 1 : rest, cl);
-  CMARKUP_DOM *d = cmarkup_dom_parse(html, hl);
+  size_t rest_len = (size_t)(data + size - rest);
+  const uint8_t *nul2 = memchr(rest, 0, rest_len);
+  size_t head_len = nul2 ? (size_t)(nul2 - rest) : rest_len;
+  char *html = malloc(head_len ? head_len : 1);
+  memcpy(html, rest, head_len);
+  size_t comment_len = nul2 ? rest_len - head_len - 1 : 0;
+  char *css = malloc(comment_len ? comment_len : 1);
+  memcpy(css, nul2 ? nul2 + 1 : rest, comment_len);
+  CMARKUP_DOM *dom = cmarkup_dom_parse(html, head_len);
+
   free(html);
-  if (d) {
-    check_tree(d);
-    CMARKUP_CSS_MEDIA m = {.width = 640, .height = 400};
-    CMARKUP_CSS_SHEET *sh[2] = {cmarkup_css_page_sheet(d, &m),
-                                cmarkup_css_sheet_parse_doc(css, cl, &m, sel)};
-    LINKED l = {css, cl};
+  if (dom) {
+    check_tree(dom);
+    CMARKUP_CSS_MEDIA media = {.width = 640, .height = 400};
+    CMARKUP_CSS_SHEET *sheets[2] = {
+        cmarkup_css_page_sheet(dom, &media),
+        cmarkup_css_sheet_parse_doc(css, comment_len, &media, sel)};
+    LINKED linked = {css, comment_len};
     CMARKUP_CSS_SHEET **all = NULL;
-    int na = cmarkup_css_page_sheets(
-        d, &m, &(CMARKUP_CSS_LINKED){.get = linked_get, .ctx = &l}, &all);
+    int arg_count = cmarkup_css_page_sheets(
+        dom, &media, &(CMARKUP_CSS_LINKED){.get = linked_get, .ctx = &linked},
+        &all);
     CMARKUP_CSS_STYLES st;
-    if (na >= 0 && cmarkup_css_cascade(d, all, na, &m, &st) == 0) {
-      FUZZ_CHECK(st.n == d->nnodes, "styles (linked) for %d of %d nodes", st.n,
-                 d->nnodes);
+
+    if (arg_count >= 0 &&
+        cmarkup_css_cascade(dom, all, arg_count, &media, &st) == 0) {
+      FUZZ_CHECK(st.n == dom->nnodes, "styles (linked) for %d of %d nodes",
+                 st.n, dom->nnodes);
       cmarkup_css_styles_free(&st);
     }
+
     /* the dev console's Styles for the first few elements */
-    for (int e = 1, k = 0; na >= 0 && e < d->nnodes && k < 3; e++) {
-      if (d->nodes[e].type == CMARKUP_DOM_ELEM) {
+    for (int elem = 1, k = 0; arg_count >= 0 && elem < dom->nnodes && k < 3;
+         elem++) {
+      if (dom->nodes[elem].type == CMARKUP_DOM_ELEM) {
         CTUI_BUF why = {0};
-        FUZZ_CHECK(cmarkup_css_explain(d, all, na, &m, e, &why) == 0,
-                   "no explanation for element %d", e);
+        FUZZ_CHECK(
+            cmarkup_css_explain(dom, all, arg_count, &media, elem, &why) == 0,
+            "no explanation for element %d", elem);
         free(why.s);
         k++;
       }
     }
-    cmarkup_css_sheets_free(all, na > 0 ? na : 0);
-    if (cmarkup_css_cascade(d, sh, 2, &m, &st) == 0) {
-      FUZZ_CHECK(st.n == d->nnodes, "styles for %d of %d nodes", st.n,
-                 d->nnodes);
+
+    cmarkup_css_sheets_free(all, arg_count > 0 ? arg_count : 0);
+    if (cmarkup_css_cascade(dom, sheets, 2, &media, &st) == 0) {
+      FUZZ_CHECK(st.n == dom->nnodes, "styles for %d of %d nodes", st.n,
+                 dom->nnodes);
       for (int i = 0; i < st.n; i++) {
         FUZZ_CHECK(st.el[i].before < st.text.len &&
                        st.el[i].after < st.text.len &&
                        st.el[i].display <= CMARKUP_CSS_NONE,
                    "node %d's style", i);
       }
+
       cmarkup_css_styles_free(&st);
     }
-    cmarkup_css_sheet_free(sh[0]);
-    cmarkup_css_sheet_free(sh[1]);
+
+    cmarkup_css_sheet_free(sheets[0]);
+    cmarkup_css_sheet_free(sheets[1]);
   }
+
   free(css);
   char err[256];
-  CMARKUP_CSS_SEL *s = cmarkup_css_sel_parse(sel, err, sizeof err);
-  if (s == NULL) {
+  CMARKUP_CSS_SEL *css_sel = cmarkup_css_sel_parse(sel, err, sizeof err);
+
+  if (css_sel == NULL) {
     FUZZ_CHECK(err[0], "a refused selector without a reason");
   }
-  if (s && d) {
-    int *m;
-    int n = cmarkup_css_select(s, d, 0, &m);
-    CTUI_WM_OUTLINE o = {0};
-    ctui_wm_outline_set(&o, d);
-    for (int i = 0; i < n && i < 16; i++) {
-      FUZZ_CHECK(cmarkup_css_sel_match(s, d, m[i]), "a match that isn't");
-      CTUI_BUF b = {0};
-      cmarkup_dom_path(d, m[i], &b);
-      CMARKUP_CSS_SEL *p =
-          cmarkup_css_sel_parse(b.s ? b.s : "", err, sizeof err);
-      FUZZ_CHECK(p, "path %s doesn't parse: %s", b.s, err);
-      int *pm;
-      int k = cmarkup_css_select(p, d, 0, &pm);
-      FUZZ_CHECK(k == 1 && pm[0] == m[i], "path %s: %d matches", b.s, k);
-      free(pm);
-      cmarkup_css_sel_free(p);
-      free(b.s);
-      ctui_wm_outline_reveal(&o, m[i]);
-      ctui_wm_outline_fold(&o, i & 1);
-      ctui_wm_outline_move(&o, i - 3);
+
+  if (css_sel && dom) {
+    int *matched;
+    int count = cmarkup_css_select(css_sel, dom, 0, &matched);
+    CTUI_WM_OUTLINE outline = {0};
+
+    ctui_wm_outline_set(&outline, dom);
+    for (int i = 0; i < count && i < 16; i++) {
+      FUZZ_CHECK(cmarkup_css_sel_match(css_sel, dom, matched[i]),
+                 "a match that isn't");
+      CTUI_BUF buf = {0};
+      cmarkup_dom_path(dom, matched[i], &buf);
+      CMARKUP_CSS_SEL *part_sel =
+          cmarkup_css_sel_parse(buf.s ? buf.s : "", err, sizeof err);
+      FUZZ_CHECK(part_sel, "path %s doesn't parse: %s", buf.s, err);
+      int *part_matched;
+      int part_count = cmarkup_css_select(part_sel, dom, 0, &part_matched);
+
+      FUZZ_CHECK(part_count == 1 && part_matched[0] == matched[i],
+                 "path %s: %d matches", buf.s, part_count);
+      free(part_matched);
+      cmarkup_css_sel_free(part_sel);
+      free(buf.s);
+      ctui_wm_outline_reveal(&outline, matched[i]);
+      ctui_wm_outline_fold(&outline, i & 1);
+      ctui_wm_outline_move(&outline, i - 3);
     }
-    free(m);
-    ctui_wm_outline_free(&o);
+
+    free(matched);
+    ctui_wm_outline_free(&outline);
     CTUI_BUF out = {0};
-    ctui_wm_inspect_query(d, sel, CTUI_WM_QUERY_TREE, NULL, &out, err,
+
+    ctui_wm_inspect_query(dom, sel, CTUI_WM_QUERY_TREE, NULL, &out, err,
                           sizeof err);
     free(out.s);
   }
-  cmarkup_css_sel_free(s);
-  cmarkup_dom_free(d);
+
+  cmarkup_css_sel_free(css_sel);
+  cmarkup_dom_free(dom);
   free(sel);
+
   return 0;
 }

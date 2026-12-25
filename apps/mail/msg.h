@@ -30,10 +30,10 @@ typedef struct {
   char subject[256];
 } CTUI_WM_MAIL_SUMMARY;
 
-/* a FETCH response's data list (seq: its number) into s: 1 if it had a
+/* a FETCH response's data list (seq: its number) into `summary`: 1 if it had a
  * UID and an ENVELOPE, else 0 */
 int ctui_wm_mail_summary(long long seq, const CTUI_WM_IMAP_VAL *fetch,
-                         CTUI_WM_MAIL_SUMMARY *s);
+                         CTUI_WM_MAIL_SUMMARY *summary);
 
 /* an ENVELOPE address list ((name adl mailbox host) ...) appended to out,
  * ", " between: "Name <a@b>" (names_only: the name, else the address);

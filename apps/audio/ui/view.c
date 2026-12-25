@@ -32,10 +32,12 @@ static const uint8_t g_cursor_rgb[3] = {235, 235, 235};
 static const uint8_t g_playhead_rgb[3] = {255, 196, 64};
 
 void ctui_wm_audio_cell_px(AUDIO_UI *ui) {
-  struct winsize ws = {0};
-  ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws);
-  ui->cell_w = ws.ws_col && ws.ws_xpixel ? ws.ws_xpixel / ws.ws_col : 10;
-  ui->cell_h = ws.ws_row && ws.ws_ypixel ? ws.ws_ypixel / ws.ws_row : 20;
+  struct winsize size = {0};
+  ioctl(STDOUT_FILENO, TIOCGWINSZ, &size);
+  ui->cell_w =
+      size.ws_col && size.ws_xpixel ? size.ws_xpixel / size.ws_col : 10;
+  ui->cell_h =
+      size.ws_row && size.ws_ypixel ? size.ws_ypixel / size.ws_row : 20;
 }
 
 /* --- layout --- */
@@ -62,11 +64,13 @@ void ctui_wm_audio_lanes_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   self->h = comp->rows - 3 > 1 ? comp->rows - 3 : 1;
   ctui_wm_audio_cell_px(ui);
   int px = self->w * ui->cell_w;
+
   if (px != ui->lane_px) {
     ui->lane_px = px > 0 ? px : 1;
     if (ui->fitted) {
       ctui_wm_audio_fit(ui);
     }
+
     ui->lanes_dirty = 1;
   }
 }
@@ -87,83 +91,103 @@ void ctui_wm_audio_full_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 
 /* --- header, ruler, status --- */
 
-static const char *base_name(const char *p) {
-  const char *s = strrchr(p, '/');
-  return s ? s + 1 : p;
+static const char *base_name(const char *cur) {
+  const char *text = strrchr(cur, '/');
+  return text ? text + 1 : cur;
 }
 
 void ctui_wm_audio_header_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   AUDIO_UI *ui = self->widget_data;
-  const CTUI_STYLE *st = &ui->sh.style;
+  const CTUI_STYLE *style = &ui->sh.style;
   /* ● recording, ◉ armed, ▶ playing, ■ stopped */
   const char *state = ui->recording    ? "\xe2\x97\x8f"
                       : ui->monitoring ? "\xe2\x97\x89"
                       : ui->playing    ? "\xe2\x96\xb6"
                                        : "\xe2\x96\xa0";
-  unsigned char fg = ui->recording                   ? st->error_fg
-                     : ui->monitoring || ui->playing ? st->mark_fg
-                                                     : st->dim_fg;
+  unsigned char fg = ui->recording                   ? style->error_fg
+                     : ui->monitoring || ui->playing ? style->mark_fg
+                                                     : style->dim_fg;
+
   /* in a look: the red light (a ring while armed), else play / stop */
   if (ui->recording || ui->monitoring) {
     ctui_wm_appshell_picto(self, comp, 0, 1, 2, CTUI_LOOK_PICTO_DOT,
-                           ui->recording, 1, 0, 0xd02020L, state, fg, st->bg);
-  } else {
+                           ui->recording, 1, 0, 0xd02020L, state, fg,
+                           style->bg);
+  }
+
+  else {
     ctui_drawn_chip(self, comp, 0, 1,
                     ui->playing ? CTUI_LOOK_GLYPH_PLAY : CTUI_LOOK_GLYPH_STOP,
                     CTUI_LOOK_CTL_BARE | (ui->playing ? 0 : CTUI_LOOK_CTL_OFF),
-                    state, 2, fg, st->bg);
+                    state, 2, fg, style->bg);
   }
+
   int x = 3;
   int right = self->w - 1; /* the meter, then the progress, end here */
+
   if (ui->recording || ui->monitoring) {
-    int mw = ctui_wm_audio_meter_render(ui, self, comp, right);
-    right -= mw ? mw + 2 : 0;
+    int max_w = ctui_wm_audio_meter_render(ui, self, comp, right);
+    right -= max_w ? max_w + 2 : 0;
     char from[200];
+
     snprintf(from, sizeof from, "%s %s \xc2\xb7 ",
              ui->recording ? "recording" : "armed", ui->rec.label);
     x += ctui_widget_puts_cut(self, comp, 0, x, from, right - x,
-                              ui->recording ? st->error_fg : st->mark_fg,
-                              st->bg);
+                              ui->recording ? style->error_fg : style->mark_fg,
+                              style->bg);
   }
+
   if (!ui->nsrc) {
-    ctui_widget_puts_cut(self, comp, 0, x, "no file", right - x, st->dim_fg,
-                         st->bg);
+    ctui_widget_puts_cut(self, comp, 0, x, "no file", right - x, style->dim_fg,
+                         style->bg);
     return;
   }
+
   x += ctui_widget_puts_cut(self, comp, 0, x,
                             ui->file[0] ? base_name(ui->file) : "untitled",
-                            right - x, st->title_fg, st->bg);
+                            right - x, style->title_fg, style->bg);
   if (ui->dirty) {
-    x += ctui_widget_puts_cut(self, comp, 0, x, " *", right - x, st->mark_fg,
-                              st->bg);
+    x += ctui_widget_puts_cut(self, comp, 0, x, " *", right - x, style->mark_fg,
+                              style->bg);
   }
-  char len[32], info[256];
+
+  char len[32];
+  char info[256];
+
   ctui_wm_audio_time(ctui_wm_audio_frames(ui), ui->rate, len, sizeof len);
   snprintf(info, sizeof info, "  %g kHz \xc2\xb7 %s \xc2\xb7 %s \xc2\xb7 %s",
            ui->rate / 1000.0, ui->channels == 1 ? "mono" : "stereo", len,
            ui->file_format);
-  x += ctui_widget_puts_cut(self, comp, 0, x, info, right - x, st->dim_fg,
-                            st->bg);
+  x += ctui_widget_puts_cut(self, comp, 0, x, info, right - x, style->dim_fg,
+                            style->bg);
   char progress[64] = "";
+
   if (ui->loading) {
-    const CTUI_WM_AUDIO_DECODE *d = ui->jobs[ui->nsrc - 1];
-    size_t n = ctui_wm_audio_source_frames(&d->src);
-    if (d->total) {
+    const CTUI_WM_AUDIO_DECODE *job = ui->jobs[ui->nsrc - 1];
+    size_t size = ctui_wm_audio_source_frames(&job->src);
+
+    if (job->total) {
       snprintf(progress, sizeof progress, "reading %d%%",
-               (int)(100.0 * (double)n / (double)d->total));
-    } else {
+               (int)(100.0 * (double)size / (double)job->total));
+    }
+
+    else {
       snprintf(progress, sizeof progress, "reading");
     }
-  } else if (ui->saving) {
+  }
+
+  else if (ui->saving) {
     size_t done = atomic_load(&ui->export.done);
     snprintf(progress, sizeof progress, "saving %d%%",
              ui->export.total
                  ? (int)(100.0 * (double)done / (double)ui->export.total)
                  : 0);
   }
-  int rw = ctui_utf8_width(progress);
-  if (rw && x + 2 + rw <= right) {
-    ctui_widget_puts(self, comp, 0, right - rw, progress, st->mark_fg, st->bg);
+
+  int width = ctui_utf8_width(progress);
+  if (width && x + 2 + width <= right) {
+    ctui_widget_puts(self, comp, 0, right - width, progress, style->mark_fg,
+                     style->bg);
   }
 }
 
@@ -177,83 +201,111 @@ static double tick_step(double min_s) {
       return steps[i];
     }
   }
+
   return 7200;
 }
 
 void ctui_wm_audio_ruler_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   AUDIO_UI *ui = self->widget_data;
-  const CTUI_STYLE *st = &ui->sh.style;
+  const CTUI_STYLE *style = &ui->sh.style;
+
   if (!ui->nsrc || ui->fpp <= 0) {
     return;
   }
+
   double cell_s = ui->fpp * ui->cell_w / ui->rate; /* seconds per cell */
   double step = tick_step(cell_s * 12);
   double from_s = ui->from / ui->rate;
+
   /* the ticks counted, not summed: 0.1 added up drifts */
   for (long long k = llround(ceil(from_s / step - 1e-9));; k++) {
-    double t = (double)k * step;
-    if (t * ui->rate > (double)ctui_wm_audio_frames(ui) + 0.5) {
+    double frac = (double)k * step;
+    if (frac * ui->rate > (double)ctui_wm_audio_frames(ui) + 0.5) {
       break;
     }
-    int col = (int)floor((t * ui->rate - ui->from) / ui->fpp / ui->cell_w);
+
+    int col = (int)floor((frac * ui->rate - ui->from) / ui->fpp / ui->cell_w);
     if (col >= self->w) {
       break;
     }
+
     if (col < 0) {
       continue;
     }
+
     char label[40];
-    ctui_wm_audio_time((size_t)llround(t * ui->rate), ui->rate, label,
+    ctui_wm_audio_time((size_t)llround(frac * ui->rate), ui->rate, label,
                        sizeof label);
+
     if (step >= 1) {
       *strrchr(label, '.') = '\0'; /* whole seconds */
-    } else if (step >= 0.1) {
+    }
+
+    else if (step >= 0.1) {
       label[strlen(label) - 2] = '\0'; /* tenths */
     }
-    ctui_widget_putc(self, comp, 0, col, 0x258F, st->dim_fg, st->bg); /* ▏ */
+
+    ctui_widget_putc(self, comp, 0, col, 0x258F, style->dim_fg,
+                     style->bg); /* ▏ */
     ctui_widget_puts_cut(self, comp, 0, col + 1, label, self->w - col - 1,
-                         st->dim_fg, st->bg);
+                         style->dim_fg, style->bg);
   }
 }
 
 void ctui_wm_audio_status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   AUDIO_UI *ui = self->widget_data;
   ctui_wm_appshell_panel(self, 0, 0, self->w, self->h);
-  const CTUI_STYLE *st = &ui->sh.style;
+  const CTUI_STYLE *style = &ui->sh.style;
   char pos[160] = "";
+
   if (ui->nsrc) {
-    char a[32], b[32], c[32];
+    char from_text[32];
+    char to_text[32];
+    char cur[32];
+
     if (ui->sel_b > ui->sel_a) {
-      ctui_wm_audio_time(ui->sel_a, ui->rate, a, sizeof a);
-      ctui_wm_audio_time(ui->sel_b, ui->rate, b, sizeof b);
-      ctui_wm_audio_time(ui->sel_b - ui->sel_a, ui->rate, c, sizeof c);
-      snprintf(pos, sizeof pos, "%s\xe2\x80\x93%s (%s)", a, b, c);
-    } else {
-      ctui_wm_audio_time(ui->playing ? ui->playhead : ui->cursor, ui->rate, a,
-                         sizeof a);
-      snprintf(pos, sizeof pos, "%s", a);
+      ctui_wm_audio_time(ui->sel_a, ui->rate, from_text, sizeof from_text);
+      ctui_wm_audio_time(ui->sel_b, ui->rate, to_text, sizeof to_text);
+      ctui_wm_audio_time(ui->sel_b - ui->sel_a, ui->rate, cur, sizeof cur);
+      snprintf(pos, sizeof pos, "%s\xe2\x80\x93%s (%s)", from_text, to_text,
+               cur);
+    }
+
+    else {
+      ctui_wm_audio_time(ui->playing ? ui->playhead : ui->cursor, ui->rate,
+                         from_text, sizeof from_text);
+      snprintf(pos, sizeof pos, "%s", from_text);
     }
   }
+
   int x = 1;
   if (pos[0]) {
-    x += ctui_widget_puts_cut(self, comp, 0, x, pos, self->w - x, st->title_fg,
-                              st->bg);
+    x += ctui_widget_puts_cut(self, comp, 0, x, pos, self->w - x,
+                              style->title_fg, style->bg);
     x += 2;
   }
+
   char zoom[48] = "";
   if (ui->nsrc && ui->fpp > 0) {
     double ms = ui->fpp * ui->cell_w * 1000.0 / ui->rate;
     if (ms >= 1000) {
       snprintf(zoom, sizeof zoom, "%.3g s/col", ms / 1000);
-    } else {
+    }
+
+    else {
       snprintf(zoom, sizeof zoom, "%.3g ms/col", ms);
     }
   }
-  int zw = zoom[0] ? ctui_utf8_width(zoom) : 0;
+
+  int width = zoom[0] ? ctui_utf8_width(zoom) : 0;
   if (ui->msg[0] && x < self->w) {
     x += ctui_widget_puts_cut(self, comp, 0, x, ui->msg, self->w - x,
-                              ui->msg_error ? st->error_fg : st->fg, st->bg);
-  } else if (!ui->msg[0]) { /* nothing to say: the keys to start with */
+                              ui->msg_error ? style->error_fg : style->fg,
+                              style->bg);
+  }
+
+  else if (!ui->msg[0]) {
+    /* nothing to say: the keys to start with */
     const char *hint =
         ui->recording ? "r stop \xc2\xb7 ? keys"
         : ui->nsrc && ui->sel_b > ui->sel_a
@@ -262,16 +314,18 @@ void ctui_wm_audio_status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
         : ui->nsrc ? "space play \xc2\xb7 r record \xc2\xb7 ctrl+s save "
                      "\xc2\xb7 ? keys"
                    : "ctrl+o open \xc2\xb7 r record \xc2\xb7 ? keys";
-    int hw = ctui_utf8_width(hint);
-    if (x + hw <= self->w - (zw ? zw + 3 : 1)) {
-      ctui_widget_puts(self, comp, 0, x, hint, st->dim_fg, st->bg);
-      x += hw;
+    int half_w = ctui_utf8_width(hint);
+
+    if (x + half_w <= self->w - (width ? width + 3 : 1)) {
+      ctui_widget_puts(self, comp, 0, x, hint, style->dim_fg, style->bg);
+      x += half_w;
     }
   }
-  if (zw) {
-    if (x + 2 + zw < self->w) {
-      ctui_widget_puts(self, comp, 0, self->w - zw - 1, zoom, st->dim_fg,
-                       st->bg);
+
+  if (width) {
+    if (x + 2 + width < self->w) {
+      ctui_widget_puts(self, comp, 0, self->w - width - 1, zoom, style->dim_fg,
+                       style->bg);
     }
   }
 }
@@ -291,23 +345,29 @@ static int cols_room(AUDIO_UI *ui, int w) {
   if (w <= ui->view.cols_cap) {
     return 0;
   }
-  size_t sb = (size_t)w * CTUI_WM_AUDIO_SPEC_BANDS;
-  CTUI_WM_AUDIO_SUM *c = realloc(ui->view.cols, (size_t)w * sizeof *c);
-  if (c) {
-    ui->view.cols = c;
+
+  size_t sub_len = (size_t)w * CTUI_WM_AUDIO_SPEC_BANDS;
+  CTUI_WM_AUDIO_SUM *sum = realloc(ui->view.cols, (size_t)w * sizeof *sum);
+
+  if (sum) {
+    ui->view.cols = sum;
   }
-  unsigned char *h = c ? realloc(ui->view.have, (size_t)w) : NULL;
+
+  unsigned char *h = sum ? realloc(ui->view.have, (size_t)w) : NULL;
   if (h) {
     ui->view.have = h;
   }
-  unsigned char *sp = h ? realloc(ui->view.spec, sb) : NULL;
-  if (sp) {
-    ui->view.spec = sp;
+
+  unsigned char *buf = h ? realloc(ui->view.spec, sub_len) : NULL;
+  if (buf) {
+    ui->view.spec = buf;
   }
-  unsigned char *st = sp ? realloc(ui->view.spec_tmp, sb) : NULL;
+
+  unsigned char *st = buf ? realloc(ui->view.spec_tmp, sub_len) : NULL;
   if (!st) {
     return -1;
   }
+
   ui->view.spec_tmp = st;
   ui->view.cols_cap = w;
   return 0;
@@ -319,22 +379,25 @@ static CTUI_WM_AUDIO_VIEWDOC viewdoc(AUDIO_UI *ui) {
 
 /* a document frame's pixel in the lanes (may be off either end), at fpp
  * frames per pixel */
-static double frame_at(AUDIO_UI *ui, size_t f, double fpp) {
-  return ((double)f - ui->from) / fpp;
+static double frame_at(AUDIO_UI *ui, size_t frame, double fpp) {
+  return ((double)frame - ui->from) / fpp;
 }
-static double frame_px(AUDIO_UI *ui, size_t f) {
-  return frame_at(ui, f, ui->fpp);
+static double frame_px(AUDIO_UI *ui, size_t frame) {
+  return frame_at(ui, frame, ui->fpp);
 }
 
-static void sel_px(AUDIO_UI *ui, int w, double fpp, int *s0, int *s1) {
-  *s0 = *s1 = 0;
+static void sel_px(AUDIO_UI *ui, int w, double fpp, int *sel_from,
+                   int *sel_to) {
+  *sel_from = *sel_to = 0;
   if (ui->sel_b > ui->sel_a) {
-    double a = floor(frame_at(ui, ui->sel_a, fpp)),
-           b = ceil(frame_at(ui, ui->sel_b, fpp));
-    *s0 = a < 0 ? 0 : a > w ? w : (int)a;
-    *s1 = b < 0 ? 0 : b > w ? w : (int)b;
-    if (*s1 == *s0 && *s0 < w) {
-      (*s1)++; /* a selection narrower than a pixel still shows */
+    double a = floor(frame_at(ui, ui->sel_a, fpp));
+    double b = ceil(frame_at(ui, ui->sel_b, fpp));
+
+    *sel_from = a < 0 ? 0 : a > w ? w : (int)a;
+    *sel_to = b < 0 ? 0 : b > w ? w : (int)b;
+
+    if (*sel_to == *sel_from && *sel_from < w) {
+      (*sel_to)++; /* a selection narrower than a pixel still shows */
     }
   }
 }
@@ -344,11 +407,12 @@ static void sel_px(AUDIO_UI *ui, int w, double fpp, int *s0, int *s1) {
 /* what's on screen: the lane's placement, the thin images' cell and pixel */
 typedef AUDIO_MARK MARK;
 
-static int retry_tick(CTUI_WIDGET *self, CTUI_EVENT *ev) {
+static int retry_tick(CTUI_WIDGET *self, CTUI_EVENT *event) {
   AUDIO_UI *ui = self->widget_data;
-  (void)ev;
+  (void)event;
   ctui_timer_cancel(ui->view.retry);
   ui->view.retry = NULL;
+
   return 1; /* a frame: gfx tries again */
 }
 
@@ -362,18 +426,22 @@ void ctui_wm_audio_images_hide(AUDIO_UI *ui) {
   if (!ui->kitty) {
     return;
   }
+
   if (ui->view.lane_shown) {
     ctui_gfx_kitty_delete(IMG_LANE);
     ui->view.lane_shown = 0;
   }
+
   if (ui->view.cur_mark.shown) {
     ctui_gfx_kitty_delete(IMG_CURSOR);
     ui->view.cur_mark.shown = 0;
   }
+
   if (ui->view.ph_mark.shown) {
     ctui_gfx_kitty_delete(IMG_PLAYHEAD);
     ui->view.ph_mark.shown = 0;
   }
+
   ctui_gfx_kitty_flush();
 }
 
@@ -392,43 +460,54 @@ void ctui_wm_audio_images_free(AUDIO_UI *ui) {
   ui->view.cols_cap = 0;
 }
 
-/* the lanes' pixels, pw x ph at fpp frames per pixel, gap pixels between
- * channels: the kitty image, or (a pixel a column, two a row) the text */
-static void paint_lanes(AUDIO_UI *ui, unsigned char *px, int pw, int ph,
+/* the lanes' pixels, `px_w` x `px_h` at fpp frames per pixel, gap pixels
+ * between channels: the kitty image, or (a pixel a column, two a row) the
+ * text */
+static void paint_lanes(AUDIO_UI *ui, unsigned char *px, int px_w, int px_h,
                         double fpp, int gap) {
   int nch = ui->nsrc ? ui->channels : 1;
-  int lh = (ph - gap * (nch - 1)) / nch;
-  lh = lh < 1 ? 1 : lh;
-  int s0, s1;
-  sel_px(ui, pw, fpp, &s0, &s1);
-  CTUI_WM_AUDIO_VIEWDOC d = viewdoc(ui);
-  size_t stride = (size_t)pw * 4;
+  int line_h = (px_h - gap * (nch - 1)) / nch;
+  line_h = line_h < 1 ? 1 : line_h;
+  int sel_from;
+  int sel_to;
+  sel_px(ui, px_w, fpp, &sel_from, &sel_to);
+
+  CTUI_WM_AUDIO_VIEWDOC audio_viewdoc = viewdoc(ui);
+  size_t stride = (size_t)px_w * 4;
   int y = 0;
-  for (int c = 0; c < nch && y < ph; c++) {
-    int h = c == nch - 1 ? ph - y : lh;
-    h = y + h > ph ? ph - y : h;
+
+  for (int c = 0; c < nch && y < px_h; c++) {
+    int h = c == nch - 1 ? px_h - y : line_h;
+    h = y + h > px_h ? px_h - y : h;
     unsigned char *out = px + (size_t)y * stride;
+
     if (!ui->nsrc) {
-      memset(ui->view.have, 0, (size_t)pw);
-      ctui_wm_audio_lane_raster(ui->view.cols, ui->view.have, pw, h, s0, s1,
-                                &g_look, out, stride);
-    } else if (ui->spectro) {
-      ctui_wm_audio_lane_spectrum(&d, c, ui->from, fpp, pw, ui->view.spec,
-                                  ui->view.have);
-      ctui_wm_audio_lane_spec_raster(ui->view.spec, ui->view.have, pw, h, s0,
-                                     s1, &g_look, ui->view.spec_tmp, out,
-                                     stride);
-    } else {
-      ctui_wm_audio_lane_columns(&d, c, ui->from, fpp, pw, ui->view.cols,
-                                 ui->view.have);
-      ctui_wm_audio_lane_raster(ui->view.cols, ui->view.have, pw, h, s0, s1,
-                                &g_look, out, stride);
+      memset(ui->view.have, 0, (size_t)px_w);
+      ctui_wm_audio_lane_raster(ui->view.cols, ui->view.have, px_w, h, sel_from,
+                                sel_to, &g_look, out, stride);
     }
+
+    else if (ui->spectro) {
+      ctui_wm_audio_lane_spectrum(&audio_viewdoc, c, ui->from, fpp, px_w,
+                                  ui->view.spec, ui->view.have);
+      ctui_wm_audio_lane_spec_raster(ui->view.spec, ui->view.have, px_w, h,
+                                     sel_from, sel_to, &g_look,
+                                     ui->view.spec_tmp, out, stride);
+    }
+
+    else {
+      ctui_wm_audio_lane_columns(&audio_viewdoc, c, ui->from, fpp, px_w,
+                                 ui->view.cols, ui->view.have);
+      ctui_wm_audio_lane_raster(ui->view.cols, ui->view.have, px_w, h, sel_from,
+                                sel_to, &g_look, out, stride);
+    }
+
     y += h;
     /* the gap: the empty colour */
-    for (int gy = 0; c < nch - 1 && gy < gap && y < ph; gy++, y++) {
+    for (int lane_y = 0; c < nch - 1 && lane_y < gap && y < px_h;
+         lane_y++, y++) {
       unsigned char *row = px + (size_t)y * stride;
-      for (int x = 0; x < pw; x++) {
+      for (int x = 0; x < px_w; x++) {
         memcpy(row + (size_t)x * 4, g_look.empty, 3);
         row[x * 4 + 3] = 255;
       }
@@ -436,81 +515,108 @@ static void paint_lanes(AUDIO_UI *ui, unsigned char *px, int pw, int ph,
   }
 }
 
-/* a line one pixel wide at frame f: an image one cell wide, the line at its
+/* a line one pixel wide at `frame`: an image one cell wide, the line at its
  * pixel in that cell, re-sent only when it moves (a few kB) */
 static void mark_place(AUDIO_UI *ui, CTUI_WIDGET *self,
-                       CTUI_GFX_KITTY_IMAGE **img, unsigned id, MARK *m, int on,
-                       size_t f, const uint8_t rgb[3], int z) {
-  int pw = self->w * ui->cell_w, ph = self->h * ui->cell_h;
-  double x = frame_px(ui, f);
-  if (!on || x < 0 || x >= pw) {
-    if (m->shown) {
+                       CTUI_GFX_KITTY_IMAGE **img, unsigned id, MARK *mark,
+                       int on, size_t frame, const uint8_t rgb[3], int z) {
+  int px_w = self->w * ui->cell_w;
+  int px_h = self->h * ui->cell_h;
+  double x = frame_px(ui, frame);
+
+  if (!on || x < 0 || x >= px_w) {
+    if (mark->shown) {
       ctui_gfx_kitty_delete(id);
-      m->shown = 0;
+      mark->shown = 0;
     }
+
     return;
   }
-  int xp = (int)x, col = xp / ui->cell_w, off = xp % ui->cell_w;
-  if (m->shown && m->col == col && m->off == off && m->y == self->y &&
-      m->h == self->h) {
+
+  int px_x = (int)x;
+  int col = px_x / ui->cell_w;
+  int off = px_x % ui->cell_w;
+
+  if (mark->shown && mark->col == col && mark->off == off &&
+      mark->y == self->y && mark->h == self->h) {
     return;
   }
+
   if (!*img && !(*img = ctui_gfx_kitty_image_new(id))) {
     return;
   }
-  unsigned char *px = ctui_gfx_kitty_image_begin(*img, ui->cell_w, ph, 0);
+
+  unsigned char *px = ctui_gfx_kitty_image_begin(*img, ui->cell_w, px_h, 0);
   if (!px) {
     retry_later(ui);
     return;
   }
-  memset(px, 0, (size_t)ui->cell_w * (size_t)ph * 4);
-  for (int y = 0; y < ph; y++) {
-    unsigned char *p = px + ((size_t)y * (size_t)ui->cell_w + (size_t)off) * 4;
-    p[0] = rgb[0], p[1] = rgb[1], p[2] = rgb[2], p[3] = 255;
+
+  memset(px, 0, (size_t)ui->cell_w * (size_t)px_h * 4);
+  for (int y = 0; y < px_h; y++) {
+    unsigned char *bytes =
+        px + ((size_t)y * (size_t)ui->cell_w + (size_t)off) * 4;
+    bytes[0] = rgb[0];
+    bytes[1] = rgb[1];
+    bytes[2] = rgb[2];
+    bytes[3] = 255;
   }
+
   ctui_gfx_kitty_image_commit(*img, self->y + 1, self->x + 1 + col, 1, self->h,
                               z);
-  *m = (MARK){1, col, off, self->y, self->h};
+  *mark = (MARK){1, col, off, self->y, self->h};
 }
 
 void ctui_wm_audio_lanes_gfx(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   AUDIO_UI *ui = self->widget_data;
   (void)comp;
-  if (ui->dlg.open ||
-      ui->pick_open) { /* images draw over text: out of the way */
+
+  if (ui->dlg.open || ui->pick_open) {
+    /* images draw over text: out of the way */
     ctui_wm_audio_images_hide(ui);
     return;
   }
+
   if (self->w <= 0 || self->h <= 0) {
     return;
   }
-  int pw = self->w * ui->cell_w, ph = self->h * ui->cell_h;
+
+  int px_w = self->w * ui->cell_w;
+  int px_h = self->h * ui->cell_h;
   int moved = !ui->view.lane_shown || ui->view.lx != self->x ||
               ui->view.ly != self->y || ui->view.lw != self->w ||
               ui->view.lh != self->h;
+
   if (ui->lanes_dirty || moved) {
     if (!ui->view.img && !(ui->view.img = ctui_gfx_kitty_image_new(IMG_LANE))) {
       return;
     }
+
     unsigned char *px =
-        cols_room(ui, pw) == 0
-            ? ctui_gfx_kitty_image_begin(ui->view.img, pw, ph, 0)
+        cols_room(ui, px_w) == 0
+            ? ctui_gfx_kitty_image_begin(ui->view.img, px_w, px_h, 0)
             : NULL;
     if (px) {
-      paint_lanes(ui, px, pw, ph, ui->fpp, LANE_GAP_PX);
+      paint_lanes(ui, px, px_w, px_h, ui->fpp, LANE_GAP_PX);
       ctui_gfx_kitty_image_commit(ui->view.img, self->y + 1, self->x + 1,
                                   self->w, self->h, 0);
       ui->lanes_dirty = 0;
       ui->view.lane_shown = 1;
-      ui->view.lx = self->x, ui->view.ly = self->y, ui->view.lw = self->w,
+      ui->view.lx = self->x;
+      ui->view.ly = self->y;
+      ui->view.lw = self->w;
       ui->view.lh = self->h;
-    } else {
+    }
+
+    else {
       retry_later(ui);
     }
   }
+
   if (!ui->view.lane_shown) {
     return;
   }
+
   mark_place(ui, self, &ui->view.cur_img, IMG_CURSOR, &ui->view.cur_mark,
              ui->nsrc && !(ui->sel_b > ui->sel_a), ui->cursor, g_cursor_rgb, 1);
   mark_place(ui, self, &ui->view.ph_img, IMG_PLAYHEAD, &ui->view.ph_mark,
@@ -529,37 +635,51 @@ void ctui_wm_audio_lanes_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
       cols_room(ui, self->w) != 0) {
     return;
   }
-  int pw = self->w, ph = self->h * 2;
-  size_t need = (size_t)pw * (size_t)ph * 4;
+
+  int px_w = self->w;
+  int px_h = self->h * 2;
+  size_t need = (size_t)px_w * (size_t)px_h * 4;
+
   if (need > ui->view.text_cap) {
-    unsigned char *p = realloc(ui->view.text_px, need);
-    if (!p) {
+    unsigned char *buf = realloc(ui->view.text_px, need);
+    if (!buf) {
       return;
     }
-    ui->view.text_px = p;
+
+    ui->view.text_px = buf;
     ui->view.text_cap = need;
   }
+
   double fpc = ui->fpp * ui->cell_w; /* a cell's frames */
-  paint_lanes(ui, ui->view.text_px, pw, ph, fpc, 1);
+  paint_lanes(ui, ui->view.text_px, px_w, px_h, fpc, 1);
   int mark = -1;
+
   if (ui->nsrc && (ui->playing || !(ui->sel_b > ui->sel_a))) {
-    double m =
+    double secs =
         floor(frame_at(ui, ui->playing ? ui->playhead : ui->cursor, fpc));
-    mark = m >= 0 && m < pw ? (int)m : -1;
+    mark = secs >= 0 && secs < px_w ? (int)secs : -1;
   }
+
   const uint8_t *mrgb = ui->playing ? g_playhead_rgb : g_cursor_rgb;
   for (int r = 0; r < self->h; r++) {
     const unsigned char *up =
-                            ui->view.text_px + (size_t)(2 * r) * (size_t)pw * 4,
-                        *lo = up + (size_t)pw * 4;
-    for (int x = 0; x < pw; x++) {
-      const unsigned char *a = up + (size_t)x * 4, *b = lo + (size_t)x * 4;
-      if (x == mark) { /* │ over the lower pixel */
+        ui->view.text_px + (size_t)(2 * r) * (size_t)px_w * 4;
+    const unsigned char *lo = up + (size_t)px_w * 4;
+
+    for (int x = 0; x < px_w; x++) {
+      const unsigned char *upper_px = up + (size_t)x * 4;
+      const unsigned char *lower_px = lo + (size_t)x * 4;
+
+      if (x == mark) {
+        /* │ over the lower pixel */
         ctui_widget_putc_rgb(self, comp, r, x, 0x2502, mrgb[0], mrgb[1],
-                             mrgb[2], b[0], b[1], b[2]);
-      } else {
-        ctui_widget_putc_rgb(self, comp, r, x, 0x2580, a[0], a[1], a[2], b[0],
-                             b[1], b[2]);
+                             mrgb[2], lower_px[0], lower_px[1], lower_px[2]);
+      }
+
+      else {
+        ctui_widget_putc_rgb(self, comp, r, x, 0x2580, upper_px[0], upper_px[1],
+                             upper_px[2], lower_px[0], lower_px[1],
+                             lower_px[2]);
       }
     }
   }
@@ -578,6 +698,7 @@ void ctui_wm_audio_follow(AUDIO_UI *ui, size_t frame) {
   if (x >= 0 && x < ui->lane_px) {
     return;
   }
+
   /* a page on, the frame a tenth in */
   double from = (double)frame - ui->lane_px * ui->fpp * 0.1;
   ui->from = from < 0 ? 0 : from;

@@ -25,296 +25,354 @@ CTUI_WM_PROMPTVIEW ctui_wm_promptview_make(void) {
                               .conn = {.fd = -1}};
 }
 
-void ctui_wm_promptview_wipe(CTUI_WM_PROMPTVIEW *pv) {
+void ctui_wm_promptview_wipe(CTUI_WM_PROMPTVIEW *view) {
   for (int i = 0; i < CTUI_WM_PROMPT_MAX_FIELDS; i++) {
-    explicit_bzero(pv->fields[i].input, sizeof pv->fields[i].input);
+    explicit_bzero(view->fields[i].input, sizeof view->fields[i].input);
   }
 }
 
-void ctui_wm_promptview_wipe_buf(CTUI_BUF *b) {
-  if (b->s) {
-    explicit_bzero(b->s, b->cap);
-    free(b->s);
+void ctui_wm_promptview_wipe_buf(CTUI_BUF *buf) {
+  if (buf->s) {
+    explicit_bzero(buf->s, buf->cap);
+    free(buf->s);
   }
-  *b = (CTUI_BUF){0};
+
+  *buf = (CTUI_BUF){0};
 }
 
-static void copy(char *dst, size_t cap, const CTUI_JSON *v) {
-  snprintf(dst, cap, "%s", ctui_json_str(v, ""));
+static void copy(char *dst, size_t cap, const CTUI_JSON *value) {
+  snprintf(dst, cap, "%s", ctui_json_str(value, ""));
 }
 
-int ctui_wm_promptview_load(CTUI_WM_PROMPTVIEW *pv, const CTUI_JSON *msg) {
-  const CTUI_JSON *p = ctui_json_get(msg, "prompt");
-  if (!p) {
+int ctui_wm_promptview_load(CTUI_WM_PROMPTVIEW *view, const CTUI_JSON *msg) {
+  const CTUI_JSON *part = ctui_json_get(msg, "prompt");
+  if (!part) {
     return 0;
   }
-  if (p->type != CTUI_JSON_OBJECT) {
-    pv->have = 0;
-    ctui_wm_promptview_wipe(pv);
+
+  if (part->type != CTUI_JSON_OBJECT) {
+    view->have = 0;
+    ctui_wm_promptview_wipe(view);
     return 1;
   }
-  unsigned id = ctui_json_uint(ctui_json_get(p, "id"), 0);
-  int round = ctui_json_int(ctui_json_get(p, "round"), 0);
-  int fresh = !pv->have || id != pv->id || round != pv->round;
+
+  unsigned id = ctui_json_uint(ctui_json_get(part, "id"), 0);
+  int round = ctui_json_int(ctui_json_get(part, "round"), 0);
+  int fresh = !view->have || id != view->id || round != view->round;
+
   if (fresh) {
-    ctui_wm_promptview_wipe(pv);
-    pv->field_count = 0;
-    pv->focus = 0;
-    pv->sent = 0;
-    if (id != pv->id) {
-      pv->reveal = 0;
+    ctui_wm_promptview_wipe(view);
+    view->field_count = 0;
+    view->focus = 0;
+    view->sent = 0;
+
+    if (id != view->id) {
+      view->reveal = 0;
     }
   }
-  pv->have = 1;
-  pv->id = id;
-  pv->round = round;
-  copy(pv->title, sizeof pv->title, ctui_json_get(p, "title"));
-  copy(pv->text, sizeof pv->text, ctui_json_get(p, "text"));
-  copy(pv->error, sizeof pv->error, ctui_json_get(p, "error"));
-  copy(pv->accept, sizeof pv->accept, ctui_json_get(p, "accept"));
-  pv->busy = ctui_json_bool(ctui_json_get(p, "busy"), 0);
-  const CTUI_JSON *fields = ctui_json_get(p, "fields");
-  int n = fields && fields->type == CTUI_JSON_ARRAY ? fields->count : 0;
-  n = n < CTUI_WM_PROMPT_MAX_FIELDS ? n : CTUI_WM_PROMPT_MAX_FIELDS;
-  for (int i = 0; i < n; i++) {
-    const CTUI_JSON *f = &fields->items[i];
-    CTUI_WM_PROMPTVIEW_FIELD *pf = &pv->fields[i];
-    copy(pf->label, sizeof pf->label, ctui_json_get(f, "label"));
-    pf->secret = ctui_json_bool(ctui_json_get(f, "secret"), 0);
-    if (i >= pv->field_count) { /* new: starts with its given value */
-      explicit_bzero(pf->input, sizeof pf->input);
-      if (!pf->secret) {
-        copy(pf->input, sizeof pf->input, ctui_json_get(f, "value"));
+
+  view->have = 1;
+  view->id = id;
+  view->round = round;
+  copy(view->title, sizeof view->title, ctui_json_get(part, "title"));
+  copy(view->text, sizeof view->text, ctui_json_get(part, "text"));
+  copy(view->error, sizeof view->error, ctui_json_get(part, "error"));
+  copy(view->accept, sizeof view->accept, ctui_json_get(part, "accept"));
+  view->busy = ctui_json_bool(ctui_json_get(part, "busy"), 0);
+  const CTUI_JSON *fields = ctui_json_get(part, "fields");
+  int total = fields && fields->type == CTUI_JSON_ARRAY ? fields->count : 0;
+
+  total = total < CTUI_WM_PROMPT_MAX_FIELDS ? total : CTUI_WM_PROMPT_MAX_FIELDS;
+  for (int i = 0; i < total; i++) {
+    const CTUI_JSON *item = &fields->items[i];
+    CTUI_WM_PROMPTVIEW_FIELD *field = &view->fields[i];
+
+    copy(field->label, sizeof field->label, ctui_json_get(item, "label"));
+    field->secret = ctui_json_bool(ctui_json_get(item, "secret"), 0);
+
+    if (i >= view->field_count) {
+      /* new: starts with its given value */
+      explicit_bzero(field->input, sizeof field->input);
+      if (!field->secret) {
+        copy(field->input, sizeof field->input, ctui_json_get(item, "value"));
       }
     }
   }
-  for (int i = n; i < pv->field_count; i++) {
-    explicit_bzero(pv->fields[i].input, sizeof pv->fields[i].input);
+
+  for (int i = total; i < view->field_count; i++) {
+    explicit_bzero(view->fields[i].input, sizeof view->fields[i].input);
   }
-  pv->field_count = n;
-  if (pv->focus >= n) {
-    pv->focus = n ? n - 1 : 0;
+
+  view->field_count = total;
+  if (view->focus >= total) {
+    view->focus = total ? total - 1 : 0;
   }
+
   return 1;
 }
 
 /* --- layout --- */
 
-/* the next line of *sp wrapped at w columns (words kept whole where they
+/* the next line of *text_at wrapped at w columns (words kept whole where they
  * fit, '\n' breaks), into line; 0 when there's no more */
-static int wrap_next(const char **sp, int w, char *line, size_t cap) {
-  const char *s = *sp;
-  if (!s || !*s) {
+static int wrap_next(const char **text_at, int w, char *line, size_t cap) {
+  const char *text = *text_at;
+  if (!text || !*text) {
     return 0;
   }
+
   char para[1024];
-  size_t pn = strcspn(s, "\n");
-  pn = pn < sizeof para - 1 ? pn : sizeof para - 1;
-  memcpy(para, s, pn);
-  para[pn] = '\0';
+  size_t len = strcspn(text, "\n");
+
+  len = len < sizeof para - 1 ? len : sizeof para - 1;
+  memcpy(para, text, len);
+  para[len] = '\0';
   int width;
-  size_t n = w > 0 ? ctui_utf8_prefix(para, w, &width) : pn;
-  if (n == 0 && pn > 0) { /* not even one character fits: take it anyway */
-    n = ctui_utf8_cluster(para, pn, NULL, NULL);
-    n = n ? n : 1;
+  size_t cut = w > 0 ? ctui_utf8_prefix(para, w, &width) : len;
+
+  if (cut == 0 && len > 0) {
+    /* not even one character fits: take it anyway */
+    cut = ctui_utf8_cluster(para, len, NULL, NULL);
+    cut = cut ? cut : 1;
   }
-  if (n < pn) { /* break at the last blank that fits, if any */
-    for (size_t i = n; i > 0; i--) {
+
+  if (cut < len) {
+    /* break at the last blank that fits, if any */
+    for (size_t i = cut; i > 0; i--) {
       if (para[i] == ' ') {
-        n = i;
+        cut = i;
         break;
       }
     }
   }
-  size_t keep = n;
+
+  size_t keep = cut;
   while (keep > 0 && para[keep - 1] == ' ') {
     keep--;
   }
+
   keep = keep < cap - 1 ? keep : cap - 1;
   memcpy(line, para, keep);
   line[keep] = '\0';
-  s += n;
-  while (*s == ' ') {
-    s++;
+  text += cut;
+
+  while (*text == ' ') {
+    text++;
   }
-  if (*s == '\n') {
-    s++;
+
+  if (*text == '\n') {
+    text++;
   }
-  *sp = s;
+
+  *text_at = text;
   return 1;
 }
 
 static int text_lines(const char *text, int w) {
   char line[1024];
-  int n = 0;
+  int count = 0;
+
   while (wrap_next(&text, w, line, sizeof line)) {
-    n++;
+    count++;
   }
-  return n;
+
+  return count;
 }
 
-int ctui_wm_promptview_height(const CTUI_WM_PROMPTVIEW *pv, int w) {
-  if (!pv->have) {
+int ctui_wm_promptview_height(const CTUI_WM_PROMPTVIEW *view, int w) {
+  if (!view->have) {
     return 1;
   }
-  int extra = pv->field_count + (pv->error[0] ? 1 : 0);
+
+  int extra = view->field_count + (view->error[0] ? 1 : 0);
   /* title, text, a blank, [fields, error, a blank], buttons */
-  return 1 + text_lines(pv->text, w) + 1 + (extra ? extra + 1 : 0) + 1;
+  return 1 + text_lines(view->text, w) + 1 + (extra ? extra + 1 : 0) + 1;
 }
 
-static int label_width(const CTUI_WM_PROMPTVIEW *pv) {
-  int lw = 0;
-  for (int i = 0; i < pv->field_count; i++) {
-    int w = ctui_utf8_width(pv->fields[i].label);
-    lw = w > lw ? w : lw;
+static int label_width(const CTUI_WM_PROMPTVIEW *view) {
+  int line_w = 0;
+  for (int i = 0; i < view->field_count; i++) {
+    int w = ctui_utf8_width(view->fields[i].label);
+    line_w = w > line_w ? w : line_w;
   }
-  return lw;
+
+  return line_w;
 }
 
-static int count_chars(const char *s) {
-  int n = 0;
-  for (; *s; s++) {
-    n += ((unsigned char)*s & 0xc0) != 0x80;
+static int count_chars(const char *text) {
+  int count = 0;
+  for (; *text; text++) {
+    count += ((unsigned char)*text & 0xc0) != 0x80;
   }
-  return n;
+
+  return count;
 }
 
 /* a field's input as shown: dots for a hidden secret, and only its end
  * when it's wider than cols (the cursor sits at the end) */
 static void render_input(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
-                         int col, int cols, const CTUI_WM_PROMPTVIEW *pv,
-                         const CTUI_WM_PROMPTVIEW_FIELD *f, int focused) {
+                         int col, int cols, const CTUI_WM_PROMPTVIEW *view,
+                         const CTUI_WM_PROMPTVIEW_FIELD *field, int focused) {
   int room = focused ? cols - 1 : cols;
   if (room <= 0) {
     return;
   }
+
   int w = 0;
-  if (f->secret && !pv->reveal) {
-    int n = count_chars(f->input);
-    n = n < room ? n : room;
-    for (int i = 0; i < n; i++) {
-      ctui_widget_puts(self, comp, row, col + i, "\xe2\x80\xa2", pv->fg,
-                       pv->bg);
+  if (field->secret && !view->reveal) {
+    int count = count_chars(field->input);
+    count = count < room ? count : room;
+
+    for (int i = 0; i < count; i++) {
+      ctui_widget_puts(self, comp, row, col + i, "\xe2\x80\xa2", view->fg,
+                       view->bg);
     }
-    w = n;
-  } else {
-    const char *s = f->input;
-    while (ctui_utf8_width(s) > room) {
-      s += ctui_utf8_cluster(s, (size_t)-1, NULL, NULL);
-    }
-    w = ctui_widget_puts_cut(self, comp, row, col, s, room, pv->fg, pv->bg);
+
+    w = count;
   }
+
+  else {
+    const char *text = field->input;
+    while (ctui_utf8_width(text) > room) {
+      text += ctui_utf8_cluster(text, (size_t)-1, NULL, NULL);
+    }
+
+    w = ctui_widget_puts_cut(self, comp, row, col, text, room, view->fg,
+                             view->bg);
+  }
+
   if (focused) {
-    ctui_widget_puts(self, comp, row, col + w, " ", pv->sel_fg, pv->sel_bg);
+    ctui_widget_puts(self, comp, row, col + w, " ", view->sel_fg, view->sel_bg);
   }
 }
 
 static void render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
-                   CTUI_WM_PROMPTVIEW *pv);
+                   CTUI_WM_PROMPTVIEW *view);
 
 void ctui_wm_promptview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
-  CTUI_WM_PROMPTVIEW *pv = self->widget_data;
-  ctui_drawn_under_begin(&pv->under);
-  render(self, comp, pv);
-  ctui_drawn_under_end(&pv->under);
+  CTUI_WM_PROMPTVIEW *view = self->widget_data;
+  ctui_drawn_under_begin(&view->under);
+  render(self, comp, view);
+  ctui_drawn_under_end(&view->under);
 }
 
 static void render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
-                   CTUI_WM_PROMPTVIEW *pv) {
-  pv->field_row = pv->button_row = -1;
-  if (!pv->have || self->w < 4 || self->h < 1) {
+                   CTUI_WM_PROMPTVIEW *view) {
+  view->field_row = view->button_row = -1;
+  if (!view->have || self->w < 4 || self->h < 1) {
     return;
   }
-  int w = self->w, row = 0;
-  ctui_widget_puts_cut(self, comp, row++, 0, pv->title, w, pv->title_fg,
-                       pv->bg);
-  const char *text = pv->text;
+
+  int w = self->w;
+  int row = 0;
+  ctui_widget_puts_cut(self, comp, row++, 0, view->title, w, view->title_fg,
+                       view->bg);
+  const char *text = view->text;
   char line[1024];
+
   while (row < self->h && wrap_next(&text, w, line, sizeof line)) {
-    ctui_widget_puts_cut(self, comp, row++, 0, line, w, pv->fg, pv->bg);
+    ctui_widget_puts_cut(self, comp, row++, 0, line, w, view->fg, view->bg);
   }
+
   row++;
-  int lw = label_width(pv);
-  pv->field_row = row;
-  for (int i = 0; i < pv->field_count && row < self->h; i++, row++) {
-    const CTUI_WM_PROMPTVIEW_FIELD *f = &pv->fields[i];
-    ctui_widget_puts_cut(self, comp, row, 0, f->label, w, pv->dim_fg, pv->bg);
+  int width = label_width(view);
+
+  view->field_row = row;
+  for (int i = 0; i < view->field_count && row < self->h; i++, row++) {
+    const CTUI_WM_PROMPTVIEW_FIELD *field = &view->fields[i];
+    ctui_widget_puts_cut(self, comp, row, 0, field->label, w, view->dim_fg,
+                         view->bg);
     /* in a look a sunken field, the text a column in from its edge */
-    int sunk = ctui_wm_look_field(&pv->under, self, row, lw + 1, w - lw - 1);
-    render_input(self, comp, row, lw + 2, w - lw - 2 - sunk, pv, f,
-                 i == pv->focus && !pv->busy && !pv->sent);
+    int sunk =
+        ctui_wm_look_field(&view->under, self, row, width + 1, w - width - 1);
+
+    render_input(self, comp, row, width + 2, w - width - 2 - sunk, view, field,
+                 i == view->focus && !view->busy && !view->sent);
   }
-  if (pv->error[0] && row < self->h) {
-    ctui_widget_puts_cut(self, comp, row++, 0, pv->error, w, pv->error_fg,
-                         pv->bg);
+
+  if (view->error[0] && row < self->h) {
+    ctui_widget_puts_cut(self, comp, row++, 0, view->error, w, view->error_fg,
+                         view->bg);
   }
-  if (pv->field_count || pv->error[0]) {
+
+  if (view->field_count || view->error[0]) {
     row++;
   }
+
   if (row >= self->h) {
     row = self->h - 1; /* too short: the buttons win */
   }
-  pv->button_row = row;
+
+  view->button_row = row;
 
   /* " Connect "  " Cancel "            Enter · Esc · ctrl+r shows */
   int col = 0;
   char label[80];
-  pv->accept_from = pv->accept_to = -1;
-  if (pv->busy || pv->sent) {
+
+  view->accept_from = view->accept_to = -1;
+  if (view->busy || view->sent) {
     col += ctui_widget_puts_cut(self, comp, row, col, "Checking\xe2\x80\xa6", w,
-                                pv->dim_fg, pv->bg);
-  } else {
-    snprintf(label, sizeof label, " %s ", pv->accept);
-    pv->accept_from = col;
+                                view->dim_fg, view->bg);
+  }
+
+  else {
+    snprintf(label, sizeof label, " %s ", view->accept);
+    view->accept_from = col;
     /* in a look raised buttons, the default one with 95's focus mark */
     int lw2 = ctui_utf8_width(label);
     int raised = ctui_wm_look_button(
-        &pv->under, self, row, col, lw2 < w - col ? lw2 : w - col,
+        &view->under, self, row, col, lw2 < w - col ? lw2 : w - col,
         CTUI_LOOK_CTL_FOCUSED |
-            (ctui_wm_hover_on(&pv->hover, row, col, col + lw2)
+            (ctui_wm_hover_on(&view->hover, row, col, col + lw2)
                  ? CTUI_LOOK_CTL_HOVER
                  : 0));
+
     col += ctui_widget_puts_cut(self, comp, row, col, label, w - col,
-                                raised ? pv->fg : pv->sel_fg,
-                                raised ? pv->bg : pv->sel_bg);
-    pv->accept_to = col;
+                                raised ? view->fg : view->sel_fg,
+                                raised ? view->bg : view->sel_bg);
+    view->accept_to = col;
   }
+
   col += 2;
-  pv->cancel_from = col;
-  ctui_wm_look_button(&pv->under, self, row, col, 8 < w - col ? 8 : w - col,
-                      ctui_wm_hover_on(&pv->hover, row, col, col + 8)
+  view->cancel_from = col;
+  ctui_wm_look_button(&view->under, self, row, col, 8 < w - col ? 8 : w - col,
+                      ctui_wm_hover_on(&view->hover, row, col, col + 8)
                           ? CTUI_LOOK_CTL_HOVER
                           : 0); /* " Cancel " */
-  col += ctui_widget_puts_cut(self, comp, row, col, " Cancel ", w - col, pv->fg,
-                              pv->bg);
-  pv->cancel_to = col;
+  col += ctui_widget_puts_cut(self, comp, row, col, " Cancel ", w - col,
+                              view->fg, view->bg);
+  view->cancel_to = col;
   int secrets = 0;
-  for (int i = 0; i < pv->field_count; i++) {
-    secrets |= pv->fields[i].secret;
+
+  for (int i = 0; i < view->field_count; i++) {
+    secrets |= view->fields[i].secret;
   }
-  const char *hint = secrets ? (pv->reveal ? "Enter \xc2\xb7 Esc \xc2\xb7 "
-                                             "ctrl+r hides"
-                                           : "Enter \xc2\xb7 Esc \xc2\xb7 "
-                                             "ctrl+r shows")
+
+  const char *hint = secrets ? (view->reveal ? "Enter \xc2\xb7 Esc \xc2\xb7 "
+                                               "ctrl+r hides"
+                                             : "Enter \xc2\xb7 Esc \xc2\xb7 "
+                                               "ctrl+r shows")
                              : "Enter \xc2\xb7 Esc";
-  int hw = ctui_utf8_width(hint);
-  if (col + 2 + hw <= w) {
-    ctui_widget_puts_cut(self, comp, row, w - hw, hint, hw, pv->dim_fg, pv->bg);
+  int half_w = ctui_utf8_width(hint);
+
+  if (col + 2 + half_w <= w) {
+    ctui_widget_puts_cut(self, comp, row, w - half_w, hint, half_w,
+                         view->dim_fg, view->bg);
   }
 }
 
 /* --- input --- */
 
-static void cancel_msg(CTUI_WM_PROMPTVIEW *pv, CTUI_BUF *out) {
+static void cancel_msg(CTUI_WM_PROMPTVIEW *view, CTUI_BUF *out) {
   ctui_buf_printf(out,
                   "{\"cmd\":\"prompt\",\"action\":\"cancel\","
                   "\"id\":%u}",
-                  pv->id);
-  pv->sent = 1;
-  ctui_wm_promptview_wipe(pv);
+                  view->id);
+  view->sent = 1;
+  ctui_wm_promptview_wipe(view);
 }
 
-static void answer_msg(CTUI_WM_PROMPTVIEW *pv, CTUI_BUF *out) {
+static void answer_msg(CTUI_WM_PROMPTVIEW *view, CTUI_BUF *out) {
   out->s = malloc(ANSWER_CAP);
   out->cap = ANSWER_CAP;
   out->len = 0;
@@ -322,239 +380,299 @@ static void answer_msg(CTUI_WM_PROMPTVIEW *pv, CTUI_BUF *out) {
   ctui_buf_printf(out,
                   "{\"cmd\":\"prompt\",\"action\":\"answer\","
                   "\"id\":%u,\"round\":%d,\"values\":[",
-                  pv->id, pv->round);
-  for (int i = 0; i < pv->field_count; i++) {
+                  view->id, view->round);
+
+  for (int i = 0; i < view->field_count; i++) {
     if (i) {
       ctui_buf_add(out, ",", 1);
     }
-    ctui_json_quote(out, pv->fields[i].input);
+
+    ctui_json_quote(out, view->fields[i].input);
   }
+
   ctui_buf_add(out, "]}", 2);
-  pv->sent = 1;
-  ctui_wm_promptview_wipe(pv);
+  view->sent = 1;
+  ctui_wm_promptview_wipe(view);
 }
 
-static size_t prev_char(const char *s, size_t at) {
-  while (at > 0 && ((unsigned char)s[--at] & 0xc0) == 0x80) {
+static size_t prev_char(const char *text, size_t at) {
+  while (at > 0 && ((unsigned char)text[--at] & 0xc0) == 0x80) {
   }
+
   return at;
 }
 
-int ctui_wm_promptview_key(CTUI_WM_PROMPTVIEW *pv,
-                           const CTUI_KEYPRESS_EVENT_DATA *kp, CTUI_BUF *out) {
-  if (!pv->have) {
+int ctui_wm_promptview_key(CTUI_WM_PROMPTVIEW *view,
+                           const CTUI_KEYPRESS_EVENT_DATA *keypress,
+                           CTUI_BUF *out) {
+  if (!view->have) {
     return 0;
   }
-  if (kp->type == CTUI_KEY_ESC ||
-      (kp->type == CTUI_KEY_CHAR && kp->ch == 0x03)) {
-    cancel_msg(pv, out);
+
+  if (keypress->type == CTUI_KEY_ESC ||
+      (keypress->type == CTUI_KEY_CHAR && keypress->ch == 0x03)) {
+    cancel_msg(view, out);
     return CTUI_WM_PROMPTVIEW_SEND | CTUI_WM_PROMPTVIEW_REDRAW;
   }
-  if (pv->busy || pv->sent) {
+
+  if (view->busy || view->sent) {
     return 0;
   }
-  int n = pv->field_count;
-  switch (kp->type) {
+
+  int count = view->field_count;
+  switch (keypress->type) {
   case CTUI_KEY_TAB:
   case CTUI_KEY_DOWN:
-    if (n > 1) {
-      pv->focus = (pv->focus + 1) % n;
+    if (count > 1) {
+      view->focus = (view->focus + 1) % count;
       return CTUI_WM_PROMPTVIEW_REDRAW;
     }
+
     return 0;
   case CTUI_KEY_BACKTAB:
   case CTUI_KEY_UP:
-    if (n > 1) {
-      pv->focus = (pv->focus + n - 1) % n;
+    if (count > 1) {
+      view->focus = (view->focus + count - 1) % count;
       return CTUI_WM_PROMPTVIEW_REDRAW;
     }
+
     return 0;
   case CTUI_KEY_ENTER:
-    if (pv->focus < n - 1) {
-      pv->focus++;
+    if (view->focus < count - 1) {
+      view->focus++;
       return CTUI_WM_PROMPTVIEW_REDRAW;
     }
-    answer_msg(pv, out);
+
+    answer_msg(view, out);
     return CTUI_WM_PROMPTVIEW_SEND | CTUI_WM_PROMPTVIEW_REDRAW;
   case CTUI_KEY_CHAR:
     break;
   default:
     return 0;
   }
-  uint32_t ch = kp->ch;
-  if (ch == 0x12) { /* ctrl+r */
-    pv->reveal = !pv->reveal;
+
+  uint32_t ch = keypress->ch;
+  if (ch == 0x12) {
+    /* ctrl+r */
+    view->reveal = !view->reveal;
     return CTUI_WM_PROMPTVIEW_REDRAW;
   }
-  if (!n) {
+
+  if (!count) {
     return 0;
   }
-  char *in = pv->fields[pv->focus].input;
+
+  char *in = view->fields[view->focus].input;
   size_t len = strlen(in);
+
   if (ch == 0x7f || ch == 0x08) {
     size_t at = prev_char(in, len);
     explicit_bzero(in + at, len - at);
-  } else if (ch == 0x15) { /* ctrl+u */
+  }
+
+  else if (ch == 0x15) {
+    /* ctrl+u */
     explicit_bzero(in, len);
-  } else if (ch == 0x17) { /* ctrl+w: back over blanks, then a word */
+  }
+
+  else if (ch == 0x17) {
+    /* ctrl+w: back over blanks, then a word */
     size_t at = len;
     while (at > 0 && in[at - 1] == ' ') {
       at--;
     }
+
     while (at > 0 && in[at - 1] != ' ') {
       at--;
     }
+
     explicit_bzero(in + at, len - at);
-  } else if (ch >= 0x20 && !(kp->mods & CTUI_MOD_ALT)) {
+  }
+
+  else if (ch >= 0x20 && !(keypress->mods & CTUI_MOD_ALT)) {
     char enc[8];
-    int k = ctui_utf8_encode(ch, enc);
-    if (k <= 0 || len + (size_t)k + 1 > sizeof pv->fields[0].input) {
+    int char_len = ctui_utf8_encode(ch, enc);
+
+    if (char_len <= 0 ||
+        len + (size_t)char_len + 1 > sizeof view->fields[0].input) {
       return 0;
     }
-    memcpy(in + len, enc, (size_t)k);
-    in[len + (size_t)k] = '\0';
+
+    memcpy(in + len, enc, (size_t)char_len);
+    in[len + (size_t)char_len] = '\0';
     explicit_bzero(enc, sizeof enc);
-  } else {
+  }
+
+  else {
     return 0;
   }
+
   return CTUI_WM_PROMPTVIEW_REDRAW;
 }
 
-int ctui_wm_promptview_click(CTUI_WM_PROMPTVIEW *pv, int row, int col,
+int ctui_wm_promptview_click(CTUI_WM_PROMPTVIEW *view, int row, int col,
                              CTUI_BUF *out) {
-  if (!pv->have) {
+  if (!view->have) {
     return 0;
   }
-  if (row == pv->button_row) {
-    if (col >= pv->cancel_from && col < pv->cancel_to) {
-      cancel_msg(pv, out);
+
+  if (row == view->button_row) {
+    if (col >= view->cancel_from && col < view->cancel_to) {
+      cancel_msg(view, out);
       return CTUI_WM_PROMPTVIEW_SEND | CTUI_WM_PROMPTVIEW_REDRAW;
     }
-    if (col >= pv->accept_from && col < pv->accept_to && !pv->busy &&
-        !pv->sent) {
-      answer_msg(pv, out);
+
+    if (col >= view->accept_from && col < view->accept_to && !view->busy &&
+        !view->sent) {
+      answer_msg(view, out);
       return CTUI_WM_PROMPTVIEW_SEND | CTUI_WM_PROMPTVIEW_REDRAW;
     }
+
     return 0;
   }
-  int i = row - pv->field_row;
-  if (pv->field_row >= 0 && i >= 0 && i < pv->field_count && i != pv->focus) {
-    pv->focus = i;
+
+  int i = row - view->field_row;
+  if (view->field_row >= 0 && i >= 0 && i < view->field_count &&
+      i != view->focus) {
+    view->focus = i;
     return CTUI_WM_PROMPTVIEW_REDRAW;
   }
+
   return 0;
 }
 
 /* --- running it --- */
 
-static void act(CTUI_WM_PROMPTVIEW *pv, int what, CTUI_BUF *out) {
+static void act(CTUI_WM_PROMPTVIEW *view, int what, CTUI_BUF *out) {
   if (what & CTUI_WM_PROMPTVIEW_SEND) {
-    ctui_logf(E_INF, "[CTUI_WM:PROMPT] - prompt %u: %s @ tick %d\n", pv->id,
+    ctui_logf(E_INF, "[CTUI_WM:PROMPT] - prompt %u: %s @ tick %d\n", view->id,
               strstr(out->s, "\"cancel\"") ? "cancel" : "answer",
               ctui_tick_advance());
-    ctui_wm_hubconn_send(&pv->conn, out->s);
+    ctui_wm_hubconn_send(&view->conn, out->s);
   }
+
   ctui_wm_promptview_wipe_buf(out);
 }
 
-static int handle_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
-  CTUI_WM_PROMPTVIEW *pv = self->widget_data;
+static int handle_key(CTUI_WIDGET *self, CTUI_EVENT *event) {
+  CTUI_WM_PROMPTVIEW *view = self->widget_data;
   CTUI_BUF out = {0};
-  int what = ctui_wm_promptview_key(pv, ev->event_data, &out);
-  act(pv, what, &out);
+  int what = ctui_wm_promptview_key(view, event->event_data, &out);
+
+  act(view, what, &out);
   return what != 0;
 }
 
 /* the pointer moved, no button held: a button lit with the hand, the
  * I-beam over a field; 1 if the lit one changed */
-static int hover(CTUI_WM_PROMPTVIEW *pv, const CTUI_WIDGET *self,
-                 const CTUI_MOUSE_EVENT_DATA *m) {
-  if (!pv->have || !ctui_widget_contains(self, m->row, m->col)) {
-    return ctui_wm_hover_follow(&pv->hover, -1, -1, 0, NULL);
+static int hover(CTUI_WM_PROMPTVIEW *view, const CTUI_WIDGET *self,
+                 const CTUI_MOUSE_EVENT_DATA *mouse) {
+  if (!view->have || !ctui_widget_contains(self, mouse->row, mouse->col)) {
+    return ctui_wm_hover_follow(&view->hover, -1, -1, 0, NULL);
   }
-  int row = m->row - self->y, col = m->col - self->x;
-  int i = row - pv->field_row;
+
+  int row = mouse->row - self->y;
+  int col = mouse->col - self->x;
+  int i = row - view->field_row;
   unsigned long key = 0;
   const char *shape = NULL;
-  if (row == pv->button_row && col >= pv->accept_from && col < pv->accept_to) {
+
+  if (row == view->button_row && col >= view->accept_from &&
+      col < view->accept_to) {
     key = 1;
-  } else if (row == pv->button_row && col >= pv->cancel_from &&
-             col < pv->cancel_to) {
+  }
+
+  else if (row == view->button_row && col >= view->cancel_from &&
+           col < view->cancel_to) {
     key = 2;
-  } else if (pv->field_row >= 0 && i >= 0 && i < pv->field_count) {
+  }
+
+  else if (view->field_row >= 0 && i >= 0 && i < view->field_count) {
     shape = "text";
   }
-  return ctui_wm_hover_follow(&pv->hover, row, col, key,
+
+  return ctui_wm_hover_follow(&view->hover, row, col, key,
                               key ? "pointer" : shape);
 }
 
-static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
-  CTUI_WM_PROMPTVIEW *pv = self->widget_data;
-  CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
-  if (ctui_wm_hover_motion(m)) {
-    return hover(pv, self, m);
+static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *event) {
+  CTUI_WM_PROMPTVIEW *view = self->widget_data;
+  CTUI_MOUSE_EVENT_DATA *mouse = event->event_data;
+
+  if (ctui_wm_hover_motion(mouse)) {
+    return hover(view, self, mouse);
   }
-  if (m->action != CTUI_MOUSE_PRESS || m->button ||
-      !ctui_widget_contains(self, m->row, m->col)) {
+
+  if (mouse->action != CTUI_MOUSE_PRESS || mouse->button ||
+      !ctui_widget_contains(self, mouse->row, mouse->col)) {
     return 0;
   }
+
   CTUI_BUF out = {0};
-  int what =
-      ctui_wm_promptview_click(pv, m->row - self->y, m->col - self->x, &out);
-  act(pv, what, &out);
+  int what = ctui_wm_promptview_click(view, mouse->row - self->y,
+                                      mouse->col - self->x, &out);
+
+  act(view, what, &out);
   return what != 0;
 }
 
 /* fit the panel to the prompt (async: the new size comes as a SIGWINCH) */
-static void fit(CTUI_WIDGET *self, CTUI_WM_PROMPTVIEW *pv) {
-  int lines = ctui_wm_promptview_height(pv, self->w);
-  lines = lines < pv->max_lines ? lines : pv->max_lines;
-  lines += pv->frame_lines;
-  if (lines != pv->panel_lines && ctui_wm_panel_mine(&pv->kitty)) {
+static void fit(CTUI_WIDGET *self, CTUI_WM_PROMPTVIEW *view) {
+  int lines = ctui_wm_promptview_height(view, self->w);
+  lines = lines < view->max_lines ? lines : view->max_lines;
+  lines += view->frame_lines;
+
+  if (lines != view->panel_lines && ctui_wm_panel_mine(&view->kitty)) {
     char setting[32];
     snprintf(setting, sizeof setting, "lines=%d", lines);
     const char *settings[] = {setting, NULL};
-    if (ctui_wm_panel_set(&pv->kitty, settings) == 0) {
-      pv->panel_lines = lines;
+
+    if (ctui_wm_panel_set(&view->kitty, settings) == 0) {
+      view->panel_lines = lines;
     }
   }
 }
 
-static void quit(CTUI_WM_PROMPTVIEW *pv, const char *why) {
+static void quit(CTUI_WM_PROMPTVIEW *view, const char *why) {
   ctui_logf(E_INF, "[CTUI_WM:PROMPT] - popup closing (%s) @ tick %d\n", why,
             ctui_tick_advance());
-  ctui_wm_promptview_wipe(pv);
+  ctui_wm_promptview_wipe(view);
   ctui_app_quit();
 }
 
 static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_JSON *msg) {
   CTUI_WIDGET *self = conn->widget;
-  CTUI_WM_PROMPTVIEW *pv = self->widget_data;
+  CTUI_WM_PROMPTVIEW *view = self->widget_data;
+
   if (!msg) {
-    quit(pv, "the supervisor's gone"); /* nobody to answer */
+    quit(view, "the supervisor's gone"); /* nobody to answer */
     return 0;
   }
-  if (!ctui_wm_promptview_load(pv, msg)) {
+
+  if (!ctui_wm_promptview_load(view, msg)) {
     return 0;
   }
-  if (!pv->have) {
-    quit(pv, "nothing left to ask");
+
+  if (!view->have) {
+    quit(view, "nothing left to ask");
     return 0;
   }
-  fit(self, pv);
+
+  fit(self, view);
   return 1;
 }
 
 void ctui_wm_promptview_setup(CTUI_WIDGET *self) {
-  CTUI_WM_PROMPTVIEW *pv = self->widget_data;
-  pv->conn = (CTUI_WM_HUBCONN){
+  CTUI_WM_PROMPTVIEW *view = self->widget_data;
+  view->conn = (CTUI_WM_HUBCONN){
       .role = "prompt", .widget = self, .on_message = on_message};
-  ctui_wm_kitty_from_env(&pv->kitty);
+  ctui_wm_kitty_from_env(&view->kitty);
   ctui_mouse_enable(CTUI_MOUSE_TRACK_ANY); /* hover */
   ctui_event_register("input", CTUI_KEYPRESS_EVENT, self, handle_key);
   ctui_event_register("input", CTUI_MOUSE_EVENT, self, handle_mouse);
-  ctui_wm_hubconn_start(&pv->conn);
-  if (!ctui_wm_hubconn_connected(&pv->conn)) {
+  ctui_wm_hubconn_start(&view->conn);
+
+  if (!ctui_wm_hubconn_connected(&view->conn)) {
     ctui_app_quit();
   }
 }

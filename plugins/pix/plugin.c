@@ -19,17 +19,19 @@ static int pix_kind(const void *data, size_t len) {
   } KINDS[] = {{"png", 'p'},  {"jpeg", 'j'}, {"gif", 'g'},
                {"webp", 'w'}, {"tiff", 't'}, {"bmp", 'b'},
                {"psd", 'd'},  {"jxl", 'x'},  {"raw", 'r'}};
-  const char *k = ctuirs_pix_kind(data, len);
-  for (size_t i = 0; k && i < sizeof KINDS / sizeof *KINDS; i++) {
-    if (!strcmp(k, KINDS[i].name)) {
+  const char *key = ctuirs_pix_kind(data, len);
+
+  for (size_t i = 0; key && i < sizeof KINDS / sizeof *KINDS; i++) {
+    if (!strcmp(key, KINDS[i].name)) {
       return KINDS[i].kind;
     }
   }
+
   return 0;
 }
 
-static int pix_init(const CTUI_WM_CONFIG *cfg) {
-  (void)cfg;
+static int pix_init(const CTUI_WM_CONFIG *config) {
+  (void)config;
   return 0;
 }
 

@@ -76,21 +76,21 @@ extern const char CTUI_WM_FILTER_DEFAULT[];
 CTUI_WM_FILTER *ctui_wm_filter_new(void);
 /* f's last holder gone: freed (one each new() and ref()). Read-only once
  * built, so any thread may match with it while it's held */
-void ctui_wm_filter_free(CTUI_WM_FILTER *f);
-/* f held once more (a request judged by it on a worker, while the app
- * may read its lists anew): f (NULL: NULL) */
-CTUI_WM_FILTER *ctui_wm_filter_ref(const CTUI_WM_FILTER *f);
-/* a list's text (n bytes) added, its rules named after source in why()
- * ("default", a path): the counts of what it held into *c (NULL: not
+void ctui_wm_filter_free(CTUI_WM_FILTER *filter);
+/* `filter` held once more (a request judged by it on a worker, while the app
+ * may read its lists anew): `filter` (NULL: NULL) */
+CTUI_WM_FILTER *ctui_wm_filter_ref(const CTUI_WM_FILTER *filter);
+/* a list's text (`len` bytes) added, its rules named after source in why()
+ * ("default", a path): the counts of what it held into *counts (NULL: not
  * wanted). 0, or -1 without memory (the rules before it kept) */
-int ctui_wm_filter_add(CTUI_WM_FILTER *f, const char *text, size_t n,
-                       const char *source, CTUI_WM_FILTER_COUNTS *c);
+int ctui_wm_filter_add(CTUI_WM_FILTER *filter, const char *text, size_t len,
+                       const char *source, CTUI_WM_FILTER_COUNTS *counts);
 /* the rules held */
-int ctui_wm_filter_count(const CTUI_WM_FILTER *f);
+int ctui_wm_filter_count(const CTUI_WM_FILTER *filter);
 /* url (absolute) fetched as type (CTUI_WM_FILTER_*) for page (the
  * document's address; NULL / "": none, first-party) blocked: 1 with the
  * rule that did it into why ("RULE (SOURCE)"; NULL: not wanted), 0 not */
-int ctui_wm_filter_match(const CTUI_WM_FILTER *f, const char *url,
+int ctui_wm_filter_match(const CTUI_WM_FILTER *filter, const char *url,
                          const char *page, int type, char *why, size_t cap);
 /* a type's word in rules ("script", "xhr", ...) and back: its
  * CTUI_WM_FILTER_* (0 not one) */
@@ -110,24 +110,24 @@ typedef struct {
   int nlists;
 } CTUI_WM_FILTER_APP;
 /* into a (zeroed to start; the app's, its pages point to it) */
-int ctui_wm_filter_open(CTUI_WM_FILTER_APP *a, const char *path);
-void ctui_wm_filter_close(CTUI_WM_FILTER_APP *a);
+int ctui_wm_filter_open(CTUI_WM_FILTER_APP *app, const char *path);
+void ctui_wm_filter_close(CTUI_WM_FILTER_APP *app);
 /* a's filters (a NULL or none opened: NULL, nothing is blocked) */
-const CTUI_WM_FILTER *ctui_wm_filter_app(const CTUI_WM_FILTER_APP *a);
+const CTUI_WM_FILTER *ctui_wm_filter_app(const CTUI_WM_FILTER_APP *app);
 /* the built-in list on (1) or off by the user's file */
-int ctui_wm_filter_app_default(const CTUI_WM_FILTER_APP *a);
+int ctui_wm_filter_app_default(const CTUI_WM_FILTER_APP *app);
 /* the counts: the built-in list's, the user's file's */
-void ctui_wm_filter_app_counts(const CTUI_WM_FILTER_APP *a,
+void ctui_wm_filter_app_counts(const CTUI_WM_FILTER_APP *app,
                                CTUI_WM_FILTER_COUNTS *def,
                                CTUI_WM_FILTER_COUNTS *user);
 /* the counts of subscribed list i (as ctui_wm_filter_lists_read()
  * orders them; none kept yet: zeros): 0, or -1 past the last */
-int ctui_wm_filter_app_list(const CTUI_WM_FILTER_APP *a, int i,
-                            CTUI_WM_FILTER_COUNTS *c);
+int ctui_wm_filter_app_list(const CTUI_WM_FILTER_APP *app, int i,
+                            CTUI_WM_FILTER_COUNTS *counts);
 /* page (its address) trusted: an exception for it as a document
  * (@@||site^$document, uBlock Origin's way) -- the lists do nothing on
  * it: nothing blocked, hidden, cleaned or stood in for */
-int ctui_wm_filter_trusted(const CTUI_WM_FILTER *f, const char *page);
+int ctui_wm_filter_trusted(const CTUI_WM_FILTER *filter, const char *page);
 /* site ("example.org") trusted (on) or not in the user's file at path:
  * its "@@||site^$document" line added / removed. 0, or -1 */
 int ctui_wm_filter_trust(const char *path, const char *site, int on);
@@ -143,16 +143,16 @@ int ctui_wm_filter_set_default(const char *path, int on);
  * none: all; an exception, @@...$removeparam[=name], keeps them) into out:
  * how many went (their names into said, comma-separated; NULL: not
  * wanted), 0 none (out untouched) */
-int ctui_wm_filter_clean(const CTUI_WM_FILTER *f, const char *url,
+int ctui_wm_filter_clean(const CTUI_WM_FILTER *filter, const char *url,
                          const char *page, int type, char *out, size_t cap,
                          char *said, size_t saidcap);
 /* url (fetched as type for page) blocked, and a rule saying what stands
  * in for it -- the blocking one's $redirect=, else a $redirect-rule= that
  * holds --: the stand-in's name ("noop.js", "1x1.gif:5"; its rule into
  * why), NULL none (not blocked, or blocked with no stand-in) */
-const char *ctui_wm_filter_redirect(const CTUI_WM_FILTER *f, const char *url,
-                                    const char *page, int type, char *why,
-                                    size_t cap);
+const char *ctui_wm_filter_redirect(const CTUI_WM_FILTER *filter,
+                                    const char *url, const char *page, int type,
+                                    char *why, size_t cap);
 /* the stand-in named (uBlock Origin's names and their aliases; a
  * ":priority" after it ignored) as body (len bytes) and its Content-Type:
  * 0, or -1 not one ctui-web has */
@@ -171,10 +171,10 @@ int ctui_wm_filter_resource(const char *name, const char **body, size_t *len,
  * (:has-text, :upward, ...) are left out (counted: skipped). */
 
 /* the sheet hiding what the rules name on page (its address) for a tree
- * holding the classes and ids names (".cls", "#id"; n of them): a rule
+ * holding the classes and ids names (".cls", "#id"; `total` of them): a rule
  * "SEL{display:none!important}" each, appended to css. How many */
-int ctui_wm_filter_hide(const CTUI_WM_FILTER *f, const char *page,
-                        const char *const *names, int n, CTUI_BUF *css);
+int ctui_wm_filter_hide(const CTUI_WM_FILTER *filter, const char *page,
+                        const char *const *names, int total, CTUI_BUF *css);
 
 /* --- subscribed lists (filter_lists.c; privacy-v1 pv3) ---
  *
@@ -201,34 +201,36 @@ typedef struct {
 /* the subscribed lists into *out (malloc'd): their count, -1 without
  * memory */
 int ctui_wm_filter_lists_read(const char *dir, CTUI_WM_FILTER_LIST **out);
-void ctui_wm_filter_lists_free(CTUI_WM_FILTER_LIST *l, int n);
+void ctui_wm_filter_lists_free(CTUI_WM_FILTER_LIST *list, int count);
 /* url subscribed (on) or not (the lists file written, made from the
  * defaults if there was none): 0, 1 nothing to do, -1 not written */
 int ctui_wm_filter_lists_set(const char *dir, const char *url, int on);
-/* l to be fetched again by now (unix seconds) */
-int ctui_wm_filter_list_due(const CTUI_WM_FILTER_LIST *l, long long now);
+/* `list` to be fetched again by now (unix seconds) */
+int ctui_wm_filter_list_due(const CTUI_WM_FILTER_LIST *list, long long now);
 /* where the list at url is kept */
 void ctui_wm_filter_list_path(const char *dir, const char *url, char *out,
                               size_t cap);
 /* a list's "! Expires:" in seconds (the default, the bounds) */
-long long ctui_wm_filter_list_expires(const char *text, size_t n);
+long long ctui_wm_filter_list_expires(const char *text, size_t len);
 
 /* the lists due (all: force) fetched on fx, each with its includes, kept
  * as they come; their results are handed in through take(). NULL:
  * nothing due (or no memory) */
 typedef struct CTUI_WM_FILTER_UPDATE CTUI_WM_FILTER_UPDATE;
-CTUI_WM_FILTER_UPDATE *ctui_wm_filter_update_start(CTUI_WM_FETCH *fx,
+CTUI_WM_FILTER_UPDATE *ctui_wm_filter_update_start(CTUI_WM_FETCH *fetch,
                                                    const char *dir, int force,
                                                    long long now);
-/* r one of u's: 1, taken (and freed); 0 not u's */
-int ctui_wm_filter_update_take(CTUI_WM_FILTER_UPDATE *u, CTUI_WM_FETCHED *r);
+/* `fetched` one of u's: 1, taken (and freed); 0 not u's */
+int ctui_wm_filter_update_take(CTUI_WM_FILTER_UPDATE *update,
+                               CTUI_WM_FETCHED *fetched);
 /* 1 once every list came or failed (*kept, *failed: how many) */
-int ctui_wm_filter_update_done(const CTUI_WM_FILTER_UPDATE *u, int *kept,
+int ctui_wm_filter_update_done(const CTUI_WM_FILTER_UPDATE *update, int *kept,
                                int *failed);
 /* what came of list i ("EasyList: kept (2068 KB)", "URL: HTTP 404"; ""
  * while it comes), NULL past the last */
-const char *ctui_wm_filter_update_said(const CTUI_WM_FILTER_UPDATE *u, int i);
+const char *ctui_wm_filter_update_said(const CTUI_WM_FILTER_UPDATE *update,
+                                       int i);
 /* its fetches still running cancelled */
-void ctui_wm_filter_update_free(CTUI_WM_FILTER_UPDATE *u);
+void ctui_wm_filter_update_free(CTUI_WM_FILTER_UPDATE *update);
 
 #endif

@@ -33,9 +33,10 @@ sd_bus *ctui_wm_bus_open(void);
  * `dbus-run-session` bus. */
 sd_bus *ctui_wm_bus_open_system(void);
 
-/* fills pfd for poll() and lowers *timeout_ms (-1 = none) to sd-bus's
+/* fills `poll_fds` for poll() and lowers *timeout_ms (-1 = none) to sd-bus's
  * next deadline */
-void ctui_wm_bus_prepare(sd_bus *bus, struct pollfd *pfd, long *timeout_ms);
+void ctui_wm_bus_prepare(sd_bus *bus, struct pollfd *poll_fds,
+                         long *timeout_ms);
 
 /* processes everything sd-bus has queued; call after poll() returns,
  * ready or not (timeouts count too) */

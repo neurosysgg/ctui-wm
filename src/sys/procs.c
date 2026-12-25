@@ -13,26 +13,34 @@
 /* PF_KTHREAD, in stat's flags */
 #define KTHREAD_FLAG 0x00200000u
 
-int ctui_wm_top_parse_pid_stat(const char *text, CTUI_WM_TOP_PROC *p) {
+int ctui_wm_top_parse_pid_stat(const char *text, CTUI_WM_TOP_PROC *proc) {
   /* "pid (comm) state ...": comm may hold spaces and parens, so it ends
    * at the last ')' */
   const char *open = strchr(text, '(');
   const char *close = strrchr(text, ')');
+
   if (!open || !close || close < open || close[1] != ' ') {
     return -1;
   }
-  p->pid = atoi(text);
+
+  proc->pid = atoi(text);
   size_t len = (size_t)(close - open - 1);
-  if (len >= sizeof p->comm) {
-    len = sizeof p->comm - 1;
+
+  if (len >= sizeof proc->comm) {
+    len = sizeof proc->comm - 1;
   }
-  memcpy(p->comm, open + 1, len);
-  p->comm[len] = '\0';
+
+  memcpy(proc->comm, open + 1, len);
+  proc->comm[len] = '\0';
   char state;
   int ppid;
   unsigned flags;
-  unsigned long long utime, stime, start;
-  long nice, threads;
+  unsigned long long utime;
+  unsigned long long stime;
+  unsigned long long start;
+  long nice;
+  long threads;
+
   /* fields 3 on: state ppid pgrp session tty tpgid flags minflt cminflt
    * majflt cmajflt utime stime cutime cstime priority nice threads
    * itrealvalue starttime */
@@ -43,99 +51,125 @@ int ctui_wm_top_parse_pid_stat(const char *text, CTUI_WM_TOP_PROC *p) {
              &start) != 8) {
     return -1;
   }
-  p->state = state;
-  p->ppid = ppid;
-  p->kthread = (flags & KTHREAD_FLAG) != 0;
-  p->ticks = utime + stime;
-  p->nice = (int)nice;
-  p->threads = (int)threads;
-  p->start = start;
-  return p->pid > 0 ? 0 : -1;
+
+  proc->state = state;
+  proc->ppid = ppid;
+  proc->kthread = (flags & KTHREAD_FLAG) != 0;
+  proc->ticks = utime + stime;
+  proc->nice = (int)nice;
+  proc->threads = (int)threads;
+  proc->start = start;
+
+  return proc->pid > 0 ? 0 : -1;
 }
 
 static int cmp_int(const void *a, const void *b) {
-  int x = *(const int *)a, y = *(const int *)b;
+  int x = *(const int *)a;
+  int y = *(const int *)b;
   return (x > y) - (x < y);
 }
 
 /* the pids under /proc, sorted */
-static int *list_pids(const CTUI_WM_TOP *t, int *count) {
+static int *list_pids(const CTUI_WM_TOP *top_state, int *count) {
   char dir[512];
-  snprintf(dir, sizeof dir, "%s/proc", t->root);
-  DIR *d = opendir(dir);
+  snprintf(dir, sizeof dir, "%s/proc", top_state->root);
+  DIR *folder = opendir(dir);
+
   *count = 0;
-  if (!d) {
+  if (!folder) {
     return NULL;
   }
-  int cap = 512, n = 0;
-  int *v = malloc((size_t)cap * sizeof *v);
-  const struct dirent *e;
-  while (v && (e = readdir(d))) {
+
+  int cap = 512;
+  int total = 0;
+  int *pids = malloc((size_t)cap * sizeof *pids);
+  const struct dirent *entry;
+
+  while (pids && (entry = readdir(folder))) {
     char *end;
-    long pid = strtol(e->d_name, &end, 10);
-    if (*end || pid <= 0 || e->d_name[0] < '0' || e->d_name[0] > '9') {
+    long pid = strtol(entry->d_name, &end, 10);
+
+    if (*end || pid <= 0 || entry->d_name[0] < '0' || entry->d_name[0] > '9') {
       continue;
     }
-    if (n == cap) {
-      int *g = realloc(v, (size_t)cap * 2 * sizeof *v);
-      if (!g) {
+
+    if (total == cap) {
+      int *grown = realloc(pids, (size_t)cap * 2 * sizeof *pids);
+      if (!grown) {
         break;
       }
-      v = g;
+
+      pids = grown;
       cap *= 2;
     }
-    v[n++] = (int)pid;
+
+    pids[total++] = (int)pid;
   }
-  closedir(d);
-  if (v) {
-    qsort(v, (size_t)n, sizeof *v, cmp_int);
+
+  closedir(folder);
+  if (pids) {
+    qsort(pids, (size_t)total, sizeof *pids, cmp_int);
   }
-  *count = v ? n : 0;
-  return v;
+
+  *count = pids ? total : 0;
+  return pids;
 }
 
 /* cmdline's NUL-separated args joined by spaces */
-static char *read_cmdline(const CTUI_WM_TOP *t, int pid) {
-  char path[64], buf[4096];
+static char *read_cmdline(const CTUI_WM_TOP *top_state, int pid) {
+  char path[64];
+  char buf[4096];
   snprintf(path, sizeof path, "/proc/%d/cmdline", pid);
-  long n = ctui_wm_top_read(t, path, buf, sizeof buf);
-  if (n < 0) {
-    n = 0;
+  long count = ctui_wm_top_read(top_state, path, buf, sizeof buf);
+
+  if (count < 0) {
+    count = 0;
   }
-  while (n > 0 && buf[n - 1] == '\0') {
-    n--;
+
+  while (count > 0 && buf[count - 1] == '\0') {
+    count--;
   }
-  for (long i = 0; i < n; i++) {
+
+  for (long i = 0; i < count; i++) {
     if (buf[i] == '\0' || buf[i] == '\n') {
       buf[i] = ' ';
     }
   }
-  buf[n] = '\0';
+
+  buf[count] = '\0';
   return strdup(buf);
 }
 
-static unsigned read_uid(const CTUI_WM_TOP *t, int pid) {
-  char path[64], buf[2048];
+static unsigned read_uid(const CTUI_WM_TOP *top_state, int pid) {
+  char path[64];
+  char buf[2048];
+
   snprintf(path, sizeof path, "/proc/%d/status", pid);
-  if (ctui_wm_top_read(t, path, buf, sizeof buf) <= 0) {
+  if (ctui_wm_top_read(top_state, path, buf, sizeof buf) <= 0) {
     return (unsigned)-1;
   }
-  const char *u = strstr(buf, "\nUid:");
-  return u ? (unsigned)strtoul(u + 5, NULL, 10) : (unsigned)-1;
+
+  const char *url = strstr(buf, "\nUid:");
+  return url ? (unsigned)strtoul(url + 5, NULL, 10) : (unsigned)-1;
 }
 
-static void read_io(const CTUI_WM_TOP *t, CTUI_WM_TOP_PROC *p) {
-  char path[64], buf[512];
-  p->io_read = p->io_write = -1;
-  snprintf(path, sizeof path, "/proc/%d/io", p->pid);
-  if (ctui_wm_top_read(t, path, buf, sizeof buf) <= 0) {
+static void read_io(const CTUI_WM_TOP *top_state, CTUI_WM_TOP_PROC *proc) {
+  char path[64];
+  char buf[512];
+
+  proc->io_read = proc->io_write = -1;
+  snprintf(path, sizeof path, "/proc/%d/io", proc->pid);
+
+  if (ctui_wm_top_read(top_state, path, buf, sizeof buf) <= 0) {
     return; /* EACCES: another user's */
   }
-  const char *r = strstr(buf, "read_bytes:");
+
+  const char *rest = strstr(buf, "read_bytes:");
   const char *w = strstr(buf, "\nwrite_bytes:");
-  if (r && w) {
-    p->io_read = strtoll(r + 11, NULL, 10);
-    p->io_write = strtoll(w + 13, NULL, 10);
+
+  if (rest && w) {
+    proc->io_read = strtoll(rest + 11, NULL, 10);
+    proc->io_write = strtoll(w + 13, NULL, 10);
   }
 }
 
@@ -146,113 +180,148 @@ static void read_io(const CTUI_WM_TOP *t, CTUI_WM_TOP_PROC *p) {
  * exactly 0.5 %. -1 = no clock: gone, or a fixture's root (its pids
  * aren't this machine's). Any process's clock reads without privilege
  * (pid_for_clock() only asks that the pid leads a thread group). */
-static long long run_ns(const CTUI_WM_TOP *t, int pid) {
-  if (t->root[0]) {
+static long long run_ns(const CTUI_WM_TOP *top_state, int pid) {
+  if (top_state->root[0]) {
     return -1;
   }
+
   /* clock_getcpuclockid()'s id without its clock_getres() check: the
    * kernel's MAKE_PROCESS_CPUCLOCK(pid, CPUCLOCK_SCHED), ABI since 2.6 */
   clockid_t id = (clockid_t)((~(unsigned)pid << 3) | 2u);
-  struct timespec ts;
-  if (clock_gettime(id, &ts) != 0) {
+  struct timespec now;
+
+  if (clock_gettime(id, &now) != 0) {
     return -1;
   }
-  return (long long)ts.tv_sec * 1000000000LL + ts.tv_nsec;
+
+  return (long long)now.tv_sec * 1000000000LL + now.tv_nsec;
 }
 
-void ctui_wm_top_sample_procs(CTUI_WM_TOP *t, double dt_s) {
+void ctui_wm_top_sample_procs(CTUI_WM_TOP *top_state, double dt_s) {
   int npids;
-  int *pids = list_pids(t, &npids);
-  CTUI_WM_TOP_PROC *v = calloc((size_t)(npids ? npids : 1), sizeof *v);
-  if (!pids || !v) {
+  int *pids = list_pids(top_state, &npids);
+  CTUI_WM_TOP_PROC *top_proc =
+      calloc((size_t)(npids ? npids : 1), sizeof *top_proc);
+
+  if (!pids || !top_proc) {
     free(pids);
-    free(v);
+    free(top_proc);
     return; /* keep the last list rather than none */
   }
-  int n = 0, k = 0, running = 0;
-  double tick_s = dt_s * (double)t->clk_tck;
+
+  int count = 0;
+  int slot = 0;
+  int running = 0;
+  double tick_s = dt_s * (double)top_state->clk_tck;
+
   for (int i = 0; i < npids; i++) {
-    CTUI_WM_TOP_PROC *p = &v[n];
-    memset(p, 0, sizeof *p); /* what a vanished pid left */
-    p->gpu_mem = -1;
-    char path[64], buf[1024];
+    CTUI_WM_TOP_PROC *proc = &top_proc[count];
+    memset(proc, 0, sizeof *proc); /* what a vanished pid left */
+    proc->gpu_mem = -1;
+    char path[64];
+    char buf[1024];
+
     snprintf(path, sizeof path, "/proc/%d/stat", pids[i]);
-    if (ctui_wm_top_read(t, path, buf, sizeof buf) <= 0 ||
-        ctui_wm_top_parse_pid_stat(buf, p) != 0) {
+    if (ctui_wm_top_read(top_state, path, buf, sizeof buf) <= 0 ||
+        ctui_wm_top_parse_pid_stat(buf, proc) != 0) {
       continue; /* gone between readdir and open */
     }
-    while (k < t->nprocs && t->procs[k].pid < p->pid) {
-      k++;
+
+    while (slot < top_state->nprocs && top_state->procs[slot].pid < proc->pid) {
+      slot++;
     }
-    CTUI_WM_TOP_PROC *old = k < t->nprocs && t->procs[k].pid == p->pid &&
-                                    t->procs[k].start == p->start
-                                ? &t->procs[k]
+
+    CTUI_WM_TOP_PROC *old = slot < top_state->nprocs &&
+                                    top_state->procs[slot].pid == proc->pid &&
+                                    top_state->procs[slot].start == proc->start
+                                ? &top_state->procs[slot]
                                 : NULL;
     if (old) {
-      p->uid = old->uid;
-      if (!strcmp(old->comm, p->comm)) {
-        p->cmdline = old->cmdline; /* taken over */
+      proc->uid = old->uid;
+      if (!strcmp(old->comm, proc->comm)) {
+        proc->cmdline = old->cmdline; /* taken over */
         old->cmdline = NULL;
       }
-    } else {
-      p->uid = read_uid(t, p->pid);
     }
-    if (!p->cmdline) {
-      p->cmdline = read_cmdline(t, p->pid);
+
+    else {
+      proc->uid = read_uid(top_state, proc->pid);
     }
-    snprintf(path, sizeof path, "/proc/%d/statm", p->pid);
-    unsigned long long size, resident;
-    if (ctui_wm_top_read(t, path, buf, sizeof buf) > 0 &&
+
+    if (!proc->cmdline) {
+      proc->cmdline = read_cmdline(top_state, proc->pid);
+    }
+
+    snprintf(path, sizeof path, "/proc/%d/statm", proc->pid);
+    unsigned long long size;
+    unsigned long long resident;
+
+    if (ctui_wm_top_read(top_state, path, buf, sizeof buf) > 0 &&
         sscanf(buf, "%llu %llu", &size, &resident) == 2) {
-      p->rss = resident * (unsigned long long)t->page_size;
+      proc->rss = resident * (unsigned long long)top_state->page_size;
     }
-    read_io(t, p);
-    p->run_ns = run_ns(t, p->pid);
-    p->cpu = p->io_read_rate = p->io_write_rate = -1;
+
+    read_io(top_state, proc);
+    proc->run_ns = run_ns(top_state, proc->pid);
+    proc->cpu = proc->io_read_rate = proc->io_write_rate = -1;
+
     if (old && tick_s > 0) {
-      if (p->run_ns >= 0 && old->run_ns >= 0) {
-        p->cpu = p->run_ns >= old->run_ns
-                     ? (double)(p->run_ns - old->run_ns) / 1e7 / dt_s
-                     : 0;
-      } else {
-        p->cpu = p->ticks >= old->ticks
-                     ? (double)(p->ticks - old->ticks) * 100.0 / tick_s
-                     : 0;
+      if (proc->run_ns >= 0 && old->run_ns >= 0) {
+        proc->cpu = proc->run_ns >= old->run_ns
+                        ? (double)(proc->run_ns - old->run_ns) / 1e7 / dt_s
+                        : 0;
       }
-      if (p->io_read >= 0 && old->io_read >= 0) {
-        p->io_read_rate =
+
+      else {
+        proc->cpu = proc->ticks >= old->ticks
+                        ? (double)(proc->ticks - old->ticks) * 100.0 / tick_s
+                        : 0;
+      }
+
+      if (proc->io_read >= 0 && old->io_read >= 0) {
+        proc->io_read_rate =
             ctui_wm_top_rate((unsigned long long)old->io_read,
-                             (unsigned long long)p->io_read, dt_s);
-        p->io_write_rate =
+                             (unsigned long long)proc->io_read, dt_s);
+        proc->io_write_rate =
             ctui_wm_top_rate((unsigned long long)old->io_write,
-                             (unsigned long long)p->io_write, dt_s);
+                             (unsigned long long)proc->io_write, dt_s);
       }
     }
-    running += p->state == 'R';
-    n++;
+
+    running += proc->state == 'R';
+    count++;
   }
+
   free(pids);
-  for (int i = 0; i < t->nprocs; i++) {
-    free(t->procs[i].cmdline);
+  for (int i = 0; i < top_state->nprocs; i++) {
+    free(top_state->procs[i].cmdline);
   }
-  free(t->procs);
-  t->procs = v;
-  t->nprocs = n;
-  t->procs_running = running;
+
+  free(top_state->procs);
+  top_state->procs = top_proc;
+  top_state->nprocs = count;
+  top_state->procs_running = running;
 }
 
-const CTUI_WM_TOP_PROC *ctui_wm_top_proc(const CTUI_WM_TOP *t, int pid) {
-  int lo = 0, hi = t->nprocs - 1;
+const CTUI_WM_TOP_PROC *ctui_wm_top_proc(const CTUI_WM_TOP *top_state,
+                                         int pid) {
+  int lo = 0;
+  int hi = top_state->nprocs - 1;
+
   while (lo <= hi) {
     int mid = lo + (hi - lo) / 2;
-    if (t->procs[mid].pid == pid) {
-      return &t->procs[mid];
+    if (top_state->procs[mid].pid == pid) {
+      return &top_state->procs[mid];
     }
-    if (t->procs[mid].pid < pid) {
+
+    if (top_state->procs[mid].pid < pid) {
       lo = mid + 1;
-    } else {
+    }
+
+    else {
       hi = mid - 1;
     }
   }
+
   return NULL;
 }

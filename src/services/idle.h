@@ -79,24 +79,24 @@ int ctui_wm_idle_allowed(CTUI_WM_IDLE_KIND kind, const char *block_inhibited,
  * then); no Wayland compositor or none with ext-idle-notify-v1 is only
  * logged (then only logind's side runs). 0, or -1 (logged) if neither
  * side could start. */
-int ctui_wm_idle_open(CTUI_WM_IDLE *w, const CTUI_WM_IDLE_CFG *cfg,
+int ctui_wm_idle_open(CTUI_WM_IDLE *idle, const CTUI_WM_IDLE_CFG *cfg,
                       sd_bus *bus);
 /* turns the monitors back on if they're off, drops the delay inhibitor */
-void ctui_wm_idle_close(CTUI_WM_IDLE *w);
+void ctui_wm_idle_close(CTUI_WM_IDLE *idle);
 
 /* runs the locker now, unless it's running: 0, or -1 (logged) */
-int ctui_wm_idle_lock(CTUI_WM_IDLE *w);
+int ctui_wm_idle_lock(CTUI_WM_IDLE *idle);
 /* the supervisor reaped pid (waitpid()'s status): 1 if it was the
  * locker */
-int ctui_wm_idle_reaped(CTUI_WM_IDLE *w, pid_t pid, int status);
+int ctui_wm_idle_reaped(CTUI_WM_IDLE *idle, pid_t pid, int status);
 
 /* the clock release_at and the main loop's now_ms are on (monotonic ms) */
 long ctui_wm_idle_now_ms(void);
 
 /* the main loop's side */
-int ctui_wm_idle_prepare(CTUI_WM_IDLE *w, struct pollfd *pfd);
-void ctui_wm_idle_dispatch(CTUI_WM_IDLE *w, const struct pollfd *pfd);
-long ctui_wm_idle_next_ms(const CTUI_WM_IDLE *w, long now_ms);
-void ctui_wm_idle_tick(CTUI_WM_IDLE *w, long now_ms);
+int ctui_wm_idle_prepare(CTUI_WM_IDLE *idle, struct pollfd *poll_fds);
+void ctui_wm_idle_dispatch(CTUI_WM_IDLE *idle, const struct pollfd *poll_fds);
+long ctui_wm_idle_next_ms(const CTUI_WM_IDLE *idle, long now_ms);
+void ctui_wm_idle_tick(CTUI_WM_IDLE *idle, long now_ms);
 
 #endif

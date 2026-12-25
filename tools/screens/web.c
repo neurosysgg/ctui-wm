@@ -180,36 +180,40 @@ static const SCREENS_CASE cases[] = {
     {"resize", resize_, 32, 110, "http://127.0.0.1:8792/"},
     {0}};
 
-static int prepare(const SCREENS_CASE *c, SCREENS_RUN *run) {
-  const char *s = run->scratch;
+static int prepare(const SCREENS_CASE *test_case, SCREENS_RUN *run) {
+  const char *text = run->scratch;
   if (screens_sh(
           "rm -rf '%s/wrun2' && mkdir -p '%s/wrun2/run' '%s/wrun2/state' "
           "'%s/wrun2/cache' '%s/wrun2/home' && chmod 700 '%s/wrun2/run'",
-          s, s, s, s, s, s) != 0) {
+          text, text, text, text, text, text) != 0) {
     return -1;
   }
-  if (strcmp(c->name, "script") == 0) {
+
+  if (strcmp(test_case->name, "script") == 0) {
     screens_sh("XDG_STATE_HOME='%s/wrun2/state' HOME='%s/wrun2/home' '%s' "
                "scripts allow 127.0.0.1 >/dev/null 2>&1",
-               s, s, run->bin);
+               text, text, run->bin);
   }
+
   screens_env(run, "CTUI_WM_PLUGIN_PATH=%s/plugins", run->bindir);
-  screens_env(run, "XDG_STATE_HOME=%s/wrun2/state", s);
-  screens_env(run, "XDG_RUNTIME_DIR=%s/wrun2/run", s);
-  screens_env(run, "XDG_CACHE_HOME=%s/wrun2/cache", s);
-  screens_env(run, "XDG_CONFIG_HOME=%s/wrun2/home/.config", s);
-  screens_env(run, "HOME=%s/wrun2/home", s);
+  screens_env(run, "XDG_STATE_HOME=%s/wrun2/state", text);
+  screens_env(run, "XDG_RUNTIME_DIR=%s/wrun2/run", text);
+  screens_env(run, "XDG_CACHE_HOME=%s/wrun2/cache", text);
+  screens_env(run, "XDG_CONFIG_HOME=%s/wrun2/home/.config", text);
+  screens_env(run, "HOME=%s/wrun2/home", text);
   screens_env(run, "TERM=xterm-256color");
   screens_env(run, "COLORTERM=truecolor");
   screens_env(run, "TZ=UTC");
   static const char *const unset[] = {"WAYLAND_DISPLAY", "DISPLAY",
                                       "KITTY_WINDOW_ID",
                                       "DBUS_SESSION_BUS_ADDRESS", NULL};
+
   run->spawn.unset = unset;
-  run->spawn.cwd = screens_fmt(run, "%s/wrun2", s);
-  run->argv[1] = c->arg;
-  run->mask = screens_fmt(run, "%s/wrun2", s);
+  run->spawn.cwd = screens_fmt(run, "%s/wrun2", text);
+  run->argv[1] = test_case->arg;
+  run->mask = screens_fmt(run, "%s/wrun2", text);
   run->mask_as = "RUN";
+
   return 0;
 }
 

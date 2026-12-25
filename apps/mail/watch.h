@@ -35,8 +35,8 @@ typedef struct {
 } CTUI_WM_MAIL_WATCH_EVENT;
 
 /* called on the watch's thread: copy what's kept */
-typedef void (*CTUI_WM_MAIL_WATCH_FN)(const CTUI_WM_MAIL_WATCH_EVENT *e,
-                                      void *ud);
+typedef void (*CTUI_WM_MAIL_WATCH_FN)(
+    const CTUI_WM_MAIL_WATCH_EVENT *watch_event, void *userdata);
 
 typedef struct {
   /* set by the caller before init */

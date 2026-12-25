@@ -31,14 +31,15 @@ typedef struct {
 /* from "NAME\tglob:*.png\tmime:image/png" (services/chooser.h); globs2:
  * shared-mime-info's globs2 text(s) to look MIME patterns up in, NULL =
  * read the installed ones. 0, or -1 for a spec without a name */
-int ctui_wm_files_filter_parse(CTUI_WM_FILES_FILTER *f, const char *spec,
+int ctui_wm_files_filter_parse(CTUI_WM_FILES_FILTER *filter, const char *spec,
                                const char *globs2);
 /* a file's name matches (any case) */
-int ctui_wm_files_filter_match(const CTUI_WM_FILES_FILTER *f, const char *name);
-void ctui_wm_files_filter_free(CTUI_WM_FILES_FILTER *f);
+int ctui_wm_files_filter_match(const CTUI_WM_FILES_FILTER *filter,
+                               const char *name);
+void ctui_wm_files_filter_free(CTUI_WM_FILES_FILTER *filter);
 
 /* the answer for the supervisor, malloc'd:
  * {"cmd":"chooser","id":ID,"paths":[...]} (none: a cancel) */
-char *ctui_wm_files_choose_msg(unsigned id, char *const *paths, int n);
+char *ctui_wm_files_choose_msg(unsigned id, char *const *paths, int count);
 
 #endif

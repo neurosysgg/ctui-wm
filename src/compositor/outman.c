@@ -54,43 +54,50 @@ struct CTUI_WM_OUTMAN {
 
 /* --- modes --- */
 
-static void mode_size(void *data, struct zwlr_output_mode_v1 *o, int32_t w,
-                      int32_t h) {
-  (void)o;
-  MODE *md = data;
-  md->m.width = w;
-  md->m.height = h;
+static void mode_size(void *data, struct zwlr_output_mode_v1 *wlr_mode,
+                      int32_t w, int32_t h) {
+  (void)wlr_mode;
+  MODE *mode = data;
+
+  mode->m.width = w;
+  mode->m.height = h;
 }
 
-static void mode_refresh(void *data, struct zwlr_output_mode_v1 *o,
+static void mode_refresh(void *data, struct zwlr_output_mode_v1 *wlr_mode,
                          int32_t refresh) {
-  (void)o;
+  (void)wlr_mode;
   ((MODE *)data)->m.refresh = refresh;
 }
 
-static void mode_preferred(void *data, struct zwlr_output_mode_v1 *o) {
-  (void)o;
+static void mode_preferred(void *data, struct zwlr_output_mode_v1 *wlr_mode) {
+  (void)wlr_mode;
   ((MODE *)data)->m.preferred = 1;
 }
 
-static void mode_finished(void *data, struct zwlr_output_mode_v1 *o) {
-  MODE *md = data;
-  HEAD *hd = md->head;
-  for (MODE **p = &hd->modes; *p; p = &(*p)->next) {
-    if (*p == md) {
-      *p = md->next;
+static void mode_finished(void *data, struct zwlr_output_mode_v1 *wlr_mode) {
+  MODE *mode = data;
+  HEAD *head = mode->head;
+
+  for (MODE **link = &head->modes; *link; link = &(*link)->next) {
+    if (*link == mode) {
+      *link = mode->next;
       break;
     }
   }
-  if (hd->current == md) {
-    hd->current = NULL;
+
+  if (head->current == mode) {
+    head->current = NULL;
   }
-  if (hd->m->version >= 3) {
-    zwlr_output_mode_v1_release(o);
-  } else {
-    zwlr_output_mode_v1_destroy(o);
+
+  if (head->m->version >= 3) {
+    zwlr_output_mode_v1_release(wlr_mode);
   }
-  free(md);
+
+  else {
+    zwlr_output_mode_v1_destroy(wlr_mode);
+  }
+
+  free(mode);
 }
 
 static const struct zwlr_output_mode_v1_listener MODE_LISTENER = {
@@ -102,137 +109,158 @@ static const struct zwlr_output_mode_v1_listener MODE_LISTENER = {
 
 /* --- heads --- */
 
-static void head_name(void *data, struct zwlr_output_head_v1 *o,
+static void head_name(void *data, struct zwlr_output_head_v1 *wlr_head,
                       const char *name) {
-  (void)o;
-  HEAD *hd = data;
-  snprintf(hd->h.name, sizeof hd->h.name, "%s", name);
+  (void)wlr_head;
+  HEAD *head = data;
+
+  snprintf(head->h.name, sizeof head->h.name, "%s", name);
 }
 
-static void head_description(void *data, struct zwlr_output_head_v1 *o,
-                             const char *d) {
-  (void)o;
-  HEAD *hd = data;
-  snprintf(hd->h.description, sizeof hd->h.description, "%s", d);
+static void head_description(void *data, struct zwlr_output_head_v1 *wlr_head,
+                             const char *desc) {
+  (void)wlr_head;
+  HEAD *head = data;
+
+  snprintf(head->h.description, sizeof head->h.description, "%s", desc);
 }
 
-static void head_physical_size(void *data, struct zwlr_output_head_v1 *o,
+static void head_physical_size(void *data, struct zwlr_output_head_v1 *wlr_head,
                                int32_t w, int32_t h) {
-  (void)o;
-  HEAD *hd = data;
-  hd->h.phys_w = w;
-  hd->h.phys_h = h;
+  (void)wlr_head;
+  HEAD *head = data;
+
+  head->h.phys_w = w;
+  head->h.phys_h = h;
 }
 
-static void head_mode(void *data, struct zwlr_output_head_v1 *o,
+static void head_mode(void *data, struct zwlr_output_head_v1 *wlr_head,
                       struct zwlr_output_mode_v1 *mode) {
-  (void)o;
-  HEAD *hd = data;
-  MODE *md = calloc(1, sizeof *md);
-  if (!md) {
+  (void)wlr_head;
+  HEAD *head = data;
+  MODE *mode_at = calloc(1, sizeof *mode_at);
+
+  if (!mode_at) {
     zwlr_output_mode_v1_destroy(mode);
     return;
   }
-  md->obj = mode;
-  md->head = hd;
-  md->next = hd->modes;
-  hd->modes = md;
-  zwlr_output_mode_v1_add_listener(mode, &MODE_LISTENER, md);
+
+  mode_at->obj = mode;
+  mode_at->head = head;
+  mode_at->next = head->modes;
+  head->modes = mode_at;
+  zwlr_output_mode_v1_add_listener(mode, &MODE_LISTENER, mode_at);
 }
 
-static void head_enabled(void *data, struct zwlr_output_head_v1 *o,
+static void head_enabled(void *data, struct zwlr_output_head_v1 *wlr_head,
                          int32_t enabled) {
-  (void)o;
-  HEAD *hd = data;
-  hd->h.enabled = enabled != 0;
+  (void)wlr_head;
+  HEAD *head = data;
+
+  head->h.enabled = enabled != 0;
   if (!enabled) {
-    hd->current = NULL;
+    head->current = NULL;
   }
 }
 
-static void head_current_mode(void *data, struct zwlr_output_head_v1 *o,
+static void head_current_mode(void *data, struct zwlr_output_head_v1 *wlr_head,
                               struct zwlr_output_mode_v1 *mode) {
-  (void)o;
-  HEAD *hd = data;
-  hd->current = NULL;
-  for (MODE *md = hd->modes; md; md = md->next) {
-    if (md->obj == mode) {
-      hd->current = md;
+  (void)wlr_head;
+  HEAD *head = data;
+
+  head->current = NULL;
+  for (MODE *mode_at = head->modes; mode_at; mode_at = mode_at->next) {
+    if (mode_at->obj == mode) {
+      head->current = mode_at;
     }
   }
 }
 
-static void head_position(void *data, struct zwlr_output_head_v1 *o, int32_t x,
-                          int32_t y) {
-  (void)o;
-  HEAD *hd = data;
-  hd->h.x = x;
-  hd->h.y = y;
+static void head_position(void *data, struct zwlr_output_head_v1 *wlr_head,
+                          int32_t x, int32_t y) {
+  (void)wlr_head;
+  HEAD *head = data;
+
+  head->h.x = x;
+  head->h.y = y;
 }
 
-static void head_transform(void *data, struct zwlr_output_head_v1 *o,
-                           int32_t t) {
-  (void)o;
-  ((HEAD *)data)->h.transform = t;
+static void head_transform(void *data, struct zwlr_output_head_v1 *wlr_head,
+                           int32_t transform) {
+  (void)wlr_head;
+  ((HEAD *)data)->h.transform = transform;
 }
 
-static void head_scale(void *data, struct zwlr_output_head_v1 *o,
+static void head_scale(void *data, struct zwlr_output_head_v1 *wlr_head,
                        wl_fixed_t scale) {
-  (void)o;
+  (void)wlr_head;
   ((HEAD *)data)->h.scale = wl_fixed_to_double(scale);
 }
 
-static void head_finished(void *data, struct zwlr_output_head_v1 *o) {
-  HEAD *hd = data;
-  CTUI_WM_OUTMAN *m = hd->m;
-  for (HEAD **p = &m->heads; *p; p = &(*p)->next) {
-    if (*p == hd) {
-      *p = hd->next;
+static void head_finished(void *data, struct zwlr_output_head_v1 *wlr_head) {
+  HEAD *head = data;
+  CTUI_WM_OUTMAN *outman = head->m;
+
+  for (HEAD **link = &outman->heads; *link; link = &(*link)->next) {
+    if (*link == head) {
+      *link = head->next;
       break;
     }
   }
-  while (hd->modes) {
-    MODE *md = hd->modes;
-    hd->modes = md->next;
-    if (m->version >= 3) {
-      zwlr_output_mode_v1_release(md->obj);
-    } else {
-      zwlr_output_mode_v1_destroy(md->obj);
+
+  while (head->modes) {
+    MODE *mode = head->modes;
+    head->modes = mode->next;
+
+    if (outman->version >= 3) {
+      zwlr_output_mode_v1_release(mode->obj);
     }
-    free(md);
+
+    else {
+      zwlr_output_mode_v1_destroy(mode->obj);
+    }
+
+    free(mode);
   }
-  if (m->version >= 3) {
-    zwlr_output_head_v1_release(o);
-  } else {
-    zwlr_output_head_v1_destroy(o);
+
+  if (outman->version >= 3) {
+    zwlr_output_head_v1_release(wlr_head);
   }
-  free(hd);
+
+  else {
+    zwlr_output_head_v1_destroy(wlr_head);
+  }
+
+  free(head);
 }
 
-static void head_make(void *data, struct zwlr_output_head_v1 *o,
-                      const char *s) {
-  (void)o;
-  HEAD *hd = data;
-  snprintf(hd->h.make, sizeof hd->h.make, "%s", s);
+static void head_make(void *data, struct zwlr_output_head_v1 *wlr_head,
+                      const char *text) {
+  (void)wlr_head;
+  HEAD *head = data;
+
+  snprintf(head->h.make, sizeof head->h.make, "%s", text);
 }
 
-static void head_model(void *data, struct zwlr_output_head_v1 *o,
-                       const char *s) {
-  (void)o;
-  HEAD *hd = data;
-  snprintf(hd->h.model, sizeof hd->h.model, "%s", s);
+static void head_model(void *data, struct zwlr_output_head_v1 *wlr_head,
+                       const char *text) {
+  (void)wlr_head;
+  HEAD *head = data;
+
+  snprintf(head->h.model, sizeof head->h.model, "%s", text);
 }
 
-static void head_serial(void *data, struct zwlr_output_head_v1 *o,
-                        const char *s) {
-  (void)o;
-  HEAD *hd = data;
-  snprintf(hd->h.serial, sizeof hd->h.serial, "%s", s);
+static void head_serial(void *data, struct zwlr_output_head_v1 *wlr_head,
+                        const char *text) {
+  (void)wlr_head;
+  HEAD *head = data;
+
+  snprintf(head->h.serial, sizeof head->h.serial, "%s", text);
 }
 
-static void head_adaptive_sync(void *data, struct zwlr_output_head_v1 *o,
+static void head_adaptive_sync(void *data, struct zwlr_output_head_v1 *wlr_head,
                                uint32_t state) {
-  (void)o;
+  (void)wlr_head;
   ((HEAD *)data)->h.adaptive_sync =
       state == ZWLR_OUTPUT_HEAD_V1_ADAPTIVE_SYNC_STATE_ENABLED;
 }
@@ -258,79 +286,95 @@ static const struct zwlr_output_head_v1_listener HEAD_LISTENER = {
 
 /* the public view from the heads, in the compositor's order (oldest
  * first) with each head's modes in theirs */
-static void rebuild(CTUI_WM_OUTMAN *m) {
-  free(m->view);
-  free(m->view_modes);
-  m->view = NULL;
-  m->view_modes = NULL;
-  int heads = 0, modes = 0;
-  for (HEAD *hd = m->heads; hd; hd = hd->next) {
+static void rebuild(CTUI_WM_OUTMAN *outman) {
+  free(outman->view);
+  free(outman->view_modes);
+  outman->view = NULL;
+  outman->view_modes = NULL;
+  int heads = 0;
+  int modes = 0;
+
+  for (HEAD *head = outman->heads; head; head = head->next) {
     heads++;
-    for (MODE *md = hd->modes; md; md = md->next) {
+    for (MODE *mode = head->modes; mode; mode = mode->next) {
       modes++;
     }
   }
-  m->view = calloc((size_t)heads + 1, sizeof *m->view);
-  m->view_modes = calloc((size_t)modes + 1, sizeof *m->view_modes);
-  if (!m->view || !m->view_modes) {
-    m->view_count = 0;
+
+  outman->view = calloc((size_t)heads + 1, sizeof *outman->view);
+  outman->view_modes = calloc((size_t)modes + 1, sizeof *outman->view_modes);
+
+  if (!outman->view || !outman->view_modes) {
+    outman->view_count = 0;
     return;
   }
-  int at = heads, mat = modes;
-  for (HEAD *hd = m->heads; hd; hd = hd->next) { /* newest first: fill back */
-    CTUI_WM_OUTHEAD *v = &m->view[--at];
-    *v = hd->h;
-    int n = 0;
-    for (MODE *md = hd->modes; md; md = md->next) {
-      n++;
+
+  int at = heads;
+  int mat = modes;
+
+  for (HEAD *head = outman->heads; head; head = head->next) {
+    /* newest first: fill back */
+    CTUI_WM_OUTHEAD *outhead = &outman->view[--at];
+    *outhead = head->h;
+    int count = 0;
+
+    for (MODE *mode = head->modes; mode; mode = mode->next) {
+      count++;
     }
-    mat -= n;
-    v->modes = &m->view_modes[mat];
-    v->mode_count = n;
-    v->current = -1;
-    int k = n;
-    for (MODE *md = hd->modes; md; md = md->next) {
-      v->modes[--k] = md->m;
-      if (md == hd->current) {
-        v->current = k;
-        v->cur_w = md->m.width;
-        v->cur_h = md->m.height;
-        v->cur_refresh = md->m.refresh;
+
+    mat -= count;
+    outhead->modes = &outman->view_modes[mat];
+    outhead->mode_count = count;
+    outhead->current = -1;
+    int mode_at = count;
+
+    for (MODE *mode = head->modes; mode; mode = mode->next) {
+      outhead->modes[--mode_at] = mode->m;
+      if (mode == head->current) {
+        outhead->current = mode_at;
+        outhead->cur_w = mode->m.width;
+        outhead->cur_h = mode->m.height;
+        outhead->cur_refresh = mode->m.refresh;
       }
     }
   }
-  m->view_count = heads;
+
+  outman->view_count = heads;
 }
 
-static void manager_head(void *data, struct zwlr_output_manager_v1 *o,
+static void manager_head(void *data, struct zwlr_output_manager_v1 *manager,
                          struct zwlr_output_head_v1 *head) {
-  (void)o;
-  CTUI_WM_OUTMAN *m = data;
-  HEAD *hd = calloc(1, sizeof *hd);
-  if (!hd) {
+  (void)manager;
+  CTUI_WM_OUTMAN *outman = data;
+  HEAD *new_head = calloc(1, sizeof *new_head);
+
+  if (!new_head) {
     zwlr_output_head_v1_destroy(head);
     return;
   }
-  hd->obj = head;
-  hd->m = m;
-  hd->h.scale = 1;
-  hd->h.adaptive_sync = -1;
-  hd->next = m->heads;
-  m->heads = hd;
-  zwlr_output_head_v1_add_listener(head, &HEAD_LISTENER, hd);
+
+  new_head->obj = head;
+  new_head->m = outman;
+  new_head->h.scale = 1;
+  new_head->h.adaptive_sync = -1;
+  new_head->next = outman->heads;
+  outman->heads = new_head;
+  zwlr_output_head_v1_add_listener(head, &HEAD_LISTENER, new_head);
 }
 
-static void manager_done(void *data, struct zwlr_output_manager_v1 *o,
+static void manager_done(void *data, struct zwlr_output_manager_v1 *manager,
                          uint32_t serial) {
-  (void)o;
-  CTUI_WM_OUTMAN *m = data;
-  m->serial = serial;
-  m->done = 1;
-  rebuild(m);
+  (void)manager;
+  CTUI_WM_OUTMAN *outman = data;
+
+  outman->serial = serial;
+  outman->done = 1;
+  rebuild(outman);
 }
 
-static void manager_finished(void *data, struct zwlr_output_manager_v1 *o) {
-  (void)o;
+static void manager_finished(void *data,
+                             struct zwlr_output_manager_v1 *manager) {
+  (void)manager;
   ((CTUI_WM_OUTMAN *)data)->finished = 1;
 }
 
@@ -340,20 +384,23 @@ static const struct zwlr_output_manager_v1_listener MANAGER_LISTENER = {
     .finished = manager_finished,
 };
 
-static void registry_global(void *data, struct wl_registry *r, uint32_t name,
-                            const char *iface, uint32_t version) {
-  CTUI_WM_OUTMAN *m = data;
+static void registry_global(void *data, struct wl_registry *registry,
+                            uint32_t name, const char *iface,
+                            uint32_t version) {
+  CTUI_WM_OUTMAN *outman = data;
   if (strcmp(iface, zwlr_output_manager_v1_interface.name) == 0 &&
-      !m->manager) {
-    m->version = version < 4 ? version : 4;
-    m->manager = wl_registry_bind(r, name, &zwlr_output_manager_v1_interface,
-                                  m->version);
-    zwlr_output_manager_v1_add_listener(m->manager, &MANAGER_LISTENER, m);
+      !outman->manager) {
+    outman->version = version < 4 ? version : 4;
+    outman->manager = wl_registry_bind(
+        registry, name, &zwlr_output_manager_v1_interface, outman->version);
+    zwlr_output_manager_v1_add_listener(outman->manager, &MANAGER_LISTENER,
+                                        outman);
   }
 }
 
-static void registry_remove(void *data, struct wl_registry *r, uint32_t name) {
-  (void)data, (void)r, (void)name;
+static void registry_remove(void *data, struct wl_registry *registry,
+                            uint32_t name) {
+  (void)data, (void)registry, (void)name;
 }
 
 static const struct wl_registry_listener REGISTRY_LISTENER = {
@@ -364,138 +411,165 @@ static const struct wl_registry_listener REGISTRY_LISTENER = {
 /* --- waiting --- */
 
 static long now_ms(void) {
-  struct timespec ts;
-  clock_gettime(CLOCK_MONOTONIC, &ts);
-  return ts.tv_sec * 1000L + ts.tv_nsec / 1000000L;
+  struct timespec now;
+  clock_gettime(CLOCK_MONOTONIC, &now);
+  return now.tv_sec * 1000L + now.tv_nsec / 1000000L;
 }
 
 /* dispatches until *flag is set (or WAIT_MS): 0, or -1 */
-static int wait_for(CTUI_WM_OUTMAN *m, const int *flag) {
+static int wait_for(CTUI_WM_OUTMAN *outman, const int *flag) {
   long end = now_ms() + WAIT_MS;
   while (!*flag) {
-    if (wl_display_dispatch_pending(m->display) < 0) {
+    if (wl_display_dispatch_pending(outman->display) < 0) {
       return -1;
     }
+
     if (*flag) {
       break;
     }
+
     long left = end - now_ms();
     if (left <= 0) {
       return -1;
     }
-    while (wl_display_prepare_read(m->display) != 0) {
-      if (wl_display_dispatch_pending(m->display) < 0) {
+
+    while (wl_display_prepare_read(outman->display) != 0) {
+      if (wl_display_dispatch_pending(outman->display) < 0) {
         return -1;
       }
     }
-    if (wl_display_flush(m->display) < 0 && errno != EAGAIN) {
-      wl_display_cancel_read(m->display);
+
+    if (wl_display_flush(outman->display) < 0 && errno != EAGAIN) {
+      wl_display_cancel_read(outman->display);
       return -1;
     }
-    struct pollfd pfd = {.fd = wl_display_get_fd(m->display), .events = POLLIN};
-    int rc = poll(&pfd, 1, (int)left);
+
+    struct pollfd poll_fd = {.fd = wl_display_get_fd(outman->display),
+                             .events = POLLIN};
+    int rc = poll(&poll_fd, 1, (int)left);
+
     if (rc <= 0) {
-      wl_display_cancel_read(m->display);
+      wl_display_cancel_read(outman->display);
       if (rc < 0 && errno != EINTR) {
         return -1;
       }
+
       continue;
     }
-    if (wl_display_read_events(m->display) < 0) {
+
+    if (wl_display_read_events(outman->display) < 0) {
       return -1;
     }
   }
+
   return 0;
 }
 
 CTUI_WM_OUTMAN *ctui_wm_outman_open(char *err, size_t err_cap) {
-  CTUI_WM_OUTMAN *m = calloc(1, sizeof *m);
-  if (!m) {
+  CTUI_WM_OUTMAN *outman = calloc(1, sizeof *outman);
+  if (!outman) {
     snprintf(err, err_cap, "out of memory");
     return NULL;
   }
-  m->display = wl_display_connect(NULL);
-  if (!m->display) {
+
+  outman->display = wl_display_connect(NULL);
+  if (!outman->display) {
     snprintf(err, err_cap, "no Wayland compositor to ask");
-    free(m);
+    free(outman);
     return NULL;
   }
-  m->registry = wl_display_get_registry(m->display);
-  wl_registry_add_listener(m->registry, &REGISTRY_LISTENER, m);
-  if (wl_display_roundtrip(m->display) < 0 || !m->manager) {
+
+  outman->registry = wl_display_get_registry(outman->display);
+  wl_registry_add_listener(outman->registry, &REGISTRY_LISTENER, outman);
+
+  if (wl_display_roundtrip(outman->display) < 0 || !outman->manager) {
     snprintf(err, err_cap,
              "the compositor has no wlr-output-management "
              "(KWin: its own display settings)");
-    ctui_wm_outman_close(m);
+    ctui_wm_outman_close(outman);
     return NULL;
   }
-  if (wait_for(m, &m->done) != 0) {
+
+  if (wait_for(outman, &outman->done) != 0) {
     snprintf(err, err_cap, "the compositor didn't list its outputs");
-    ctui_wm_outman_close(m);
+    ctui_wm_outman_close(outman);
     return NULL;
   }
-  return m;
+
+  return outman;
 }
 
-void ctui_wm_outman_close(CTUI_WM_OUTMAN *m) {
-  if (!m) {
+void ctui_wm_outman_close(CTUI_WM_OUTMAN *outman) {
+  if (!outman) {
     return;
   }
-  while (m->heads) {
-    HEAD *hd = m->heads;
-    m->heads = hd->next;
-    while (hd->modes) {
-      MODE *md = hd->modes;
-      hd->modes = md->next;
-      zwlr_output_mode_v1_destroy(md->obj);
-      free(md);
+
+  while (outman->heads) {
+    HEAD *head = outman->heads;
+    outman->heads = head->next;
+
+    while (head->modes) {
+      MODE *mode = head->modes;
+      head->modes = mode->next;
+      zwlr_output_mode_v1_destroy(mode->obj);
+      free(mode);
     }
-    zwlr_output_head_v1_destroy(hd->obj);
-    free(hd);
+
+    zwlr_output_head_v1_destroy(head->obj);
+    free(head);
   }
-  if (m->manager) {
-    zwlr_output_manager_v1_destroy(m->manager);
+
+  if (outman->manager) {
+    zwlr_output_manager_v1_destroy(outman->manager);
   }
-  if (m->registry) {
-    wl_registry_destroy(m->registry);
+
+  if (outman->registry) {
+    wl_registry_destroy(outman->registry);
   }
-  if (m->display) {
-    wl_display_disconnect(m->display);
+
+  if (outman->display) {
+    wl_display_disconnect(outman->display);
   }
-  free(m->view);
-  free(m->view_modes);
-  free(m);
+
+  free(outman->view);
+  free(outman->view_modes);
+  free(outman);
 }
 
-int ctui_wm_outman_heads(CTUI_WM_OUTMAN *m, const CTUI_WM_OUTHEAD **heads) {
-  *heads = m->view;
-  return m->view_count;
+int ctui_wm_outman_heads(CTUI_WM_OUTMAN *outman,
+                         const CTUI_WM_OUTHEAD **heads) {
+  *heads = outman->view;
+  return outman->view_count;
 }
 
-int ctui_wm_outman_refresh(CTUI_WM_OUTMAN *m) {
+int ctui_wm_outman_refresh(CTUI_WM_OUTMAN *outman) {
   /* whatever arrived meanwhile; a roundtrip makes sure it all did */
-  if (wl_display_roundtrip(m->display) < 0) {
+  if (wl_display_roundtrip(outman->display) < 0) {
     return -1;
   }
+
   return 0;
 }
 
 /* --- applying --- */
 
-static void config_succeeded(void *data,
-                             struct zwlr_output_configuration_v1 *o) {
-  (void)o;
+static void
+config_succeeded(void *data,
+                 struct zwlr_output_configuration_v1 *configuration) {
+  (void)configuration;
   ((CTUI_WM_OUTMAN *)data)->result = 1;
 }
 
-static void config_failed(void *data, struct zwlr_output_configuration_v1 *o) {
-  (void)o;
+static void config_failed(void *data,
+                          struct zwlr_output_configuration_v1 *configuration) {
+  (void)configuration;
   ((CTUI_WM_OUTMAN *)data)->result = -1;
 }
 
-static void config_cancelled(void *data,
-                             struct zwlr_output_configuration_v1 *o) {
-  (void)o;
+static void
+config_cancelled(void *data,
+                 struct zwlr_output_configuration_v1 *configuration) {
+  (void)configuration;
   ((CTUI_WM_OUTMAN *)data)->result = -2;
 }
 
@@ -505,118 +579,151 @@ static const struct zwlr_output_configuration_v1_listener CONFIG_LISTENER = {
     .cancelled = config_cancelled,
 };
 
-static MODE *find_mode(HEAD *hd, int index) {
+static MODE *find_mode(HEAD *head, int index) {
   /* the view's index counts oldest first; the list is newest first */
-  int n = 0;
-  for (MODE *md = hd->modes; md; md = md->next) {
-    n++;
+  int count = 0;
+  for (MODE *mode = head->modes; mode; mode = mode->next) {
+    count++;
   }
-  int k = n - 1 - index;
-  for (MODE *md = hd->modes; md; md = md->next, k--) {
-    if (k == 0) {
-      return md;
+
+  int mode_at = count - 1 - index;
+  for (MODE *mode = head->modes; mode; mode = mode->next, mode_at--) {
+    if (mode_at == 0) {
+      return mode;
     }
   }
+
   return NULL;
 }
 
-int ctui_wm_outman_apply(CTUI_WM_OUTMAN *m, const CTUI_WM_OUTPUT_CFG *sets,
-                         int n, int test, char *err, size_t err_cap) {
-  if (m->finished) {
+int ctui_wm_outman_apply(CTUI_WM_OUTMAN *outman, const CTUI_WM_OUTPUT_CFG *sets,
+                         int count, int test, char *err, size_t err_cap) {
+  if (outman->finished) {
     snprintf(err, err_cap, "the compositor's output manager is gone");
     return -1;
   }
+
   struct zwlr_output_configuration_v1 *cfg =
-      zwlr_output_manager_v1_create_configuration(m->manager, m->serial);
-  zwlr_output_configuration_v1_add_listener(cfg, &CONFIG_LISTENER, m);
+      zwlr_output_manager_v1_create_configuration(outman->manager,
+                                                  outman->serial);
+  zwlr_output_configuration_v1_add_listener(cfg, &CONFIG_LISTENER, outman);
   /* the configuration's heads: the protocol has no request to destroy
    * them (they go with it), but their proxies are ours to free */
   struct zwlr_output_configuration_head_v1 **chs =
-      calloc((size_t)m->view_count + 1, sizeof *chs);
+      calloc((size_t)outman->view_count + 1, sizeof *chs);
   int nch = 0;
-  int vi = m->view_count;
-  for (HEAD *hd = m->heads; hd; hd = hd->next) {
-    const CTUI_WM_OUTHEAD *view = &m->view[--vi];
-    const CTUI_WM_OUTPUT_CFG *c = NULL;
-    for (int i = 0; i < n; i++) {
-      if (strcmp(sets[i].name, hd->h.name) == 0) {
-        c = &sets[i];
+  int view_at = outman->view_count;
+
+  for (HEAD *head = outman->heads; head; head = head->next) {
+    const CTUI_WM_OUTHEAD *view = &outman->view[--view_at];
+    const CTUI_WM_OUTPUT_CFG *config = NULL;
+
+    for (int i = 0; i < count; i++) {
+      if (strcmp(sets[i].name, head->h.name) == 0) {
+        config = &sets[i];
       }
     }
-    int on = c ? c->enabled : hd->h.enabled;
+
+    int on = config ? config->enabled : head->h.enabled;
     if (!on) {
-      zwlr_output_configuration_v1_disable_head(cfg, hd->obj);
+      zwlr_output_configuration_v1_disable_head(cfg, head->obj);
       continue;
     }
+
     struct zwlr_output_configuration_head_v1 *ch =
-        zwlr_output_configuration_v1_enable_head(cfg, hd->obj);
+        zwlr_output_configuration_v1_enable_head(cfg, head->obj);
     chs[nch++] = ch;
-    if (!c) {
+
+    if (!config) {
       continue; /* as it is */
     }
-    if (c->width > 0) {
-      int k = ctui_wm_outman_match(view, c->width, c->height, c->refresh);
-      MODE *md = k >= 0 ? find_mode(hd, k) : NULL;
-      if (md) {
-        zwlr_output_configuration_head_v1_set_mode(ch, md->obj);
-      } else {
+
+    if (config->width > 0) {
+      int found = ctui_wm_outman_match(view, config->width, config->height,
+                                       config->refresh);
+      MODE *mode = found >= 0 ? find_mode(head, found) : NULL;
+
+      if (mode) {
+        zwlr_output_configuration_head_v1_set_mode(ch, mode->obj);
+      }
+
+      else {
         zwlr_output_configuration_head_v1_set_custom_mode(
-            ch, c->width, c->height, c->refresh);
+            ch, config->width, config->height, config->refresh);
       }
-    } else if (!hd->h.enabled && hd->modes) {
+    }
+
+    else if (!head->h.enabled && head->modes) {
       /* turned on without a mode: its preferred one */
-      int k = ctui_wm_outman_match(view, 0, 0, 0);
-      MODE *md = k >= 0 ? find_mode(hd, k) : NULL;
-      if (md) {
-        zwlr_output_configuration_head_v1_set_mode(ch, md->obj);
+      int found_at = ctui_wm_outman_match(view, 0, 0, 0);
+      MODE *mode = found_at >= 0 ? find_mode(head, found_at) : NULL;
+
+      if (mode) {
+        zwlr_output_configuration_head_v1_set_mode(ch, mode->obj);
       }
     }
-    if (c->has_pos) {
-      zwlr_output_configuration_head_v1_set_position(ch, c->x, c->y);
+
+    if (config->has_pos) {
+      zwlr_output_configuration_head_v1_set_position(ch, config->x, config->y);
     }
-    if (c->transform >= 0) {
-      zwlr_output_configuration_head_v1_set_transform(ch, c->transform);
+
+    if (config->transform >= 0) {
+      zwlr_output_configuration_head_v1_set_transform(ch, config->transform);
     }
-    if (c->scale > 0) {
+
+    if (config->scale > 0) {
       zwlr_output_configuration_head_v1_set_scale(
-          ch, wl_fixed_from_double(c->scale));
+          ch, wl_fixed_from_double(config->scale));
     }
-    if (c->adaptive_sync >= 0 && m->version >= 4) {
+
+    if (config->adaptive_sync >= 0 && outman->version >= 4) {
       zwlr_output_configuration_head_v1_set_adaptive_sync(
-          ch, c->adaptive_sync
+          ch, config->adaptive_sync
                   ? ZWLR_OUTPUT_HEAD_V1_ADAPTIVE_SYNC_STATE_ENABLED
                   : ZWLR_OUTPUT_HEAD_V1_ADAPTIVE_SYNC_STATE_DISABLED);
     }
   }
-  m->result = 0;
-  m->done = 0; /* the new state's "done": before or after "succeeded" */
+
+  outman->result = 0;
+  outman->done = 0; /* the new state's "done": before or after "succeeded" */
+
   if (test) {
     zwlr_output_configuration_v1_test(cfg);
-  } else {
+  }
+
+  else {
     zwlr_output_configuration_v1_apply(cfg);
   }
-  int answered = wait_for(m, &m->result) == 0;
+
+  int answered = wait_for(outman, &outman->result) == 0;
   zwlr_output_configuration_v1_destroy(cfg);
+
   for (int i = 0; i < nch; i++) {
     wl_proxy_destroy((struct wl_proxy *)chs[i]);
   }
+
   free(chs);
   if (!answered) {
     snprintf(err, err_cap, "the compositor didn't answer");
     return -1;
   }
-  if (m->result == -2) {
+
+  if (outman->result == -2) {
     snprintf(err, err_cap, "the monitors changed meanwhile: try again");
-    ctui_wm_outman_refresh(m);
+    ctui_wm_outman_refresh(outman);
     return -1;
   }
-  if (m->result < 0) {
+
+  if (outman->result < 0) {
     snprintf(err, err_cap, "the compositor refused it");
     return -1;
   }
-  if (!test && !m->done) {
-    wait_for(m, &m->done); /* the new state, if it didn't come first */
+
+  if (!test && !outman->done) {
+    wait_for(outman,
+             &outman->done); /* the new state, if it didn't come first */
   }
+
   return 0;
 }
 
@@ -626,55 +733,68 @@ int ctui_wm_outman_match(const CTUI_WM_OUTHEAD *h, int width, int height,
                          int refresh) {
   int best = -1;
   for (int i = 0; i < h->mode_count; i++) {
-    const CTUI_WM_OUTMODE *md = &h->modes[i];
-    if (width == 0 && height == 0) { /* any size: the preferred one */
-      if (md->preferred) {
+    const CTUI_WM_OUTMODE *mode = &h->modes[i];
+    if (width == 0 && height == 0) {
+      /* any size: the preferred one */
+      if (mode->preferred) {
         return i;
       }
+
       if (best < 0) {
         best = i;
       }
+
       continue;
     }
-    if (md->width != width || md->height != height) {
+
+    if (mode->width != width || mode->height != height) {
       continue;
     }
+
     if (refresh > 0) {
-      int d = abs(md->refresh - refresh);
-      if (d <= 1000 &&
-          (best < 0 || d < abs(h->modes[best].refresh - refresh))) {
+      int distance = abs(mode->refresh - refresh);
+      if (distance <= 1000 &&
+          (best < 0 || distance < abs(h->modes[best].refresh - refresh))) {
         best = i;
       }
-    } else if (best < 0 || (md->preferred && !h->modes[best].preferred) ||
-               (md->preferred == h->modes[best].preferred &&
-                md->refresh > h->modes[best].refresh)) {
+    }
+
+    else if (best < 0 || (mode->preferred && !h->modes[best].preferred) ||
+             (mode->preferred == h->modes[best].preferred &&
+              mode->refresh > h->modes[best].refresh)) {
       best = i;
     }
   }
+
   return best;
 }
 
 int ctui_wm_outman_differs(const CTUI_WM_OUTHEAD *h,
-                           const CTUI_WM_OUTPUT_CFG *c) {
-  if (c->enabled != h->enabled) {
+                           const CTUI_WM_OUTPUT_CFG *config) {
+  if (config->enabled != h->enabled) {
     return 1;
   }
-  if (!c->enabled) {
+
+  if (!config->enabled) {
     return 0;
   }
-  if (c->width > 0) {
-    int k = ctui_wm_outman_match(h, c->width, c->height, c->refresh);
-    if (k >= 0 ? k != h->current
-               : (h->cur_w != c->width || h->cur_h != c->height ||
-                  (c->refresh && abs(h->cur_refresh - c->refresh) > 1000))) {
+
+  if (config->width > 0) {
+    int found =
+        ctui_wm_outman_match(h, config->width, config->height, config->refresh);
+    if (found >= 0 ? found != h->current
+                   : (h->cur_w != config->width || h->cur_h != config->height ||
+                      (config->refresh &&
+                       abs(h->cur_refresh - config->refresh) > 1000))) {
       return 1;
     }
   }
-  return (c->has_pos && (c->x != h->x || c->y != h->y)) ||
-         (c->scale > 0 && fabs(c->scale - h->scale) > 0.001) ||
-         (c->transform >= 0 && c->transform != h->transform) ||
-         (c->adaptive_sync >= 0 && h->adaptive_sync >= 0 &&
-          c->adaptive_sync != h->adaptive_sync);
+
+  return (config->has_pos && (config->x != h->x || config->y != h->y)) ||
+         (config->scale > 0 && fabs(config->scale - h->scale) > 0.001) ||
+         (config->transform >= 0 && config->transform != h->transform) ||
+         (config->adaptive_sync >= 0 && h->adaptive_sync >= 0 &&
+          config->adaptive_sync != h->adaptive_sync);
 }
 
 void ctui_wm_outman_state(const CTUI_WM_OUTHEAD *h, CTUI_WM_OUTPUT_CFG *out) {
@@ -686,6 +806,7 @@ void ctui_wm_outman_state(const CTUI_WM_OUTHEAD *h, CTUI_WM_OUTPUT_CFG *out) {
     out->transform = -1;
     return;
   }
+
   out->width = h->current >= 0 ? h->modes[h->current].width : h->cur_w;
   out->height = h->current >= 0 ? h->modes[h->current].height : h->cur_h;
   out->refresh =
@@ -702,14 +823,18 @@ void ctui_wm_outman_mode_text(int width, int height, int refresh, char *out,
     snprintf(out, cap, "%dx%d", width, height);
     return;
   }
+
   char hz[32];
   snprintf(hz, sizeof hz, "%.3f", refresh / 1000.0);
-  char *e = hz + strlen(hz) - 1; /* 120.000 -> 120, 119.998 stays */
-  while (*e == '0') {
-    *e-- = '\0';
+  char *end = hz + strlen(hz) - 1; /* 120.000 -> 120, 119.998 stays */
+
+  while (*end == '0') {
+    *end-- = '\0';
   }
-  if (*e == '.') {
-    *e = '\0';
+
+  if (*end == '.') {
+    *end = '\0';
   }
+
   snprintf(out, cap, "%dx%d@%s", width, height, hz);
 }

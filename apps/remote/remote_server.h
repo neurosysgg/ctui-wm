@@ -42,15 +42,15 @@ typedef struct {
   int idle_ms; /* quiet on a CGI's body (120 s: a long-lived push) */
 } CTUI_WM_REMOTE_CONF;
 
-/* the config's "remote" object into c: 0, or -1 with why in err. Paths
+/* the config's "remote" object into `conf`: 0, or -1 with why in err. Paths
  * take "~/"; "certs" defaults to $XDG_CONFIG_HOME/ctui-wm/remote (its
  * server.crt, server.key and ca.crt: tools/certs's names). */
-int ctui_wm_remote_conf(const CTUI_JSON *o, CTUI_WM_REMOTE_CONF *c, char *err,
-                        size_t err_cap);
+int ctui_wm_remote_conf(const CTUI_JSON *object, CTUI_WM_REMOTE_CONF *conf,
+                        char *err, size_t err_cap);
 /* the device whose fingerprint fpr is (any case, ':' between bytes or
  * not), or NULL */
-const CTUI_WM_REMOTE_DEVICE *ctui_wm_remote_device(const CTUI_WM_REMOTE_CONF *c,
-                                                   const char *fpr);
+const CTUI_WM_REMOTE_DEVICE *
+ctui_wm_remote_device(const CTUI_WM_REMOTE_CONF *conf, const char *fpr);
 
 /* --- the server (remote_serve.c) --- */
 
@@ -64,18 +64,18 @@ typedef struct {
 
 /* a connection a listener took (listen.h): the handshake (mutual TLS
  * under tls), then requests served if its certificate is one of conf's
- * devices -- else closed before any HTTP; c closed in the end */
-void ctui_wm_remote_conn(CSERVE_CONN *c, const char *peer,
+ * devices -- else closed before any HTTP; `conn` closed in the end */
+void ctui_wm_remote_conn(CSERVE_CONN *conn, const char *peer,
                          const CTUI_WM_REMOTE_CONF *conf,
                          CSERVE_TLS_SERVER *tls, int port);
 
-/* httpd.h's handler: ud is a CTUI_WM_REMOTE_PEER */
-void ctui_wm_remote_handle(const CSERVE_HTTPD_REQ *r, const char *body,
-                           CSERVE_HTTPD_REPLY *rep, void *ud);
+/* httpd.h's handler: `ctx` is a CTUI_WM_REMOTE_PEER */
+void ctui_wm_remote_handle(const CSERVE_HTTPD_REQ *req, const char *body,
+                           CSERVE_HTTPD_REPLY *reply, void *ctx);
 
 /* the front controller for peer's requests: conf's program and root,
- * the port it came in on, HTTPS on (c->env none) */
-void ctui_wm_remote_cgi_of(const CTUI_WM_REMOTE_PEER *peer, CSERVE_CGI *c);
+ * the port it came in on, HTTPS on (cgi->env none) */
+void ctui_wm_remote_cgi_of(const CTUI_WM_REMOTE_PEER *peer, CSERVE_CGI *cgi);
 
 /* the handshake's result as mod_ssl says it (SSLUserName: the device as
  * REMOTE_USER), for cserve_cgi()'s extra: v, NULL-terminated */

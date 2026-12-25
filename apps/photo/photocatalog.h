@@ -48,25 +48,25 @@ typedef struct {
   int nadjust;
 } CTUI_WM_PHOTO_CATALOG;
 
-/* json (the engine's catalog) into c: 0, or -1 with why in err */
-int ctui_wm_photo_catalog_parse(CTUI_WM_PHOTO_CATALOG *c, const char *json,
-                                char *err, size_t err_cap);
-void ctui_wm_photo_catalog_free(CTUI_WM_PHOTO_CATALOG *c);
+/* json (the engine's catalog) into `catalog`: 0, or -1 with why in err */
+int ctui_wm_photo_catalog_parse(CTUI_WM_PHOTO_CATALOG *catalog,
+                                const char *json, char *err, size_t err_cap);
+void ctui_wm_photo_catalog_free(CTUI_WM_PHOTO_CATALOG *catalog);
 /* the item called id (Filter's or Adjustments'), or NULL */
-CTUI_WM_PHOTO_ITEM *ctui_wm_photo_catalog_find(CTUI_WM_PHOTO_CATALOG *c,
+CTUI_WM_PHOTO_ITEM *ctui_wm_photo_catalog_find(CTUI_WM_PHOTO_CATALOG *catalog,
                                                const char *id);
 
 /* its parameters back to their defaults */
-void ctui_wm_photo_item_reset(CTUI_WM_PHOTO_ITEM *it);
+void ctui_wm_photo_item_reset(CTUI_WM_PHOTO_ITEM *item);
 /* what to send: its base with each parameter's value, into out (reset
  * first). 0, or -1 (its base isn't an object) */
-int ctui_wm_photo_item_json(const CTUI_WM_PHOTO_ITEM *it, CTUI_BUF *out);
+int ctui_wm_photo_item_json(const CTUI_WM_PHOTO_ITEM *item, CTUI_BUF *out);
 /* a parameter's value as the dialog's field shows it ("1.5", "Spin",
  * "on") into out */
-void ctui_wm_photo_param_text(const CTUI_WM_PHOTO_PARAM *p, char *out,
+void ctui_wm_photo_param_text(const CTUI_WM_PHOTO_PARAM *param, char *out,
                               size_t cap);
 /* a number typed or dragged to: clamped to the range, on the step */
-double ctui_wm_photo_param_snap(const CTUI_WM_PHOTO_PARAM *p, double v);
+double ctui_wm_photo_param_snap(const CTUI_WM_PHOTO_PARAM *param, double value);
 
 /* a parameter made by hand (ctui-photo's own dialogs) */
 CTUI_WM_PHOTO_PARAM ctui_wm_photo_param_num(const char *key, const char *label,

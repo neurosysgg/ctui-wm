@@ -121,53 +121,57 @@ typedef struct {
  * 0, or -1 */
 int ctui_wm_feeds_dir(char *out, size_t cap);
 
-/* the state in dir (made if missing) into s: the subscriptions, every
+/* the state in dir (made if missing) into `feeds`: the subscriptions, every
  * feed's items and the lists. 0, or -1 with why in err (a feeds.json that
  * doesn't parse is an error, not an empty list: saving over it would lose it)
  */
-int ctui_wm_feeds_load(CTUI_WM_FEEDS *s, const char *dir, char *err,
+int ctui_wm_feeds_load(CTUI_WM_FEEDS *feeds, const char *dir, char *err,
                        size_t err_cap);
-void ctui_wm_feeds_free(CTUI_WM_FEEDS *s);
+void ctui_wm_feeds_free(CTUI_WM_FEEDS *feeds);
 
 /* the feed with url, or -1 */
-int ctui_wm_feeds_find(const CTUI_WM_FEEDS *s, const char *url);
+int ctui_wm_feeds_find(const CTUI_WM_FEEDS *feeds, const char *url);
 /* the title to show: the user's, the feed's, else the URL */
-const char *ctui_wm_feeds_label(const CTUI_WM_FEEDS_FEED *f);
+const char *ctui_wm_feeds_label(const CTUI_WM_FEEDS_FEED *feed);
 
 /* subscriptions changed and saved (feeds.json reread under the lock, the
- * change made to it, written; s follows). add: url subscribed in folder
+ * change made to it, written; `feeds` follows). add: url subscribed in folder
  * (NULL = none) with name (NULL = the feed's): its index, or -1 (already
- * there: err says so). add_many: each of f[0..n) not there yet, named by
- * its title: how many, or -1. remove: its items' file goes too, and a
- * list that has it won't subscribe it again (dismissed). set: name /
- * folder (NULL = unchanged). 0, or -1 with why in err. */
-int ctui_wm_feeds_add(CTUI_WM_FEEDS *s, const char *url, const char *folder,
+ * there: err says so). add_many: each of follow[0..count) not there yet,
+ * named by its title: how many, or -1. remove: its items' file goes too, and
+ * a list that has it won't subscribe it again (dismissed). set: name / folder
+ * (NULL = unchanged). 0, or -1 with why in err. */
+int ctui_wm_feeds_add(CTUI_WM_FEEDS *feeds, const char *url, const char *folder,
                       const char *name, char *err, size_t err_cap);
-int ctui_wm_feeds_add_many(CTUI_WM_FEEDS *s, const CTUI_WM_FEEDS_FOLLOW *f,
-                           int n, const char *folder, char *err,
-                           size_t err_cap);
-int ctui_wm_feeds_remove(CTUI_WM_FEEDS *s, int i, char *err, size_t err_cap);
-int ctui_wm_feeds_set(CTUI_WM_FEEDS *s, int i, const char *name,
+int ctui_wm_feeds_add_many(CTUI_WM_FEEDS *feeds,
+                           const CTUI_WM_FEEDS_FOLLOW *follow, int count,
+                           const char *folder, char *err, size_t err_cap);
+int ctui_wm_feeds_remove(CTUI_WM_FEEDS *feeds, int i, char *err,
+                         size_t err_cap);
+int ctui_wm_feeds_set(CTUI_WM_FEEDS *feeds, int i, const char *name,
                       const char *folder, char *err, size_t err_cap);
 
 /* a fetch of feed i came: parsed (NULL: it failed, why in fail) at now.
  * New items come unread, known ones keep their flags and take the feed's
  * newer text; then trimmed as above. How many were new. Not saved. */
-int ctui_wm_feeds_merge(CTUI_WM_FEEDS_FEED *f, const CTUI_WM_FEED *parsed,
+int ctui_wm_feeds_merge(CTUI_WM_FEEDS_FEED *feed, const CTUI_WM_FEED *parsed,
                         const char *fail, long long now);
 
-/* item k of feed f: flags set (on = 1) or cleared */
-void ctui_wm_feeds_flag(CTUI_WM_FEEDS_FEED *f, int k, unsigned flag, int on);
+/* item `slot` of `feed`: flags set (on = 1) or cleared */
+void ctui_wm_feeds_flag(CTUI_WM_FEEDS_FEED *feed, int slot, unsigned flag,
+                        int on);
 
 /* feed f's items saved: under the lock, the file's current items merged
  * in first (items another process added, flags it changed on items we
  * didn't touch; if its checked is newer, its title/site/err), then
  * written. 0, or -1 (logged). */
-int ctui_wm_feeds_save_items(const CTUI_WM_FEEDS *s, CTUI_WM_FEEDS_FEED *f);
+int ctui_wm_feeds_save_items(const CTUI_WM_FEEDS *feeds,
+                             CTUI_WM_FEEDS_FEED *feed);
 
 /* feed f's items read again from its file (another process wrote it):
  * our unsaved flag changes stay */
-int ctui_wm_feeds_reload_items(const CTUI_WM_FEEDS *s, CTUI_WM_FEEDS_FEED *f);
+int ctui_wm_feeds_reload_items(const CTUI_WM_FEEDS *feeds,
+                               CTUI_WM_FEEDS_FEED *feed);
 
 /* a file of the state folder changed (a name inotify gave: in_items =
  * it's in items/): the feed whose items it holds (its index),
@@ -176,23 +180,23 @@ int ctui_wm_feeds_reload_items(const CTUI_WM_FEEDS *s, CTUI_WM_FEEDS_FEED *f);
  * wrote it (our own write) */
 #define CTUI_WM_FEEDS_SUBS (-2)
 #define CTUI_WM_FEEDS_LISTS (-3)
-int ctui_wm_feeds_changed(const CTUI_WM_FEEDS *s, const char *name,
+int ctui_wm_feeds_changed(const CTUI_WM_FEEDS *feeds, const char *name,
                           int in_items);
 
 /* the subscriptions read again (another process changed them): feeds
  * kept keep their items, new ones' are read. 0, or -1 with why in err */
-int ctui_wm_feeds_reload_subs(CTUI_WM_FEEDS *s, char *err, size_t err_cap);
+int ctui_wm_feeds_reload_subs(CTUI_WM_FEEDS *feeds, char *err, size_t err_cap);
 
 /* feed f's items let go, its unread count kept (the watcher between
  * rounds: reload_items() brings them back) */
-void ctui_wm_feeds_shed(CTUI_WM_FEEDS_FEED *f);
+void ctui_wm_feeds_shed(CTUI_WM_FEEDS_FEED *feed);
 
 /* OPML: every outline with an xmlUrl subscribed (an outline around them
  * with a text/title: their folder; deeper ones join the outermost), ones
  * already there skipped. How many were added, or -1 with why in err. */
-int ctui_wm_feeds_opml_import(CTUI_WM_FEEDS *s, const char *doc, size_t n,
+int ctui_wm_feeds_opml_import(CTUI_WM_FEEDS *feeds, const char *doc, size_t len,
                               char *err, size_t err_cap);
 /* s's subscriptions as OPML 2.0 into *out (malloc'd): 0, or -1 */
-int ctui_wm_feeds_opml_export(const CTUI_WM_FEEDS *s, char **out);
+int ctui_wm_feeds_opml_export(const CTUI_WM_FEEDS *feeds, char **out);
 
 #endif

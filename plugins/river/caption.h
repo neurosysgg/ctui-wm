@@ -45,8 +45,9 @@ unsigned ctui_wm_rwm_caption_flag(int i);
 /* the part under px (x, y) of a caption: a button the window has (in
  * buttons), the icon, else TITLE anywhere else on the bar, NONE off it or
  * on a button it lacks */
-CTUI_WM_RWM_PART ctui_wm_rwm_caption_hit(const CTUI_WM_RWM_CAPTION *c, int w,
-                                         int h, unsigned buttons, int x, int y);
+CTUI_WM_RWM_PART ctui_wm_rwm_caption_hit(const CTUI_WM_RWM_CAPTION *caption,
+                                         int w, int h, unsigned buttons, int x,
+                                         int y);
 
 /* A side of the look's frame round a w x h window (logical px), b px wide
  * under a t px caption, at scale120: one raised box of the whole frame
@@ -63,11 +64,11 @@ typedef struct {
   int fw, fh; /* the whole frame (device px) */
 } CTUI_WM_RWM_SIDE;
 
-void ctui_wm_rwm_frame_side(int side, int w, int h, int b, int t, int scale120,
-                            CTUI_WM_RWM_SIDE *out);
+void ctui_wm_rwm_frame_side(int side, int w, int h, int border, int title_h,
+                            int scale120, CTUI_WM_RWM_SIDE *out);
 
-/* the bar's colour and its title's in look l */
-void ctui_wm_rwm_caption_colors(const CTUI_LOOK *l, int active, uint8_t bg[3],
-                                uint8_t fg[3]);
+/* the bar's colour and its title's in `look` */
+void ctui_wm_rwm_caption_colors(const CTUI_LOOK *look, int active,
+                                uint8_t bg[3], uint8_t fg[3]);
 
 #endif

@@ -22,36 +22,51 @@ static const int MD5_R[64] = {
     4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23,
     6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21};
 
-static void md5_block(uint32_t h[4], const unsigned char *p) {
+static void md5_block(uint32_t h[4], const unsigned char *bytes) {
   uint32_t w[16];
   for (int i = 0; i < 16; i++) {
-    w[i] = (uint32_t)p[i * 4] | (uint32_t)p[i * 4 + 1] << 8 |
-           (uint32_t)p[i * 4 + 2] << 16 | (uint32_t)p[i * 4 + 3] << 24;
+    w[i] = (uint32_t)bytes[i * 4] | (uint32_t)bytes[i * 4 + 1] << 8 |
+           (uint32_t)bytes[i * 4 + 2] << 16 | (uint32_t)bytes[i * 4 + 3] << 24;
   }
-  uint32_t a = h[0], b = h[1], c = h[2], d = h[3];
+
+  uint32_t a = h[0];
+  uint32_t b = h[1];
+  uint32_t c = h[2];
+  uint32_t d = h[3];
+
   for (int i = 0; i < 64; i++) {
-    uint32_t f;
+    uint32_t flags;
     int g;
+
     if (i < 16) {
-      f = (b & c) | (~b & d);
+      flags = (b & c) | (~b & d);
       g = i;
-    } else if (i < 32) {
-      f = (d & b) | (~d & c);
+    }
+
+    else if (i < 32) {
+      flags = (d & b) | (~d & c);
       g = (5 * i + 1) % 16;
-    } else if (i < 48) {
-      f = b ^ c ^ d;
+    }
+
+    else if (i < 48) {
+      flags = b ^ c ^ d;
       g = (3 * i + 5) % 16;
-    } else {
-      f = c ^ (b | ~d);
+    }
+
+    else {
+      flags = c ^ (b | ~d);
       g = (7 * i) % 16;
     }
+
     uint32_t t = d;
     d = c;
     c = b;
-    uint32_t x = a + f + MD5_K[i] + w[g];
+    uint32_t x = a + flags + MD5_K[i] + w[g];
+
     b = b + (x << MD5_R[i] | x >> (32 - MD5_R[i]));
     a = t;
   }
+
   h[0] += a;
   h[1] += b;
   h[2] += c;
@@ -60,28 +75,35 @@ static void md5_block(uint32_t h[4], const unsigned char *p) {
 
 void ctui_wm_md5_hex(const void *data, size_t len, char out[33]) {
   uint32_t h[4] = {0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476};
-  const unsigned char *p = data;
+  const unsigned char *bytes = data;
   size_t full = len / 64 * 64;
+
   for (size_t i = 0; i < full; i += 64) {
-    md5_block(h, p + i);
+    md5_block(h, bytes + i);
   }
+
   unsigned char tail[128] = {0};
   size_t rest = len - full;
-  memcpy(tail, p + full, rest);
+
+  memcpy(tail, bytes + full, rest);
   tail[rest] = 0x80;
   size_t blocks = rest + 9 <= 64 ? 1 : 2;
   uint64_t bits = (uint64_t)len * 8;
+
   for (int i = 0; i < 8; i++) {
     tail[blocks * 64 - 8 + i] = (unsigned char)(bits >> (8 * i));
   }
-  for (size_t b = 0; b < blocks; b++) {
-    md5_block(h, tail + b * 64);
+
+  for (size_t byte_at = 0; byte_at < blocks; byte_at++) {
+    md5_block(h, tail + byte_at * 64);
   }
+
   static const char hex[] = "0123456789abcdef";
   for (int i = 0; i < 16; i++) {
     unsigned char byte = (unsigned char)(h[i / 4] >> (8 * (i % 4)));
     out[i * 2] = hex[byte >> 4];
     out[i * 2 + 1] = hex[byte & 15];
   }
+
   out[32] = '\0';
 }

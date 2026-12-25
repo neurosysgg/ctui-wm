@@ -15,12 +15,12 @@
 /* data (len bytes) drawn into a malloc'd *w x *h RGBA buffer (straight
  * alpha) in *rgba, at least 256 px a side for a small one (up to 4x:
  * crisper when its box is bigger than it says), no bigger than max x max
- * (0: no bound), its aspect kept; *nw x *nh its own size in CSS px --
+ * (0: no bound), its aspect kept; *new_w x *new_h its own size in CSS px --
  * width / height, else its viewBox's, else 300 x 150 (either may be
  * NULL). 0, or -1 with why in err (nothing allocated) */
 int ctui_wm_svgdec_decode(const void *data, size_t len, int max,
-                          unsigned char **rgba, int *w, int *h, int *nw,
-                          int *nh, char *err, size_t err_cap);
+                          unsigned char **rgba, int *w, int *h, int *new_w,
+                          int *new_h, char *err, size_t err_cap);
 
 /* glib's messages (librsvg's) dropped: on a TUI's stderr they would land
  * on its screen. Once a process, before the first decode */

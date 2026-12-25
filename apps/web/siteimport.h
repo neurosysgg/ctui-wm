@@ -14,7 +14,7 @@
  * 4 bytes little-endian, one LZ4 block. Into *out (malloc'd,
  * NUL-terminated), its length in *len: 0, or -1 if it isn't one or is
  * broken. */
-int ctui_wm_mozlz4(const char *s, size_t n, char **out, size_t *len);
+int ctui_wm_mozlz4(const char *text, size_t text_len, char **out, size_t *len);
 
 /* a Firefox/Zen profile's search.json (decompressed): the engines the
  * user added -- the built-in ones carry no URL -- merged into out as the
@@ -32,7 +32,7 @@ int ctui_wm_siteimport_bangs(const char *json, const char *const *keys,
                              CTUI_WM_SITES *out, char *err, size_t err_cap);
 
 /* site as its sites.json value ({"name":..,"url":..,...}) appended to b */
-void ctui_wm_siteimport_entry(CTUI_BUF *b, const CTUI_WM_SITE *site);
+void ctui_wm_siteimport_entry(CTUI_BUF *buf, const CTUI_WM_SITE *site);
 
 /* the user's file text (NULL: there's none yet) with site set under its
  * key -- only that member's bytes change: a new string, or NULL with err */

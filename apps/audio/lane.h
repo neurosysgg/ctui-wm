@@ -25,7 +25,7 @@ typedef struct {
 /* channel ch's columns for pixels [0, w): column x covers document frames
  * [from + x*fpp, from + (x+1)*fpp). have[x] = 0 where nothing plays (past
  * the end, or not published yet). */
-void ctui_wm_audio_lane_columns(const CTUI_WM_AUDIO_VIEWDOC *d, int ch,
+void ctui_wm_audio_lane_columns(const CTUI_WM_AUDIO_VIEWDOC *viewdoc, int ch,
                                 double from, double fpp, int w,
                                 CTUI_WM_AUDIO_SUM *cols, unsigned char *have);
 
@@ -43,8 +43,8 @@ void ctui_wm_audio_lane_raster(const CTUI_WM_AUDIO_SUM *cols,
                                unsigned char *rgba, size_t stride);
 
 /* a column's envelope colour and its RMS colour, from its bands */
-void ctui_wm_audio_lane_colour(const CTUI_WM_AUDIO_SUM *c, uint8_t outer[3],
-                               uint8_t inner[3]);
+void ctui_wm_audio_lane_colour(const CTUI_WM_AUDIO_SUM *audio_sum,
+                               uint8_t outer[3], uint8_t inner[3]);
 
 /* --- the spectrogram (s) --- */
 
@@ -53,7 +53,7 @@ void ctui_wm_audio_lane_colour(const CTUI_WM_AUDIO_SUM *c, uint8_t outer[3],
  * cols + x*SPEC_BANDS (lowest band first), each band the loudest of the
  * blocks the column covers, a piece's gain added in dB; zoomed in, the
  * block a column lies in. have[x] as there. */
-void ctui_wm_audio_lane_spectrum(const CTUI_WM_AUDIO_VIEWDOC *d, int ch,
+void ctui_wm_audio_lane_spectrum(const CTUI_WM_AUDIO_VIEWDOC *viewdoc, int ch,
                                  double from, double fpp, int w,
                                  unsigned char *cols, unsigned char *have);
 
@@ -72,6 +72,6 @@ void ctui_wm_audio_lane_spec_raster(const unsigned char *cols,
 
 /* level byte v's colour (the unselected one) */
 void ctui_wm_audio_lane_spec_colour(const CTUI_WM_AUDIO_LOOK *look,
-                                    unsigned char v, uint8_t rgb[3]);
+                                    unsigned char value, uint8_t rgb[3]);
 
 #endif

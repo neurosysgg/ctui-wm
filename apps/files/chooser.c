@@ -25,105 +25,127 @@ int ctui_wm_files_choose_mode(const char *name) {
       return MODES[i].mode;
     }
   }
+
   return CTUI_WM_FILES_CHOOSE_NONE;
 }
 
-static void add_glob(CTUI_WM_FILES_FILTER *f, const char *glob, size_t n) {
-  for (int i = 0; i < f->nglobs; i++) {
-    if (strlen(f->globs[i]) == n && !strncmp(f->globs[i], glob, n)) {
+static void add_glob(CTUI_WM_FILES_FILTER *filter, const char *glob,
+                     size_t len) {
+  for (int i = 0; i < filter->nglobs; i++) {
+    if (strlen(filter->globs[i]) == len &&
+        !strncmp(filter->globs[i], glob, len)) {
       return;
     }
   }
-  f->globs = realloc(f->globs, sizeof *f->globs * (size_t)(f->nglobs + 1));
-  f->globs[f->nglobs++] = strndup(glob, n);
+
+  filter->globs = realloc(filter->globs,
+                          sizeof *filter->globs * (size_t)(filter->nglobs + 1));
+  filter->globs[filter->nglobs++] = strndup(glob, len);
 }
 
 /* every glob globs2 ("weight:type:glob[:flags]") gives a type matching
  * pattern ("image/png", or a glob over types): from the text given (the
  * tests), else the installed files' (mime.c's table) */
-static void glob_found(const char *glob, void *ud) {
+static void glob_found(const char *glob, void *ctx) {
   if (*glob) {
-    add_glob(ud, glob, strlen(glob));
+    add_glob(ctx, glob, strlen(glob));
   }
 }
 
-static void mime_globs(CTUI_WM_FILES_FILTER *f, const char *pattern,
+static void mime_globs(CTUI_WM_FILES_FILTER *filter, const char *pattern,
                        size_t plen, const char *globs2) {
   char pat[256];
   snprintf(pat, sizeof pat, "%.*s", (int)plen, pattern);
+
   if (!globs2) {
-    ctui_wm_mime_globs_of(pat, glob_found, f);
+    ctui_wm_mime_globs_of(pat, glob_found, filter);
     return;
   }
-  for (const char *s = globs2; s && *s;) {
-    const char *end = strchr(s, '\n');
-    size_t n = end ? (size_t)(end - s) : strlen(s);
-    const char *type = memchr(s, ':', n);
+
+  for (const char *text = globs2; text && *text;) {
+    const char *end = strchr(text, '\n');
+    size_t len = end ? (size_t)(end - text) : strlen(text);
+    const char *type = memchr(text, ':', len);
     const char *glob =
-        type ? memchr(type + 1, ':', n - (size_t)(type + 1 - s)) : NULL;
-    if (s[0] != '#' && glob) {
-      char t[256];
-      snprintf(t, sizeof t, "%.*s", (int)(glob - type - 1), type + 1);
-      const char *gend = memchr(glob + 1, ':', n - (size_t)(glob + 1 - s));
+        type ? memchr(type + 1, ':', len - (size_t)(type + 1 - text)) : NULL;
+
+    if (text[0] != '#' && glob) {
+      char title[256];
+      snprintf(title, sizeof title, "%.*s", (int)(glob - type - 1), type + 1);
+      const char *gend = memchr(glob + 1, ':', len - (size_t)(glob + 1 - text));
       size_t glen =
-          gend ? (size_t)(gend - glob - 1) : n - (size_t)(glob + 1 - s);
-      if (fnmatch(pat, t, 0) == 0 && glen) {
-        add_glob(f, glob + 1, glen);
+          gend ? (size_t)(gend - glob - 1) : len - (size_t)(glob + 1 - text);
+
+      if (fnmatch(pat, title, 0) == 0 && glen) {
+        add_glob(filter, glob + 1, glen);
       }
     }
-    s = end ? end + 1 : s + n;
+
+    text = end ? end + 1 : text + len;
   }
 }
 
-int ctui_wm_files_filter_parse(CTUI_WM_FILES_FILTER *f, const char *spec,
+int ctui_wm_files_filter_parse(CTUI_WM_FILES_FILTER *filter, const char *spec,
                                const char *globs2) {
-  *f = (CTUI_WM_FILES_FILTER){0};
-  size_t n = strcspn(spec, "\t");
-  if (!n) {
+  *filter = (CTUI_WM_FILES_FILTER){0};
+  size_t text_len = strcspn(spec, "\t");
+
+  if (!text_len) {
     return -1;
   }
-  f->name = strndup(spec, n);
-  for (const char *s = spec + n; *s == '\t';) {
-    s++;
-    size_t len = strcspn(s, "\t");
-    if (len > 5 && !strncmp(s, "glob:", 5)) {
-      add_glob(f, s + 5, len - 5);
-    } else if (len > 5 && !strncmp(s, "mime:", 5)) {
-      mime_globs(f, s + 5, len - 5, globs2);
+
+  filter->name = strndup(spec, text_len);
+  for (const char *text = spec + text_len; *text == '\t';) {
+    text++;
+    size_t len = strcspn(text, "\t");
+
+    if (len > 5 && !strncmp(text, "glob:", 5)) {
+      add_glob(filter, text + 5, len - 5);
     }
-    s += len;
+
+    else if (len > 5 && !strncmp(text, "mime:", 5)) {
+      mime_globs(filter, text + 5, len - 5, globs2);
+    }
+
+    text += len;
   }
+
   return 0;
 }
 
-int ctui_wm_files_filter_match(const CTUI_WM_FILES_FILTER *f,
+int ctui_wm_files_filter_match(const CTUI_WM_FILES_FILTER *filter,
                                const char *name) {
-  for (int i = 0; i < f->nglobs; i++) {
-    if (fnmatch(f->globs[i], name, FNM_CASEFOLD | FNM_PERIOD) == 0) {
+  for (int i = 0; i < filter->nglobs; i++) {
+    if (fnmatch(filter->globs[i], name, FNM_CASEFOLD | FNM_PERIOD) == 0) {
       return 1;
     }
   }
+
   return 0;
 }
 
-void ctui_wm_files_filter_free(CTUI_WM_FILES_FILTER *f) {
-  free(f->name);
-  for (int i = 0; i < f->nglobs; i++) {
-    free(f->globs[i]);
+void ctui_wm_files_filter_free(CTUI_WM_FILES_FILTER *filter) {
+  free(filter->name);
+  for (int i = 0; i < filter->nglobs; i++) {
+    free(filter->globs[i]);
   }
-  free(f->globs);
-  *f = (CTUI_WM_FILES_FILTER){0};
+
+  free(filter->globs);
+  *filter = (CTUI_WM_FILES_FILTER){0};
 }
 
-char *ctui_wm_files_choose_msg(unsigned id, char *const *paths, int n) {
-  CTUI_BUF b = {0};
-  ctui_buf_printf(&b, "{\"cmd\":\"chooser\",\"id\":%u,\"paths\":[", id);
-  for (int i = 0; i < n; i++) {
+char *ctui_wm_files_choose_msg(unsigned id, char *const *paths, int count) {
+  CTUI_BUF buf = {0};
+  ctui_buf_printf(&buf, "{\"cmd\":\"chooser\",\"id\":%u,\"paths\":[", id);
+
+  for (int i = 0; i < count; i++) {
     if (i) {
-      ctui_buf_add(&b, ",", 1);
+      ctui_buf_add(&buf, ",", 1);
     }
-    ctui_json_quote(&b, paths[i]);
+
+    ctui_json_quote(&buf, paths[i]);
   }
-  ctui_buf_add(&b, "]}", 2);
-  return b.s;
+
+  ctui_buf_add(&buf, "]}", 2);
+  return buf.s;
 }

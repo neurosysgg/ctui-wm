@@ -24,23 +24,26 @@ typedef struct CTUI_WM_USERSHEET {
 } SHEET;
 
 int ctui_wm_userstyles_path(char *out, size_t cap) {
-  const char *xdg = getenv("XDG_CONFIG_HOME"), *home = getenv("HOME");
-  int n = xdg && xdg[0] == '/' ? snprintf(out, cap, "%s/ctui-web/styles", xdg)
-          : home && home[0]
-              ? snprintf(out, cap, "%s/.config/ctui-web/styles", home)
-              : -1;
-  return n < 0 || (size_t)n >= cap ? -1 : 0;
+  const char *xdg = getenv("XDG_CONFIG_HOME");
+  const char *home = getenv("HOME");
+  int written =
+      xdg && xdg[0] == '/' ? snprintf(out, cap, "%s/ctui-web/styles", xdg)
+      : home && home[0] ? snprintf(out, cap, "%s/.config/ctui-web/styles", home)
+                        : -1;
+
+  return written < 0 || (size_t)written >= cap ? -1 : 0;
 }
 
-static void sheet_free(SHEET *s) {
-  free(s->name);
-  free(s->text);
+static void sheet_free(SHEET *sheet) {
+  free(sheet->name);
+  free(sheet->text);
 }
 
 void ctui_wm_userstyles_close(CTUI_WM_USERSTYLES *us) {
   for (int i = 0; i < us->n; i++) {
     sheet_free(&us->v[i]);
   }
+
   free(us->v);
   free(us->dir);
   memset(us, 0, sizeof *us);
@@ -51,13 +54,14 @@ int ctui_wm_userstyles_open(CTUI_WM_USERSTYLES *us, const char *dir) {
   if (!dir || !(us->dir = strdup(dir))) {
     return dir ? -1 : 0;
   }
+
   ctui_wm_userstyles_refresh(us);
   return 0;
 }
 
-static int css_name(const char *n) {
-  size_t l = strlen(n);
-  return n[0] != '.' && l > 4 && !strcmp(n + l - 4, ".css");
+static int css_name(const char *name) {
+  size_t len = strlen(name);
+  return name[0] != '.' && len > 4 && !strcmp(name + len - 4, ".css");
 }
 
 static int by_name(const void *a, const void *b) {
@@ -66,100 +70,126 @@ static int by_name(const void *a, const void *b) {
 
 /* path's text (a regular file, FILE_MAX at most), NULL else */
 static char *slurp(const char *path, size_t *len) {
-  FILE *f = fopen(path, "rb");
-  if (!f) {
+  FILE *file = fopen(path, "rb");
+  if (!file) {
     return NULL;
   }
-  char *t = malloc(FILE_MAX + 1);
-  size_t n = t ? fread(t, 1, FILE_MAX + 1, f) : 0;
-  fclose(f);
-  if (!t || n > FILE_MAX) {
-    free(t);
+
+  char *buf = malloc(FILE_MAX + 1);
+  size_t got = buf ? fread(buf, 1, FILE_MAX + 1, file) : 0;
+
+  fclose(file);
+  if (!buf || got > FILE_MAX) {
+    free(buf);
     return NULL;
   }
-  t[n] = '\0';
-  *len = n;
-  return t;
+
+  buf[got] = '\0';
+  *len = got;
+  return buf;
 }
 
 int ctui_wm_userstyles_refresh(CTUI_WM_USERSTYLES *us) {
   if (!us->dir) {
     return 0;
   }
+
   char *names[FILES_MAX];
-  int nn = 0;
-  DIR *d = opendir(us->dir);
-  for (struct dirent *e; d && (e = readdir(d)) && nn < FILES_MAX;) {
-    if (css_name(e->d_name) && (names[nn] = strdup(e->d_name))) {
-      nn++;
+  int name_count = 0;
+  DIR *folder = opendir(us->dir);
+
+  for (struct dirent *entry;
+       folder && (entry = readdir(folder)) && name_count < FILES_MAX;) {
+    if (css_name(entry->d_name) &&
+        (names[name_count] = strdup(entry->d_name))) {
+      name_count++;
     }
   }
-  if (d) {
-    closedir(d);
+
+  if (folder) {
+    closedir(folder);
   }
-  if (nn) {
-    qsort(names, (size_t)nn, sizeof *names, by_name);
+
+  if (name_count) {
+    qsort(names, (size_t)name_count, sizeof *names, by_name);
   }
-  SHEET *v = nn ? calloc((size_t)nn, sizeof *v) : NULL;
-  if (nn && !v) {
-    for (int i = 0; i < nn; i++) {
+
+  SHEET *sheet = name_count ? calloc((size_t)name_count, sizeof *sheet) : NULL;
+  if (name_count && !sheet) {
+    for (int i = 0; i < name_count; i++) {
       free(names[i]);
     }
+
     return 0;
   }
-  int n = 0, changed = 0;
-  for (int i = 0; i < nn; i++) {
+
+  int count = 0;
+  int changed = 0;
+
+  for (int i = 0; i < name_count; i++) {
     char path[4096];
-    struct stat st;
+    struct stat file_info;
     snprintf(path, sizeof path, "%s/%s", us->dir, names[i]);
-    int ok = stat(path, &st) == 0 && S_ISREG(st.st_mode);
-    if (!ok || st.st_size > FILE_MAX) {
+    int ok = stat(path, &file_info) == 0 && S_ISREG(file_info.st_mode);
+
+    if (!ok || file_info.st_size > FILE_MAX) {
       if (ok) {
         ctui_logf(E_INF, "[CTUI_WM:USERSTYLES] - %s left out: over %d KB\n",
                   path, FILE_MAX >> 10);
       }
+
       free(names[i]);
       continue;
     }
-    long long mt =
-        (long long)st.st_mtim.tv_sec * 1000000000LL + st.st_mtim.tv_nsec;
+
+    long long mtime = (long long)file_info.st_mtim.tv_sec * 1000000000LL +
+                      file_info.st_mtim.tv_nsec;
     SHEET *old = NULL;
+
     for (int k = 0; k < us->n && !old; k++) {
       old =
           us->v[k].name && !strcmp(us->v[k].name, names[i]) ? &us->v[k] : NULL;
     }
-    SHEET *s = &v[n];
-    if (old && old->mtime_ns == mt && old->size == (long long)st.st_size) {
-      *s = *old;
+
+    SHEET *user_sheet = &sheet[count];
+    if (old && old->mtime_ns == mtime &&
+        old->size == (long long)file_info.st_size) {
+      *user_sheet = *old;
       memset(old, 0, sizeof *old);
       free(names[i]);
-      n++;
+      count++;
       continue;
     }
-    s->name = names[i];
-    s->mtime_ns = mt;
-    s->size = (long long)st.st_size;
-    s->text = slurp(path, &s->len);
-    if (!s->text) {
+
+    user_sheet->name = names[i];
+    user_sheet->mtime_ns = mtime;
+    user_sheet->size = (long long)file_info.st_size;
+    user_sheet->text = slurp(path, &user_sheet->len);
+
+    if (!user_sheet->text) {
       ctui_logf(E_WRN, "[CTUI_WM:USERSTYLES] - %s left out: unreadable\n",
                 path);
-      free(s->name);
-      memset(s, 0, sizeof *s);
+      free(user_sheet->name);
+      memset(user_sheet, 0, sizeof *user_sheet);
       continue;
     }
+
     ctui_logf(E_INF, "[CTUI_WM:USERSTYLES] - %s read (%zu bytes)\n", path,
-              s->len);
+              user_sheet->len);
     changed = 1;
-    n++;
+    count++;
   }
+
   /* those left over are gone */
   for (int k = 0; k < us->n; k++) {
     changed |= us->v[k].name != NULL;
     sheet_free(&us->v[k]);
   }
+
   free(us->v);
-  us->v = v;
-  us->n = n;
+  us->v = sheet;
+  us->n = count;
+
   return changed;
 }
 
@@ -168,6 +198,7 @@ const char *ctui_wm_userstyles_get(const CTUI_WM_USERSTYLES *us, int i,
   if (us->off || i < 0 || i >= us->n) {
     return NULL;
   }
+
   *len = us->v[i].len;
   *name = us->v[i].name;
   return us->v[i].text;

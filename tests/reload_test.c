@@ -23,11 +23,13 @@ static void test_overlay_window(void) {
   char out[64];
   const char *centred[] = {"edge=none", "margin-left=980", "columns=600px",
                            "lines=12", NULL};
+
   ctui_wm_super_overlay_window(&host, centred, out, sizeof out);
   CTUI_TEST_ASSERT(strcmp(out, "--window=601x0@1.5") == 0,
                    "px: a px more (kitty's), cells: 0 (%s)", out);
   const char *osd[] = {"edge=bottom", "margin-left=400", "margin-right=400",
                        "lines=3", NULL};
+
   ctui_wm_super_overlay_window(&host, osd, out, sizeof out);
   CTUI_TEST_ASSERT(strcmp(out, "--window=1760x0@1.5") == 0,
                    "an edge panel spans its edge less its margins (%s)", out);
@@ -46,6 +48,7 @@ int main(void) {
           "--margin-top=40\x1f--columns=2115px\x1f--lines=1360px\x1f-o\x1f"
           "map=ctrl+shift+t launch\x1f",
           "{\"widget\":\"terminal\",\"lines\":3}"));
+
   CTUI_TEST_ASSERT(strcmp(a, b) == 0, "a panel moved and resized: equal");
   CTUI_TEST_ASSERT(strstr(a, "--margin-left=\x1f") && strstr(a, "\"lines\":3"),
                    "only the argv's geometry values go, not the content's");
@@ -129,5 +132,6 @@ int main(void) {
   CTUI_TEST_ASSERT(strcmp(a, "no separators") == 0,
                    "no maps: comes back as is");
   free(a);
+
   return ctui_test_summary();
 }

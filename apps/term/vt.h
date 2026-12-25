@@ -27,13 +27,13 @@ typedef struct {
  * queries), its title changing, and (OSC 52, kitty's 5522) the clipboard
  * set to items -- n 0: emptied; 0 done, -1 not (any may be NULL) */
 typedef struct {
-  void (*reply)(void *ctx, const void *data, size_t n);
+  void (*reply)(void *ctx, const void *data, size_t len);
   void (*title)(void *ctx, const char *title);
   void *ctx;
-  int (*clip)(void *ctx, const CTUI_WM_TERM_VT_CLIP *items, int n);
+  int (*clip)(void *ctx, const CTUI_WM_TERM_VT_CLIP *items, int count);
   /* kitty's OSC 72 (drag and drop): a code's body, taken out of the
    * stream before the emulation (osc72.h); NULL: dropped */
-  void (*dnd)(void *ctx, const char *body, size_t n);
+  void (*dnd)(void *ctx, const char *body, size_t len);
 } CTUI_WM_TERM_VT_HOOKS;
 
 /* a rows x cols terminal keeping scrollback lines of history; pal the
@@ -45,12 +45,12 @@ CTUI_WM_TERM_VT *ctui_wm_term_vt_new(int rows, int cols, size_t scrollback,
 void ctui_wm_term_vt_free(CTUI_WM_TERM_VT *vt);
 
 /* the program's output, in pieces cut anywhere */
-void ctui_wm_term_vt_feed(CTUI_WM_TERM_VT *vt, const void *data, size_t n);
+void ctui_wm_term_vt_feed(CTUI_WM_TERM_VT *vt, const void *data, size_t len);
 
-/* a new size (a cell cw x ch pixels, 0 when unknown): the screen reflows,
- * the grid follows. 0, or -1 */
-int ctui_wm_term_vt_resize(CTUI_WM_TERM_VT *vt, int rows, int cols, int cw,
-                           int ch);
+/* a new size (a cell `cell_w` x `cell_h` pixels, 0 when unknown): the screen
+ * reflows, the grid follows. 0, or -1 */
+int ctui_wm_term_vt_resize(CTUI_WM_TERM_VT *vt, int rows, int cols, int cell_w,
+                           int cell_h);
 
 /* the screen as cells now: the rows that changed since the last call
  * brought up to date. Returns the grid (rows x cols, row-major) and
@@ -83,19 +83,19 @@ const unsigned char *ctui_wm_term_vt_marks(const CTUI_WM_TERM_VT *vt);
  * 0 for none. release: a key let go (sent only when the program asked
  * for releases). Brings a scrolled-back view to the bottom */
 size_t ctui_wm_term_vt_key(CTUI_WM_TERM_VT *vt,
-                           const CTUI_KEYPRESS_EVENT_DATA *k, int release,
+                           const CTUI_KEYPRESS_EVENT_DATA *data, int release,
                            char *out, size_t cap);
 
-/* a mouse event at the pane's cell (row, col), pixel (px, py) inside it
- * (-1: from the cell), a cell cw x ch pixels: the bytes for the program
- * when it tracks the mouse, else 0 -- a wheel then scrolls the view
- * (*scrolled set): 3 lines a click, a fine scroll (CTUI_MOUSE_SCROLL) a
- * line per 40; to a program, a wheel report per click's worth (several
- * in out at once, as many as fit) */
+/* a mouse event at the pane's cell (row, col), pixel (px, py) inside it (-1:
+ * from the cell), a cell `cell_w` x `cell_h` pixels: the bytes for the
+ * program when it tracks the mouse, else 0 -- a wheel then scrolls the view
+ * (*scrolled set): 3 lines a click, a fine scroll (CTUI_MOUSE_SCROLL) a line
+ * per 40; to a program, a wheel report per click's worth (several in out at
+ * once, as many as fit) */
 size_t ctui_wm_term_vt_mouse(CTUI_WM_TERM_VT *vt,
-                             const CTUI_MOUSE_EVENT_DATA *m, int row, int col,
-                             int px, int py, int cw, int ch, int *scrolled,
-                             char *out, size_t cap);
+                             const CTUI_MOUSE_EVENT_DATA *mouse, int row,
+                             int col, int px, int py, int cell_w, int cell_h,
+                             int *scrolled, char *out, size_t cap);
 
 /* the view moved by delta rows (negative: back into the history) */
 void ctui_wm_term_vt_scroll(CTUI_WM_TERM_VT *vt, int delta);
@@ -124,11 +124,12 @@ enum {
   CTUI_WM_TERM_SEL_RELEASE,
 };
 
-/* the left button at the pane's cell (row, col), pixel (px, py) (-1:
- * from the cell), a cell cw x ch pixels, t_ns a monotonic time (repeat
+/* the left button at the pane's cell (row, col), pixel (px, py) (-1: from the
+ * cell), a cell `cell_w` x `cell_h` pixels, t_ns a monotonic time (repeat
  * clicks). A press clears the selection the last one made */
 void ctui_wm_term_vt_select(CTUI_WM_TERM_VT *vt, int what, int row, int col,
-                            int px, int py, int cw, int ch, uint64_t t_ns);
+                            int px, int py, int cell_w, int cell_h,
+                            uint64_t t_ns);
 
 /* the selection's text (malloc'd, NUL-ended, trailing blanks trimmed,
  * wrapped lines joined), NULL when nothing is selected */
@@ -140,7 +141,7 @@ void ctui_wm_term_vt_select_clear(CTUI_WM_TERM_VT *vt);
 /* text pasted (data modified in place: unsafe bytes blanked) as the
  * program asked for it -- bracketed (mode 2004) or newlines as CR: the
  * bytes for the pty (malloc'd) into *out, their count; 0 for none */
-size_t ctui_wm_term_vt_paste(CTUI_WM_TERM_VT *vt, char *data, size_t n,
+size_t ctui_wm_term_vt_paste(CTUI_WM_TERM_VT *vt, char *data, size_t len,
                              char **out);
 
 /* a search for needle (UTF-8, as typed) through the screen and history:
@@ -192,17 +193,18 @@ int ctui_wm_term_vt_images(CTUI_WM_TERM_VT *vt, CTUI_WM_TERM_VT_IMAGE *out,
 /* im's part as width x height RGBA, malloc'd; NULL if its pixels aren't
  * there (yet). Valid until the terminal next changes, as the list is */
 unsigned char *ctui_wm_term_vt_image_rgba(CTUI_WM_TERM_VT *vt,
-                                          const CTUI_WM_TERM_VT_IMAGE *im,
+                                          const CTUI_WM_TERM_VT_IMAGE *image,
                                           int *width, int *height);
 /* ms until an animation's next frame is due (as of the last cells()), -1
  * none playing */
 long ctui_wm_term_vt_frame_due(const CTUI_WM_TERM_VT *vt);
 
-/* clips a placement drawn at px rect (X0, Y0, pw, ph) of the pane (its
- * origin the top-left cell's corner; px of cw x ch cells, rows x cols of
- * them) and its source part into im's cells and rects: 0, or -1 when no
- * part of it shows. Pure, for the tests */
-int ctui_wm_term_vt_clip(CTUI_WM_TERM_VT_IMAGE *im, long X0, long Y0, long pw,
-                         long ph, int rows, int cols, int cw, int ch);
+/* clips a placement drawn at px rect (`left_px`, `top_px`, `px_w`, `px_h`) of
+ * the pane (its origin the top-left cell's corner; px of `cell_w` x `cell_h`
+ * cells, rows x cols of them) and its source part into im's cells and rects:
+ * 0, or -1 when no part of it shows. Pure, for the tests */
+int ctui_wm_term_vt_clip(CTUI_WM_TERM_VT_IMAGE *image, long left_px,
+                         long top_px, long px_w, long px_h, int rows, int cols,
+                         int cell_w, int cell_h);
 
 #endif

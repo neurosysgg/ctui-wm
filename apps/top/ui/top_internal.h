@@ -153,13 +153,13 @@ const CTUI_WM_TOP_NET *ctui_wm_top_net_shown(TOP_UI *ui);
 /* boxes.c */
 void ctui_wm_top_boxes_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_top_boxes_free(TOP_UI *ui);
-/* a Task Manager graph over cols x rows cells of self, what's kind,
- * index, span and big as given: v green, v2 (or NULL) red, remembered
- * in ui->graphs */
+/* a Task Manager graph over cols x rows cells of self, what's kind, index,
+ * span and big as given: `value` green, `second` (or NULL) red, remembered in
+ * ui->graphs */
 void ctui_wm_top_graph(TOP_UI *ui, CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
-                       CTUI_DRAWN_LIVE *lv, const CTUI_WM_TOP_GRAPH *what,
+                       CTUI_DRAWN_LIVE *live, const CTUI_WM_TOP_GRAPH *what,
                        int row, int col, int cols, int rows,
-                       const unsigned char *v, const unsigned char *v2,
+                       const unsigned char *value, const unsigned char *second,
                        int count);
 
 /* table.c */
@@ -171,8 +171,8 @@ void ctui_wm_top_table_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 int ctui_wm_top_table_sort(TOP_UI *ui, int shown);
 
 /* input.c */
-int ctui_wm_top_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev);
-int ctui_wm_top_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev);
+int ctui_wm_top_on_key(CTUI_WIDGET *self, CTUI_EVENT *event);
+int ctui_wm_top_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *event);
 void ctui_wm_top_status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_top_dlg_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_top_menu_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
@@ -184,19 +184,19 @@ void ctui_wm_top_send(TOP_UI *ui, int pid, unsigned long long start,
                       const char *comm, int sig);
 
 /* big.c: a graph in a window of its own, its whole history */
-void ctui_wm_top_big_open(TOP_UI *ui, const CTUI_WM_TOP_GRAPH *g);
+void ctui_wm_top_big_open(TOP_UI *ui, const CTUI_WM_TOP_GRAPH *graph);
 void ctui_wm_top_big_close(TOP_UI *ui);
-int ctui_wm_top_big_key(TOP_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp);
+int ctui_wm_top_big_key(TOP_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *keypress);
 /* a press outside the window closes it: 1 then */
-int ctui_wm_top_big_mouse(TOP_UI *ui, const CTUI_MOUSE_EVENT_DATA *m);
+int ctui_wm_top_big_mouse(TOP_UI *ui, const CTUI_MOUSE_EVENT_DATA *mouse);
 void ctui_wm_top_big_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 
 /* props.c: the Properties window over the rest while open */
-void ctui_wm_top_props_open(TOP_UI *ui, const CTUI_WM_TOP_PROC *p);
+void ctui_wm_top_props_open(TOP_UI *ui, const CTUI_WM_TOP_PROC *proc);
 void ctui_wm_top_props_close(TOP_UI *ui);
 void ctui_wm_top_props_tick(TOP_UI *ui);
-int ctui_wm_top_props_key(TOP_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp);
-int ctui_wm_top_props_mouse(TOP_UI *ui, const CTUI_MOUSE_EVENT_DATA *m);
+int ctui_wm_top_props_key(TOP_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *keypress);
+int ctui_wm_top_props_mouse(TOP_UI *ui, const CTUI_MOUSE_EVENT_DATA *mouse);
 void ctui_wm_top_props_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 
 #endif

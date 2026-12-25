@@ -26,6 +26,6 @@
  * config_path is re-read on SIGHUP. Returns the exit status; 1 if river
  * isn't there or already has a WM. Logs through ctui's log, which the
  * caller has opened. */
-int ctui_wm_rwm_main(const CTUI_WM_CONFIG *cfg, const char *config_path);
+int ctui_wm_rwm_main(const CTUI_WM_CONFIG *config, const char *config_path);
 
 #endif

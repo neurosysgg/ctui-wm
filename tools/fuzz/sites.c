@@ -19,12 +19,13 @@
 #include "web/results.h"
 #include "web/siteimport.h"
 
-static int has_blank(const char *s) {
-  for (; *s; s++) {
-    if ((unsigned char)*s <= ' ' || *s == 0x7f) {
+static int has_blank(const char *text) {
+  for (; *text; text++) {
+    if ((unsigned char)*text <= ' ' || *text == 0x7f) {
       return 1;
     }
   }
+
   return 0;
 }
 
@@ -34,81 +35,98 @@ static void check_url(const char *url, const char *tmpl) {
   FUZZ_CHECK(has_blank(tmpl) || !has_blank(url), "%s from %s", url, tmpl);
 }
 
-static void check_template(const char *t) {
-  FUZZ_CHECK(strstr(t, "{q}"), "a template without {q}: %s", t);
+static void check_template(const char *text) {
+  FUZZ_CHECK(strstr(text, "{q}"), "a template without {q}: %s", text);
   char url[4096];
-  if (ctui_wm_sites_fill(t, NULL, "a b\xc3\xa9", url, sizeof url) == 0) {
+
+  if (ctui_wm_sites_fill(text, NULL, "a b\xc3\xa9", url, sizeof url) == 0) {
     FUZZ_CHECK(!strstr(url, "{q}"), "{q} left in %s", url);
   }
 }
 
 static void description(const uint8_t *data, size_t size) {
   char *buf = fuzz_str(data, size);
-  CTUI_WM_OPENSEARCH o;
+  CTUI_WM_OPENSEARCH opensearch;
   char err[256];
-  if (ctui_wm_opensearch_parse(buf, size, &o, err, sizeof err) == 0) {
+
+  if (ctui_wm_opensearch_parse(buf, size, &opensearch, err, sizeof err) == 0) {
     FUZZ_CHECK(ctui_wm_opensearch_is(buf, size), "parsed, yet not one");
-    check_template(o.url);
-    FUZZ_CHECK(o.name[0], "no name");
-  } else {
+    check_template(opensearch.url);
+    FUZZ_CHECK(opensearch.name[0], "no name");
+  }
+
+  else {
     FUZZ_CHECK(err[0], "refused without why");
   }
+
   free(buf);
 }
 
 static void sites(const uint8_t *data, size_t size) {
   char *part[2];
   fuzz_split(data, size, part, 2);
-  CTUI_WM_SITES s = {0};
+  CTUI_WM_SITES sites = {0};
   char err[256];
-  if (ctui_wm_sites_merge(&s, part[0], size % 2, err, sizeof err) == 0) {
-    for (int i = 0; i < s.n; i++) {
-      const CTUI_WM_SITE *e = &s.sites[i];
-      FUZZ_CHECK(e->key[0] && e->url[0] && e->name,
+
+  if (ctui_wm_sites_merge(&sites, part[0], size % 2, err, sizeof err) == 0) {
+    for (int i = 0; i < sites.n; i++) {
+      const CTUI_WM_SITE *site = &sites.sites[i];
+      FUZZ_CHECK(site->key[0] && site->url[0] && site->name,
                  "an entry without key/url/name");
-      FUZZ_CHECK(ctui_wm_sites_find(&s, e->key, strlen(e->key)),
-                 "%s not found by its key", e->key);
+      FUZZ_CHECK(ctui_wm_sites_find(&sites, site->key, strlen(site->key)),
+                 "%s not found by its key", site->key);
       char url[512];
-      if (ctui_wm_sites_url(e, part[1], url, sizeof url) == 0) {
-        check_url(url, e->home && !strcmp(url, e->home) ? e->home : e->url);
+
+      if (ctui_wm_sites_url(site, part[1], url, sizeof url) == 0) {
+        check_url(url, site->home && !strcmp(url, site->home) ? site->home
+                                                              : site->url);
       }
-      ctui_wm_sites_fill(e->url, e->charset, part[1], url, sizeof url);
+
+      ctui_wm_sites_fill(site->url, site->charset, part[1], url, sizeof url);
     }
   }
-  ctui_wm_sites_free(&s);
+
+  ctui_wm_sites_free(&sites);
   fuzz_free(part, 2);
 }
 
 static void launcher_line(const uint8_t *data, size_t size) {
-  CTUI_WM_LAUNCHER l;
-  ctui_wm_launcher_init(&l);
+  CTUI_WM_LAUNCHER launcher;
+  ctui_wm_launcher_init(&launcher);
+
   char err[128];
   ctui_wm_sites_merge(
-      &l.sites,
+      &launcher.sites,
       "{\"default\":\"d\",\"sites\":{\"d\":{\"url\":\"https://d/?q={q}\"},"
       "\"gh\":{\"url\":\"https://g/{q}\",\"home\":\"https://g/\","
       "\"aliases\":[\"g\"]},\"x\":{\"url\":\"https://x/{q}\",\"charset\":"
       "\"shift_jis\"}}}",
       0, err, sizeof err);
   char *line = fuzz_str(data, size);
-  char url[4096], canon[2200], again[2200];
-  const CTUI_WM_SITE *e = NULL;
-  int s = ctui_wm_launcher_search(&l, line, &e, url, sizeof url, canon,
-                                  sizeof canon);
-  if (s) {
-    check_url(url, e->url);
+  char url[4096];
+  char canon[2200];
+  char again[2200];
+  const CTUI_WM_SITE *site = NULL;
+  int has_site = ctui_wm_launcher_search(&launcher, line, &site, url,
+                                         sizeof url, canon, sizeof canon);
+
+  if (has_site) {
+    check_url(url, site->url);
     /* what the history keeps searches the same again */
     char url2[4096];
-    FUZZ_CHECK(ctui_wm_launcher_search(&l, canon, NULL, url2, sizeof url2,
-                                       again, sizeof again) == 2 &&
+
+    FUZZ_CHECK(ctui_wm_launcher_search(&launcher, canon, NULL, url2,
+                                       sizeof url2, again, sizeof again) == 2 &&
                    !strcmp(url, url2),
                "%s kept as %s searches otherwise", line, canon);
   }
-  ctui_wm_launcher_complete(&l, line);
+
+  ctui_wm_launcher_complete(&launcher, line);
   char arg[4096];
-  ctui_wm_launcher_accept(&l, line, l.presel, arg, sizeof arg);
+
+  ctui_wm_launcher_accept(&launcher, line, launcher.presel, arg, sizeof arg);
   free(line);
-  ctui_wm_launcher_free(&l);
+  ctui_wm_launcher_free(&launcher);
 }
 
 static const char RESULT_SITES[] =
@@ -121,24 +139,28 @@ static const char RESULT_SITES[] =
     "\"f\": {\"url\": \"https://f/{q}\", \"feed\": \"https://f/r?q={q}\"}}}";
 
 static void results(const uint8_t *data, size_t size) {
-  static CTUI_WM_SITES s;
+  static CTUI_WM_SITES sites;
   char err[256];
-  if (!s.n) {
-    ctui_wm_sites_merge(&s, RESULT_SITES, 0, err, sizeof err);
+
+  if (!sites.n) {
+    ctui_wm_sites_merge(&sites, RESULT_SITES, 0, err, sizeof err);
   }
+
   if (size == 0) {
     return;
   }
+
   static const char *const urls[] = {"https://j/?q=a", "https://w/s?q=a",
                                      "https://w/wiki/A", "https://f/a"};
   const char *url = urls[data[0] % 4];
   char *body = fuzz_str(data + 1, size - 1);
   char api[1024];
-  FUZZ_CHECK(ctui_wm_results_resolve(&s, url, api, sizeof api) == 1,
+  FUZZ_CHECK(ctui_wm_results_resolve(&sites, url, api, sizeof api) == 1,
              "%s not ours", url);
   CTUI_BUF out = {0};
-  int rc = ctui_wm_results_convert(&s, url, body, size - 1, "text/xml", &out,
-                                   err, sizeof err);
+  int rc = ctui_wm_results_convert(&sites, url, body, size - 1, "text/xml",
+                                   &out, err, sizeof err);
+
   FUZZ_CHECK(rc == 0    ? out.s && strstr(out.s, "</article>")
              : rc == -1 ? err[0] != 0
                         : 1,
@@ -152,6 +174,7 @@ static void results(const uint8_t *data, size_t size) {
                  "a non-http link made it: %.60s", h);
     }
   }
+
   free(out.s);
   free(body);
 }
@@ -160,10 +183,12 @@ static void match(const uint8_t *data, size_t size) {
   char *part[2];
   fuzz_split(data, size, part, 2);
   char val[256];
+
   if (ctui_wm_results_match(part[0], "{q}", size % 2 ? "windows-1251" : NULL,
                             part[1], val, sizeof val)) {
     FUZZ_CHECK(strlen(val) < sizeof val, "past out");
   }
+
   fuzz_free(part, 2);
 }
 
@@ -171,47 +196,70 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   if (size == 0) {
     return 0;
   }
-  const uint8_t *d = data + 1;
-  size_t n = size - 1;
+
+  const uint8_t *dst_px = data + 1;
+  size_t text_len = size - 1;
   char err[256];
+
   if (data[0] == 0) {
-    description(d, n);
-  } else if (data[0] == 1) {
-    char *t = fuzz_str(d, n), out[2048];
-    if (ctui_wm_opensearch_template(t, out, sizeof out) == 0) {
+    description(dst_px, text_len);
+  }
+
+  else if (data[0] == 1) {
+    char *text = fuzz_str(dst_px, text_len);
+    char out[2048];
+
+    if (ctui_wm_opensearch_template(text, out, sizeof out) == 0) {
       check_template(out);
     }
-    free(t);
-  } else if (data[0] == 2) {
+
+    free(text);
+  }
+
+  else if (data[0] == 2) {
     char *json = NULL;
     size_t len = 0;
-    if (ctui_wm_mozlz4((const char *)d, n, &json, &len) == 0) {
+
+    if (ctui_wm_mozlz4((const char *)dst_px, text_len, &json, &len) == 0) {
       FUZZ_CHECK(json[len] == '\0', "not terminated");
-      CTUI_WM_SITES s = {0};
+      CTUI_WM_SITES sites = {0};
       int skipped;
-      ctui_wm_siteimport_firefox(json, &s, &skipped, err, sizeof err);
-      ctui_wm_sites_free(&s);
+      ctui_wm_siteimport_firefox(json, &sites, &skipped, err, sizeof err);
+      ctui_wm_sites_free(&sites);
       free(json);
     }
-  } else if (data[0] == 3) {
-    sites(d, n);
-  } else if (data[0] == 4) {
-    char *json = fuzz_str(d, n);
+  }
+
+  else if (data[0] == 3) {
+    sites(dst_px, text_len);
+  }
+
+  else if (data[0] == 4) {
+    char *json = fuzz_str(dst_px, text_len);
     const char *keys[] = {"gh", "aw", "w", NULL};
-    CTUI_WM_SITES s = {0};
-    if (ctui_wm_siteimport_bangs(json, keys, &s, err, sizeof err) > 0) {
-      for (int i = 0; i < s.n; i++) {
-        check_template(s.sites[i].url);
+    CTUI_WM_SITES sites = {0};
+
+    if (ctui_wm_siteimport_bangs(json, keys, &sites, err, sizeof err) > 0) {
+      for (int i = 0; i < sites.n; i++) {
+        check_template(sites.sites[i].url);
       }
     }
-    ctui_wm_sites_free(&s);
+
+    ctui_wm_sites_free(&sites);
     free(json);
-  } else if (data[0] == 5) {
-    launcher_line(d, n);
-  } else if (data[0] == 6) {
-    results(d, n);
-  } else {
-    match(d, n);
   }
+
+  else if (data[0] == 5) {
+    launcher_line(dst_px, text_len);
+  }
+
+  else if (data[0] == 6) {
+    results(dst_px, text_len);
+  }
+
+  else {
+    match(dst_px, text_len);
+  }
+
   return 0;
 }

@@ -109,7 +109,7 @@ typedef struct {
   long clk_tck;   /* sysconf's, or the fixture's */
   long page_size;
   /* statvfs, or a fake for the tests */
-  int (*statfs)(const char *path, struct statvfs *st);
+  int (*statfs)(const char *path, struct statvfs *fs_info);
 
   long long now_ms, prev_ms; /* the sample's time, the one before */
   int samples;
@@ -130,44 +130,44 @@ typedef struct {
 } CTUI_WM_TOP;
 
 /* root NULL or "" = the real machine */
-void ctui_wm_top_init(CTUI_WM_TOP *t, const char *root);
-void ctui_wm_top_free(CTUI_WM_TOP *t);
+void ctui_wm_top_init(CTUI_WM_TOP *top_state, const char *root);
+void ctui_wm_top_free(CTUI_WM_TOP *top_state);
 
 /* everything read again; now_ms is a monotonic clock (the rates are per
  * second of it). The first sample has no rates yet (-1). */
-void ctui_wm_top_sample(CTUI_WM_TOP *t, long long now_ms);
+void ctui_wm_top_sample(CTUI_WM_TOP *top_state, long long now_ms);
 
 /* the boxes one by one (ctui_wm_top_sample calls them all) */
-void ctui_wm_top_sample_cpu(CTUI_WM_TOP *t);
-void ctui_wm_top_sample_mem(CTUI_WM_TOP *t);
-void ctui_wm_top_sample_disks(CTUI_WM_TOP *t, double dt_s);
-void ctui_wm_top_sample_nets(CTUI_WM_TOP *t, double dt_s);
-void ctui_wm_top_sample_procs(CTUI_WM_TOP *t, double dt_s);
+void ctui_wm_top_sample_cpu(CTUI_WM_TOP *top_state);
+void ctui_wm_top_sample_mem(CTUI_WM_TOP *top_state);
+void ctui_wm_top_sample_disks(CTUI_WM_TOP *top_state, double dt_s);
+void ctui_wm_top_sample_nets(CTUI_WM_TOP *top_state, double dt_s);
+void ctui_wm_top_sample_procs(CTUI_WM_TOP *top_state, double dt_s);
 /* the GPUs, their processes marked (after sample_procs) */
-void ctui_wm_top_sample_gpus(CTUI_WM_TOP *t);
+void ctui_wm_top_sample_gpus(CTUI_WM_TOP *top_state);
 
 /* the busiest interface (bytes so far) that's up and not lo, else the
  * first; NULL with none */
-const CTUI_WM_TOP_NET *ctui_wm_top_busiest_net(const CTUI_WM_TOP *t);
+const CTUI_WM_TOP_NET *ctui_wm_top_busiest_net(const CTUI_WM_TOP *top_state);
 
 /* the process with this pid, or NULL (a binary search) */
-const CTUI_WM_TOP_PROC *ctui_wm_top_proc(const CTUI_WM_TOP *t, int pid);
+const CTUI_WM_TOP_PROC *ctui_wm_top_proc(const CTUI_WM_TOP *top_state, int pid);
 
 /* the parsers, pure (the tests feed them text) */
 
 /* one "cpu"/"cpuN" line: the core's number (-1 for the total), or -2
  * when it isn't one */
-int ctui_wm_top_parse_cpu_line(const char *line, CTUI_WM_TOP_CPU *c);
+int ctui_wm_top_parse_cpu_line(const char *line, CTUI_WM_TOP_CPU *cpu);
 /* the percentages of cur over prev (cur->pct and the rest); a field
  * going backwards counts as no time; nothing when either is offline */
 void ctui_wm_top_cpu_rate(const CTUI_WM_TOP_CPU *prev, CTUI_WM_TOP_CPU *cur);
-/* /proc/meminfo's text into m (used and cache worked out) */
-int ctui_wm_top_parse_meminfo(const char *text, CTUI_WM_TOP_MEM *m);
-/* /proc/PID/stat into p (pid, comm, state, ppid, ticks, nice, threads,
+/* /proc/meminfo's text into `mem` (used and cache worked out) */
+int ctui_wm_top_parse_meminfo(const char *text, CTUI_WM_TOP_MEM *mem);
+/* /proc/PID/stat into `proc` (pid, comm, state, ppid, ticks, nice, threads,
  * start, kthread): 0, or -1 when it doesn't parse */
-int ctui_wm_top_parse_pid_stat(const char *text, CTUI_WM_TOP_PROC *p);
+int ctui_wm_top_parse_pid_stat(const char *text, CTUI_WM_TOP_PROC *proc);
 /* a mount path's octal escapes (\040 a space) decoded in place */
-void ctui_wm_top_unescape(char *s);
+void ctui_wm_top_unescape(char *text);
 /* whether fstype is a filesystem worth showing (ext4, btrfs, vfat, ...) */
 int ctui_wm_top_real_fs(const char *fstype);
 /* rate of a counter: (cur - prev) / dt, 0 when it went backwards */
@@ -175,7 +175,7 @@ double ctui_wm_top_rate(unsigned long long prev, unsigned long long cur,
                         double dt_s);
 
 /* a whole small file under root into buf: its length, or -1 (errno) */
-long ctui_wm_top_read(const CTUI_WM_TOP *t, const char *path, char *buf,
+long ctui_wm_top_read(const CTUI_WM_TOP *top_state, const char *path, char *buf,
                       size_t cap);
 
 #endif

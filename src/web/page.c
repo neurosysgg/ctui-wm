@@ -20,9 +20,9 @@
 #include <time.h>
 
 long long ctui_wm_page_now_ms(void) {
-  struct timespec ts;
-  clock_gettime(CLOCK_MONOTONIC, &ts);
-  return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+  struct timespec now;
+  clock_gettime(CLOCK_MONOTONIC, &now);
+  return (long long)now.tv_sec * 1000 + now.tv_nsec / 1000000;
 }
 
 static int is_web(const char *url) {
@@ -31,54 +31,62 @@ static int is_web(const char *url) {
 
 static int is_file(const char *url) { return !strncasecmp(url, "file:///", 8); }
 
-int ctui_wm_page_may_fetch(const CTUI_WM_PAGE *p, const char *url) {
+int ctui_wm_page_may_fetch(const CTUI_WM_PAGE *page, const char *url) {
   if (is_web(url)) {
     return 1;
   }
+
   /* a local file only for a page of one's own: a file, the home page */
-  const char *u = p->cur.url ? p->cur.url : p->want;
-  return is_file(url) && u && (is_file(u) || !strncasecmp(u, "about:", 6));
+  const char *page_url = page->cur.url ? page->cur.url : page->want;
+  return is_file(url) && page_url &&
+         (is_file(page_url) || !strncasecmp(page_url, "about:", 6));
 }
 
-int ctui_wm_page_may_load(CTUI_WM_PAGE *p, const char *url, int type) {
+int ctui_wm_page_may_load(CTUI_WM_PAGE *page, const char *url, int type) {
   char rule[256];
-  return ctui_wm_page_may_load_why(p, url, type, rule, sizeof rule);
+  return ctui_wm_page_may_load_why(page, url, type, rule, sizeof rule);
 }
 
-int ctui_wm_page_may_load_why(CTUI_WM_PAGE *p, const char *url, int type,
+int ctui_wm_page_may_load_why(CTUI_WM_PAGE *page, const char *url, int type,
                               char *rule, size_t cap) {
   rule[0] = '\0';
-  if (!ctui_wm_page_may_fetch(p, url)) {
+  if (!ctui_wm_page_may_fetch(page, url)) {
     return 0;
   }
+
   char kind = type == CTUI_WM_FILTER_IMAGE         ? 'p'
               : type == CTUI_WM_FILTER_STYLESHEET  ? 's'
               : type == CTUI_WM_FILTER_SCRIPT      ? 'j'
               : type == CTUI_WM_FILTER_SUBDOCUMENT ? 'f'
                                                    : 'o';
-  if (ctui_wm_page_filtered_why(p, kind, url, type, rule, cap)) {
+  if (ctui_wm_page_filtered_why(page, kind, url, type, rule, cap)) {
     if (!rule[0] && cap > 1) {
       snprintf(rule, cap, "?");
     }
+
     return 0;
   }
+
   rule[0] = '\0';
-  if (p->may && !p->may(p->may_ctx, url)) {
-    p->blocked += p->counting;
+  if (page->may && !page->may(page->may_ctx, url)) {
+    page->blocked += page->counting;
     return 0;
   }
+
   return 1;
 }
 
 /* the site a page's sheets and pictures are fetched for (cookies.h): the
  * page's party when the app gave it one (a frame's: its top page's),
  * else the shown page's own site; NULL (no cookies) when there's none */
-const char *ctui_wm_page_sub_party(const CTUI_WM_PAGE *p, char *buf) {
-  if (p->party[0]) {
-    return p->party;
+const char *ctui_wm_page_sub_party(const CTUI_WM_PAGE *page, char *buf) {
+  if (page->party[0]) {
+    return page->party;
   }
-  const char *u = p->cur.url ? p->cur.url : p->want;
-  return u && ctui_wm_cookies_url_site(u, buf, 256) == 0 ? buf : NULL;
+
+  const char *page_url = page->cur.url ? page->cur.url : page->want;
+  return page_url && ctui_wm_cookies_url_site(page_url, buf, 256) == 0 ? buf
+                                                                       : NULL;
 }
 
 /* url's length without its fragment */
@@ -94,479 +102,552 @@ static int same_doc(const char *a, const char *b) {
   if (!a || !b) {
     return 0;
   }
-  size_t n = ctui_wm_page_no_frag(a);
-  return n == ctui_wm_page_no_frag(b) && !strncmp(a, b, n);
+
+  size_t len = ctui_wm_page_no_frag(a);
+  return len == ctui_wm_page_no_frag(b) && !strncmp(a, b, len);
 }
 
-static void stop_free(CTUI_WM_PAGE_STOP *s) {
-  free(s->url);
-  free(s->body);
-  memset(s, 0, sizeof *s);
+static void stop_free(CTUI_WM_PAGE_STOP *stop) {
+  free(stop->url);
+  free(stop->body);
+  memset(stop, 0, sizeof *stop);
 }
 
-static void stack_clear(CTUI_WM_PAGE_STOP *st, int *n) {
-  for (int i = 0; i < *n; i++) {
+static void stack_clear(CTUI_WM_PAGE_STOP *st, int *count) {
+  for (int i = 0; i < *count; i++) {
     stop_free(&st[i]);
   }
-  *n = 0;
+
+  *count = 0;
 }
 
 /* the view's question: a link as written followed before */
 static int link_visited(void *ctx, const char *ref) {
-  const CTUI_WM_PAGE *p = ctx;
+  const CTUI_WM_PAGE *page = ctx;
   char url[4096];
-  return p->visited && ctui_wm_page_resolve(p, ref, url, sizeof url) == 0 &&
-         ctui_wm_visited_has(p->visited, url);
+  return page->visited &&
+         ctui_wm_page_resolve(page, ref, url, sizeof url) == 0 &&
+         ctui_wm_visited_has(page->visited, url);
 }
 
 /* url (and the document it's in, when it has a fragment) visited */
-static void visit(CTUI_WM_PAGE *p, const char *url) {
-  if (!p->visited || !url) {
+static void visit(CTUI_WM_PAGE *page, const char *url) {
+  if (!page->visited || !url) {
     return;
   }
+
   long long now = (long long)time(NULL);
-  int fresh = ctui_wm_visited_add(p->visited, url, now) > 0;
-  size_t n = ctui_wm_page_no_frag(url);
-  if (url[n]) {
+  int fresh = ctui_wm_visited_add(page->visited, url, now) > 0;
+  size_t len = ctui_wm_page_no_frag(url);
+
+  if (url[len]) {
     char doc[4096];
-    snprintf(doc, sizeof doc, "%.*s", (int)n, url);
-    fresh |= ctui_wm_visited_add(p->visited, doc, now) > 0;
+    snprintf(doc, sizeof doc, "%.*s", (int)len, url);
+    fresh |= ctui_wm_visited_add(page->visited, doc, now) > 0;
   }
+
   if (fresh) {
-    ctui_wm_markup_view_revisit(&p->view);
+    ctui_wm_markup_view_revisit(&page->view);
   }
 }
 
-void ctui_wm_page_init(CTUI_WM_PAGE *p, CTUI_WM_FETCH *fx) {
-  memset(p, 0, sizeof *p);
-  p->fx = fx;
-  p->reader = 1;
-  p->field = -1;
-  p->focus.node = -1;
-  p->in.x = p->in.y = -1;
-  p->view.sel = -1;
-  p->view.visited = link_visited;
-  p->view.visited_ctx = p;
+void ctui_wm_page_init(CTUI_WM_PAGE *page, CTUI_WM_FETCH *fetch) {
+  memset(page, 0, sizeof *page);
+  page->fx = fetch;
+  page->reader = 1;
+  page->field = -1;
+  page->focus.node = -1;
+  page->in.x = page->in.y = -1;
+  page->view.sel = -1;
+  page->view.visited = link_visited;
+  page->view.visited_ctx = page;
 }
 
-void ctui_wm_page_free(CTUI_WM_PAGE *p) {
-  ctui_wm_page_stop(p);
-  free(p->hide_css.s);
-  p->hide_css = (CTUI_BUF){0};
-  free(p->pass);
-  p->pass = NULL;
-  free(p->top);
-  p->top = NULL;
-  ctui_wm_page_requests_free(p);
-  ctui_wm_page_computed_free(p);
-  ctui_wm_page_post_drop(p);
-  for (int i = 0; i < p->nsheets; i++) {
-    if (p->sheets[i].job) {
-      ctui_wm_fetch_cancel(p->fx, p->sheets[i].job);
+void ctui_wm_page_free(CTUI_WM_PAGE *page) {
+  ctui_wm_page_stop(page);
+  free(page->hide_css.s);
+  page->hide_css = (CTUI_BUF){0};
+  free(page->pass);
+  page->pass = NULL;
+  free(page->top);
+  page->top = NULL;
+  ctui_wm_page_requests_free(page);
+  ctui_wm_page_computed_free(page);
+  ctui_wm_page_post_drop(page);
+
+  for (int i = 0; i < page->nsheets; i++) {
+    if (page->sheets[i].job) {
+      ctui_wm_fetch_cancel(page->fx, page->sheets[i].job);
     }
-    free(p->sheets[i].url);
-    free(p->sheets[i].body);
+
+    free(page->sheets[i].url);
+    free(page->sheets[i].body);
   }
-  free(p->sheets);
-  p->sheets = NULL;
-  p->nsheets = p->capsheets = 0;
-  for (int i = 0; i < p->njs; i++) {
-    if (p->js[i].job) {
-      ctui_wm_fetch_cancel(p->fx, p->js[i].job);
+
+  free(page->sheets);
+  page->sheets = NULL;
+  page->nsheets = page->capsheets = 0;
+
+  for (int i = 0; i < page->njs; i++) {
+    if (page->js[i].job) {
+      ctui_wm_fetch_cancel(page->fx, page->js[i].job);
     }
-    free(p->js[i].url);
-    free(p->js[i].body);
+
+    free(page->js[i].url);
+    free(page->js[i].body);
   }
-  free(p->js);
-  p->js = NULL;
-  p->njs = p->capjs = 0;
-  for (int i = 0; i < p->npics; i++) {
-    if (p->pics[i].job) {
-      ctui_wm_fetch_cancel(p->fx, p->pics[i].job);
+
+  free(page->js);
+  page->js = NULL;
+  page->njs = page->capjs = 0;
+
+  for (int i = 0; i < page->npics; i++) {
+    if (page->pics[i].job) {
+      ctui_wm_fetch_cancel(page->fx, page->pics[i].job);
     }
-    free(p->pics[i].url);
-    free(p->pics[i].rgba);
-    ctui_wm_page_pic_frames_free(&p->pics[i]);
+
+    free(page->pics[i].url);
+    free(page->pics[i].rgba);
+    ctui_wm_page_pic_frames_free(&page->pics[i]);
   }
-  free(p->pics);
-  p->pics = NULL;
-  p->npics = p->cappics = 0;
-  ctui_wm_page_logs_clear(p);
-  free(p->reqs);
-  free(p->msgs);
-  p->reqs = NULL;
-  p->msgs = NULL;
-  p->capreqs = p->capmsgs = 0;
-  ctui_wm_markup_view_free(&p->view);
-  cmarkup_state_clear(&p->form);
-  stop_free(&p->cur);
-  stack_clear(p->back, &p->nback);
-  stack_clear(p->fwd, &p->nfwd);
-  free(p->back);
-  free(p->fwd);
-  p->back = p->fwd = NULL;
-  p->capback = p->capfwd = 0;
+
+  free(page->pics);
+  page->pics = NULL;
+  page->npics = page->cappics = 0;
+  ctui_wm_page_logs_clear(page);
+  free(page->reqs);
+  free(page->msgs);
+  page->reqs = NULL;
+  page->msgs = NULL;
+  page->capreqs = page->capmsgs = 0;
+  ctui_wm_markup_view_free(&page->view);
+  cmarkup_state_clear(&page->form);
+  stop_free(&page->cur);
+  stack_clear(page->back, &page->nback);
+  stack_clear(page->fwd, &page->nfwd);
+  free(page->back);
+  free(page->fwd);
+  page->back = page->fwd = NULL;
+  page->capback = page->capfwd = 0;
 }
 
-void ctui_wm_page_clear(CTUI_WM_PAGE *p) {
-  ctui_wm_page_stop(p);
-  ctui_wm_page_post_drop(p);
+void ctui_wm_page_clear(CTUI_WM_PAGE *page) {
+  ctui_wm_page_stop(page);
+  ctui_wm_page_post_drop(page);
+
   /* the app's own pictures are its document's (a mail's cid: parts): the
    * next one's may have the same names */
-  for (int i = p->npics - 1; i >= 0; i--) {
-    CTUI_WM_PAGE_PIC *c = &p->pics[i];
-    if (!is_web(c->url) && strncasecmp(c->url, "data:", 5)) {
-      if (c->job) {
-        ctui_wm_fetch_cancel(p->fx, c->job); /* its decoding */
+  for (int i = page->npics - 1; i >= 0; i--) {
+    CTUI_WM_PAGE_PIC *pic = &page->pics[i];
+    if (!is_web(pic->url) && strncasecmp(pic->url, "data:", 5)) {
+      if (pic->job) {
+        ctui_wm_fetch_cancel(page->fx, pic->job); /* its decoding */
       }
-      free(c->url);
-      free(c->rgba);
-      ctui_wm_page_pic_frames_free(c);
-      p->pics[i] = p->pics[--p->npics];
+
+      free(pic->url);
+      free(pic->rgba);
+      ctui_wm_page_pic_frames_free(pic);
+      page->pics[i] = page->pics[--page->npics];
     }
   }
-  ctui_wm_page_logs_clear(p);
-  ctui_wm_markup_view_set(&p->view, NULL);
-  cmarkup_state_clear(&p->form);
-  p->form_body = NULL;
-  p->field = -1;
-  stop_free(&p->cur);
-  stack_clear(p->back, &p->nback);
-  stack_clear(p->fwd, &p->nfwd);
-  p->title[0] = p->base[0] = p->target[0] = p->err[0] = '\0';
-  p->outside[0] = '\0';
-  p->source = p->refreshes = p->blocked = 0;
-  free(p->pass);
-  p->pass = NULL;
-  p->shows_blocked = 0;
+
+  ctui_wm_page_logs_clear(page);
+  ctui_wm_markup_view_set(&page->view, NULL);
+  cmarkup_state_clear(&page->form);
+  page->form_body = NULL;
+  page->field = -1;
+  stop_free(&page->cur);
+  stack_clear(page->back, &page->nback);
+  stack_clear(page->fwd, &page->nfwd);
+  page->title[0] = page->base[0] = page->target[0] = page->err[0] = '\0';
+  page->outside[0] = '\0';
+  page->source = page->refreshes = page->blocked = 0;
+  free(page->pass);
+  page->pass = NULL;
+  page->shows_blocked = 0;
 }
 
 /* the bodies kept past the newest few (either way) or the byte budget
  * dropped: those are fetched again */
-static void trim(CTUI_WM_PAGE *p) {
-  size_t bytes = p->cur.len;
+static void trim(CTUI_WM_PAGE *page) {
+  size_t bytes = page->cur.len;
   int kept = 0;
-  int far = p->nback > p->nfwd ? p->nback : p->nfwd;
+  int far = page->nback > page->nfwd ? page->nback : page->nfwd;
+
   for (int k = 0; k < 2 * far; k++) {
     /* nearest first, alternating behind and ahead */
     int behind = k % 2 == 0;
     int i = k / 2;
-    CTUI_WM_PAGE_STOP *s =
-        behind ? (i < p->nback ? &p->back[p->nback - 1 - i] : NULL)
-               : (i < p->nfwd ? &p->fwd[p->nfwd - 1 - i] : NULL);
-    if (!s || !s->body) {
+    CTUI_WM_PAGE_STOP *stop =
+        behind ? (i < page->nback ? &page->back[page->nback - 1 - i] : NULL)
+               : (i < page->nfwd ? &page->fwd[page->nfwd - 1 - i] : NULL);
+
+    if (!stop || !stop->body) {
       continue;
     }
-    if (kept >= KEEP_BODIES || bytes + s->len > KEEP_BYTES) {
-      free(s->body);
-      s->body = NULL;
-      s->len = 0;
-    } else {
+
+    if (kept >= KEEP_BODIES || bytes + stop->len > KEEP_BYTES) {
+      free(stop->body);
+      stop->body = NULL;
+      stop->len = 0;
+    }
+
+    else {
       kept++;
-      bytes += s->len;
+      bytes += stop->len;
     }
   }
 }
 
-static int push(CTUI_WM_PAGE_STOP **st, int *n, int *cap,
-                CTUI_WM_PAGE_STOP *s) {
-  if (*n == *cap) {
-    int c = *cap ? *cap * 2 : 16;
-    CTUI_WM_PAGE_STOP *g = realloc(*st, (size_t)c * sizeof *g);
-    if (!g) {
+static int push(CTUI_WM_PAGE_STOP **st, int *count, int *cap,
+                CTUI_WM_PAGE_STOP *stop) {
+  if (*count == *cap) {
+    int new_cap = *cap ? *cap * 2 : 16;
+    CTUI_WM_PAGE_STOP *page_stop =
+        realloc(*st, (size_t)new_cap * sizeof *page_stop);
+
+    if (!page_stop) {
       return -1;
     }
-    *st = g;
-    *cap = c;
+
+    *st = page_stop;
+    *cap = new_cap;
   }
-  (*st)[(*n)++] = *s;
-  memset(s, 0, sizeof *s);
+
+  (*st)[(*count)++] = *stop;
+  memset(stop, 0, sizeof *stop);
   return 0;
 }
 
-/* the shown page, its place noted, moved into s (cur left empty) */
-static void leave(CTUI_WM_PAGE *p, CTUI_WM_PAGE_STOP *s) {
-  *s = p->cur;
-  s->top = p->view.top;
-  s->sel = p->view.sel;
-  snprintf(s->title, sizeof s->title, "%s", p->title);
-  memset(&p->cur, 0, sizeof p->cur);
-  if (p->shows_blocked) {
+/* the shown page, its place noted, moved into `stop` (cur left empty) */
+static void leave(CTUI_WM_PAGE *page, CTUI_WM_PAGE_STOP *stop) {
+  *stop = page->cur;
+  stop->top = page->view.top;
+  stop->sel = page->view.sel;
+  snprintf(stop->title, sizeof stop->title, "%s", page->title);
+  memset(&page->cur, 0, sizeof page->cur);
+
+  if (page->shows_blocked) {
     /* the blocked page's bytes aren't kept: gone back to, the filters
      * are asked again */
-    free(s->body);
-    s->body = NULL;
-    s->len = 0;
-    p->shows_blocked = 0;
+    free(stop->body);
+    stop->body = NULL;
+    stop->len = 0;
+    page->shows_blocked = 0;
   }
 }
 
 /* --- showing --- */
 
 int ctui_wm_page_type_is(const char *type, const char *what) {
-  size_t n = strlen(what);
-  return !strncasecmp(type, what, n) &&
-         (type[n] == '\0' || type[n] == ';' || type[n] == ' ');
+  size_t len = strlen(what);
+  return !strncasecmp(type, what, len) &&
+         (type[len] == '\0' || type[len] == ';' || type[len] == ' ');
 }
 
 /* the body into UTF-8 (the type's charset, else what it says itself) */
-static void utf8(const CTUI_WM_PAGE_STOP *s, CTUI_BUF *u) {
-  char cs[64] = "";
-  if (!ctui_wm_charset_of_type(s->type, cs, sizeof cs)) {
-    ctui_wm_charset_sniff(s->body, s->len < 4096 ? s->len : 4096, cs,
-                          sizeof cs);
+static void utf8(const CTUI_WM_PAGE_STOP *stop, CTUI_BUF *buf) {
+  char charset[64] = "";
+  if (!ctui_wm_charset_of_type(stop->type, charset, sizeof charset)) {
+    ctui_wm_charset_sniff(stop->body, stop->len < 4096 ? stop->len : 4096,
+                          charset, sizeof charset);
   }
-  if (ctui_wm_charset_utf8(cs, s->body, s->len, u) != 0 || !u->s) {
-    free(u->s);
-    *u = (CTUI_BUF){0};
-    ctui_buf_add(u, s->body, s->len);
+
+  if (ctui_wm_charset_utf8(charset, stop->body, stop->len, buf) != 0 ||
+      !buf->s) {
+    free(buf->s);
+    *buf = (CTUI_BUF){0};
+    ctui_buf_add(buf, stop->body, stop->len);
   }
 }
 
 /* what the path ends in, lower case ("md"), "" if nothing */
 static void ext_of(const char *url, char *out, size_t cap) {
-  size_t n = strcspn(url, "?#");
-  size_t dot = n;
+  size_t len = strcspn(url, "?#");
+  size_t dot = len;
+
   while (dot > 0 && url[dot - 1] != '.' && url[dot - 1] != '/') {
     dot--;
   }
+
   out[0] = '\0';
-  if (dot == 0 || url[dot - 1] != '.' || n - dot >= cap) {
+  if (dot == 0 || url[dot - 1] != '.' || len - dot >= cap) {
     return;
   }
-  for (size_t i = 0; i < n - dot; i++) {
-    char c = url[dot + i];
-    out[i] = (char)(c >= 'A' && c <= 'Z' ? c + 32 : c);
+
+  for (size_t i = 0; i < len - dot; i++) {
+    char ch = url[dot + i];
+    out[i] = (char)(ch >= 'A' && ch <= 'Z' ? ch + 32 : ch);
   }
-  out[n - dot] = '\0';
+
+  out[len - dot] = '\0';
 }
 
 /* a document about to be made for the view (its sheets asked for as
  * it's made are this showing's), to be put where top, sel say */
-static void show_begin(CTUI_WM_PAGE *p, int top, int sel) {
-  p->shows++;
-  p->sheets_came = 0;
-  p->blocked = 0;
-  p->counting = 1;
-  p->shown_top = top;
-  p->shown_sel = sel;
+static void show_begin(CTUI_WM_PAGE *page, int top, int sel) {
+  page->shows++;
+  page->sheets_came = 0;
+  page->blocked = 0;
+  page->counting = 1;
+  page->shown_top = top;
+  page->shown_sel = sel;
 }
 
 /* doc into the view, where the view starts (top < 0: the fragment, else
  * the top), what it asked for kept (its sheets, its pictures) */
-static void show(CTUI_WM_PAGE *p, CMARKUP_MARKUP *doc, int top, int sel) {
-  const CMARKUP_IMAGE *im;
-  int nim = doc && !p->iframes ? cmarkup_images(doc, &im) : 0;
-  for (int i = 0; i < nim; i++) {
+static void show(CTUI_WM_PAGE *page, CMARKUP_MARKUP *doc, int top, int sel) {
+  const CMARKUP_IMAGE *image;
+  int count = doc && !page->iframes ? cmarkup_images(doc, &image) : 0;
+
+  for (int i = 0; i < count; i++) {
     /* iframes the app doesn't draw: their link lines */
     cmarkup_iframe_text(doc, i);
   }
-  ctui_wm_markup_view_set(&p->view, doc);
-  const char *frag = frag_of(p->cur.url);
+
+  ctui_wm_markup_view_set(&page->view, doc);
+  const char *frag = frag_of(page->cur.url);
+
   if (top >= 0) {
-    ctui_wm_markup_view_place(&p->view, top, sel);
-  } else if (frag && frag[0]) {
-    ctui_wm_markup_view_anchor(&p->view, frag);
+    ctui_wm_markup_view_place(&page->view, top, sel);
   }
-  p->placed_top = p->view.top;
-  p->placed_sel = p->view.sel;
-  ctui_wm_page_sheets_trim(p);
-  ctui_wm_page_pics_ask(p);
-  ctui_wm_page_pics_trim(p);
-  p->counting = 0;
+
+  else if (frag && frag[0]) {
+    ctui_wm_markup_view_anchor(&page->view, frag);
+  }
+
+  page->placed_top = page->view.top;
+  page->placed_sel = page->view.sel;
+  ctui_wm_page_sheets_trim(page);
+  ctui_wm_page_pics_ask(page);
+  ctui_wm_page_pics_trim(page);
+  page->counting = 0;
 }
 
 /* the shown HTML document made again from its tree, the form's edits since
  * made to it (no parse: what the inspector changed stays): 1, or 0 if it
  * has no tree (or no memory) */
-static int restyle_tree(CTUI_WM_PAGE *p, int top, int sel) {
-  if (!p->view.doc || !cmarkup_dom(p->view.doc) || p->source) {
+static int restyle_tree(CTUI_WM_PAGE *page, int top, int sel) {
+  if (!page->view.doc || !cmarkup_dom(page->view.doc) || page->source) {
     return 0;
   }
-  show_begin(p, top, sel);
+
+  show_begin(page, top, sel);
   CMARKUP_PAGE info = {0};
-  snprintf(info.base, sizeof info.base, "%s", p->base);
-  LINKED l = {.p = p, .info = &info};
-  cmarkup_state_target(&p->form, frag_of(p->cur.url));
+  snprintf(info.base, sizeof info.base, "%s", page->base);
+  LINKED linked = {.p = page, .info = &info};
+  cmarkup_state_target(&page->form, frag_of(page->cur.url));
   CMARKUP_MARKUP *doc =
-      cmarkup_restyle(p->view.doc,
+      cmarkup_restyle(page->view.doc,
                       &(CMARKUP_CSS_LINKED){.get = ctui_wm_page_linked_get,
-                                            .ctx = &l,
+                                            .ctx = &linked,
                                             .hide = ctui_wm_page_hide_css,
                                             .user = ctui_wm_page_user_css},
-                      &p->form);
+                      &page->form);
+
   if (!doc) {
-    p->counting = 0;
+    page->counting = 0;
     return 0;
   }
-  show(p, doc, top, sel);
+
+  show(page, doc, top, sel);
   return 1;
 }
 
-static int parse_cur(CTUI_WM_PAGE *p, int top, int sel);
+static int parse_cur(CTUI_WM_PAGE *page, int top, int sel);
 
-int ctui_wm_page_parse_cur(CTUI_WM_PAGE *p, int top, int sel) {
-  long long t0 = ctui_wm_page_now_ms();
-  int r = parse_cur(p, top, sel);
-  p->styled_ms = ctui_wm_page_now_ms() - t0;
-  return r;
+int ctui_wm_page_parse_cur(CTUI_WM_PAGE *page, int top, int sel) {
+  long long started = ctui_wm_page_now_ms();
+  int rc = parse_cur(page, top, sel);
+
+  page->styled_ms = ctui_wm_page_now_ms() - started;
+  return rc;
 }
 
 /* cur parsed by its type into the view; the place kept is where the view
  * starts (top < 0: its fragment, else the top). 1 if a meta refresh wants
- * another URL (in p->outside) */
-static int parse_cur(CTUI_WM_PAGE *p, int top, int sel) {
-  CTUI_WM_PAGE_STOP *s = &p->cur;
-  const char *type = s->type;
-  show_begin(p, top, sel);
-  p->focus.node = -1; /* a new tree */
-  p->trees++;
+ * another URL (in page->outside) */
+static int parse_cur(CTUI_WM_PAGE *page, int top, int sel) {
+  CTUI_WM_PAGE_STOP *stop = &page->cur;
+  const char *type = stop->type;
+
+  show_begin(page, top, sel);
+  page->focus.node = -1; /* a new tree */
+  page->trees++;
   char ext[8];
-  ext_of(s->url, ext, sizeof ext);
-  CTUI_BUF u = {0};
-  utf8(s, &u);
+  ext_of(stop->url, ext, sizeof ext);
+  CTUI_BUF buf = {0};
+  utf8(stop, &buf);
   CMARKUP_PAGE info = {0};
   CMARKUP_MARKUP *doc;
-  int md = ctui_wm_page_type_is(type, "text/markdown") ||
-           ctui_wm_page_type_is(type, "text/x-markdown") ||
-           (ctui_wm_page_type_is(type, "text/plain") &&
-            (!strcmp(ext, "md") || !strcmp(ext, "markdown")));
+  int is_markdown = ctui_wm_page_type_is(type, "text/markdown") ||
+                    ctui_wm_page_type_is(type, "text/x-markdown") ||
+                    (ctui_wm_page_type_is(type, "text/plain") &&
+                     (!strcmp(ext, "md") || !strcmp(ext, "markdown")));
   int css = ctui_wm_page_type_is(type, "text/css") ||
             (ctui_wm_page_type_is(type, "text/plain") && !strcmp(ext, "css"));
-  int html = !md && !css && !ctui_wm_page_type_is(type, "text/plain") &&
+  int html = !is_markdown && !css &&
+             !ctui_wm_page_type_is(type, "text/plain") &&
              !ctui_wm_page_type_is(type, "text/x-diff") &&
              !ctui_wm_page_type_is(type, "text/csv");
-  if (p->source || css) {
+
+  if (page->source || css) {
     /* a stylesheet shown is its source */
-    doc = cmarkup_source(u.s, u.len,
+    doc = cmarkup_source(buf.s, buf.len,
                          css    ? CMARKUP_SOURCE_CSS
                          : html ? CMARKUP_SOURCE_HTML
                                 : CMARKUP_SOURCE_PLAIN);
-  } else if (md) {
-    doc = cmarkup_md(u.s, u.len);
-  } else if (!html) {
-    doc = cmarkup_text(u.s, u.len);
-  } else {
-    LINKED l = {.p = p, .info = &info};
+  }
+
+  else if (is_markdown) {
+    doc = cmarkup_md(buf.s, buf.len);
+  }
+
+  else if (!html) {
+    doc = cmarkup_text(buf.s, buf.len);
+  }
+
+  else {
+    LINKED linked = {.p = page, .info = &info};
     /* the app's own pages (about:) are shown whole: their forms are the
      * point */
-    if (p->form_body != s->body) {
+    if (page->form_body != stop->body) {
       /* another document: its scripts aren't let run until said again */
-      p->scripted = 0;
+      page->scripted = 0;
     }
+
     /* a scripted page is shown whole: its forms are its point too */
-    int reader = p->reader && strncasecmp(s->url, "about:", 6) && !p->scripted;
-    if (p->form_body != s->body || p->form_reader != reader) {
+    int reader =
+        page->reader && strncasecmp(stop->url, "about:", 6) && !page->scripted;
+    if (page->form_body != stop->body || page->form_reader != reader) {
       /* another document: its controls as it has them */
-      cmarkup_state_clear(&p->form);
-      p->form_body = s->body;
-      p->form_reader = reader;
-      p->field = -1;
+      cmarkup_state_clear(&page->form);
+      page->form_body = stop->body;
+      page->form_reader = reader;
+      page->field = -1;
     }
-    cmarkup_state_target(&p->form, frag_of(s->url));
-    p->form.scripted = p->scripted;
-    doc = cmarkup_page_as(u.s, u.len, reader, &info,
+
+    cmarkup_state_target(&page->form, frag_of(stop->url));
+    page->form.scripted = page->scripted;
+    doc = cmarkup_page_as(buf.s, buf.len, reader, &info,
                           &(CMARKUP_CSS_LINKED){.get = ctui_wm_page_linked_get,
-                                                .ctx = &l,
+                                                .ctx = &linked,
                                                 .hide = ctui_wm_page_hide_css,
                                                 .user = ctui_wm_page_user_css},
-                          &p->form);
+                          &page->form);
   }
-  free(u.s);
-  snprintf(p->title, sizeof p->title, "%s",
-           info.title[0] ? info.title : s->url);
-  snprintf(p->target, sizeof p->target, "%s", info.target);
-  p->app = info.app;
-  if (!info.base[0] ||
-      ctui_wm_url_join(s->url, info.base, p->base, sizeof p->base) != 0) {
-    snprintf(p->base, sizeof p->base, "%s", s->url);
+
+  free(buf.s);
+  snprintf(page->title, sizeof page->title, "%s",
+           info.title[0] ? info.title : stop->url);
+  snprintf(page->target, sizeof page->target, "%s", info.target);
+  page->app = info.app;
+
+  if (!info.base[0] || ctui_wm_url_join(stop->url, info.base, page->base,
+                                        sizeof page->base) != 0) {
+    snprintf(page->base, sizeof page->base, "%s", stop->url);
   }
-  show(p, doc, top, sel);
-  if (info.refresh[0] && p->refreshes < 3 &&
-      ctui_wm_url_join(p->base, info.refresh, p->outside, sizeof p->outside) ==
-          0 &&
-      !same_doc(p->outside, s->url)) {
+
+  show(page, doc, top, sel);
+  if (info.refresh[0] && page->refreshes < 3 &&
+      ctui_wm_url_join(page->base, info.refresh, page->outside,
+                       sizeof page->outside) == 0 &&
+      !same_doc(page->outside, stop->url)) {
     return 1;
   }
+
   return 0;
 }
 
 /* --- fetching --- */
 
-static int fetch_doc(CTUI_WM_PAGE *p, const char *url, int push_cur, int cache,
-                     const char *body, size_t len, const char *type);
+static int fetch_doc(CTUI_WM_PAGE *page, const char *url, int push_cur,
+                     int cache, const char *body, size_t len, const char *type);
 
-static int show_html(CTUI_WM_PAGE *p, const char *url, CTUI_BUF html,
+static int show_html(CTUI_WM_PAGE *page, const char *url, CTUI_BUF html,
                      int push_cur);
 
-/* url one of the app's own (p->local): shown now, as fetch_doc() would
+/* url one of the app's own (page->local): shown now, as fetch_doc() would
  * once it came -- 0, or -1 (not the app's, no memory) */
-static int local_doc(CTUI_WM_PAGE *p, const char *url, int push_cur,
+static int local_doc(CTUI_WM_PAGE *page, const char *url, int push_cur,
                      int depth) {
   CTUI_BUF html = {0};
   char to[4096];
-  int r = p->local(p->local_ctx, url, &html, to, sizeof to);
-  if (r == 1) {
+  int rc = page->local(page->local_ctx, url, &html, to, sizeof to);
+
+  if (rc == 1) {
     free(html.s);
     /* another address instead (a search sent from the home page) */
     return depth < 4 ? (is_web(to) || is_file(to)
-                            ? fetch_doc(p, to, push_cur, 1, NULL, 0, NULL)
-                            : local_doc(p, to, push_cur, depth + 1))
+                            ? fetch_doc(page, to, push_cur, 1, NULL, 0, NULL)
+                            : local_doc(page, to, push_cur, depth + 1))
                      : -1;
   }
-  return r == 0 ? show_html(p, url, html, push_cur) : (free(html.s), -1);
+
+  return rc == 0 ? show_html(page, url, html, push_cur) : (free(html.s), -1);
 }
 
 /* html (taken) shown now as url's document, as fetch_doc() would once it
  * came: 0, or -1 (no memory) */
-static int show_html(CTUI_WM_PAGE *p, const char *url, CTUI_BUF html,
+static int show_html(CTUI_WM_PAGE *page, const char *url, CTUI_BUF html,
                      int push_cur) {
-  char *u = strdup(url);
-  if (!u) {
+  char *copy = strdup(url);
+  if (!copy) {
     free(html.s);
     return -1;
   }
-  ctui_wm_page_stop(p);
-  ctui_wm_page_logs_clear(p);
-  p->shows_blocked = 0;
-  int top = p->cur.top, sel = p->cur.sel;
-  if (push_cur && p->cur.url) {
+
+  ctui_wm_page_stop(page);
+  ctui_wm_page_logs_clear(page);
+  page->shows_blocked = 0;
+  int top = page->cur.top;
+  int sel = page->cur.sel;
+
+  if (push_cur && page->cur.url) {
     CTUI_WM_PAGE_STOP here;
-    leave(p, &here);
-    if (push(&p->back, &p->nback, &p->capback, &here) != 0) {
+    leave(page, &here);
+
+    if (push(&page->back, &page->nback, &page->capback, &here) != 0) {
       stop_free(&here);
     }
-    stack_clear(p->fwd, &p->nfwd);
+
+    stack_clear(page->fwd, &page->nfwd);
     top = sel = -1;
-  } else if (p->cur.body) {
-    /* again (reload): where it is */
-    top = p->view.top;
-    sel = p->view.sel;
   }
-  stop_free(&p->cur);
-  p->cur.url = u;
-  p->cur.body = html.s ? html.s : strdup("");
-  p->cur.len = html.len;
-  snprintf(p->cur.type, sizeof p->cur.type, "text/html; charset=utf-8");
-  p->source = 0;
-  p->err[0] = '\0';
-  trim(p);
-  ctui_wm_page_parse_cur(p, top, sel);
+
+  else if (page->cur.body) {
+    /* again (reload): where it is */
+    top = page->view.top;
+    sel = page->view.sel;
+  }
+
+  stop_free(&page->cur);
+  page->cur.url = copy;
+  page->cur.body = html.s ? html.s : strdup("");
+  page->cur.len = html.len;
+  snprintf(page->cur.type, sizeof page->cur.type, "text/html; charset=utf-8");
+  page->source = 0;
+  page->err[0] = '\0';
+  trim(page);
+  ctui_wm_page_parse_cur(page, top, sel);
+
   return 0;
 }
 
-/* s HTML-escaped onto b */
-static void escaped(CTUI_BUF *b, const char *s) {
-  for (; *s; s++) {
-    const char *e = *s == '&'   ? "&amp;"
-                    : *s == '<' ? "&lt;"
-                    : *s == '>' ? "&gt;"
-                    : *s == '"' ? "&quot;"
-                                : NULL;
-    if (e) {
-      ctui_buf_add(b, e, strlen(e));
-    } else {
-      ctui_buf_add(b, s, 1);
+/* `text` HTML-escaped onto b */
+static void escaped(CTUI_BUF *buf, const char *text) {
+  for (; *text; text++) {
+    const char *end = *text == '&'   ? "&amp;"
+                      : *text == '<' ? "&lt;"
+                      : *text == '>' ? "&gt;"
+                      : *text == '"' ? "&quot;"
+                                     : NULL;
+    if (end) {
+      ctui_buf_add(buf, end, strlen(end));
+    }
+
+    else {
+      ctui_buf_add(buf, text, 1);
     }
   }
 }
@@ -577,181 +658,225 @@ static void escaped(CTUI_BUF *b, const char *s) {
 /* the page itself kept from loading by rule (why): a page saying so
  * shown at url, with a link to go there this once (from: the address that
  * redirected to it, NULL: none) */
-static int show_blocked(CTUI_WM_PAGE *p, const char *url, const char *from,
+static int show_blocked(CTUI_WM_PAGE *page, const char *url, const char *from,
                         const char *why, int push_cur) {
-  CTUI_BUF b = {0};
-  ctui_buf_printf(&b, "%s",
+  CTUI_BUF buf = {0};
+  ctui_buf_printf(&buf, "%s",
                   "<!doctype html><title>Blocked</title>"
                   "<h1>This page was blocked</h1>"
                   "<p>ctui-web's filters keep <b>");
-  escaped(&b, url);
-  ctui_buf_printf(&b, "%s", "</b> from loading, by the rule</p><pre>");
-  escaped(&b, why);
-  ctui_buf_printf(&b, "%s", "</pre>");
+  escaped(&buf, url);
+  ctui_buf_printf(&buf, "%s", "</b> from loading, by the rule</p><pre>");
+  escaped(&buf, why);
+  ctui_buf_printf(&buf, "%s", "</pre>");
+
   if (from) {
-    ctui_buf_printf(&b, "%s", "<p>(<b>");
-    escaped(&b, from);
-    ctui_buf_printf(&b, "%s", "</b> redirected to it)</p>");
+    ctui_buf_printf(&buf, "%s", "<p>(<b>");
+    escaped(&buf, from);
+    ctui_buf_printf(&buf, "%s", "</b> redirected to it)</p>");
   }
-  ctui_buf_printf(&b, "%s", "<p><a href=\"" GO_ANYWAY);
-  for (const unsigned char *s = (const unsigned char *)url; *s; s++) {
-    if (isalnum(*s) || strchr("-._~", *s)) {
-      ctui_buf_add(&b, (const char *)s, 1);
-    } else {
-      ctui_buf_printf(&b, "%%%02X", *s);
+
+  ctui_buf_printf(&buf, "%s", "<p><a href=\"" GO_ANYWAY);
+  for (const unsigned char *bytes = (const unsigned char *)url; *bytes;
+       bytes++) {
+    if (isalnum(*bytes) || strchr("-._~", *bytes)) {
+      ctui_buf_add(&buf, (const char *)bytes, 1);
+    }
+
+    else {
+      ctui_buf_printf(&buf, "%%%02X", *bytes);
     }
   }
-  ctui_buf_printf(&b, "%s", "\">Go there anyway</a> (this once)</p>");
-  if (p->trust) {
-    ctui_buf_printf(&b, "%s", "<p><a href=\"" TRUST_SITE);
-    for (const unsigned char *s = (const unsigned char *)url; *s; s++) {
-      if (isalnum(*s) || strchr("-._~", *s)) {
-        ctui_buf_add(&b, (const char *)s, 1);
-      } else {
-        ctui_buf_printf(&b, "%%%02X", *s);
+
+  ctui_buf_printf(&buf, "%s", "\">Go there anyway</a> (this once)</p>");
+  if (page->trust) {
+    ctui_buf_printf(&buf, "%s", "<p><a href=\"" TRUST_SITE);
+    for (const unsigned char *src_px = (const unsigned char *)url; *src_px;
+         src_px++) {
+      if (isalnum(*src_px) || strchr("-._~", *src_px)) {
+        ctui_buf_add(&buf, (const char *)src_px, 1);
+      }
+
+      else {
+        ctui_buf_printf(&buf, "%%%02X", *src_px);
       }
     }
-    ctui_buf_printf(&b, "%s",
+
+    ctui_buf_printf(&buf, "%s",
                     "\">Trust this site</a> (the filter lists do nothing on "
                     "it; F on any of its pages turns them on again)</p>");
   }
-  ctui_buf_printf(&b, "%s",
+
+  ctui_buf_printf(&buf, "%s",
                   "<p>Backspace goes back. <code>ctui-web filters test "
                   "URL</code> says which rule blocks an address.</p>");
-  if (show_html(p, url, b, push_cur) != 0) {
+  if (show_html(page, url, buf, push_cur) != 0) {
     return -1;
   }
-  p->shows_blocked = 1;
-  ctui_wm_page_filtered(p, 'd', url, CTUI_WM_FILTER_DOCUMENT);
+
+  page->shows_blocked = 1;
+  ctui_wm_page_filtered(page, 'd', url, CTUI_WM_FILTER_DOCUMENT);
   return 0;
 }
 
-int ctui_wm_page_frame_blocked(CTUI_WM_PAGE *p, const char *url,
+int ctui_wm_page_frame_blocked(CTUI_WM_PAGE *page, const char *url,
                                const char *rule) {
   /* a quiet line in its box: its top page counted it */
-  ctui_wm_page_stop(p);
+  ctui_wm_page_stop(page);
   char host[256];
+
   if (ctui_wm_fetch_host(url, host, sizeof host) != 0) {
     snprintf(host, sizeof host, "%s", url);
   }
-  CTUI_BUF b = {0};
-  ctui_buf_printf(&b, "%s",
+
+  CTUI_BUF buf = {0};
+  ctui_buf_printf(&buf, "%s",
                   "<!doctype html><title>Blocked</title>"
                   "<p style=\"color:gray\">Blocked: <b>");
-  escaped(&b, host);
-  ctui_buf_printf(&b, "%s", "</b> (filter <code>");
-  escaped(&b, rule);
-  ctui_buf_printf(&b, "%s", "</code>) &middot; <a href=\"" GO_ANYWAY);
-  for (const unsigned char *s = (const unsigned char *)url; *s; s++) {
-    if (isalnum(*s) || strchr("-._~", *s)) {
-      ctui_buf_add(&b, (const char *)s, 1);
-    } else {
-      ctui_buf_printf(&b, "%%%02X", *s);
+  escaped(&buf, host);
+  ctui_buf_printf(&buf, "%s", "</b> (filter <code>");
+  escaped(&buf, rule);
+  ctui_buf_printf(&buf, "%s", "</code>) &middot; <a href=\"" GO_ANYWAY);
+
+  for (const unsigned char *bytes = (const unsigned char *)url; *bytes;
+       bytes++) {
+    if (isalnum(*bytes) || strchr("-._~", *bytes)) {
+      ctui_buf_add(&buf, (const char *)bytes, 1);
+    }
+
+    else {
+      ctui_buf_printf(&buf, "%%%02X", *bytes);
     }
   }
-  ctui_buf_printf(&b, "%s", "\">Load it this once</a></p>");
-  if (show_html(p, url, b, 0) != 0) {
+
+  ctui_buf_printf(&buf, "%s", "\">Load it this once</a></p>");
+  if (show_html(page, url, buf, 0) != 0) {
     return -1;
   }
-  p->shows_blocked = 1;
+
+  page->shows_blocked = 1;
   return 0;
 }
 
 /* GO_ANYWAY's / TRUST_SITE's address (from the blocked page) into out:
  * 0, or -1 */
 static int go_anyway(const char *url, char *out, size_t cap) {
-  size_t o = 0;
-  for (const char *s = strchr(url, '=') + 1; *s; s++) {
-    if (o + 1 >= cap) {
+  size_t off = 0;
+  for (const char *text = strchr(url, '=') + 1; *text; text++) {
+    if (off + 1 >= cap) {
       return -1;
     }
-    unsigned v;
-    if (*s == '%' && isxdigit((unsigned char)s[1]) &&
-        isxdigit((unsigned char)s[2]) && sscanf(s + 1, "%2x", &v) == 1) {
-      out[o++] = (char)v;
-      s += 2;
-    } else {
-      out[o++] = *s;
+
+    unsigned value;
+    if (*text == '%' && isxdigit((unsigned char)text[1]) &&
+        isxdigit((unsigned char)text[2]) &&
+        sscanf(text + 1, "%2x", &value) == 1) {
+      out[off++] = (char)value;
+      text += 2;
+    }
+
+    else {
+      out[off++] = *text;
     }
   }
-  out[o] = '\0';
+
+  out[off] = '\0';
   return 0;
 }
 
 /* url fetched as the page (sent by POST: a form's body and type), the
  * shown one going onto the back stack when it comes (push_cur) */
-static int fetch_doc(CTUI_WM_PAGE *p, const char *url, int push_cur, int cache,
-                     const char *body, size_t len, const char *type) {
+static int fetch_doc(CTUI_WM_PAGE *page, const char *url, int push_cur,
+                     int cache, const char *body, size_t len,
+                     const char *type) {
   int trust = !strncmp(url, TRUST_SITE, sizeof TRUST_SITE - 1);
   if (trust || !strncmp(url, GO_ANYWAY, sizeof GO_ANYWAY - 1)) {
     /* the blocked page's own links only: the page it says, this once --
      * or its site trusted from now on */
-    char go[4096];
-    if (body || !p->shows_blocked || !p->cur.url ||
-        go_anyway(url, go, sizeof go) != 0 || strcmp(go, p->cur.url) ||
-        (trust && (!p->trust || p->trust(p->trust_ctx, go) != 0))) {
+    char go_url[4096];
+    if (body || !page->shows_blocked || !page->cur.url ||
+        go_anyway(url, go_url, sizeof go_url) != 0 ||
+        strcmp(go_url, page->cur.url) ||
+        (trust &&
+         (!page->trust || page->trust(page->trust_ctx, go_url) != 0))) {
       return -1;
     }
-    free(p->pass);
-    p->pass = trust ? NULL : strdup(go);
-    return fetch_doc(p, go, 0, cache, NULL, 0, NULL);
+
+    free(page->pass);
+    page->pass = trust ? NULL : strdup(go_url);
+    return fetch_doc(page, go_url, 0, cache, NULL, 0, NULL);
   }
+
   if (!is_web(url) && (!is_file(url) || body)) {
-    return p->local && !body ? local_doc(p, url, push_cur, 0) : -1;
+    return page->local && !body ? local_doc(page, url, push_cur, 0) : -1;
   }
+
   /* copied first: url may be the fetch being stopped's (reload's) */
   char *want = strdup(url);
   if (!want) {
     return -1;
   }
-  ctui_wm_page_stop(p);
+
+  ctui_wm_page_stop(page);
   /* the fragment is ours: the cache and the server see the document */
   char doc[4096];
-  size_t n = ctui_wm_page_no_frag(want);
-  if (n >= sizeof doc) {
+  size_t size = ctui_wm_page_no_frag(want);
+
+  if (size >= sizeof doc) {
     free(want);
     return -1;
   }
-  memcpy(doc, want, n);
-  doc[n] = '\0';
+
+  memcpy(doc, want, size);
+  doc[size] = '\0';
   /* the tracking parameters the lists take off ($removeparam): gone
    * before it's asked for, so neither the site nor the history sees
    * them */
-  char clean[4096], gone[256] = "";
+  char clean[4096];
+  char gone[256] = "";
+
   if (!body &&
       ctui_wm_filter_clean(
-          ctui_wm_filter_app(p->filters), doc, p->top ? p->top : doc,
-          p->party[0] ? CTUI_WM_FILTER_SUBDOCUMENT : CTUI_WM_FILTER_DOCUMENT,
+          ctui_wm_filter_app(page->filters), doc, page->top ? page->top : doc,
+          page->party[0] ? CTUI_WM_FILTER_SUBDOCUMENT : CTUI_WM_FILTER_DOCUMENT,
           clean, sizeof clean, gone, sizeof gone) > 0) {
     const char *frag = strchr(want, '#');
     char *w = malloc(strlen(clean) + (frag ? strlen(frag) : 0) + 1);
+
     if (w) {
       strcpy(w, clean);
       strcat(w, frag ? frag : "");
       free(want);
       want = w;
       snprintf(doc, sizeof doc, "%s", clean);
-    } else {
+    }
+
+    else {
       gone[0] = '\0';
     }
   }
+
   /* the top page itself (a frame's was judged as its top page's) */
   char why[256];
-  int passed = p->pass && !strcmp(p->pass, doc);
-  free(p->pass);
-  p->pass = NULL;
-  if (!p->party[0] && !passed &&
-      ctui_wm_filter_match(ctui_wm_filter_app(p->filters), doc, doc,
+  int passed = page->pass && !strcmp(page->pass, doc);
+
+  free(page->pass);
+  page->pass = NULL;
+
+  if (!page->party[0] && !passed &&
+      ctui_wm_filter_match(ctui_wm_filter_app(page->filters), doc, doc,
                            CTUI_WM_FILTER_DOCUMENT, why, sizeof why)) {
-    int r = show_blocked(p, want, NULL, why, push_cur);
+    int rc = show_blocked(page, want, NULL, why, push_cur);
     free(want);
-    return r;
+    return rc;
   }
+
   char api[4096];
-  int from_src =
-      p->src && p->src->resolve(p->src->ctx, doc, api, sizeof api) == 1;
+  int from_src = page->src &&
+                 page->src->resolve(page->src->ctx, doc, api, sizeof api) == 1;
   CSERVE_HTTP_REQ req = {
       .url = from_src ? api : doc, .timeout_ms = TIMEOUT_MS, .max = MAX_PAGE};
+
   if (body) {
     req.method = "POST";
     req.body = body;
@@ -759,771 +884,943 @@ static int fetch_doc(CTUI_WM_PAGE *p, const char *url, int push_cur, int cache,
     req.content_type = type;
     cache = 0;
   }
-  p->job = ctui_wm_page_fetch(p, &req, cache, p->party,
-                              p->party[0] ? CTUI_WM_FILTER_SUBDOCUMENT
-                                          : CTUI_WM_FILTER_DOCUMENT);
-  if (!p->job) {
+
+  page->job = ctui_wm_page_fetch(page, &req, cache, page->party,
+                                 page->party[0] ? CTUI_WM_FILTER_SUBDOCUMENT
+                                                : CTUI_WM_FILTER_DOCUMENT);
+  if (!page->job) {
     free(want);
     return -1;
   }
+
   /* a document asked for: the console starts again */
-  ctui_wm_page_logs_clear(p);
-  ctui_wm_page_req_start(p, 'd', req.url, p->job);
+  ctui_wm_page_logs_clear(page);
+  ctui_wm_page_req_start(page, 'd', req.url, page->job);
+
   if (gone[0]) {
-    ctui_wm_page_msg(p, CTUI_WM_PAGE_INFO,
+    ctui_wm_page_msg(page, CTUI_WM_PAGE_INFO,
                      "the address's tracking parameters taken off: %s", gone);
   }
-  p->want = want;
-  p->want_push = push_cur;
-  p->want_src = from_src;
-  p->err[0] = '\0';
+
+  page->want = want;
+  page->want_push = push_cur;
+  page->want_src = from_src;
+  page->err[0] = '\0';
+
   return 0;
 }
 
-static int fetch(CTUI_WM_PAGE *p, const char *url, int push_cur, int cache) {
-  return fetch_doc(p, url, push_cur, cache, NULL, 0, NULL);
+static int fetch(CTUI_WM_PAGE *page, const char *url, int push_cur, int cache) {
+  return fetch_doc(page, url, push_cur, cache, NULL, 0, NULL);
 }
 
-void ctui_wm_page_post_drop(CTUI_WM_PAGE *p) {
-  free(p->post_url);
-  free(p->post_body);
-  p->post_url = p->post_body = NULL;
-  p->post_len = 0;
+void ctui_wm_page_post_drop(CTUI_WM_PAGE *page) {
+  free(page->post_url);
+  free(page->post_body);
+  page->post_url = page->post_body = NULL;
+  page->post_len = 0;
 }
 
-int ctui_wm_page_post_set(CTUI_WM_PAGE *p, const char *url, const char *type,
-                          const char *body, size_t n) {
-  ctui_wm_page_post_drop(p);
+int ctui_wm_page_post_set(CTUI_WM_PAGE *page, const char *url, const char *type,
+                          const char *body, size_t len) {
+  ctui_wm_page_post_drop(page);
   if (!is_web(url)) {
     return -1;
   }
-  p->post_url = strdup(url);
-  p->post_body = malloc(n + 1);
-  if (!p->post_url || !p->post_body) {
-    ctui_wm_page_post_drop(p);
+
+  page->post_url = strdup(url);
+  page->post_body = malloc(len + 1);
+
+  if (!page->post_url || !page->post_body) {
+    ctui_wm_page_post_drop(page);
     return -1;
   }
-  memcpy(p->post_body, body, n);
-  p->post_body[n] = '\0';
-  p->post_len = n;
-  snprintf(p->post_type, sizeof p->post_type, "%s", type ? type : "");
+
+  memcpy(page->post_body, body, len);
+  page->post_body[len] = '\0';
+  page->post_len = len;
+  snprintf(page->post_type, sizeof page->post_type, "%s", type ? type : "");
+
   return 0;
 }
 
-int ctui_wm_page_post(CTUI_WM_PAGE *p) {
-  if (!p->post_url) {
+int ctui_wm_page_post(CTUI_WM_PAGE *page) {
+  if (!page->post_url) {
     return -1;
   }
-  ctui_wm_page_msg(p, CTUI_WM_PAGE_INFO, "form sent by POST: %s (%zu bytes)",
-                   p->post_url, p->post_len);
-  int r =
-      fetch_doc(p, p->post_url, 1, 0, p->post_body, p->post_len, p->post_type);
-  ctui_wm_page_post_drop(p);
-  return r;
+
+  ctui_wm_page_msg(page, CTUI_WM_PAGE_INFO, "form sent by POST: %s (%zu bytes)",
+                   page->post_url, page->post_len);
+  int rc = fetch_doc(page, page->post_url, 1, 0, page->post_body,
+                     page->post_len, page->post_type);
+
+  ctui_wm_page_post_drop(page);
+  return rc;
 }
 
-void ctui_wm_page_stop(CTUI_WM_PAGE *p) {
-  if (p->job) {
-    ctui_wm_fetch_cancel(p->fx, p->job);
+void ctui_wm_page_stop(CTUI_WM_PAGE *page) {
+  if (page->job) {
+    ctui_wm_fetch_cancel(page->fx, page->job);
   }
-  p->job = 0;
-  free(p->want);
-  p->want = NULL;
+
+  page->job = 0;
+  free(page->want);
+  page->want = NULL;
 }
 
-void ctui_wm_page_stop_all(CTUI_WM_PAGE *p) {
-  ctui_wm_page_stop(p);
-  ctui_wm_page_requests_stop(p);
+void ctui_wm_page_stop_all(CTUI_WM_PAGE *page) {
+  ctui_wm_page_stop(page);
+  ctui_wm_page_requests_stop(page);
+
   /* those still coming are forgotten: asked for again next time */
-  for (int i = p->nsheets - 1; i >= 0; i--) {
-    if (p->sheets[i].job) {
-      ctui_wm_fetch_cancel(p->fx, p->sheets[i].job);
-      free(p->sheets[i].url);
-      p->sheets[i] = p->sheets[--p->nsheets];
+  for (int i = page->nsheets - 1; i >= 0; i--) {
+    if (page->sheets[i].job) {
+      ctui_wm_fetch_cancel(page->fx, page->sheets[i].job);
+      free(page->sheets[i].url);
+      page->sheets[i] = page->sheets[--page->nsheets];
     }
   }
-  for (int i = p->njs - 1; i >= 0; i--) {
-    if (p->js[i].job) {
-      ctui_wm_fetch_cancel(p->fx, p->js[i].job);
-      free(p->js[i].url);
-      p->js[i] = p->js[--p->njs];
+
+  for (int i = page->njs - 1; i >= 0; i--) {
+    if (page->js[i].job) {
+      ctui_wm_fetch_cancel(page->fx, page->js[i].job);
+      free(page->js[i].url);
+      page->js[i] = page->js[--page->njs];
     }
   }
-  for (int i = p->npics - 1; i >= 0; i--) {
-    if (p->pics[i].job) {
-      ctui_wm_fetch_cancel(p->fx, p->pics[i].job);
-      free(p->pics[i].url);
-      p->pics[i] = p->pics[--p->npics];
+
+  for (int i = page->npics - 1; i >= 0; i--) {
+    if (page->pics[i].job) {
+      ctui_wm_fetch_cancel(page->fx, page->pics[i].job);
+      free(page->pics[i].url);
+      page->pics[i] = page->pics[--page->npics];
     }
   }
 }
 
-int ctui_wm_page_open(CTUI_WM_PAGE *p, const char *url) {
-  if (p->cur.url && same_doc(url, p->cur.url) && frag_of(url) && !p->job) {
+int ctui_wm_page_open(CTUI_WM_PAGE *page, const char *url) {
+  if (page->cur.url && same_doc(url, page->cur.url) && frag_of(url) &&
+      !page->job) {
     /* a place in this page: history, no fetch */
-    CTUI_WM_PAGE_STOP s = {0};
-    char *u = strdup(url);
-    if (!u) {
+    CTUI_WM_PAGE_STOP stop = {0};
+    char *copy = strdup(url);
+
+    if (!copy) {
       return -1;
     }
-    s.url = strdup(p->cur.url);
-    s.top = p->view.top;
-    s.sel = p->view.sel;
-    if (!s.url || push(&p->back, &p->nback, &p->capback, &s) != 0) {
-      free(s.url);
-      free(u);
+
+    stop.url = strdup(page->cur.url);
+    stop.top = page->view.top;
+    stop.sel = page->view.sel;
+
+    if (!stop.url ||
+        push(&page->back, &page->nback, &page->capback, &stop) != 0) {
+      free(stop.url);
+      free(copy);
       return -1;
     }
-    stack_clear(p->fwd, &p->nfwd);
-    free(p->cur.url);
-    p->cur.url = u;
-    if (cmarkup_uses_target(p->view.doc) && p->cur.body) {
+
+    stack_clear(page->fwd, &page->nfwd);
+    free(page->cur.url);
+    page->cur.url = copy;
+
+    if (cmarkup_uses_target(page->view.doc) && page->cur.body) {
       /* its :target rules: restyled, then gone to it */
-      p->restyle = 2;
-    } else {
-      ctui_wm_markup_view_anchor(&p->view, frag_of(url));
+      page->restyle = 2;
     }
-    visit(p, url);
+
+    else {
+      ctui_wm_markup_view_anchor(&page->view, frag_of(url));
+    }
+
+    visit(page, url);
     return 0;
   }
-  if (!is_web(url) && !is_file(url) && !p->local &&
+
+  if (!is_web(url) && !is_file(url) && !page->local &&
       strncmp(url, GO_ANYWAY, sizeof GO_ANYWAY - 1) &&
       strncmp(url, TRUST_SITE, sizeof TRUST_SITE - 1)) {
     return -1;
   }
-  p->refreshes = 0;
-  p->source = 0; /* another page: itself, not its source */
-  return fetch(p, url, 1, 1);
+
+  page->refreshes = 0;
+  page->source = 0; /* another page: itself, not its source */
+  return fetch(page, url, 1, 1);
 }
 
-int ctui_wm_page_reload(CTUI_WM_PAGE *p) {
+int ctui_wm_page_reload(CTUI_WM_PAGE *page) {
   /* the sheets come again too (through the cache, which asks the server
    * when they're stale) */
   int kept = 0;
-  for (int i = 0; i < p->nsheets; i++) {
-    if (p->sheets[i].job) {
-      p->sheets[kept++] = p->sheets[i];
-    } else {
-      free(p->sheets[i].url);
-      free(p->sheets[i].body);
+  for (int i = 0; i < page->nsheets; i++) {
+    if (page->sheets[i].job) {
+      page->sheets[kept++] = page->sheets[i];
+    }
+
+    else {
+      free(page->sheets[i].url);
+      free(page->sheets[i].body);
     }
   }
-  p->nsheets = kept;
+
+  page->nsheets = kept;
   kept = 0;
-  for (int i = 0; i < p->njs; i++) {
-    if (p->js[i].job) {
-      p->js[kept++] = p->js[i];
-    } else {
-      free(p->js[i].url);
-      free(p->js[i].body);
+
+  for (int i = 0; i < page->njs; i++) {
+    if (page->js[i].job) {
+      page->js[kept++] = page->js[i];
+    }
+
+    else {
+      free(page->js[i].url);
+      free(page->js[i].body);
     }
   }
-  p->njs = kept;
-  if (!p->cur.url) {
-    return p->want ? fetch(p, p->want, p->want_push, 0) : -1;
+
+  page->njs = kept;
+  if (!page->cur.url) {
+    return page->want ? fetch(page, page->want, page->want_push, 0) : -1;
   }
-  char *url = strdup(p->cur.url);
+
+  char *url = strdup(page->cur.url);
   if (!url) {
     return -1;
   }
-  int rc = fetch(p, url, 0, 0);
+
+  int rc = fetch(page, url, 0, 0);
   free(url);
   return rc;
 }
 
-/* s (a stop from either stack) shown: its bytes if kept, else fetched */
-static void go_to(CTUI_WM_PAGE *p, CTUI_WM_PAGE_STOP *s) {
-  ctui_wm_page_stop(p);
-  p->shows_blocked = 0;
-  p->err[0] = '\0';
-  p->source = 0;
-  if (s->body || (p->cur.url && same_doc(s->url, p->cur.url) && p->cur.body)) {
-    if (!s->body) {
+/* `stop` (a stop from either stack) shown: its bytes if kept, else fetched */
+static void go_to(CTUI_WM_PAGE *page, CTUI_WM_PAGE_STOP *stop) {
+  ctui_wm_page_stop(page);
+  page->shows_blocked = 0;
+  page->err[0] = '\0';
+  page->source = 0;
+
+  if (stop->body ||
+      (page->cur.url && same_doc(stop->url, page->cur.url) && page->cur.body)) {
+    if (!stop->body) {
       /* a place in the same page: its bytes are the shown ones */
-      s->body = p->cur.body;
-      s->len = p->cur.len;
-      memcpy(s->type, p->cur.type, sizeof s->type);
-      p->cur.body = NULL;
+      stop->body = page->cur.body;
+      stop->len = page->cur.len;
+      memcpy(stop->type, page->cur.type, sizeof stop->type);
+      page->cur.body = NULL;
     }
-    stop_free(&p->cur);
-    p->cur = *s;
-    memset(s, 0, sizeof *s);
-    ctui_wm_page_parse_cur(p, p->cur.top, p->cur.sel);
+
+    stop_free(&page->cur);
+    page->cur = *stop;
+    memset(stop, 0, sizeof *stop);
+    ctui_wm_page_parse_cur(page, page->cur.top, page->cur.sel);
+
     return;
   }
+
   /* dropped: fetched again, the place put back when it comes */
-  stop_free(&p->cur);
-  p->cur = *s;
-  memset(s, 0, sizeof *s);
-  char *url = strdup(p->cur.url);
+  stop_free(&page->cur);
+  page->cur = *stop;
+  memset(stop, 0, sizeof *stop);
+  char *url = strdup(page->cur.url);
+
   if (url) {
-    fetch(p, url, 0, 1);
+    fetch(page, url, 0, 1);
     free(url);
   }
 }
 
-static int step(CTUI_WM_PAGE *p, CTUI_WM_PAGE_STOP *from, int *nfrom,
-                CTUI_WM_PAGE_STOP **to, int *nto, int *capto) {
+static int step(CTUI_WM_PAGE *page, CTUI_WM_PAGE_STOP *from, int *nfrom,
+                CTUI_WM_PAGE_STOP **to, int *to_count, int *capto) {
   if (*nfrom == 0) {
     return 0;
   }
+
   CTUI_WM_PAGE_STOP here;
-  leave(p, &here);
-  if (here.url && push(to, nto, capto, &here) != 0) {
+  leave(page, &here);
+
+  if (here.url && push(to, to_count, capto, &here) != 0) {
     stop_free(&here);
   }
-  CTUI_WM_PAGE_STOP s = from[--*nfrom];
+
+  CTUI_WM_PAGE_STOP stop = from[--*nfrom];
   /* the same document on both sides: its bytes go along */
-  if (!s.body && *nto && same_doc(s.url, (*to)[*nto - 1].url) &&
-      (*to)[*nto - 1].body) {
-    CTUI_WM_PAGE_STOP *t = &(*to)[*nto - 1];
-    s.body = malloc(t->len ? t->len : 1);
-    if (s.body) {
-      memcpy(s.body, t->body, t->len);
-      s.len = t->len;
-      memcpy(s.type, t->type, sizeof s.type);
+  if (!stop.body && *to_count && same_doc(stop.url, (*to)[*to_count - 1].url) &&
+      (*to)[*to_count - 1].body) {
+    CTUI_WM_PAGE_STOP *page_stop = &(*to)[*to_count - 1];
+    stop.body = malloc(page_stop->len ? page_stop->len : 1);
+
+    if (stop.body) {
+      memcpy(stop.body, page_stop->body, page_stop->len);
+      stop.len = page_stop->len;
+      memcpy(stop.type, page_stop->type, sizeof stop.type);
     }
   }
-  go_to(p, &s);
-  stop_free(&s);
-  trim(p);
+
+  go_to(page, &stop);
+  stop_free(&stop);
+  trim(page);
+
   return 1;
 }
 
-int ctui_wm_page_go(CTUI_WM_PAGE *p, int delta) {
-  CTUI_WM_PAGE_STOP *from = delta < 0 ? p->back : p->fwd;
-  int *nfrom = delta < 0 ? &p->nback : &p->nfwd;
-  CTUI_WM_PAGE_STOP **to = delta < 0 ? &p->fwd : &p->back;
-  int *nto = delta < 0 ? &p->nfwd : &p->nback;
-  int *capto = delta < 0 ? &p->capfwd : &p->capback;
-  int n = delta < 0 ? -delta : delta;
-  if (n == 0 || n > *nfrom) {
+int ctui_wm_page_go(CTUI_WM_PAGE *page, int delta) {
+  CTUI_WM_PAGE_STOP *from = delta < 0 ? page->back : page->fwd;
+  int *nfrom = delta < 0 ? &page->nback : &page->nfwd;
+  CTUI_WM_PAGE_STOP **to = delta < 0 ? &page->fwd : &page->back;
+  int *to_count = delta < 0 ? &page->nfwd : &page->nback;
+  int *capto = delta < 0 ? &page->capfwd : &page->capback;
+  int count = delta < 0 ? -delta : delta;
+
+  if (count == 0 || count > *nfrom) {
     return 0;
   }
+
   /* those passed over go to the other side, nearest last (on top) */
   CTUI_WM_PAGE_STOP here;
-  leave(p, &here);
-  if (here.url && push(to, nto, capto, &here) != 0) {
+  leave(page, &here);
+
+  if (here.url && push(to, to_count, capto, &here) != 0) {
     stop_free(&here);
   }
-  for (int i = 1; i < n; i++) {
-    CTUI_WM_PAGE_STOP s = from[--*nfrom];
-    if (push(to, nto, capto, &s) != 0) {
-      stop_free(&s);
+
+  for (int i = 1; i < count; i++) {
+    CTUI_WM_PAGE_STOP stop = from[--*nfrom];
+    if (push(to, to_count, capto, &stop) != 0) {
+      stop_free(&stop);
     }
   }
-  CTUI_WM_PAGE_STOP s = from[--*nfrom];
-  go_to(p, &s);
-  stop_free(&s);
-  trim(p);
+
+  CTUI_WM_PAGE_STOP page_stop = from[--*nfrom];
+  go_to(page, &page_stop);
+  stop_free(&page_stop);
+  trim(page);
+
   return 1;
 }
 
-int ctui_wm_page_history_add(CTUI_WM_PAGE *p, int fwd, const char *url,
+int ctui_wm_page_history_add(CTUI_WM_PAGE *page, int fwd, const char *url,
                              const char *title, int top, int sel) {
-  CTUI_WM_PAGE_STOP s = {.url = strdup(url), .top = top, .sel = sel};
-  if (!s.url) {
+  CTUI_WM_PAGE_STOP stop = {.url = strdup(url), .top = top, .sel = sel};
+  if (!stop.url) {
     return -1;
   }
-  snprintf(s.title, sizeof s.title, "%s", title ? title : "");
-  if (fwd ? push(&p->fwd, &p->nfwd, &p->capfwd, &s)
-          : push(&p->back, &p->nback, &p->capback, &s)) {
-    free(s.url);
+
+  snprintf(stop.title, sizeof stop.title, "%s", title ? title : "");
+  if (fwd ? push(&page->fwd, &page->nfwd, &page->capfwd, &stop)
+          : push(&page->back, &page->nback, &page->capback, &stop)) {
+    free(stop.url);
     return -1;
   }
+
   return 0;
 }
 
-int ctui_wm_page_resume(CTUI_WM_PAGE *p, const char *url, int top, int sel) {
-  CTUI_WM_PAGE_STOP s = {.url = strdup(url), .top = top, .sel = sel};
-  if (!s.url) {
+int ctui_wm_page_resume(CTUI_WM_PAGE *page, const char *url, int top, int sel) {
+  CTUI_WM_PAGE_STOP stop = {.url = strdup(url), .top = top, .sel = sel};
+  if (!stop.url) {
     return -1;
   }
-  p->refreshes = 0;
-  go_to(p, &s);
-  stop_free(&s);
+
+  page->refreshes = 0;
+  go_to(page, &stop);
+  stop_free(&stop);
+
   return 0;
 }
 
-int ctui_wm_page_back(CTUI_WM_PAGE *p) {
-  return step(p, p->back, &p->nback, &p->fwd, &p->nfwd, &p->capfwd);
+int ctui_wm_page_back(CTUI_WM_PAGE *page) {
+  return step(page, page->back, &page->nback, &page->fwd, &page->nfwd,
+              &page->capfwd);
 }
 
-int ctui_wm_page_forward(CTUI_WM_PAGE *p) {
-  return step(p, p->fwd, &p->nfwd, &p->back, &p->nback, &p->capback);
+int ctui_wm_page_forward(CTUI_WM_PAGE *page) {
+  return step(page, page->fwd, &page->nfwd, &page->back, &page->nback,
+              &page->capback);
 }
 
-int ctui_wm_page_show_html(CTUI_WM_PAGE *p, const char *url, const char *html) {
-  return ctui_wm_page_show(p, url, html, strlen(html),
+int ctui_wm_page_show_html(CTUI_WM_PAGE *page, const char *url,
+                           const char *html) {
+  return ctui_wm_page_show(page, url, html, strlen(html),
                            "text/html; charset=utf-8");
 }
 
-int ctui_wm_page_show(CTUI_WM_PAGE *p, const char *url, const char *body,
+int ctui_wm_page_show(CTUI_WM_PAGE *page, const char *url, const char *body,
                       size_t len, const char *type) {
-  char *u = strdup(url), *b = malloc(len + 1);
-  if (b) {
-    memcpy(b, body, len);
-    b[len] = '\0';
+  char *copy = strdup(url);
+  char *buf = malloc(len + 1);
+
+  if (buf) {
+    memcpy(buf, body, len);
+    buf[len] = '\0';
   }
-  if (!u || !b) {
-    free(u);
-    free(b);
+
+  if (!copy || !buf) {
+    free(copy);
+    free(buf);
     return -1;
   }
-  ctui_wm_page_stop(p);
-  if (p->cur.url) {
+
+  ctui_wm_page_stop(page);
+  if (page->cur.url) {
     CTUI_WM_PAGE_STOP here;
-    leave(p, &here);
-    if (push(&p->back, &p->nback, &p->capback, &here) != 0) {
+    leave(page, &here);
+
+    if (push(&page->back, &page->nback, &page->capback, &here) != 0) {
       stop_free(&here);
     }
-    stack_clear(p->fwd, &p->nfwd);
+
+    stack_clear(page->fwd, &page->nfwd);
   }
-  stop_free(&p->cur);
-  p->cur.url = u;
-  p->cur.body = b;
-  p->cur.len = len;
-  snprintf(p->cur.type, sizeof p->cur.type, "%s", type);
-  p->source = 0;
-  p->err[0] = '\0';
-  trim(p);
-  ctui_wm_page_parse_cur(p, -1, -1);
+
+  stop_free(&page->cur);
+  page->cur.url = copy;
+  page->cur.body = buf;
+  page->cur.len = len;
+  snprintf(page->cur.type, sizeof page->cur.type, "%s", type);
+  page->source = 0;
+  page->err[0] = '\0';
+  trim(page);
+  ctui_wm_page_parse_cur(page, -1, -1);
+
   return 0;
 }
 
-void ctui_wm_page_set_source(CTUI_WM_PAGE *p, int on) {
-  p->source = on != 0;
-  if (p->cur.body) {
-    ctui_wm_page_parse_cur(p, -1, -1);
+void ctui_wm_page_set_source(CTUI_WM_PAGE *page, int on) {
+  page->source = on != 0;
+  if (page->cur.body) {
+    ctui_wm_page_parse_cur(page, -1, -1);
   }
 }
 
-void ctui_wm_page_set_reader(CTUI_WM_PAGE *p, int on) {
-  p->reader = on != 0;
-  if (p->cur.body) {
-    ctui_wm_page_parse_cur(p, -1, -1);
+void ctui_wm_page_set_reader(CTUI_WM_PAGE *page, int on) {
+  page->reader = on != 0;
+  if (page->cur.body) {
+    ctui_wm_page_parse_cur(page, -1, -1);
   }
 }
 
-int ctui_wm_page_loading(const CTUI_WM_PAGE *p, long long *got,
+int ctui_wm_page_loading(const CTUI_WM_PAGE *page, long long *got,
                          long long *total) {
-  int n = 0;
+  int count = 0;
   *got = *total = 0;
-  int ns = p->nsheets, np = p->npics;
-  for (int i = -1; i < ns + np + p->njs; i++) {
-    const CTUI_WM_PAGE_SHEET *h = i < 0          ? NULL
-                                  : i < ns       ? &p->sheets[i]
-                                  : i >= ns + np ? &p->js[i - ns - np]
-                                                 : NULL;
-    unsigned id = i < 0 ? p->job
-                  : h   ? (h->used == p->shows ? h->job : 0)
-                  : p->pics[i - ns].used == p->shows ? p->pics[i - ns].job
-                                                     : 0;
-    long long g, t;
-    n += id != 0;
+  int ns = page->nsheets;
+  int piece_count = page->npics;
+
+  for (int i = -1; i < ns + piece_count + page->njs; i++) {
+    const CTUI_WM_PAGE_SHEET *h = i < 0    ? NULL
+                                  : i < ns ? &page->sheets[i]
+                                  : i >= ns + piece_count
+                                      ? &page->js[i - ns - piece_count]
+                                      : NULL;
+    unsigned id = i < 0 ? page->job
+                  : h   ? (h->used == page->shows ? h->job : 0)
+                  : page->pics[i - ns].used == page->shows
+                      ? page->pics[i - ns].job
+                      : 0;
+    long long group_at;
+    long long when;
+
+    count += id != 0;
     /* a result waiting to be taken has no progress, but is still awaited */
-    if (id && ctui_wm_fetch_progress(p->fx, id, &g, &t)) {
-      *got += g;
-      *total += t > 0 ? t : g;
+    if (id && ctui_wm_fetch_progress(page->fx, id, &group_at, &when)) {
+      *got += group_at;
+      *total += when > 0 ? when : group_at;
     }
   }
-  return n + ctui_wm_page_requests_running(p);
+
+  return count + ctui_wm_page_requests_running(page);
 }
 
-int ctui_wm_page_take(CTUI_WM_PAGE *p, CTUI_WM_FETCHED *r) {
-  if (ctui_wm_page_sheet_take(p, r) || ctui_wm_page_pic_take(p, r) ||
-      ctui_wm_page_script_take(p, r) || ctui_wm_page_request_take(p, r)) {
+int ctui_wm_page_take(CTUI_WM_PAGE *page, CTUI_WM_FETCHED *fetched) {
+  if (ctui_wm_page_sheet_take(page, fetched) ||
+      ctui_wm_page_pic_take(page, fetched) ||
+      ctui_wm_page_script_take(page, fetched) ||
+      ctui_wm_page_request_take(page, fetched)) {
     return 1;
   }
-  if (!p->job || r->id != p->job) {
+
+  if (!page->job || fetched->id != page->job) {
     return 0;
   }
-  p->job = 0;
-  ctui_wm_page_req_done(p, r);
-  char *want = p->want;
-  p->want = NULL;
-  if (r->blocked) {
+
+  page->job = 0;
+  ctui_wm_page_req_done(page, fetched);
+  char *want = page->want;
+
+  page->want = NULL;
+  if (fetched->blocked) {
     /* stopped at a redirect the lists block: that hop's blocked page */
     char from[4096];
     snprintf(from, sizeof from, "%.*s", (int)ctui_wm_page_no_frag(want), want);
-    show_blocked(p, r->blocked, from, r->blocked_why, p->want_push);
-    ctui_wm_fetched_free(r);
+    show_blocked(page, fetched->blocked, from, fetched->blocked_why,
+                 page->want_push);
+    ctui_wm_fetched_free(fetched);
     free(want);
+
     return 1;
   }
-  if (r->status != 200 || !r->body) {
-    if (r->status) {
-      snprintf(p->err, sizeof p->err, "%s: HTTP %d", want, r->status);
-    } else {
-      snprintf(p->err, sizeof p->err, "%s: %s", want,
-               r->err[0] ? r->err : "failed");
+
+  if (fetched->status != 200 || !fetched->body) {
+    if (fetched->status) {
+      snprintf(page->err, sizeof page->err, "%s: HTTP %d", want,
+               fetched->status);
     }
-    ctui_wm_page_msg(p, CTUI_WM_PAGE_ERROR, "%s", p->err);
-    ctui_wm_fetched_free(r);
+
+    else {
+      snprintf(page->err, sizeof page->err, "%s: %s", want,
+               fetched->err[0] ? fetched->err : "failed");
+    }
+
+    ctui_wm_page_msg(page, CTUI_WM_PAGE_ERROR, "%s", page->err);
+    ctui_wm_fetched_free(fetched);
     free(want);
+
     return 1;
   }
-  if (p->want_src) {
+
+  if (page->want_src) {
     /* the app's page: made from what came, shown under the URL asked for */
     CTUI_BUF html = {0};
     char doc[4096];
     snprintf(doc, sizeof doc, "%.*s", (int)ctui_wm_page_no_frag(want), want);
-    int rc = p->src->convert(p->src->ctx, doc, r->body, r->len, r->type, &html,
-                             p->err, sizeof p->err);
+    int rc =
+        page->src->convert(page->src->ctx, doc, fetched->body, fetched->len,
+                           fetched->type, &html, page->err, sizeof page->err);
+
     if (rc < 0 || (rc == 0 && !html.s)) {
-      if (!p->err[0]) {
-        snprintf(p->err, sizeof p->err, "%s: nothing to show", want);
+      if (!page->err[0]) {
+        snprintf(page->err, sizeof page->err, "%s: nothing to show", want);
       }
+
       free(html.s);
-      ctui_wm_fetched_free(r);
+      ctui_wm_fetched_free(fetched);
       free(want);
+
       return 1;
     }
+
     if (rc == 0) {
-      free(r->body);
-      r->body = html.s;
-      r->len = html.len;
-      snprintf(r->type, sizeof r->type, "text/html; charset=utf-8");
+      free(fetched->body);
+      fetched->body = html.s;
+      fetched->len = html.len;
+      snprintf(fetched->type, sizeof fetched->type, "text/html; charset=utf-8");
     }
-    free(r->url);
-    r->url = NULL;
+
+    free(fetched->url);
+    fetched->url = NULL;
   }
-  const char *type = r->type;
+
+  const char *type = fetched->type;
   if (type[0] && !ctui_wm_page_type_is(type, "text/html") &&
       !ctui_wm_page_type_is(type, "application/xhtml+xml") &&
       strncasecmp(type, "text/", 5)) {
     /* an image, a PDF, a feed: not ours to show */
-    snprintf(p->err, sizeof p->err, "%.60s: not a page (o opens it)", type);
-    snprintf(p->outside, sizeof p->outside, "%s", want);
-    ctui_wm_fetched_free(r);
+    snprintf(page->err, sizeof page->err, "%.60s: not a page (o opens it)",
+             type);
+    snprintf(page->outside, sizeof page->outside, "%s", want);
+    ctui_wm_fetched_free(fetched);
     free(want);
+
     return 1;
   }
+
   /* the URL shown: where redirects led, the fragment asked for kept */
   char url[4096];
   const char *frag = frag_of(want);
-  if (r->url) {
-    snprintf(url, sizeof url, "%.*s%s%s", (int)ctui_wm_page_no_frag(r->url),
-             r->url, frag ? "#" : "", frag ? frag : "");
-  } else {
+
+  if (fetched->url) {
+    snprintf(url, sizeof url, "%.*s%s%s",
+             (int)ctui_wm_page_no_frag(fetched->url), fetched->url,
+             frag ? "#" : "", frag ? frag : "");
+  }
+
+  else {
     snprintf(url, sizeof url, "%s", want);
   }
-  int keep_place = !p->want_push && p->cur.url && same_doc(p->cur.url, url);
-  int top = keep_place ? (p->cur.body ? p->view.top : p->cur.top) : -1;
-  int sel = keep_place ? (p->cur.body ? p->view.sel : p->cur.sel) : -1;
-  if (p->want_push && p->cur.url) {
+
+  int keep_place =
+      !page->want_push && page->cur.url && same_doc(page->cur.url, url);
+  int top = keep_place ? (page->cur.body ? page->view.top : page->cur.top) : -1;
+  int sel = keep_place ? (page->cur.body ? page->view.sel : page->cur.sel) : -1;
+
+  if (page->want_push && page->cur.url) {
     CTUI_WM_PAGE_STOP here;
-    leave(p, &here);
-    if (push(&p->back, &p->nback, &p->capback, &here) != 0) {
+    leave(page, &here);
+
+    if (push(&page->back, &page->nback, &page->capback, &here) != 0) {
       stop_free(&here);
     }
-    stack_clear(p->fwd, &p->nfwd);
+
+    stack_clear(page->fwd, &page->nfwd);
   }
-  visit(p, want);
-  visit(p, url);
-  stop_free(&p->cur);
-  p->shows_blocked = 0;
-  p->cur.url = strdup(url);
-  p->cur.body = r->body;
-  p->cur.len = r->len;
-  snprintf(p->cur.type, sizeof p->cur.type, "%s", r->type);
-  r->body = NULL;
-  ctui_wm_fetched_free(r);
+
+  visit(page, want);
+  visit(page, url);
+  stop_free(&page->cur);
+  page->shows_blocked = 0;
+  page->cur.url = strdup(url);
+  page->cur.body = fetched->body;
+  page->cur.len = fetched->len;
+  snprintf(page->cur.type, sizeof page->cur.type, "%s", fetched->type);
+  fetched->body = NULL;
+  ctui_wm_fetched_free(fetched);
   free(want);
-  if (!p->cur.url) {
-    stop_free(&p->cur);
-    snprintf(p->err, sizeof p->err, "out of memory");
+
+  if (!page->cur.url) {
+    stop_free(&page->cur);
+    snprintf(page->err, sizeof page->err, "out of memory");
     return 1;
   }
-  trim(p);
-  if (ctui_wm_page_parse_cur(p, top, sel)) {
+
+  trim(page);
+  if (ctui_wm_page_parse_cur(page, top, sel)) {
     /* moved by a meta refresh: that page instead, in this one's place */
-    p->refreshes++;
-    char next[sizeof p->outside];
-    memcpy(next, p->outside, sizeof next);
-    if (ctui_wm_page_may_fetch(p, next)) {
-      fetch(p, next, 0, 1);
+    page->refreshes++;
+    char next[sizeof page->outside];
+
+    memcpy(next, page->outside, sizeof next);
+    if (ctui_wm_page_may_fetch(page, next)) {
+      fetch(page, next, 0, 1);
     }
   }
+
   return 1;
 }
 
-int ctui_wm_page_resolve(const CTUI_WM_PAGE *p, const char *ref, char *out,
+int ctui_wm_page_resolve(const CTUI_WM_PAGE *page, const char *ref, char *out,
                          size_t cap) {
-  const char *base = p->base[0] ? p->base : p->cur.url;
-  if (ref[0] == '#' && p->cur.url) {
+  const char *base = page->base[0] ? page->base : page->cur.url;
+  if (ref[0] == '#' && page->cur.url) {
     /* a fragment belongs to the page, whatever <base> says */
-    base = p->cur.url;
+    base = page->cur.url;
   }
+
   if (!base) {
     return ctui_wm_url_has_scheme(ref) &&
                    snprintf(out, cap, "%s", ref) < (int)cap
                ? 0
                : -1;
   }
+
   return ctui_wm_url_join(base, ref, out, cap);
 }
 
-int ctui_wm_page_link(const CTUI_WM_PAGE *p, char *out, size_t cap) {
-  const char *l = ctui_wm_markup_view_link(&p->view);
-  if (l) {
-    return ctui_wm_page_resolve(p, l, out, cap);
+int ctui_wm_page_link(const CTUI_WM_PAGE *page, char *out, size_t cap) {
+  const char *line = ctui_wm_markup_view_link(&page->view);
+  if (line) {
+    return ctui_wm_page_resolve(page, line, out, cap);
   }
-  const char *u = p->cur.url ? p->cur.url : p->want;
-  return u && snprintf(out, cap, "%s", u) < (int)cap ? 0 : -1;
+
+  const char *page_url = page->cur.url ? page->cur.url : page->want;
+  return page_url && snprintf(out, cap, "%s", page_url) < (int)cap ? 0 : -1;
 }
 
-int ctui_wm_page_follow(CTUI_WM_PAGE *p) {
+int ctui_wm_page_follow(CTUI_WM_PAGE *page) {
   /* a click on its element first: a listener can keep it from happening */
-  int node = p->view.sel >= 0
-                 ? cmarkup_link_node(p->view.doc, &p->view.lines, p->view.sel)
-                 : -1;
-  if (node >= 0 && !ctui_wm_page_fire(p, "click", node, NULL)) {
+  int node =
+      page->view.sel >= 0
+          ? cmarkup_link_node(page->view.doc, &page->view.lines, page->view.sel)
+          : -1;
+  if (node >= 0 && !ctui_wm_page_fire(page, "click", node, NULL)) {
     return CTUI_WM_PAGE_DONE;
   }
-  int what = ctui_wm_page_control(p, p->view.sel);
+
+  int what = ctui_wm_page_control(page, page->view.sel);
   if (what != CTUI_WM_PAGE_NONE) {
     return what;
   }
-  const char *l = ctui_wm_markup_view_link(&p->view);
-  const char *t = ctui_wm_markup_view_link_target(&p->view, p->view.sel);
-  t = t ? t : p->target;
+
+  const char *line = ctui_wm_markup_view_link(&page->view);
+  const char *text =
+      ctui_wm_markup_view_link_target(&page->view, page->view.sel);
+
+  text = text ? text : page->target;
   /* a link aimed at another frame: the app's, if it takes it */
-  if (l && p->aim && t[0] && strcasecmp(t, "_self") && l[0] != '#' &&
-      ctui_wm_page_resolve(p, l, p->outside, sizeof p->outside) == 0 &&
-      ctui_wm_page_may_fetch(p, p->outside) &&
-      p->aim(p->aim_ctx, p->outside, t)) {
+  if (line && page->aim && text[0] && strcasecmp(text, "_self") &&
+      line[0] != '#' &&
+      ctui_wm_page_resolve(page, line, page->outside, sizeof page->outside) ==
+          0 &&
+      ctui_wm_page_may_fetch(page, page->outside) &&
+      page->aim(page->aim_ctx, page->outside, text)) {
     return CTUI_WM_PAGE_DONE;
   }
-  return ctui_wm_page_follow_url(p, l);
+
+  return ctui_wm_page_follow_url(page, line);
 }
 
 /* what a control did (CMARKUP_DO_*) made the page's */
-static int control_did(CTUI_WM_PAGE *p, int what, CMARKUP_DID *did) {
-  int r = CTUI_WM_PAGE_DONE;
+static int control_did(CTUI_WM_PAGE *page, int what, CMARKUP_DID *did) {
+  int outcome = CTUI_WM_PAGE_DONE;
   if (what == CMARKUP_DO_GET || what == CMARKUP_DO_POST) {
     /* the form's listeners can keep it from being sent (what was typed
      * stays) */
-    const CMARKUP_DOM *d = cmarkup_dom(p->view.doc);
-    int form = d ? cmarkup_form_of(d, did->node) : -1;
-    if (form >= 0 && !ctui_wm_page_fire(p, "submit", form, NULL)) {
+    const CMARKUP_DOM *dom = cmarkup_dom(page->view.doc);
+    int form = dom ? cmarkup_form_of(dom, did->node) : -1;
+
+    if (form >= 0 && !ctui_wm_page_fire(page, "submit", form, NULL)) {
       what = CMARKUP_DO_CHANGED;
     }
   }
+
   switch (what) {
   case CMARKUP_DO_CHANGED:
     /* parsed again where it is: the same view, the same link selected */
-    ctui_wm_page_restyle(p);
+    ctui_wm_page_restyle(page);
     break;
   case CMARKUP_DO_TEXT:
-    p->field = did->node;
-    r = CTUI_WM_PAGE_FIELD;
+    page->field = did->node;
+    outcome = CTUI_WM_PAGE_FIELD;
     break;
   case CMARKUP_DO_GET:
-    ctui_wm_page_msg(p, CTUI_WM_PAGE_INFO, "form sent: %s", did->url.s);
-    r = ctui_wm_page_follow_url(p, did->url.s);
+    ctui_wm_page_msg(page, CTUI_WM_PAGE_INFO, "form sent: %s", did->url.s);
+    outcome = ctui_wm_page_follow_url(page, did->url.s);
     break;
   case CMARKUP_DO_POST:
     /* the app's to send (or ask about first) */
-    ctui_wm_page_post_drop(p);
-    if (ctui_wm_page_resolve(p, did->url.s, p->outside, sizeof p->outside) !=
-            0 ||
-        !is_web(p->outside)) {
-      ctui_wm_page_msg(p, CTUI_WM_PAGE_WARN, "a form sent to %s: not sent",
+    ctui_wm_page_post_drop(page);
+    if (ctui_wm_page_resolve(page, did->url.s, page->outside,
+                             sizeof page->outside) != 0 ||
+        !is_web(page->outside)) {
+      ctui_wm_page_msg(page, CTUI_WM_PAGE_WARN, "a form sent to %s: not sent",
                        did->url.s);
       break;
     }
-    if (ctui_wm_page_post_set(p, p->outside, did->type,
+
+    if (ctui_wm_page_post_set(page, page->outside, did->type,
                               did->body.s ? did->body.s : "",
                               did->body.s ? did->body.len : 0) == 0) {
-      r = CTUI_WM_PAGE_POST;
+      outcome = CTUI_WM_PAGE_POST;
     }
+
     break;
   default: /* nothing; a select's menu is the app's to show */
     break;
   }
+
   free(did->url.s);
   free(did->body.s);
-  return r;
+  return outcome;
 }
 
-int ctui_wm_page_control(CTUI_WM_PAGE *p, int link) {
-  const CMARKUP_MARKUP *m = p->view.doc;
-  if (!m || cmarkup_control(m, link) < 0) {
+int ctui_wm_page_control(CTUI_WM_PAGE *page, int link) {
+  const CMARKUP_MARKUP *markup = page->view.doc;
+  if (!markup || cmarkup_control(markup, link) < 0) {
     return CTUI_WM_PAGE_NONE;
   }
+
   CMARKUP_DID did = {0};
   /* one that does nothing still isn't a link to follow: DONE */
-  return control_did(p, cmarkup_control_do(m, link, &p->form, &did), &did);
+  return control_did(page, cmarkup_control_do(markup, link, &page->form, &did),
+                     &did);
 }
 
-int ctui_wm_page_field_text(CTUI_WM_PAGE *p, const char *text) {
-  const CMARKUP_MARKUP *m = p->view.doc;
-  if (!m || p->field < 0) {
+int ctui_wm_page_field_text(CTUI_WM_PAGE *page, const char *text) {
+  const CMARKUP_MARKUP *markup = page->view.doc;
+  if (!markup || page->field < 0) {
     return CTUI_WM_PAGE_NONE;
   }
+
   CMARKUP_DID did = {0};
-  int node = p->field;
-  int what = cmarkup_control_text(m, node, text, &p->form, &did);
-  p->field = -1;
+  int node = page->field;
+  int what = cmarkup_control_text(markup, node, text, &page->form, &did);
+
+  page->field = -1;
   if (what != CMARKUP_DO_NONE) {
-    ctui_wm_page_fire(p, "input", node, NULL);
-    ctui_wm_page_fire(p, "change", node, NULL);
+    ctui_wm_page_fire(page, "input", node, NULL);
+    ctui_wm_page_fire(page, "change", node, NULL);
   }
-  return control_did(p, what, &did);
+
+  return control_did(page, what, &did);
 }
 
-int ctui_wm_page_pick(CTUI_WM_PAGE *p, int link, int item) {
-  const CMARKUP_MARKUP *m = p->view.doc;
-  if (!m ||
-      cmarkup_control_pick(m, link, item, &p->form) != CMARKUP_DO_CHANGED) {
+int ctui_wm_page_pick(CTUI_WM_PAGE *page, int link, int item) {
+  const CMARKUP_MARKUP *markup = page->view.doc;
+  if (!markup || cmarkup_control_pick(markup, link, item, &page->form) !=
+                     CMARKUP_DO_CHANGED) {
     return CTUI_WM_PAGE_NONE;
   }
-  p->view.sel = link;
-  ctui_wm_page_restyle(p);
+
+  page->view.sel = link;
+  ctui_wm_page_restyle(page);
   return CTUI_WM_PAGE_DONE;
 }
 
-int ctui_wm_page_edit(CTUI_WM_PAGE *p, int op, int node, const char *name,
+int ctui_wm_page_edit(CTUI_WM_PAGE *page, int op, int node, const char *name,
                       const char *value) {
-  const CMARKUP_DOM *d = p->view.doc ? cmarkup_dom(p->view.doc) : NULL;
-  if (!d || p->source ||
-      cmarkup_state_edit(&p->form, d, op, node, name, value) != 0) {
+  const CMARKUP_DOM *dom = page->view.doc ? cmarkup_dom(page->view.doc) : NULL;
+  if (!dom || page->source ||
+      cmarkup_state_edit(&page->form, dom, op, node, name, value) != 0) {
     return -1;
   }
-  ctui_wm_page_restyle(p);
+
+  ctui_wm_page_restyle(page);
   return 0;
 }
 
-void ctui_wm_page_restyle(CTUI_WM_PAGE *p) { p->restyle = p->cur.body != NULL; }
+void ctui_wm_page_restyle(CTUI_WM_PAGE *page) {
+  page->restyle = page->cur.body != NULL;
+}
 
-int ctui_wm_page_settle(CTUI_WM_PAGE *p) {
-  if (!p->restyle) {
+int ctui_wm_page_settle(CTUI_WM_PAGE *page) {
+  if (!page->restyle) {
     return 0;
   }
-  int anchor = p->restyle == 2;
-  p->restyle = 0;
-  int top = anchor ? -1 : p->view.top, sel = anchor ? -1 : p->view.sel;
-  long long t0 = ctui_wm_page_now_ms();
-  if (restyle_tree(p, top, sel)) {
-    p->styled_ms = ctui_wm_page_now_ms() - t0;
-  } else {
-    int refreshes = p->refreshes;
-    ctui_wm_page_parse_cur(p, top, sel);
-    p->refreshes = refreshes;
+
+  int anchor = page->restyle == 2;
+  page->restyle = 0;
+  int top = anchor ? -1 : page->view.top;
+  int sel = anchor ? -1 : page->view.sel;
+  long long started = ctui_wm_page_now_ms();
+
+  if (restyle_tree(page, top, sel)) {
+    page->styled_ms = ctui_wm_page_now_ms() - started;
   }
-  if (p->focus_set) {
+
+  else {
+    int refreshes = page->refreshes;
+    ctui_wm_page_parse_cur(page, top, sel);
+    page->refreshes = refreshes;
+  }
+
+  if (page->focus_set) {
     /* a script's focus(): its element's control selected (the index
      * kept above is another's once the tree changed round it) */
-    p->focus_set = 0;
-    const CMARKUP_DOM *d = p->view.doc ? cmarkup_dom(p->view.doc) : NULL;
-    int node = d && p->focus.node >= 0 ? cmarkup_dom_deref(d, p->focus) : -1;
+    page->focus_set = 0;
+    const CMARKUP_DOM *dom =
+        page->view.doc ? cmarkup_dom(page->view.doc) : NULL;
+    int node =
+        dom && page->focus.node >= 0 ? cmarkup_dom_deref(dom, page->focus) : -1;
+
     if (node > 0) {
-      ctui_wm_markup_view_focus(&p->view, node);
+      ctui_wm_markup_view_focus(&page->view, node);
     }
   }
+
   return 1;
 }
 
-int ctui_wm_page_follow_url(CTUI_WM_PAGE *p, const char *l) {
-  if (!l) {
+int ctui_wm_page_follow_url(CTUI_WM_PAGE *page, const char *line) {
+  if (!line) {
     return CTUI_WM_PAGE_NONE;
   }
-  if (ctui_wm_page_resolve(p, l, p->outside, sizeof p->outside) != 0) {
-    snprintf(p->outside, sizeof p->outside, "%s", l);
+
+  if (ctui_wm_page_resolve(page, line, page->outside, sizeof page->outside) !=
+      0) {
+    snprintf(page->outside, sizeof page->outside, "%s", line);
     return CTUI_WM_PAGE_OUTSIDE;
   }
-  if (is_file(p->outside) && !ctui_wm_page_may_fetch(p, p->outside)) {
+
+  if (is_file(page->outside) && !ctui_wm_page_may_fetch(page, page->outside)) {
     /* a web page's link to a file here: not followed, as browsers don't */
-    ctui_wm_page_msg(p, CTUI_WM_PAGE_WARN, "a link to %.200s: not followed",
-                     p->outside);
+    ctui_wm_page_msg(page, CTUI_WM_PAGE_WARN, "a link to %.200s: not followed",
+                     page->outside);
     return CTUI_WM_PAGE_OUTSIDE;
   }
-  if (ctui_wm_page_open(p, p->outside) == 0) {
+
+  if (ctui_wm_page_open(page, page->outside) == 0) {
     return CTUI_WM_PAGE_DONE;
   }
+
   return CTUI_WM_PAGE_OUTSIDE;
 }
 
-static int is_backspace(const CTUI_KEYPRESS_EVENT_DATA *kp) {
-  return kp->type == CTUI_KEY_CHAR && (kp->ch == 0x7F || kp->ch == 0x08) &&
-         !(kp->mods & CTUI_MOD_ALT);
+static int is_backspace(const CTUI_KEYPRESS_EVENT_DATA *keypress) {
+  return keypress->type == CTUI_KEY_CHAR &&
+         (keypress->ch == 0x7F || keypress->ch == 0x08) &&
+         !(keypress->mods & CTUI_MOD_ALT);
 }
 
-static int key_in(CTUI_WM_PAGE *p, const CTUI_KEYPRESS_EVENT_DATA *kp);
+static int key_in(CTUI_WM_PAGE *page, const CTUI_KEYPRESS_EVENT_DATA *keypress);
 
-int ctui_wm_page_key(CTUI_WM_PAGE *p, const CTUI_KEYPRESS_EVENT_DATA *kp) {
-  ctui_wm_page_input(p, kp->mods, -1, -1, 0);
-  int r = key_in(p, kp);
-  ctui_wm_page_input(p, 0, -1, -1, 0);
-  return r;
+int ctui_wm_page_key(CTUI_WM_PAGE *page,
+                     const CTUI_KEYPRESS_EVENT_DATA *keypress) {
+  ctui_wm_page_input(page, keypress->mods, -1, -1, 0);
+  int rc = key_in(page, keypress);
+
+  ctui_wm_page_input(page, 0, -1, -1, 0);
+  return rc;
 }
 
-static int key_in(CTUI_WM_PAGE *p, const CTUI_KEYPRESS_EVENT_DATA *kp) {
-  int alt = (kp->mods & CTUI_MOD_ALT) != 0;
-  if (is_backspace(kp) || (alt && kp->type == CTUI_KEY_LEFT)) {
-    if (p->job && !p->cur.url) {
-      ctui_wm_page_stop(p);
+static int key_in(CTUI_WM_PAGE *page,
+                  const CTUI_KEYPRESS_EVENT_DATA *keypress) {
+  int alt = (keypress->mods & CTUI_MOD_ALT) != 0;
+  if (is_backspace(keypress) || (alt && keypress->type == CTUI_KEY_LEFT)) {
+    if (page->job && !page->cur.url) {
+      ctui_wm_page_stop(page);
       return CTUI_WM_PAGE_START;
     }
-    return ctui_wm_page_back(p) ? CTUI_WM_PAGE_DONE : CTUI_WM_PAGE_START;
+
+    return ctui_wm_page_back(page) ? CTUI_WM_PAGE_DONE : CTUI_WM_PAGE_START;
   }
-  if (alt && kp->type == CTUI_KEY_RIGHT) {
-    ctui_wm_page_forward(p);
+
+  if (alt && keypress->type == CTUI_KEY_RIGHT) {
+    ctui_wm_page_forward(page);
     return CTUI_WM_PAGE_DONE;
   }
-  if (kp->type == CTUI_KEY_F5 ||
-      (kp->type == CTUI_KEY_CHAR && (kp->mods & CTUI_MOD_CTRL) &&
-       (kp->ch == 'r' || kp->ch == 'R' || kp->ch == 0x12))) {
-    ctui_wm_page_reload(p);
+
+  if (keypress->type == CTUI_KEY_F5 ||
+      (keypress->type == CTUI_KEY_CHAR && (keypress->mods & CTUI_MOD_CTRL) &&
+       (keypress->ch == 'r' || keypress->ch == 'R' || keypress->ch == 0x12))) {
+    ctui_wm_page_reload(page);
     return CTUI_WM_PAGE_DONE;
   }
-  long long got, total;
-  if (kp->type == CTUI_KEY_ESC && ctui_wm_page_loading(p, &got, &total)) {
-    ctui_wm_page_stop_all(p);
+
+  long long got;
+  long long total;
+
+  if (keypress->type == CTUI_KEY_ESC &&
+      ctui_wm_page_loading(page, &got, &total)) {
+    ctui_wm_page_stop_all(page);
     return CTUI_WM_PAGE_DONE;
   }
-  if (kp->type == CTUI_KEY_ENTER && !kp->mods) {
-    return ctui_wm_page_follow(p);
+
+  if (keypress->type == CTUI_KEY_ENTER && !keypress->mods) {
+    return ctui_wm_page_follow(page);
   }
-  if (alt || (kp->mods & CTUI_MOD_CTRL)) {
+
+  if (alt || (keypress->mods & CTUI_MOD_CTRL)) {
     return CTUI_WM_PAGE_NONE;
   }
-  int r = ctui_wm_markup_view_key(&p->view, kp) ? CTUI_WM_PAGE_DONE
-                                                : CTUI_WM_PAGE_NONE;
-  ctui_wm_page_focus_moved(p);
-  return r;
+
+  int did = ctui_wm_markup_view_key(&page->view, keypress) ? CTUI_WM_PAGE_DONE
+                                                           : CTUI_WM_PAGE_NONE;
+  ctui_wm_page_focus_moved(page);
+  return did;
 }
 
-static int mouse_in(CTUI_WM_PAGE *p, const CTUI_WIDGET *self,
-                    const CTUI_MOUSE_EVENT_DATA *m);
+static int mouse_in(CTUI_WM_PAGE *page, const CTUI_WIDGET *self,
+                    const CTUI_MOUSE_EVENT_DATA *mouse);
 
-int ctui_wm_page_mouse(CTUI_WM_PAGE *p, const CTUI_WIDGET *self,
-                       const CTUI_MOUSE_EVENT_DATA *m) {
+int ctui_wm_page_mouse(CTUI_WM_PAGE *page, const CTUI_WIDGET *self,
+                       const CTUI_MOUSE_EVENT_DATA *mouse) {
   /* where in the page: its cells, its first line at the top */
-  ctui_wm_page_input(p, m->mods, m->col - self->x,
-                     m->row - self->y + p->view.top, m->button);
-  int r = mouse_in(p, self, m);
-  ctui_wm_page_input(p, 0, -1, -1, 0);
-  return r;
+  ctui_wm_page_input(page, mouse->mods, mouse->col - self->x,
+                     mouse->row - self->y + page->view.top, mouse->button);
+  int rc = mouse_in(page, self, mouse);
+
+  ctui_wm_page_input(page, 0, -1, -1, 0);
+  return rc;
 }
 
-static int mouse_in(CTUI_WM_PAGE *p, const CTUI_WIDGET *self,
-                    const CTUI_MOUSE_EVENT_DATA *m) {
-  int r = ctui_wm_markup_view_mouse(&p->view, self, m);
-  if (r == 2) {
-    ctui_wm_page_focus_moved(p);
-    return ctui_wm_page_follow(p);
+static int mouse_in(CTUI_WM_PAGE *page, const CTUI_WIDGET *self,
+                    const CTUI_MOUSE_EVENT_DATA *mouse) {
+  int rc = ctui_wm_markup_view_mouse(&page->view, self, mouse);
+  if (rc == 2) {
+    ctui_wm_page_focus_moved(page);
+    return ctui_wm_page_follow(page);
   }
-  if (!r && m->action == CTUI_MOUSE_PRESS && m->button == 0) {
+
+  if (!rc && mouse->action == CTUI_MOUSE_PRESS && mouse->button == 0) {
     /* a click on what isn't a link: its element hears it */
-    int node = ctui_wm_page_node_at(p, self, m->row, m->col);
-    if (node >= 0 && !ctui_wm_page_fire(p, "click", node, NULL)) {
+    int node = ctui_wm_page_node_at(page, self, mouse->row, mouse->col);
+    if (node >= 0 && !ctui_wm_page_fire(page, "click", node, NULL)) {
       return CTUI_WM_PAGE_DONE;
     }
-    if (p->restyle) {
+
+    if (page->restyle) {
       return CTUI_WM_PAGE_DONE; /* a listener changed the page: drawn */
     }
   }
-  return r ? CTUI_WM_PAGE_DONE : CTUI_WM_PAGE_NONE;
+
+  return rc ? CTUI_WM_PAGE_DONE : CTUI_WM_PAGE_NONE;
 }

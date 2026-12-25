@@ -37,41 +37,43 @@ typedef struct {
   CTUI_WM_IMAP_VAL data;
 } CTUI_WM_IMAP_RESP;
 
-/* buf (n bytes) into r: 0, or -1 with why in err (r then empty) */
-int ctui_wm_imap_parse(const char *buf, size_t n, CTUI_WM_IMAP_RESP *r,
-                       char *err, size_t err_cap);
-void ctui_wm_imap_free(CTUI_WM_IMAP_RESP *r);
+/* buf (`text_len` bytes) into `resp`: 0, or -1 with why in err (`resp` then
+ * empty) */
+int ctui_wm_imap_parse(const char *buf, size_t text_len,
+                       CTUI_WM_IMAP_RESP *resp, char *err, size_t err_cap);
+void ctui_wm_imap_free(CTUI_WM_IMAP_RESP *resp);
 
-/* v is the atom a (case-insensitive) */
-int ctui_wm_imap_is(const CTUI_WM_IMAP_VAL *v, const char *a);
+/* `val` is the atom a (case-insensitive) */
+int ctui_wm_imap_is(const CTUI_WM_IMAP_VAL *val, const char *atom);
 /* an atom's number (up to 2^63), or -1 */
-long long ctui_wm_imap_num(const CTUI_WM_IMAP_VAL *v);
+long long ctui_wm_imap_num(const CTUI_WM_IMAP_VAL *val);
 /* in a list of name/value pairs (FETCH's, STATUS's), name's value: NULL
  * if there's none */
 const CTUI_WM_IMAP_VAL *ctui_wm_imap_item(const CTUI_WM_IMAP_VAL *list,
                                           const char *name);
 /* a string's or atom's text, NIL's "" (NULL for a list) */
-const char *ctui_wm_imap_str(const CTUI_WM_IMAP_VAL *v);
+const char *ctui_wm_imap_str(const CTUI_WM_IMAP_VAL *val);
 
-/* s as an IMAP string into b: an atom-safe word as it is, else quoted
+/* `text` as an IMAP string into b: an atom-safe word as it is, else quoted
  * (\ and " escaped): 0, or -1 if it can't be quoted (CR, LF, NUL, 8-bit:
  * those need a literal) */
-int ctui_wm_imap_quote(CTUI_BUF *b, const char *s);
+int ctui_wm_imap_quote(CTUI_BUF *buf, const char *text);
 
 /* the "{N}" / "{N+}" a line ends with (a literal follows): N, else -1 */
-long long ctui_wm_imap_literal(const char *line, size_t n);
+long long ctui_wm_imap_literal(const char *line, size_t len);
 
 /* --- sequence sets ("1:4,7,9:*"; RFC 9051 9's sequence-set) --- */
 
 /* lo:hi as a set's next piece appended to b ("lo" alone when equal), a ','
  * first unless b is empty */
-void ctui_wm_imap_set_add(CTUI_BUF *b, unsigned lo, unsigned hi);
-/* uids[0..n) (ascending) as a set appended to b, runs of consecutive
+void ctui_wm_imap_set_add(CTUI_BUF *buf, unsigned lo, unsigned hi);
+/* uids[0..count) (ascending) as a set appended to b, runs of consecutive
  * numbers as lo:hi */
-void ctui_wm_imap_set_of(CTUI_BUF *b, const unsigned *uids, int n);
+void ctui_wm_imap_set_of(CTUI_BUF *buf, const unsigned *uids, int count);
 /* a set's numbers (0 and '*' refused: a server's sets name real ones),
- * ascending, each once, into *out (malloc'd, NULL if none): 0, or -1 if s
+ * ascending, each once, into *out (malloc'd, NULL if none): 0, or -1 if `text`
  * isn't a set or it names more than limit numbers */
-int ctui_wm_imap_set_parse(const char *s, int limit, unsigned **out, int *n);
+int ctui_wm_imap_set_parse(const char *text, int limit, unsigned **out,
+                           int *count);
 
 #endif

@@ -50,20 +50,20 @@ typedef struct { /* nvmlProcessInfo_t (v2 and v3) */
 typedef struct {
   int (*init)(void);
   int (*shutdown)(void);
-  int (*count)(unsigned int *n);
-  int (*handle)(unsigned int i, CTUI_WM_TOP_NVML_DEV *d);
-  int (*name)(CTUI_WM_TOP_NVML_DEV d, char *out, unsigned int len);
-  int (*util)(CTUI_WM_TOP_NVML_DEV d, CTUI_WM_TOP_NVML_UTIL *u);
-  int (*mem)(CTUI_WM_TOP_NVML_DEV d, CTUI_WM_TOP_NVML_MEM *m);
-  int (*mem2)(CTUI_WM_TOP_NVML_DEV d, CTUI_WM_TOP_NVML_MEM2 *m);
-  int (*temp)(CTUI_WM_TOP_NVML_DEV d, int sensor, unsigned int *c);
-  int (*power)(CTUI_WM_TOP_NVML_DEV d, unsigned int *mw);
-  int (*limit)(CTUI_WM_TOP_NVML_DEV d, unsigned int *mw);
-  int (*clock)(CTUI_WM_TOP_NVML_DEV d, int type, unsigned int *mhz);
-  int (*fan)(CTUI_WM_TOP_NVML_DEV d, unsigned int *pct);
-  int (*gprocs)(CTUI_WM_TOP_NVML_DEV d, unsigned int *n,
+  int (*count)(unsigned int *count);
+  int (*handle)(unsigned int index, CTUI_WM_TOP_NVML_DEV *gpu);
+  int (*name)(CTUI_WM_TOP_NVML_DEV gpu, char *out, unsigned int len);
+  int (*util)(CTUI_WM_TOP_NVML_DEV gpu, CTUI_WM_TOP_NVML_UTIL *util_info);
+  int (*mem)(CTUI_WM_TOP_NVML_DEV gpu, CTUI_WM_TOP_NVML_MEM *mem_info);
+  int (*mem2)(CTUI_WM_TOP_NVML_DEV gpu, CTUI_WM_TOP_NVML_MEM2 *mem_info);
+  int (*temp)(CTUI_WM_TOP_NVML_DEV gpu, int sensor, unsigned int *celsius);
+  int (*power)(CTUI_WM_TOP_NVML_DEV gpu, unsigned int *milliwatts);
+  int (*limit)(CTUI_WM_TOP_NVML_DEV gpu, unsigned int *milliwatts);
+  int (*clock)(CTUI_WM_TOP_NVML_DEV gpu, int type, unsigned int *mhz);
+  int (*fan)(CTUI_WM_TOP_NVML_DEV gpu, unsigned int *percent);
+  int (*gprocs)(CTUI_WM_TOP_NVML_DEV gpu, unsigned int *count,
                 CTUI_WM_TOP_NVML_PROC *out);
-  int (*cprocs)(CTUI_WM_TOP_NVML_DEV d, unsigned int *n,
+  int (*cprocs)(CTUI_WM_TOP_NVML_DEV gpu, unsigned int *count,
                 CTUI_WM_TOP_NVML_PROC *out);
 } CTUI_WM_TOP_NVML;
 
@@ -88,12 +88,12 @@ typedef struct {
 } CTUI_WM_TOP_GPUS;
 
 /* every card read again; root as the collector's ("" the machine, where
- * NVML is loaded the first time unless g->nvml was set) */
-void ctui_wm_top_gpus_sample(CTUI_WM_TOP_GPUS *g, const char *root);
+ * NVML is loaded the first time unless gpus->nvml was set) */
+void ctui_wm_top_gpus_sample(CTUI_WM_TOP_GPUS *gpus, const char *root);
 /* NVML unloaded */
-void ctui_wm_top_gpus_free(CTUI_WM_TOP_GPUS *g);
+void ctui_wm_top_gpus_free(CTUI_WM_TOP_GPUS *gpus);
 /* the pid's entry, or NULL (not on a GPU) */
-const CTUI_WM_TOP_GPU_PROC *ctui_wm_top_gpu_proc(const CTUI_WM_TOP_GPUS *g,
+const CTUI_WM_TOP_GPU_PROC *ctui_wm_top_gpu_proc(const CTUI_WM_TOP_GPUS *gpus,
                                                  int pid);
 
 #endif

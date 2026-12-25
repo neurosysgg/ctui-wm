@@ -39,7 +39,7 @@ int ctui_wm_hover_on(const CTUI_WM_HOVER *h, int row, int col0, int col1);
  * command a click would send (most zone widgets': click(data, row, col,
  * out, cap), non-zero for a hit): the hand over a hit */
 int ctui_wm_hover_click(CTUI_WM_HOVER *h, const CTUI_WIDGET *self,
-                        const CTUI_MOUSE_EVENT_DATA *m, const void *data,
+                        const CTUI_MOUSE_EVENT_DATA *mouse, const void *data,
                         int (*click)(const void *data, int row, int col,
                                      char *out, size_t cap));
 

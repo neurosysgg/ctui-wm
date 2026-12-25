@@ -53,14 +53,15 @@ CTUI_WM_SYSVIEW ctui_wm_sysview_make(void);
 int ctui_wm_sysview_kind(const char *name);
 
 /* the collectors under root (NULL / "" the machine; a fixture in tests) */
-void ctui_wm_sysview_start(CTUI_WM_SYSVIEW *sv, const char *root);
+void ctui_wm_sysview_start(CTUI_WM_SYSVIEW *view, const char *root);
 
 /* one tick at now_ms (monotonic): what's shown read again, the histories
  * pushed */
-void ctui_wm_sysview_tick(CTUI_WM_SYSVIEW *sv, long long now_ms);
+void ctui_wm_sysview_tick(CTUI_WM_SYSVIEW *view, long long now_ms);
 
-/* whether kind k is drawn now (a GPU only with a card) */
-int ctui_wm_sysview_shows(const CTUI_WM_SYSVIEW *sv, CTUI_WM_SYSVIEW_KIND k);
+/* whether `kind` is drawn now (a GPU only with a card) */
+int ctui_wm_sysview_shows(const CTUI_WM_SYSVIEW *view,
+                          CTUI_WM_SYSVIEW_KIND kind);
 
 void ctui_wm_sysview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 

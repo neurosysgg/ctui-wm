@@ -18,105 +18,134 @@ static int unhex(int ch) {
 }
 
 char *ctui_wm_uri_path(const char *uri) {
-  const char *p;
+  const char *cur;
   if (uri[0] == '/') {
     return strdup(uri);
   }
+
   if (!strncmp(uri, "file:///", 8)) {
-    p = uri + 7;
-  } else if (!strncmp(uri, "file://localhost/", 17)) {
-    p = uri + 16;
-  } else {
+    cur = uri + 7;
+  }
+
+  else if (!strncmp(uri, "file://localhost/", 17)) {
+    cur = uri + 16;
+  }
+
+  else {
     return NULL;
   }
-  size_t n = strlen(p);
-  char *out = malloc(n + 1);
-  size_t o = 0;
-  for (size_t i = 0; i < n; i++) {
-    int hi, lo;
-    if (p[i] == '%' && i + 2 < n && (hi = unhex(p[i + 1])) >= 0 &&
-        (lo = unhex(p[i + 2])) >= 0) {
+
+  size_t len = strlen(cur);
+  char *out = malloc(len + 1);
+  size_t off = 0;
+
+  for (size_t i = 0; i < len; i++) {
+    int hi;
+    int lo;
+
+    if (cur[i] == '%' && i + 2 < len && (hi = unhex(cur[i + 1])) >= 0 &&
+        (lo = unhex(cur[i + 2])) >= 0) {
       if (!hi && !lo) {
         free(out);
         return NULL; /* "%00" */
       }
-      out[o++] = (char)(hi << 4 | lo);
+
+      out[off++] = (char)(hi << 4 | lo);
       i += 2;
-    } else if (p[i] == '?' || p[i] == '#') {
+    }
+
+    else if (cur[i] == '?' || cur[i] == '#') {
       break; /* a query or a fragment isn't the path */
-    } else {
-      out[o++] = p[i];
+    }
+
+    else {
+      out[off++] = cur[i];
     }
   }
-  out[o] = '\0';
+
+  out[off] = '\0';
   return out;
 }
 
 char *ctui_wm_uri_from_path(const char *path) {
   static const char hex[] = "0123456789ABCDEF";
   char *out = malloc(strlen(path) * 3 + 8);
-  size_t o = 0;
+  size_t off = 0;
+
   memcpy(out, "file://", 7);
-  o = 7;
-  for (const unsigned char *s = (const unsigned char *)path; *s; s++) {
-    if ((*s >= 'a' && *s <= 'z') || (*s >= 'A' && *s <= 'Z') ||
-        (*s >= '0' && *s <= '9') || strchr("/-._~!$&'()*+,;=:@", *s)) {
-      out[o++] = (char)*s;
-    } else {
-      out[o++] = '%';
-      out[o++] = hex[*s >> 4];
-      out[o++] = hex[*s & 15];
+  off = 7;
+
+  for (const unsigned char *bytes = (const unsigned char *)path; *bytes;
+       bytes++) {
+    if ((*bytes >= 'a' && *bytes <= 'z') || (*bytes >= 'A' && *bytes <= 'Z') ||
+        (*bytes >= '0' && *bytes <= '9') ||
+        strchr("/-._~!$&'()*+,;=:@", *bytes)) {
+      out[off++] = (char)*bytes;
+    }
+
+    else {
+      out[off++] = '%';
+      out[off++] = hex[*bytes >> 4];
+      out[off++] = hex[*bytes & 15];
     }
   }
-  out[o] = '\0';
+
+  out[off] = '\0';
   return out;
 }
 
 /* each URI of the call's "as" through show() */
-static int show_all(sd_bus_message *m, CTUI_WM_FILEMANAGER *fm, int select,
-                    const char *method) {
-  int r = sd_bus_message_enter_container(m, 'a', "s");
-  if (r < 0) {
-    return r;
+static int show_all(sd_bus_message *msg, CTUI_WM_FILEMANAGER *filemanager,
+                    int select, const char *method) {
+  int rc = sd_bus_message_enter_container(msg, 'a', "s");
+  if (rc < 0) {
+    return rc;
   }
+
   const char *uri;
   int shown = 0;
-  while ((r = sd_bus_message_read(m, "s", &uri)) > 0) {
+
+  while ((rc = sd_bus_message_read(msg, "s", &uri)) > 0) {
     char *path = ctui_wm_uri_path(uri);
     if (!path) {
       ctui_logf(E_WRN, "[CTUI_WM:FILES] - %s: not a local file: %s\n", method,
                 uri);
-    } else if (shown++ < CTUI_WM_FILEMANAGER_MAX && fm->show) {
+    }
+
+    else if (shown++ < CTUI_WM_FILEMANAGER_MAX && filemanager->show) {
       ctui_logf(E_INF, "[CTUI_WM:FILES] - %s %s @ tick %d\n", method, path,
                 ctui_tick_advance());
-      fm->show(fm, path, select, fm->userdata);
+      filemanager->show(filemanager, path, select, filemanager->userdata);
     }
+
     free(path);
   }
-  if (r < 0) {
-    return r;
+
+  if (rc < 0) {
+    return rc;
   }
-  sd_bus_message_exit_container(m);
-  return sd_bus_reply_method_return(m, "");
+
+  sd_bus_message_exit_container(msg);
+  return sd_bus_reply_method_return(msg, "");
 }
 
-static int method_show_folders(sd_bus_message *m, void *userdata,
+static int method_show_folders(sd_bus_message *msg, void *userdata,
                                sd_bus_error *err) {
   (void)err;
-  return show_all(m, userdata, 0, "ShowFolders");
+  return show_all(msg, userdata, 0, "ShowFolders");
 }
 
-static int method_show_items(sd_bus_message *m, void *userdata,
+static int method_show_items(sd_bus_message *msg, void *userdata,
                              sd_bus_error *err) {
   (void)err;
-  return show_all(m, userdata, 1, "ShowItems");
+  return show_all(msg, userdata, 1, "ShowItems");
 }
 
 /* no properties dialog: the item, selected, where its details show */
-static int method_show_properties(sd_bus_message *m, void *userdata,
+static int method_show_properties(sd_bus_message *msg, void *userdata,
                                   sd_bus_error *err) {
   (void)err;
-  return show_all(m, userdata, 1, "ShowItemProperties");
+  return show_all(msg, userdata, 1, "ShowItemProperties");
 }
 
 static const sd_bus_vtable FM_VTABLE[] = {
@@ -135,50 +164,60 @@ static const sd_bus_vtable FM_VTABLE[] = {
                   "", method_show_properties, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_VTABLE_END};
 
-static int name_acquired(sd_bus_message *m, void *userdata, sd_bus_error *ret) {
+static int name_acquired(sd_bus_message *msg, void *userdata,
+                         sd_bus_error *ret) {
   (void)userdata;
   (void)ret;
-  const sd_bus_error *e = sd_bus_message_get_error(m);
-  if (e) {
+  const sd_bus_error *err = sd_bus_message_get_error(msg);
+
+  if (err) {
     ctui_logf(E_WRN, "[CTUI_WM:FILES] - can't own %s: %s\n",
-              CTUI_WM_FILEMANAGER_NAME, e->message);
+              CTUI_WM_FILEMANAGER_NAME, err->message);
     return 0;
   }
+
   unsigned result = 0;
-  sd_bus_message_read(m, "u", &result);
+  sd_bus_message_read(msg, "u", &result);
   ctui_logf(E_INF, "[CTUI_WM:FILES] - %s: %s @ tick %d\n",
             CTUI_WM_FILEMANAGER_NAME,
             result == 1 ? "owned" : "queued (another file manager has it)",
             ctui_tick_advance());
+
   return 0;
 }
 
-int ctui_wm_filemanager_bus(CTUI_WM_FILEMANAGER *fm, sd_bus *bus) {
-  int r = sd_bus_add_object_vtable(bus, &fm->slot, CTUI_WM_FILEMANAGER_PATH,
-                                   FM_IFACE, FM_VTABLE, fm);
-  if (r < 0) {
+int ctui_wm_filemanager_bus(CTUI_WM_FILEMANAGER *filemanager, sd_bus *bus) {
+  int rc = sd_bus_add_object_vtable(bus, &filemanager->slot,
+                                    CTUI_WM_FILEMANAGER_PATH, FM_IFACE,
+                                    FM_VTABLE, filemanager);
+  if (rc < 0) {
     ctui_logf(E_ERR, "[CTUI_WM:FILES] - can't export %s: %s\n",
-              CTUI_WM_FILEMANAGER_PATH, strerror(-r));
+              CTUI_WM_FILEMANAGER_PATH, strerror(-rc));
     return -1;
   }
-  fm->bus = bus;
+
+  filemanager->bus = bus;
   /* queued: a running nautilus keeps it until it quits */
-  r = sd_bus_request_name_async(
-      bus, NULL, CTUI_WM_FILEMANAGER_NAME,
-      SD_BUS_NAME_QUEUE | SD_BUS_NAME_ALLOW_REPLACEMENT, name_acquired, fm);
-  if (r < 0) {
+  rc = sd_bus_request_name_async(bus, NULL, CTUI_WM_FILEMANAGER_NAME,
+                                 SD_BUS_NAME_QUEUE |
+                                     SD_BUS_NAME_ALLOW_REPLACEMENT,
+                                 name_acquired, filemanager);
+
+  if (rc < 0) {
     ctui_logf(E_ERR, "[CTUI_WM:FILES] - can't request %s: %s\n",
-              CTUI_WM_FILEMANAGER_NAME, strerror(-r));
+              CTUI_WM_FILEMANAGER_NAME, strerror(-rc));
     return -1;
   }
+
   return 0;
 }
 
-void ctui_wm_filemanager_free(CTUI_WM_FILEMANAGER *fm) {
-  if (fm->bus) {
-    sd_bus_release_name(fm->bus, CTUI_WM_FILEMANAGER_NAME);
+void ctui_wm_filemanager_free(CTUI_WM_FILEMANAGER *filemanager) {
+  if (filemanager->bus) {
+    sd_bus_release_name(filemanager->bus, CTUI_WM_FILEMANAGER_NAME);
   }
-  sd_bus_slot_unref(fm->slot);
-  fm->bus = NULL;
-  fm->slot = NULL;
+
+  sd_bus_slot_unref(filemanager->slot);
+  filemanager->bus = NULL;
+  filemanager->slot = NULL;
 }

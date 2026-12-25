@@ -32,15 +32,15 @@ typedef struct {
 /* an album object (album/get's reply, a purchase list's item, a track's
  * "album") into a, its tracks.items too: 0, or -1 with why in err (no id,
  * out of memory). Free a after either way. */
-int ctui_wm_qobuz_album_parse(const CTUI_JSON *j, CTUI_WM_QOBUZ_ALBUM *a,
+int ctui_wm_qobuz_album_parse(const CTUI_JSON *json, CTUI_WM_QOBUZ_ALBUM *album,
                               char *err, size_t err_cap);
-/* a track object into t (album, when given, fills the artist it leaves
+/* a track object into `track` (album, when given, fills the artist it leaves
  * out): 0, or -1 (no id) */
-int ctui_wm_qobuz_track_parse(const CTUI_JSON *j,
+int ctui_wm_qobuz_track_parse(const CTUI_JSON *json,
                               const CTUI_WM_QOBUZ_ALBUM *album,
-                              CTUI_WM_QOBUZ_TRACK *t);
-void ctui_wm_qobuz_track_free(CTUI_WM_QOBUZ_TRACK *t);
-void ctui_wm_qobuz_album_free(CTUI_WM_QOBUZ_ALBUM *a);
+                              CTUI_WM_QOBUZ_TRACK *track);
+void ctui_wm_qobuz_track_free(CTUI_WM_QOBUZ_TRACK *track);
+void ctui_wm_qobuz_album_free(CTUI_WM_QOBUZ_ALBUM *album);
 
 /* purchases: albums, and single tracks each as its album holding only it */
 typedef struct {
@@ -49,12 +49,12 @@ typedef struct {
 } CTUI_WM_QOBUZ_ALBUMS;
 
 /* a purchase/getUserPurchases page (type "albums" or "tracks") appended
- * to l: the items it held (*total: how many there are in all), or -1
+ * to `albums`: the items it held (*total: how many there are in all), or -1
  * with why in err */
-int ctui_wm_qobuz_purchases_parse(const CTUI_JSON *j, const char *type,
-                                  CTUI_WM_QOBUZ_ALBUMS *l, int *total,
+int ctui_wm_qobuz_purchases_parse(const CTUI_JSON *json, const char *type,
+                                  CTUI_WM_QOBUZ_ALBUMS *albums, int *total,
                                   char *err, size_t err_cap);
-void ctui_wm_qobuz_albums_free(CTUI_WM_QOBUZ_ALBUMS *l);
+void ctui_wm_qobuz_albums_free(CTUI_WM_QOBUZ_ALBUMS *albums);
 
 /* where a track's file is (track/getFileUrl's reply) */
 typedef struct {
@@ -65,10 +65,10 @@ typedef struct {
   char mime[64]; /* "audio/flac", "audio/mpeg" */
 } CTUI_WM_QOBUZ_FILE;
 
-/* the reply into f: 0, or -1 with why in err (a 30 s sample: not bought
+/* the reply into `file`: 0, or -1 with why in err (a 30 s sample: not bought
  * or no subscription; only segments; no URL) */
-int ctui_wm_qobuz_file_parse(const CTUI_JSON *j, CTUI_WM_QOBUZ_FILE *f,
+int ctui_wm_qobuz_file_parse(const CTUI_JSON *json, CTUI_WM_QOBUZ_FILE *file,
                              char *err, size_t err_cap);
-void ctui_wm_qobuz_file_free(CTUI_WM_QOBUZ_FILE *f);
+void ctui_wm_qobuz_file_free(CTUI_WM_QOBUZ_FILE *file);
 
 #endif

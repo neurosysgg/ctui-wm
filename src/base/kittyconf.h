@@ -17,7 +17,7 @@
  * shape: square allowed values are block, beam, underline"). 0, or -1
  * (logged, every why[i] NULL) when kitty couldn't be asked: nothing is
  * known then. */
-int ctui_wm_kitty_conf_check(const char *const *lines, int n, char **why);
+int ctui_wm_kitty_conf_check(const char *const *lines, int total, char **why);
 
 /* kitty.conf's theme as the installed kitty reads it (its includes too):
  * color0-15, then foreground and background (what a cell on the default
@@ -29,10 +29,10 @@ int ctui_wm_kitty_conf_check(const char *const *lines, int n, char **why);
 /* asks `kitty +runpy` (~50 ms, 5 s at most): 0, or -1 (logged; pal left
  * alone) when there's no kitty or it said something else */
 int ctui_wm_kitty_palette(uint32_t pal[CTUI_WM_KITTY_COLOURS]);
-/* that script's output (n bytes: a "#rrggbb" line a colour) into pal: 0,
+/* that script's output (`len` bytes: a "#rrggbb" line a colour) into pal: 0,
  * or -1 (pal left alone) unless it's CTUI_WM_KITTY_COLOURS such lines
  * exactly */
-int ctui_wm_kitty_palette_parse(const char *out, size_t n,
+int ctui_wm_kitty_palette_parse(const char *out, size_t len,
                                 uint32_t pal[CTUI_WM_KITTY_COLOURS]);
 
 #endif

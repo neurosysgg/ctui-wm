@@ -24,15 +24,15 @@ static int local(void *ctx, const char *url, CTUI_BUF *html, char *to,
   return 0;
 }
 
-static int no_http(const CSERVE_HTTP_REQ *req, CSERVE_HTTP_REPLY *rep,
+static int no_http(const CSERVE_HTTP_REQ *req, CSERVE_HTTP_REPLY *reply,
                    char *err, size_t cap) {
-  (void)req, (void)rep;
+  (void)req, (void)reply;
   snprintf(err, cap, "no net");
   return -1;
 }
-static int no_header(const CSERVE_HTTP_REPLY *rep, const char *name, char *val,
-                     size_t cap) {
-  (void)rep, (void)name, (void)val, (void)cap;
+static int no_header(const CSERVE_HTTP_REPLY *reply, const char *name,
+                     char *val, size_t cap) {
+  (void)reply, (void)name, (void)val, (void)cap;
   return 0;
 }
 static const CTUI_WM_NET_OPS NET = {.http = no_http, .header = no_header};
@@ -58,53 +58,64 @@ static char *ui_prompt(void *ctx, const char *msg, const char *def) {
 }
 static void ui_go(void *ctx, const char *url) { (void)ctx, (void)url; }
 static CTUI_WM_SCRIPT_STORAGE g_store;
-static const CTUI_WM_SCRIPT_UI UI = {.alert = ui_alert,
-                                     .confirm = ui_confirm,
-                                     .prompt = ui_prompt,
-                                     .go = ui_go,
-                                     .storage = &g_store};
+static const CTUI_WM_SCRIPT_UI SCRIPT_UI = {.alert = ui_alert,
+                                            .confirm = ui_confirm,
+                                            .prompt = ui_prompt,
+                                            .go = ui_go,
+                                            .storage = &g_store};
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
-  static CTUI_WM_FETCH *fx;
-  if (!fx) {
+  static CTUI_WM_FETCH *fetch;
+  if (!fetch) {
     ctui_log_init(0);
-    fx = ctui_wm_fetch_new(&NET, 1, NULL);
+    fetch = ctui_wm_fetch_new(&NET, 1, NULL);
   }
+
   char *part[2];
   fuzz_split(data, size, part, 2);
   g_html = part[0];
   /* the page as an integrity= value, the script as the file it hashes */
   ctui_wm_scripts_integrity(part[0], part[1], strlen(part[1]));
-  CTUI_WM_PAGE p;
-  ctui_wm_page_init(&p, fx);
-  p.reader = 0;
-  p.local = local;
-  ctui_wm_page_open(&p, "about:fuzz");
-  p.scripted = 1;
-  ctui_wm_page_set_reader(&p, 0);
-  CTUI_WM_SCRIPTS *s =
-      ctui_wm_scripts_open(&p, &QJS, &UI, "https://fuzz.test", 50);
-  if (s) {
-    ctui_wm_scripts_run(s, part[1], strlen(part[1]), "fuzz.js");
-    ctui_wm_scripts_run_page(s, NULL);
+  CTUI_WM_PAGE page;
+  ctui_wm_page_init(&page, fetch);
+  page.reader = 0;
+  page.local = local;
+  ctui_wm_page_open(&page, "about:fuzz");
+  page.scripted = 1;
+  ctui_wm_page_set_reader(&page, 0);
+  CTUI_WM_SCRIPTS *scripts =
+      ctui_wm_scripts_open(&page, &QJS, &SCRIPT_UI, "https://fuzz.test", 50);
+
+  if (scripts) {
+    ctui_wm_scripts_run(scripts, part[1], strlen(part[1]), "fuzz.js");
+    ctui_wm_scripts_run_page(scripts, NULL);
+
     for (int i = 0; i < 3; i++) {
-      ctui_wm_scripts_tick(s, 1LL << (40 + i));
+      ctui_wm_scripts_tick(scripts, 1LL << (40 + i));
     }
+
     /* what they changed, laid out */
-    ctui_wm_page_settle(&p);
-    CMARKUP_LINES l = {0};
-    if (p.view.doc && cmarkup_layout(p.view.doc, 40, &l) == 0) {
-      cmarkup_lines_free(&l);
+    ctui_wm_page_settle(&page);
+    CMARKUP_LINES lines = {0};
+
+    if (page.view.doc && cmarkup_layout(page.view.doc, 40, &lines) == 0) {
+      cmarkup_lines_free(&lines);
     }
+
     /* a click on every link's element, its listeners hearing it */
-    for (int k = 0; p.view.doc && k < p.view.lines.nlinks && k < 16; k++) {
-      ctui_wm_page_fire(&p, "click",
-                        cmarkup_link_node(p.view.doc, &p.view.lines, k), NULL);
+    for (int k = 0; page.view.doc && k < page.view.lines.nlinks && k < 16;
+         k++) {
+      ctui_wm_page_fire(&page, "click",
+                        cmarkup_link_node(page.view.doc, &page.view.lines, k),
+                        NULL);
     }
-    ctui_wm_scripts_close(s);
+
+    ctui_wm_scripts_close(scripts);
   }
-  ctui_wm_page_free(&p);
+
+  ctui_wm_page_free(&page);
   ctui_wm_scripts_storage_clear(&g_store);
   fuzz_free(part, 2);
+
   return 0;
 }

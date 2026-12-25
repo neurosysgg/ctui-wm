@@ -49,15 +49,15 @@ typedef struct {
   int count;
 } CTUI_WM_NMAGENT_ASK;
 
-/* fills out for setting (the setting_name NM asks about) of c; returns
+/* fills out for setting (the setting_name NM asks about) of `conn`; returns
  * how many secrets to ask for: 0 = nothing this agent can ask (VPN, an
  * unknown setting, no ALLOW_INTERACTION in flags) */
-int ctui_wm_nmagent_plan(const CTUI_WM_NMAGENT_CONN *c, const char *setting,
+int ctui_wm_nmagent_plan(const CTUI_WM_NMAGENT_CONN *conn, const char *setting,
                          unsigned flags, CTUI_WM_NMAGENT_ASK *out);
 
 /* an answer NM would refuse (a WPA password of 7 characters): the error
  * to show, NULL if value will do for key */
-const char *ctui_wm_nmagent_check(const CTUI_WM_NMAGENT_CONN *c,
+const char *ctui_wm_nmagent_check(const CTUI_WM_NMAGENT_CONN *conn,
                                   const char *key, const char *value);
 
 typedef struct {
@@ -84,14 +84,14 @@ typedef struct {
 
 /* exports the agent on bus (the system bus) and registers it with NM
  * once NM is there; its questions go to prompts. 0 on success. */
-int ctui_wm_nmagent_start(CTUI_WM_NMAGENT *a, sd_bus *bus,
+int ctui_wm_nmagent_start(CTUI_WM_NMAGENT *agent, sd_bus *bus,
                           CTUI_WM_PROMPTS *prompts);
 /* unregisters, answers pending requests with NoSecrets (NM may ask
  * another agent) and drops their prompts */
-void ctui_wm_nmagent_stop(CTUI_WM_NMAGENT *a);
+void ctui_wm_nmagent_stop(CTUI_WM_NMAGENT *agent);
 
 /* the ms until a registration retry is due (-1: none), and doing it */
-long ctui_wm_nmagent_next_ms(const CTUI_WM_NMAGENT *a, long now);
-void ctui_wm_nmagent_tick(CTUI_WM_NMAGENT *a, long now);
+long ctui_wm_nmagent_next_ms(const CTUI_WM_NMAGENT *agent, long now);
+void ctui_wm_nmagent_tick(CTUI_WM_NMAGENT *agent, long now);
 
 #endif

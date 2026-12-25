@@ -17,17 +17,19 @@ static int repo_ok(const char *repo) {
   if (!slash || slash == repo || !slash[1] || strlen(repo) > 200) {
     return 0;
   }
-  for (const char *p = repo; *p; p++) {
-    if (p != slash && !isalnum((unsigned char)*p) && !strchr("._-", *p)) {
+
+  for (const char *cur = repo; *cur; cur++) {
+    if (cur != slash && !isalnum((unsigned char)*cur) && !strchr("._-", *cur)) {
       return 0;
     }
   }
+
   return 1;
 }
 
 static int sha_ok(const char *sha) {
-  size_t n = sha ? strspn(sha, "0123456789abcdef") : 0;
-  return n >= 40 && !sha[n];
+  size_t len = sha ? strspn(sha, "0123456789abcdef") : 0;
+  return len >= 40 && !sha[len];
 }
 
 int ctui_wm_gh_tree_args(const char *repo, const char *sha, int recursive,
@@ -38,9 +40,11 @@ int ctui_wm_gh_tree_args(const char *repo, const char *sha, int recursive,
                        recursive ? "?recursive=1" : "") >= cap) {
     return -1;
   }
+
   argv[0] = "api";
   argv[1] = buf;
   argv[2] = NULL;
+
   return 0;
 }
 
@@ -50,23 +54,26 @@ int ctui_wm_gh_blob_args(const char *repo, const char *sha, char *buf,
       (size_t)snprintf(buf, cap, "repos/%s/git/blobs/%s", repo, sha) >= cap) {
     return -1;
   }
+
   argv[0] = "api";
   argv[1] = "-H";
   argv[2] = "Accept: application/vnd.github.raw+json"; /* the bytes as is */
   argv[3] = buf;
   argv[4] = NULL;
+
   return 0;
 }
 
 /* --- the tree --- */
 
-void ctui_wm_gh_tree_free(CTUI_WM_GH_TREE *t) {
-  for (int i = 0; i < t->count; i++) {
-    free(t->e[i].path);
+void ctui_wm_gh_tree_free(CTUI_WM_GH_TREE *tree) {
+  for (int i = 0; i < tree->count; i++) {
+    free(tree->e[i].path);
   }
-  free(t->e);
-  free(t->by_path);
-  *t = (CTUI_WM_GH_TREE){0};
+
+  free(tree->e);
+  free(tree->by_path);
+  *tree = (CTUI_WM_GH_TREE){0};
 }
 
 static int by_path_cmp(const void *a, const void *b) {
@@ -81,15 +88,19 @@ typedef struct {
 } KEY;
 
 static int key_cmp(const void *a, const void *b) {
-  const KEY *x = a, *y = b;
+  const KEY *x = a;
+  const KEY *y = b;
+
   if (x->parent != y->parent) {
     return x->parent < y->parent ? -1 : 1;
   }
+
   if (x->dir != y->dir) {
     return y->dir - x->dir;
   }
-  int c = strcasecmp(x->name, y->name);
-  return c ? c : strcmp(x->name, y->name);
+
+  int order = strcasecmp(x->name, y->name);
+  return order ? order : strcmp(x->name, y->name);
 }
 
 /* a directory being walked: its index (-1 the top), how many of its
@@ -98,92 +109,127 @@ typedef struct {
   int parent, next, at;
 } FRAME;
 
-/* index of path's first len bytes among e (sorted by path), -1 = none */
-static int path_find(const CTUI_WM_GH_ENTRY *e, int n, const char *path,
+/* index of path's first len bytes among `entry` (sorted by path), -1 = none */
+static int path_find(const CTUI_WM_GH_ENTRY *entry, int count, const char *path,
                      size_t len) {
-  int lo = 0, hi = n - 1;
+  int lo = 0;
+  int hi = count - 1;
+
   while (lo <= hi) {
     int mid = lo + (hi - lo) / 2;
-    int c = strncmp(path, e[mid].path, len);
-    if (c == 0) {
-      c = e[mid].path[len] ? -1 : 0;
+    int order = strncmp(path, entry[mid].path, len);
+
+    if (order == 0) {
+      order = entry[mid].path[len] ? -1 : 0;
     }
-    if (c == 0) {
+
+    if (order == 0) {
       return mid;
     }
-    if (c < 0) {
+
+    if (order < 0) {
       hi = mid - 1;
-    } else {
+    }
+
+    else {
       lo = mid + 1;
     }
   }
+
   return -1;
 }
 
-/* e (sorted by path, parents set) into display order: t's */
-static int display_order(CTUI_WM_GH_ENTRY *e, int n, CTUI_WM_GH_TREE *t) {
-  KEY *k = malloc((n ? n : 1) * sizeof *k);
-  int *first = calloc(n + 2, sizeof *first); /* by parent + 1 */
-  int *order = calloc(n ? n : 1, sizeof *order);
-  int *newi = calloc(n ? n : 1, sizeof *newi);
-  FRAME *st = malloc((n + 1) * sizeof *st);
-  CTUI_WM_GH_ENTRY *ne = malloc((n ? n : 1) * sizeof *ne);
-  if (!k || !first || !order || !newi || !st || !ne) {
-    free(k), free(first), free(order), free(newi), free(st), free(ne);
+/* `entry` (sorted by path, parents set) into display order: `tree`'s */
+static int display_order(CTUI_WM_GH_ENTRY *entry, int total,
+                         CTUI_WM_GH_TREE *tree) {
+  KEY *keyed = malloc((total ? total : 1) * sizeof *keyed);
+  int *first = calloc(total + 2, sizeof *first); /* by parent + 1 */
+  int *order = calloc(total ? total : 1, sizeof *order);
+  int *newi = calloc(total ? total : 1, sizeof *newi);
+  FRAME *st = malloc((total + 1) * sizeof *st);
+  CTUI_WM_GH_ENTRY *grown = malloc((total ? total : 1) * sizeof *grown);
+
+  if (!keyed || !first || !order || !newi || !st || !grown) {
+    free(keyed);
+    free(first);
+    free(order);
+    free(newi);
+    free(st);
+    free(grown);
+
     return -1;
   }
-  for (int i = 0; i < n; i++) {
-    k[i] = (KEY){i, e[i].parent, e[i].type == CTUI_WM_GH_DIR,
-                 e[i].path + e[i].name};
+
+  for (int i = 0; i < total; i++) {
+    keyed[i] = (KEY){i, entry[i].parent, entry[i].type == CTUI_WM_GH_DIR,
+                     entry[i].path + entry[i].name};
   }
-  qsort(k, n, sizeof *k, key_cmp);
-  /* first[p + 1] .. first[p + 2]: p's children in k */
-  for (int i = 0; i < n; i++) {
-    first[k[i].parent + 2]++;
+
+  qsort(keyed, total, sizeof *keyed, key_cmp);
+  /* first[parent + 1] .. first[parent + 2]: `parent`'s children in `keyed` */
+  for (int i = 0; i < total; i++) {
+    first[keyed[i].parent + 2]++;
   }
-  for (int p = 1; p < n + 2; p++) {
-    first[p] += first[p - 1];
+
+  for (int parent = 1; parent < total + 2; parent++) {
+    first[parent] += first[parent - 1];
   }
-  int pos = 0, sp = 0;
-  st[sp++] = (FRAME){-1, 0, -1};
-  while (sp) {
-    int p = st[sp - 1].parent;
-    int at = first[p + 1] + st[sp - 1].next;
-    if (at < first[p + 2]) {
-      st[sp - 1].next++;
-      int i = k[at].i;
+
+  int pos = 0;
+  int stack_len = 0;
+
+  st[stack_len++] = (FRAME){-1, 0, -1};
+  while (stack_len) {
+    int parent = st[stack_len - 1].parent;
+    int at = first[parent + 1] + st[stack_len - 1].next;
+
+    if (at < first[parent + 2]) {
+      st[stack_len - 1].next++;
+      int i = keyed[at].i;
+
       newi[i] = pos;
       order[pos++] = i;
-      if (k[at].dir) {
-        st[sp++] = (FRAME){i, 0, pos - 1};
+
+      if (keyed[at].dir) {
+        st[stack_len++] = (FRAME){i, 0, pos - 1};
       }
-    } else {
-      if (st[sp - 1].at >= 0) {
-        e[st[sp - 1].parent].span = pos - st[sp - 1].at - 1;
+    }
+
+    else {
+      if (st[stack_len - 1].at >= 0) {
+        entry[st[stack_len - 1].parent].span = pos - st[stack_len - 1].at - 1;
       }
-      sp--;
+
+      stack_len--;
     }
   }
-  for (int i = 0; i < n; i++) {
-    ne[i] = e[order[i]];
-    ne[i].parent = ne[i].parent >= 0 ? newi[ne[i].parent] : -1;
+
+  for (int i = 0; i < total; i++) {
+    grown[i] = entry[order[i]];
+    grown[i].parent = grown[i].parent >= 0 ? newi[grown[i].parent] : -1;
     order[i] = newi[i]; /* now by_path: sorted index -> display index */
   }
-  t->e = ne;
-  t->by_path = order;
-  t->count = n;
-  free(k), free(first), free(newi), free(st);
+
+  tree->e = grown;
+  tree->by_path = order;
+  tree->count = total;
+  free(keyed);
+  free(first);
+  free(newi);
+  free(st);
+
   return 0;
 }
 
 /* a path git would take: no empty, "." or ".." parts */
 static int path_ok(const char *path) {
-  size_t n = path ? strlen(path) : 0;
-  return n && path[0] != '/' && path[n - 1] != '/' && !strstr(path, "//") &&
+  size_t len = path ? strlen(path) : 0;
+  return len && path[0] != '/' && path[len - 1] != '/' && !strstr(path, "//") &&
          strcmp(path, ".") && strcmp(path, "..") && strncmp(path, "./", 2) &&
          strncmp(path, "../", 3) && !strstr(path, "/./") &&
-         !strstr(path, "/../") && !(n >= 2 && !strcmp(path + n - 2, "/.")) &&
-         !(n >= 3 && !strcmp(path + n - 3, "/.."));
+         !strstr(path, "/../") &&
+         !(len >= 2 && !strcmp(path + len - 2, "/.")) &&
+         !(len >= 3 && !strcmp(path + len - 3, "/.."));
 }
 
 typedef struct {
@@ -191,274 +237,343 @@ typedef struct {
   int n, cap;
 } LIST;
 
-static void list_free(LIST *l) {
-  for (int i = 0; i < l->n; i++) {
-    free(l->e[i].path);
+static void list_free(LIST *list) {
+  for (int i = 0; i < list->n; i++) {
+    free(list->e[i].path);
   }
-  free(l->e);
+
+  free(list->e);
 }
 
-/* tree's items (a git/trees "tree" array) appended to l, their paths under
+/* tree's items (a git/trees "tree" array) appended to `list`, their paths under
  * dir ("" = the top); one old already has is left out, a new directory is
  * unread if unread. -1 without memory. */
-static int items_add(LIST *l, const CTUI_JSON *tree, const char *dir,
+static int items_add(LIST *list, const CTUI_JSON *tree, const char *dir,
                      const CTUI_WM_GH_TREE *old, int unread) {
   for (int i = 0; i < tree->count; i++) {
-    const CTUI_JSON *o = &tree->items[i];
-    const char *path = ctui_json_str(ctui_json_get(o, "path"), NULL);
-    const char *type = ctui_json_str(ctui_json_get(o, "type"), "");
-    const char *mode = ctui_json_str(ctui_json_get(o, "mode"), "");
-    const char *sha = ctui_json_str(ctui_json_get(o, "sha"), "");
+    const CTUI_JSON *object = &tree->items[i];
+    const char *path = ctui_json_str(ctui_json_get(object, "path"), NULL);
+    const char *type = ctui_json_str(ctui_json_get(object, "type"), "");
+    const char *mode = ctui_json_str(ctui_json_get(object, "mode"), "");
+    const char *sha = ctui_json_str(ctui_json_get(object, "sha"), "");
+
     if (!path_ok(path) || (strcmp(type, "tree") && strcmp(type, "commit") &&
                            strcmp(type, "blob"))) {
       continue;
     }
+
     char *full = NULL;
     if (asprintf(&full, "%s%s%s", dir, dir[0] ? "/" : "", path) < 0) {
       return -1;
     }
+
     if (old && ctui_wm_gh_tree_find(old, full) >= 0) {
       free(full);
       continue;
     }
-    if (l->n == l->cap) {
-      int nc = l->cap ? 2 * l->cap : 256;
-      CTUI_WM_GH_ENTRY *ne = realloc(l->e, nc * sizeof *ne);
-      if (!ne) {
+
+    if (list->n == list->cap) {
+      int col_count = list->cap ? 2 * list->cap : 256;
+      CTUI_WM_GH_ENTRY *grown = realloc(list->e, col_count * sizeof *grown);
+
+      if (!grown) {
         free(full);
         return -1;
       }
-      l->e = ne;
-      l->cap = nc;
+
+      list->e = grown;
+      list->cap = col_count;
     }
-    CTUI_WM_GH_ENTRY *x = &l->e[l->n++];
+
+    CTUI_WM_GH_ENTRY *x = &list->e[list->n++];
     *x = (CTUI_WM_GH_ENTRY){.path = full, .size = -1};
     x->type = !strcmp(type, "tree")     ? CTUI_WM_GH_DIR
               : !strcmp(type, "commit") ? CTUI_WM_GH_SUB
               : !strcmp(mode, "120000") ? CTUI_WM_GH_LINK
                                         : CTUI_WM_GH_FILE;
     x->unread = x->type == CTUI_WM_GH_DIR && unread;
+
     if (sha_ok(sha)) {
       memcpy(x->sha, sha, 40);
     }
+
     if (x->type != CTUI_WM_GH_DIR && x->type != CTUI_WM_GH_SUB) {
-      x->size = ctui_json_llong(ctui_json_get(o, "size"), -1);
+      x->size = ctui_json_llong(ctui_json_get(object, "size"), -1);
     }
   }
+
   return 0;
 }
 
-/* l's entries (taken) into t: sorted, each one's directory found, in
- * display order. -1 without memory (l freed, t untouched). */
-static int finish(LIST *l, CTUI_WM_GH_TREE *t) {
-  CTUI_WM_GH_ENTRY *e = l->e;
-  int n = l->n;
-  if (n) {
-    qsort(e, n, sizeof *e, by_path_cmp);
+/* `list`'s entries (taken) into `tree`: sorted, each one's directory found, in
+ * display order. -1 without memory (`list` freed, `tree` untouched). */
+static int finish(LIST *list, CTUI_WM_GH_TREE *tree) {
+  CTUI_WM_GH_ENTRY *entry = list->e;
+  int count = list->n;
+
+  if (count) {
+    qsort(entry, count, sizeof *entry, by_path_cmp);
   }
+
   /* the same path twice: one kept */
-  int m = 0;
-  for (int i = 0; i < n; i++) {
-    if (m && !strcmp(e[m - 1].path, e[i].path)) {
-      free(e[i].path);
-    } else {
-      e[m++] = e[i];
+  int kept_count = 0;
+  for (int i = 0; i < count; i++) {
+    if (kept_count && !strcmp(entry[kept_count - 1].path, entry[i].path)) {
+      free(entry[i].path);
+    }
+
+    else {
+      entry[kept_count++] = entry[i];
     }
   }
-  l->n = n = m;
-  CTUI_WM_GH_TREE nt = {0};
+
+  list->n = count = kept_count;
+  CTUI_WM_GH_TREE new_tree = {0};
+
   /* a parent sorts before its children ("a" < "a/b") */
-  for (int i = 0; i < n; i++) {
-    const char *slash = strrchr(e[i].path, '/');
-    e[i].name = slash ? (int)(slash - e[i].path) + 1 : 0;
-    e[i].parent = -1;
-    e[i].depth = 0;
-    if (e[i].name) {
-      int p = path_find(e, i, e[i].path, (size_t)e[i].name - 1);
-      if (p >= 0 && e[p].type == CTUI_WM_GH_DIR) {
-        e[i].parent = p;
-        e[i].depth = e[p].depth + 1;
-      } else {
-        e[i].name = 0; /* its directory wasn't sent: the whole path shown */
+  for (int i = 0; i < count; i++) {
+    const char *slash = strrchr(entry[i].path, '/');
+    entry[i].name = slash ? (int)(slash - entry[i].path) + 1 : 0;
+    entry[i].parent = -1;
+    entry[i].depth = 0;
+
+    if (entry[i].name) {
+      int found = path_find(entry, i, entry[i].path, (size_t)entry[i].name - 1);
+      if (found >= 0 && entry[found].type == CTUI_WM_GH_DIR) {
+        entry[i].parent = found;
+        entry[i].depth = entry[found].depth + 1;
+      }
+
+      else {
+        entry[i].name = 0; /* its directory wasn't sent: the whole path shown */
       }
     }
-    if (e[i].type != CTUI_WM_GH_DIR) {
-      nt.files++;
-      nt.bytes += e[i].size > 0 ? e[i].size : 0;
+
+    if (entry[i].type != CTUI_WM_GH_DIR) {
+      new_tree.files++;
+      new_tree.bytes += entry[i].size > 0 ? entry[i].size : 0;
     }
   }
-  if (display_order(e, n, &nt) != 0) {
-    list_free(l);
+
+  if (display_order(entry, count, &new_tree) != 0) {
+    list_free(list);
     return -1;
   }
-  free(e); /* the paths are nt's now */
-  nt.truncated = t->truncated;
-  *t = nt;
+
+  free(entry); /* the paths are `new_tree`'s now */
+  new_tree.truncated = tree->truncated;
+  *tree = new_tree;
+
   return 0;
 }
 
-/* v's "tree" array, else NULL with err set */
-static const CTUI_JSON *tree_items(const CTUI_JSON *v, char *err, size_t cap) {
-  const CTUI_JSON *tree = ctui_json_get(v, "tree");
-  if (v->type != CTUI_JSON_OBJECT || !tree || tree->type != CTUI_JSON_ARRAY) {
+/* `value`'s "tree" array, else NULL with err set */
+static const CTUI_JSON *tree_items(const CTUI_JSON *value, char *err,
+                                   size_t cap) {
+  const CTUI_JSON *tree = ctui_json_get(value, "tree");
+  if (value->type != CTUI_JSON_OBJECT || !tree ||
+      tree->type != CTUI_JSON_ARRAY) {
     snprintf(err, cap, "not a tree (no \"tree\")");
     return NULL;
   }
+
   return tree;
 }
 
-int ctui_wm_gh_tree_parse(const char *json, CTUI_WM_GH_TREE *t, char *err,
+int ctui_wm_gh_tree_parse(const char *json, CTUI_WM_GH_TREE *gh_tree, char *err,
                           size_t cap) {
-  ctui_wm_gh_tree_free(t);
-  CTUI_JSON *v = ctui_json_parse(json, err, cap);
-  if (!v) {
+  ctui_wm_gh_tree_free(gh_tree);
+  CTUI_JSON *value = ctui_json_parse(json, err, cap);
+
+  if (!value) {
     return -1;
   }
-  const CTUI_JSON *tree = tree_items(v, err, cap);
-  LIST l = {0};
-  if (!tree || items_add(&l, tree, "", NULL, 0) != 0) {
+
+  const CTUI_JSON *tree = tree_items(value, err, cap);
+  LIST list = {0};
+
+  if (!tree || items_add(&list, tree, "", NULL, 0) != 0) {
     if (tree) {
       snprintf(err, cap, "out of memory");
     }
-    list_free(&l);
-    ctui_json_free(v);
+
+    list_free(&list);
+    ctui_json_free(value);
     return -1;
   }
-  t->truncated = ctui_json_bool(ctui_json_get(v, "truncated"), 0);
-  ctui_json_free(v);
+
+  gh_tree->truncated = ctui_json_bool(ctui_json_get(value, "truncated"), 0);
+  ctui_json_free(value);
   /* cut: git's order walks a directory's entries right after it, so only
    * the directories the last one is in can be missing some */
-  char *last = t->truncated && l.n ? strdup(l.e[l.n - 1].path) : NULL;
-  int last_dir = l.n && l.e[l.n - 1].type == CTUI_WM_GH_DIR;
-  if (finish(&l, t) != 0) {
+  char *last =
+      gh_tree->truncated && list.n ? strdup(list.e[list.n - 1].path) : NULL;
+  int last_dir = list.n && list.e[list.n - 1].type == CTUI_WM_GH_DIR;
+
+  if (finish(&list, gh_tree) != 0) {
     free(last);
     snprintf(err, cap, "out of memory");
     return -1;
   }
+
   /* the last one itself (a directory: none of it came), then those above */
-  for (char *p = last && last_dir ? last + strlen(last) : NULL; last;
-       p = NULL) {
-    if (!p && !(p = strrchr(last, '/'))) {
+  for (char *cur = last && last_dir ? last + strlen(last) : NULL; last;
+       cur = NULL) {
+    if (!cur && !(cur = strrchr(last, '/'))) {
       break;
     }
-    *p = '\0';
-    int d = ctui_wm_gh_tree_find(t, last);
-    if (d >= 0) {
-      t->e[d].unread = 1;
+
+    *cur = '\0';
+    int found = ctui_wm_gh_tree_find(gh_tree, last);
+
+    if (found >= 0) {
+      gh_tree->e[found].unread = 1;
     }
   }
+
   free(last);
   return 0;
 }
 
-int ctui_wm_gh_tree_merge(CTUI_WM_GH_TREE *t, const char *json, const char *dir,
-                          char *err, size_t cap) {
-  CTUI_JSON *v = ctui_json_parse(json, err, cap);
-  if (!v) {
+int ctui_wm_gh_tree_merge(CTUI_WM_GH_TREE *gh_tree, const char *json,
+                          const char *dir, char *err, size_t cap) {
+  CTUI_JSON *value = ctui_json_parse(json, err, cap);
+  if (!value) {
     return -1;
   }
-  const CTUI_JSON *tree = tree_items(v, err, cap);
-  LIST l = {0};
+
+  const CTUI_JSON *tree = tree_items(value, err, cap);
+  LIST list = {0};
   int rc = tree ? 0 : -1;
-  /* a copy of t's entries, so a failure leaves t as it was */
-  if (tree && t->count) {
-    l.e = malloc(t->count * sizeof *l.e);
-    rc = l.e ? 0 : -1;
-    for (int i = 0; rc == 0 && i < t->count; i++) {
-      l.e[i] = t->e[i];
-      if (!(l.e[i].path = strdup(t->e[i].path))) {
+
+  /* a copy of `gh_tree`'s entries, so a failure leaves `gh_tree` as it was */
+  if (tree && gh_tree->count) {
+    list.e = malloc(gh_tree->count * sizeof *list.e);
+    rc = list.e ? 0 : -1;
+
+    for (int i = 0; rc == 0 && i < gh_tree->count; i++) {
+      list.e[i] = gh_tree->e[i];
+      if (!(list.e[i].path = strdup(gh_tree->e[i].path))) {
         rc = -1;
       }
-      l.n = l.cap = i + 1;
+
+      list.n = list.cap = i + 1;
     }
   }
-  if (rc == 0 && items_add(&l, tree, dir ? dir : "", t, 1) != 0) {
+
+  if (rc == 0 && items_add(&list, tree, dir ? dir : "", gh_tree, 1) != 0) {
     rc = -1;
   }
-  ctui_json_free(v);
-  CTUI_WM_GH_TREE nt = {.truncated = t->truncated};
-  if (rc != 0 || finish(&l, &nt) != 0) {
+
+  ctui_json_free(value);
+  CTUI_WM_GH_TREE new_tree = {.truncated = gh_tree->truncated};
+
+  if (rc != 0 || finish(&list, &new_tree) != 0) {
     if (rc != 0) {
-      list_free(&l);
+      list_free(&list);
     }
+
     if (tree) {
       snprintf(err, cap, "out of memory");
     }
+
     return -1;
   }
-  ctui_wm_gh_tree_free(t);
-  *t = nt;
-  int d = dir && dir[0] ? ctui_wm_gh_tree_find(t, dir) : -1;
-  if (d >= 0) {
-    t->e[d].unread = 0;
+
+  ctui_wm_gh_tree_free(gh_tree);
+  *gh_tree = new_tree;
+  int found = dir && dir[0] ? ctui_wm_gh_tree_find(gh_tree, dir) : -1;
+
+  if (found >= 0) {
+    gh_tree->e[found].unread = 0;
   }
+
   return 0;
 }
 
-int ctui_wm_gh_tree_find(const CTUI_WM_GH_TREE *t, const char *path) {
+int ctui_wm_gh_tree_find(const CTUI_WM_GH_TREE *tree, const char *path) {
   size_t len = path ? strlen(path) : 0;
   while (len && path[len - 1] == '/') {
     len--;
   }
-  int lo = 0, hi = t->count - 1;
+
+  int lo = 0;
+  int hi = tree->count - 1;
+
   while (len && lo <= hi) {
     int mid = lo + (hi - lo) / 2;
-    const char *p = t->e[t->by_path[mid]].path;
-    int c = strncmp(path, p, len);
-    if (c == 0) {
-      c = p[len] ? -1 : 0;
+    const char *cur = tree->e[tree->by_path[mid]].path;
+    int order = strncmp(path, cur, len);
+
+    if (order == 0) {
+      order = cur[len] ? -1 : 0;
     }
-    if (c == 0) {
-      return t->by_path[mid];
+
+    if (order == 0) {
+      return tree->by_path[mid];
     }
-    if (c < 0) {
+
+    if (order < 0) {
       hi = mid - 1;
-    } else {
+    }
+
+    else {
       lo = mid + 1;
     }
   }
+
   return -1;
 }
 
-/* every word of filter in s, any case */
-static int words_in(const char *s, const char *filter) {
-  for (const char *p = filter;;) {
-    p += strspn(p, " ");
-    size_t n = strcspn(p, " ");
-    if (!n) {
+/* every word of filter in `text`, any case */
+static int words_in(const char *text, const char *filter) {
+  for (const char *cur = filter;;) {
+    cur += strspn(cur, " ");
+    size_t len = strcspn(cur, " ");
+
+    if (!len) {
       return 1;
     }
+
     char w[256];
-    snprintf(w, sizeof w, "%.*s", (int)n, p);
-    if (!strcasestr(s, w)) {
+    snprintf(w, sizeof w, "%.*s", (int)len, cur);
+
+    if (!strcasestr(text, w)) {
       return 0;
     }
-    p += n;
+
+    cur += len;
   }
 }
 
-int ctui_wm_gh_tree_rows(const CTUI_WM_GH_TREE *t, const char *filter,
+int ctui_wm_gh_tree_rows(const CTUI_WM_GH_TREE *tree, const char *filter,
                          int *rows) {
-  int n = 0;
+  int total = 0;
   if (filter && filter[strspn(filter, " ")]) {
-    for (int i = 0; i < t->count; i++) {
-      if (t->e[i].type != CTUI_WM_GH_DIR && words_in(t->e[i].path, filter)) {
-        rows[n++] = i;
+    for (int i = 0; i < tree->count; i++) {
+      if (tree->e[i].type != CTUI_WM_GH_DIR &&
+          words_in(tree->e[i].path, filter)) {
+        rows[total++] = i;
       }
     }
-    return n;
+
+    return total;
   }
-  for (int i = 0; i < t->count;) {
-    rows[n++] = i;
-    i += t->e[i].type == CTUI_WM_GH_DIR && !t->e[i].open ? 1 + t->e[i].span : 1;
+
+  for (int i = 0; i < tree->count;) {
+    rows[total++] = i;
+    i += tree->e[i].type == CTUI_WM_GH_DIR && !tree->e[i].open
+             ? 1 + tree->e[i].span
+             : 1;
   }
-  return n;
+
+  return total;
 }
 
-void ctui_wm_gh_tree_reveal(CTUI_WM_GH_TREE *t, int i) {
-  for (int p = i >= 0 && i < t->count ? t->e[i].parent : -1; p >= 0;
-       p = t->e[p].parent) {
-    t->e[p].open = 1;
+void ctui_wm_gh_tree_reveal(CTUI_WM_GH_TREE *tree, int i) {
+  for (int parent = i >= 0 && i < tree->count ? tree->e[i].parent : -1;
+       parent >= 0; parent = tree->e[parent].parent) {
+    tree->e[parent].open = 1;
   }
 }
 
@@ -468,49 +583,56 @@ static int is_md(const char *name) {
                  !strcasecmp(dot, ".mdown") || !strcasecmp(dot, ".mkd"));
 }
 
-int ctui_wm_gh_tree_front(const CTUI_WM_GH_TREE *t) {
+int ctui_wm_gh_tree_front(const CTUI_WM_GH_TREE *tree) {
   static const char *const dirs[] = {".github", "", "docs"};
-  for (int d = 0; d < 3; d++) {
-    int dir = dirs[d][0] ? ctui_wm_gh_tree_find(t, dirs[d]) : -1;
-    if (dirs[d][0] && dir < 0) {
+  for (int depth = 0; depth < 3; depth++) {
+    int dir = dirs[depth][0] ? ctui_wm_gh_tree_find(tree, dirs[depth]) : -1;
+    if (dirs[depth][0] && dir < 0) {
       continue;
     }
-    int best = -1, best_rank = 3;
-    for (int i = 0; i < t->count; i++) {
-      const CTUI_WM_GH_ENTRY *x = &t->e[i];
+
+    int best = -1;
+    int best_rank = 3;
+
+    for (int i = 0; i < tree->count; i++) {
+      const CTUI_WM_GH_ENTRY *x = &tree->e[i];
       const char *name = x->path + x->name;
+
       if (x->parent != dir || x->type == CTUI_WM_GH_DIR ||
           x->type == CTUI_WM_GH_SUB || strncasecmp(name, "readme", 6) ||
           (name[6] && name[6] != '.')) {
         continue;
       }
+
       int rank = is_md(name) ? 0 : 1;
       if (rank < best_rank) {
         best = i;
         best_rank = rank;
       }
     }
+
     if (best >= 0) {
       return best;
     }
   }
-  int i = ctui_wm_gh_tree_find(t, "index.md");
-  return i >= 0 ? i : ctui_wm_gh_tree_find(t, "docs/index.md");
+
+  int i = ctui_wm_gh_tree_find(tree, "index.md");
+  return i >= 0 ? i : ctui_wm_gh_tree_find(tree, "docs/index.md");
 }
 
 /* --- links --- */
 
-/* s starts with prefix, any case: what follows, else NULL */
-static const char *after(const char *s, const char *prefix) {
-  size_t n = strlen(prefix);
-  return strncasecmp(s, prefix, n) ? NULL : s + n;
+/* `text` starts with prefix, any case: what follows, else NULL */
+static const char *after(const char *text, const char *prefix) {
+  size_t len = strlen(prefix);
+  return strncasecmp(text, prefix, len) ? NULL : text + len;
 }
 
-static int hexval(int c) {
-  return c >= '0' && c <= '9'   ? c - '0'
-         : c >= 'a' && c <= 'f' ? c - 'a' + 10
-         : c >= 'A' && c <= 'F' ? c - 'A' + 10
-                                : -1;
+static int hexval(int ch) {
+  return ch >= '0' && ch <= '9'   ? ch - '0'
+         : ch >= 'a' && ch <= 'f' ? ch - 'a' + 10
+         : ch >= 'A' && ch <= 'F' ? ch - 'A' + 10
+                                  : -1;
 }
 
 /* dir + "/" + rel (up to '?' or '#', %XX decoded) with "." and ".."
@@ -518,43 +640,57 @@ static int hexval(int c) {
 static void join(const char *dir, size_t dir_len, const char *rel, char *out,
                  size_t cap) {
   char raw[4096];
-  size_t n = 0;
-  for (size_t i = 0; i < dir_len && n + 1 < sizeof raw; i++) {
-    raw[n++] = dir[i];
+  size_t count = 0;
+
+  for (size_t i = 0; i < dir_len && count + 1 < sizeof raw; i++) {
+    raw[count++] = dir[i];
   }
-  if (n && n + 1 < sizeof raw) {
-    raw[n++] = '/';
+
+  if (count && count + 1 < sizeof raw) {
+    raw[count++] = '/';
   }
-  for (const char *p = rel; *p && *p != '?' && *p != '#' && n + 1 < sizeof raw;
-       p++) {
-    int hi, lo;
-    if (*p == '%' && (hi = hexval(p[1])) >= 0 && (lo = hexval(p[2])) >= 0 &&
-        (hi || lo)) {
-      raw[n++] = (char)(hi * 16 + lo);
-      p += 2;
-    } else {
-      raw[n++] = *p;
+
+  for (const char *cur = rel;
+       *cur && *cur != '?' && *cur != '#' && count + 1 < sizeof raw; cur++) {
+    int hi;
+    int lo;
+
+    if (*cur == '%' && (hi = hexval(cur[1])) >= 0 &&
+        (lo = hexval(cur[2])) >= 0 && (hi || lo)) {
+      raw[count++] = (char)(hi * 16 + lo);
+      cur += 2;
+    }
+
+    else {
+      raw[count++] = *cur;
     }
   }
-  raw[n] = '\0';
-  size_t o = 0;
+
+  raw[count] = '\0';
+  size_t off = 0;
   out[0] = '\0';
   char *save = NULL;
-  for (char *p = strtok_r(raw, "/", &save); p; p = strtok_r(NULL, "/", &save)) {
-    size_t len = strlen(p);
-    if (!strcmp(p, "..")) {
-      while (o && out[o - 1] != '/') {
-        o--;
+
+  for (char *part = strtok_r(raw, "/", &save); part;
+       part = strtok_r(NULL, "/", &save)) {
+    size_t len = strlen(part);
+    if (!strcmp(part, "..")) {
+      while (off && out[off - 1] != '/') {
+        off--;
       }
-      o = o ? o - 1 : 0; /* the slash before it too */
-      out[o] = '\0';
-    } else if (strcmp(p, ".") && o + len + 2 < cap) {
-      if (o) {
-        out[o++] = '/';
+
+      off = off ? off - 1 : 0; /* the slash before it too */
+      out[off] = '\0';
+    }
+
+    else if (strcmp(part, ".") && off + len + 2 < cap) {
+      if (off) {
+        out[off++] = '/';
       }
-      memcpy(out + o, p, len);
-      o += len;
-      out[o] = '\0';
+
+      memcpy(out + off, part, len);
+      off += len;
+      out[off] = '\0';
     }
   }
 }
@@ -563,30 +699,36 @@ static void join(const char *dir, size_t dir_len, const char *rel, char *out,
  * page of the repo's files */
 static int github_rest(const char *repo, const char *rest, int raw, char *out,
                        size_t cap) {
-  const char *p = after(rest, repo);
-  if (!p || (*p && !strchr("/?#", *p))) {
+  const char *cur = after(rest, repo);
+  if (!cur || (*cur && !strchr("/?#", *cur))) {
     return 0;
   }
-  if (*p != '/' || !p[1] || p[1] == '?' || p[1] == '#') {
+
+  if (*cur != '/' || !cur[1] || cur[1] == '?' || cur[1] == '#') {
     out[0] = '\0'; /* the repo's front page */
     return 1;
   }
-  p++;
+
+  cur++;
   if (!raw) {
-    const char *q = after(p, "blob/");
-    q = q ? q : after(p, "tree/");
-    q = q ? q : after(p, "raw/");
-    if (!q) {
+    const char *query = after(cur, "blob/");
+    query = query ? query : after(cur, "tree/");
+    query = query ? query : after(cur, "raw/");
+
+    if (!query) {
       return 0; /* issues, pulls, actions, ... */
     }
-    p = q;
+
+    cur = query;
   }
-  p += strcspn(p, "/?#"); /* the ref: one part */
-  if (*p != '/') {
+
+  cur += strcspn(cur, "/?#"); /* the ref: one part */
+  if (*cur != '/') {
     out[0] = '\0';
     return 1;
   }
-  join("", 0, p + 1, out, cap);
+
+  join("", 0, cur + 1, out, cap);
   return 1;
 }
 
@@ -594,9 +736,11 @@ int ctui_wm_gh_link(const char *repo, const char *from, const char *url,
                     char *out, size_t cap) {
   out[0] = '\0';
   url += strspn(url, " \t\n");
+
   if (!url[0] || url[0] == '#') {
     return -1;
   }
+
   static const char *const hosts[] = {
       "https://github.com/", "http://github.com/", "https://www.github.com/",
       "http://www.github.com/"};
@@ -606,90 +750,115 @@ int ctui_wm_gh_link(const char *repo, const char *from, const char *url,
       return github_rest(repo, rest, 0, out, cap);
     }
   }
+
   const char *rest = after(url, "https://raw.githubusercontent.com/");
   if (rest) {
     return github_rest(repo, rest, 1, out, cap);
   }
+
   /* a scheme ("mailto:", "ftp:") or "//host": elsewhere */
-  size_t s = strspn(url, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
-                         "0123456789+.-");
-  if ((s && url[s] == ':' && isalpha((unsigned char)url[0])) ||
+  size_t len =
+      strspn(url, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+                  "0123456789+.-");
+  if ((len && url[len] == ':' && isalpha((unsigned char)url[0])) ||
       !strncmp(url, "//", 2)) {
     return 0;
   }
+
   if (url[0] == '/') {
     join("", 0, url + 1, out, cap);
     return 1;
   }
+
   const char *slash = from ? strrchr(from, '/') : NULL;
-  if (url[0] == '?') { /* the file itself ("?plain=1") */
+  if (url[0] == '?') {
+    /* the file itself ("?plain=1") */
     snprintf(out, cap, "%s", from ? from : "");
     return 1;
   }
+
   join(from ? from : "", slash ? (size_t)(slash - from) : 0, url, out, cap);
   return 1;
 }
 
-/* s's bytes that a URL's path can't carry as they are, %XX */
-static void escape_path(const char *s, char *out, size_t cap, size_t *o) {
-  for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
-    if (*o + 4 >= cap) {
+/* `text`'s bytes that a URL's path can't carry as they are, %XX */
+static void escape_path(const char *text, char *out, size_t cap,
+                        size_t *out_at) {
+  for (const unsigned char *bytes = (const unsigned char *)text; *bytes;
+       bytes++) {
+    if (*out_at + 4 >= cap) {
       break;
     }
-    if (isalnum(*p) || strchr("-._~/!$&'()*+,;=:@", *p)) {
-      out[(*o)++] = (char)*p;
-    } else {
-      *o += (size_t)snprintf(out + *o, cap - *o, "%%%02X", *p);
+
+    if (isalnum(*bytes) || strchr("-._~/!$&'()*+,;=:@", *bytes)) {
+      out[(*out_at)++] = (char)*bytes;
+    }
+
+    else {
+      *out_at +=
+          (size_t)snprintf(out + *out_at, cap - *out_at, "%%%02X", *bytes);
     }
   }
-  out[*o] = '\0';
+
+  out[*out_at] = '\0';
 }
 
 void ctui_wm_gh_web_url(const char *repo, const char *branch, const char *path,
                         int dir, char *out, size_t cap) {
-  size_t o = (size_t)snprintf(out, cap, "https://github.com/%s", repo);
-  if (o >= cap || !path || !path[0]) {
+  size_t written = (size_t)snprintf(out, cap, "https://github.com/%s", repo);
+  if (written >= cap || !path || !path[0]) {
     return;
   }
-  o += (size_t)snprintf(out + o, cap - o, "/%s/", dir ? "tree" : "blob");
-  if (o >= cap) {
+
+  written += (size_t)snprintf(out + written, cap - written, "/%s/",
+                              dir ? "tree" : "blob");
+  if (written >= cap) {
     return;
   }
-  escape_path(branch && branch[0] ? branch : "HEAD", out, cap, &o);
-  if (o + 1 < cap) {
-    out[o++] = '/';
-    out[o] = '\0';
+
+  escape_path(branch && branch[0] ? branch : "HEAD", out, cap, &written);
+  if (written + 1 < cap) {
+    out[written++] = '/';
+    out[written] = '\0';
   }
-  escape_path(path, out, cap, &o);
+
+  escape_path(path, out, cap, &written);
 }
 
 int ctui_wm_gh_show_kind(const char *path, const char *data, size_t len) {
   if (memchr(data, '\0', len < 8000 ? len : 8000)) {
     return CTUI_WM_GH_SHOW_BINARY;
   }
+
   const char *slash = strrchr(path, '/');
   const char *name = slash ? slash + 1 : path;
   const char *dot = strrchr(name, '.');
+
   if (is_md(name)) {
     return CTUI_WM_GH_SHOW_MD;
   }
+
   if (!dot || dot == name) {
     /* README, LICENSE, COPYING, NEWS: prose; Makefile, .gitignore: not */
     size_t up = strspn(name, "ABCDEFGHIJKLMNOPQRSTUVWXYZ_-");
     return up >= 4 && !name[up] ? CTUI_WM_GH_SHOW_PROSE : CTUI_WM_GH_SHOW_TEXT;
   }
+
   static const char *const html[] = {".html", ".htm", ".xhtml"};
   static const char *const prose[] = {".txt",      ".rst", ".adoc",
                                       ".asciidoc", ".org", ".text"};
+
   for (size_t i = 0; i < sizeof html / sizeof *html; i++) {
     if (!strcasecmp(dot, html[i])) {
       return CTUI_WM_GH_SHOW_HTML;
     }
   }
+
   for (size_t i = 0; i < sizeof prose / sizeof *prose; i++) {
     if (!strcasecmp(dot, prose[i])) {
       return CTUI_WM_GH_SHOW_PROSE;
     }
   }
+
   return CTUI_WM_GH_SHOW_TEXT;
 }

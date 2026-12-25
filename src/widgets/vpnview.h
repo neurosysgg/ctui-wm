@@ -173,27 +173,28 @@ typedef struct {
 CTUI_WM_VPNVIEW ctui_wm_vpnview_make(void);
 
 /* replaces the state with a {"vpn": {...}} snapshot; 1 if it was one */
-int ctui_wm_vpnview_load(CTUI_WM_VPNVIEW *vv, const CTUI_JSON *msg);
-void ctui_wm_vpnview_clear(CTUI_WM_VPNVIEW *vv);
+int ctui_wm_vpnview_load(CTUI_WM_VPNVIEW *view, const CTUI_JSON *msg);
+void ctui_wm_vpnview_clear(CTUI_WM_VPNVIEW *view);
 /* everything freed (the widget's teardown) */
-void ctui_wm_vpnview_free(CTUI_WM_VPNVIEW *vv);
+void ctui_wm_vpnview_free(CTUI_WM_VPNVIEW *view);
 
 void ctui_wm_vpnview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 
 /* the cards' rows again, from the countries, what's open and the search */
-void ctui_wm_vpnview_rows(CTUI_WM_VPNVIEW *vv);
+void ctui_wm_vpnview_rows(CTUI_WM_VPNVIEW *view);
 
 /* a click at widget-relative (row, col): 1 and the hub command it asks
  * for written into out; 2 if it changed the view alone (a card opened or
  * closed); 0 for nothing. Uses the last render's layout. */
-int ctui_wm_vpnview_click(CTUI_WM_VPNVIEW *vv, int row, int col, char *out,
+int ctui_wm_vpnview_click(CTUI_WM_VPNVIEW *view, int row, int col, char *out,
                           size_t cap);
 /* the pointer over widget-relative (row, col): the cursor to what's
  * there; 1 if it moved */
-int ctui_wm_vpnview_hover(CTUI_WM_VPNVIEW *vv, int row, int col);
+int ctui_wm_vpnview_hover(CTUI_WM_VPNVIEW *view, int row, int col);
 /* a key, as ctui_wm_vpnview_click() answers */
-int ctui_wm_vpnview_key(CTUI_WM_VPNVIEW *vv, const CTUI_KEYPRESS_EVENT_DATA *kp,
-                        char *out, size_t cap);
+int ctui_wm_vpnview_key(CTUI_WM_VPNVIEW *view,
+                        const CTUI_KEYPRESS_EVENT_DATA *keypress, char *out,
+                        size_t cap);
 
 /* registers the hub connection and mouse handling; run after
  * ctui_app_init() (ctui_wm_after_init()) */

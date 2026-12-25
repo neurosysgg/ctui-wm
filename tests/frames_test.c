@@ -10,36 +10,42 @@
 #include <stdio.h>
 #include <string.h>
 
-static CTUI_WM_FRAMES g_f;
-static CTUI_WM_FRAME_PANE_AT g_at[CTUI_WM_FRAMES_MAX];
-static int g_n;
+static CTUI_WM_FRAMES g_frames;
+static CTUI_WM_FRAME_PANE_AT g_places[CTUI_WM_FRAMES_MAX];
+static int g_place_count;
 
 static int parse(const char *html) {
-  ctui_wm_frames_free(&g_f);
-  return ctui_wm_frames_parse(html, strlen(html), &g_f);
+  ctui_wm_frames_free(&g_frames);
+  return ctui_wm_frames_parse(html, strlen(html), &g_frames);
 }
 
 static void place(int w, int h) {
-  g_n = ctui_wm_frames_place(&g_f, w, h, g_at, CTUI_WM_FRAMES_MAX);
+  g_place_count =
+      ctui_wm_frames_place(&g_frames, w, h, g_places, CTUI_WM_FRAMES_MAX);
 }
 
 /* pane i at x, y, w x h */
 static int at(int i, int x, int y, int w, int h) {
-  if (i >= g_n) {
-    printf("  pane %d of %d\n", i, g_n);
+  if (i >= g_place_count) {
+    printf("  pane %d of %d\n", i, g_place_count);
     return 0;
   }
-  const CTUI_WM_FRAME_PANE_AT *p = &g_at[i];
-  if (p->x != x || p->y != y || p->w != w || p->h != h) {
-    printf("  pane %d: %d,%d %dx%d, want %d,%d %dx%d\n", i, p->x, p->y, p->w,
-           p->h, x, y, w, h);
+
+  const CTUI_WM_FRAME_PANE_AT *pane_at = &g_places[i];
+  if (pane_at->x != x || pane_at->y != y || pane_at->w != w ||
+      pane_at->h != h) {
+    printf("  pane %d: %d,%d %dx%d, want %d,%d %dx%d\n", i, pane_at->x,
+           pane_at->y, pane_at->w, pane_at->h, x, y, w, h);
     return 0;
   }
+
   return 1;
 }
 
 static const char *src(int i) {
-  return i < g_n ? ctui_wm_frames_str(&g_f, g_f.f[g_at[i].frame].src) : "";
+  return i < g_place_count
+             ? ctui_wm_frames_str(&g_frames, g_frames.f[g_places[i].frame].src)
+             : "";
 }
 
 static void test_javadoc(void) {
@@ -63,24 +69,26 @@ static void test_javadoc(void) {
       "<noframes><h2>Frame Alert</h2><p>Link to <a "
       "href=\"overview-summary.html\">Non-frame version</a>.</p></noframes>\n"
       "</frameset></html>");
-  CTUI_TEST_ASSERT(ok && g_f.panes == 3 && g_f.n == 5,
+  CTUI_TEST_ASSERT(ok && g_frames.panes == 3 && g_frames.n == 5,
                    "Java's API docs: two sets, three frames (%d, %d)",
-                   g_f.panes, g_f.n);
+                   g_frames.panes, g_frames.n);
   place(100, 40);
-  CTUI_TEST_ASSERT(g_n == 3 && at(0, 0, 0, 19, 11) && at(1, 0, 12, 19, 28) &&
-                       at(2, 20, 0, 80, 40),
+  CTUI_TEST_ASSERT(g_place_count == 3 && at(0, 0, 0, 19, 11) &&
+                       at(1, 0, 12, 19, 28) && at(2, 20, 0, 80, 40),
                    "20%% / 80%% of 99 columns, the left 30%% / 70%% of 39 "
                    "rows, a cell between each");
   CTUI_TEST_ASSERT(!strcmp(src(0), "overview-frame.html") &&
                        !strcmp(src(2), "overview-summary.html"),
                    "each frame's src as written");
-  int k = ctui_wm_frames_named(&g_f, "classFrame");
-  CTUI_TEST_ASSERT(k == g_at[2].frame &&
-                       !strcmp(ctui_wm_frames_str(&g_f, g_f.f[k].title),
-                               "Package, class and interface descriptions"),
-                   "named: classFrame, its title");
-  CTUI_TEST_ASSERT(ctui_wm_frames_named(&g_f, "classframe") < 0 &&
-                       ctui_wm_frames_named(&g_f, "") < 0,
+  int slot = ctui_wm_frames_named(&g_frames, "classFrame");
+
+  CTUI_TEST_ASSERT(
+      slot == g_places[2].frame &&
+          !strcmp(ctui_wm_frames_str(&g_frames, g_frames.f[slot].title),
+                  "Package, class and interface descriptions"),
+      "named: classFrame, its title");
+  CTUI_TEST_ASSERT(ctui_wm_frames_named(&g_frames, "classframe") < 0 &&
+                       ctui_wm_frames_named(&g_frames, "") < 0,
                    "names are as written; none for \"\"");
 }
 
@@ -112,7 +120,7 @@ static void test_sizes(void) {
                    "a share squeezed out still gets a cell");
   parse("<frameset><frame src=only></frameset>");
   place(30, 9);
-  CTUI_TEST_ASSERT(g_n == 1 && at(0, 0, 0, 30, 9),
+  CTUI_TEST_ASSERT(g_place_count == 1 && at(0, 0, 0, 30, 9),
                    "neither rows nor cols: one frame, all of it");
 }
 
@@ -139,15 +147,15 @@ static void test_grid(void) {
   parse("<frameset rows=\"*,*\" cols=\"*,*\"><frame src=1><frame src=2>"
         "<frame src=3><frame src=4><frame src=5></frameset>");
   place(21, 11);
-  CTUI_TEST_ASSERT(g_n == 4 && at(0, 0, 0, 10, 5) && at(1, 11, 0, 10, 5) &&
-                       at(2, 0, 6, 10, 5) && at(3, 11, 6, 10, 5) &&
-                       !strcmp(src(3), "4"),
+  CTUI_TEST_ASSERT(g_place_count == 4 && at(0, 0, 0, 10, 5) &&
+                       at(1, 11, 0, 10, 5) && at(2, 0, 6, 10, 5) &&
+                       at(3, 11, 6, 10, 5) && !strcmp(src(3), "4"),
                    "rows and cols: a grid, filled row by row; a fifth "
                    "frame has no place");
   parse("<frameset rows=\"*,*\"><frame src=a><frame src=b><frame src=c>"
         "</frameset>");
   place(10, 11);
-  CTUI_TEST_ASSERT(g_n == 2 && !strcmp(src(1), "b"),
+  CTUI_TEST_ASSERT(g_place_count == 2 && !strcmp(src(1), "b"),
                    "more frames than rows: those past them dropped");
 }
 
@@ -165,40 +173,48 @@ static void test_not_frames(void) {
                          "src=x></frameset><body>old browsers</body>"),
                    "a body after the frameset (old browsers'): frames");
   place(0, 0);
-  CTUI_TEST_ASSERT(g_n == 1 && at(0, 0, 0, 0, 0), "no room: placed empty");
+  CTUI_TEST_ASSERT(g_place_count == 1 && at(0, 0, 0, 0, 0),
+                   "no room: placed empty");
 }
 
 static void test_limits(void) {
-  char s[8192] = "";
+  char text[8192] = "";
   for (int i = 0; i < 20; i++) {
-    strcat(s, "<frameset rows=\"*,*\"><frame src=x>");
+    strcat(text, "<frameset rows=\"*,*\"><frame src=x>");
   }
-  int ok = parse(s);
+
+  int ok = parse(text);
   place(80, 40);
-  CTUI_TEST_ASSERT(
-      ok && g_n == CTUI_WM_FRAMES_DEPTH && g_f.n <= CTUI_WM_FRAMES_MAX,
-      "nested 20 deep: as deep as %d (%d frames)", CTUI_WM_FRAMES_DEPTH, g_n);
-  s[0] = 0;
-  strcat(s, "<frameset rows=\"");
+  CTUI_TEST_ASSERT(ok && g_place_count == CTUI_WM_FRAMES_DEPTH &&
+                       g_frames.n <= CTUI_WM_FRAMES_MAX,
+                   "nested 20 deep: as deep as %d (%d frames)",
+                   CTUI_WM_FRAMES_DEPTH, g_place_count);
+  text[0] = 0;
+  strcat(text, "<frameset rows=\"");
+
   for (int i = 0; i < 30; i++) {
-    strcat(s, "*,");
+    strcat(text, "*,");
   }
-  strcat(s, "\">");
+
+  strcat(text, "\">");
   for (int i = 0; i < 30; i++) {
-    strcat(s, "<frame>");
+    strcat(text, "<frame>");
   }
-  parse(s);
+
+  parse(text);
   place(10, 100);
-  CTUI_TEST_ASSERT(g_n == CTUI_WM_FRAMES_SIZES, "30 rows: the first %d kept",
-                   CTUI_WM_FRAMES_SIZES);
+  CTUI_TEST_ASSERT(g_place_count == CTUI_WM_FRAMES_SIZES,
+                   "30 rows: the first %d kept", CTUI_WM_FRAMES_SIZES);
   parse("<frameset cols=\" 25.5% , 3*,, junk\"><frame><frame><frame><frame>"
         "</frameset>");
-  const CTUI_WM_FRAME *t = &g_f.f[0];
-  CTUI_TEST_ASSERT(t->nsizes == 4 && t->unit[0] == CTUI_WM_FRAME_PCT &&
-                       t->value[0] == 25 && t->unit[1] == CTUI_WM_FRAME_STAR &&
-                       t->value[1] == 3 && t->unit[2] == CTUI_WM_FRAME_PX &&
-                       t->value[2] == 0,
-                   "odd lengths: 25.5%% as 25, 3*, empty and junk as 0px");
+  const CTUI_WM_FRAME *frame = &g_frames.f[0];
+
+  CTUI_TEST_ASSERT(
+      frame->nsizes == 4 && frame->unit[0] == CTUI_WM_FRAME_PCT &&
+          frame->value[0] == 25 && frame->unit[1] == CTUI_WM_FRAME_STAR &&
+          frame->value[1] == 3 && frame->unit[2] == CTUI_WM_FRAME_PX &&
+          frame->value[2] == 0,
+      "odd lengths: 25.5%% as 25, 3*, empty and junk as 0px");
 }
 
 int main(void) {
@@ -209,6 +225,7 @@ int main(void) {
   test_grid();
   test_not_frames();
   test_limits();
-  ctui_wm_frames_free(&g_f);
+  ctui_wm_frames_free(&g_frames);
+
   return ctui_test_summary();
 }

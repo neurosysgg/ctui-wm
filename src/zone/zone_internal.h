@@ -70,20 +70,20 @@ extern CTUI_WM_ZONE_HERE ctui_wm_zone_here;
  * -1 (logged) */
 int ctui_wm_zone_link_open(const char *screen, const char *zone, int verbosity);
 
-/* a fresh build of screen/zone from cfg: sets ctui_wm_zone_here, restarts
+/* a fresh build of screen/zone from `config`: sets ctui_wm_zone_here, restarts
  * the content count (ctui_wm_content_nth()) and the popup openers */
-void ctui_wm_zone_begin(const CTUI_WM_CONFIG *cfg, const char *screen,
+void ctui_wm_zone_begin(const CTUI_WM_CONFIG *config, const char *screen,
                         const char *zone);
 
 /* the config's "look" as this process's (widgets/drawn.h): what
  * ctui_wm_zone_begin() does for a zone, the overlays call it alone */
-void ctui_wm_zone_set_look(const CTUI_WM_CONFIG *cfg);
-/* our kitty window in the look's colours (OSC 11 / 10: the role bg as its
+void ctui_wm_zone_set_look(const CTUI_WM_CONFIG *config);
+/* our kitty window in the look's colours (OSC 11 / 10: the `role` as its
  * background, the look's text; its padding and every cell on the default
  * take them): the look, or NULL without one (or kitty's images) -- the
  * bars and the backdrop in the face, the popups' frames on the dark
  * (zone.c) */
-const CTUI_LOOK *ctui_wm_zone_look_colours(int bg);
+const CTUI_LOOK *ctui_wm_zone_look_colours(int role);
 /* the window ctui_wm_zone_parse_window() was given: 0, or -1 (none) */
 int ctui_wm_zone_window(int *w, int *h, double *scale);
 
@@ -97,7 +97,7 @@ extern const size_t ctui_wm_zone_builder_count;
 
 /* whether content uses a plugin widget anywhere: those may draw kitty
  * pixels, so the zone negotiates kitty graphics for them */
-int ctui_wm_zone_uses_plugin(const CTUI_JSON *v);
+int ctui_wm_zone_uses_plugin(const CTUI_JSON *value);
 
 /* a heap widget around data (no layout, no free) */
 CTUI_WIDGET *ctui_wm_zone_new_widget(void *data,
@@ -108,10 +108,10 @@ CTUI_WIDGET *ctui_wm_zone_make_text(const char *text, unsigned char fg,
                                     unsigned char bg, int center);
 /* the notification list and the clipboard history, as a zone's widget
  * (popup 0) or the popup's (1) */
-CTUI_WIDGET *ctui_wm_zone_make_notelist(const CTUI_JSON *s, int popup);
-CTUI_WIDGET *ctui_wm_zone_make_clipview(const CTUI_JSON *s, int popup);
+CTUI_WIDGET *ctui_wm_zone_make_notelist(const CTUI_JSON *section, int popup);
+CTUI_WIDGET *ctui_wm_zone_make_clipview(const CTUI_JSON *section, int popup);
 /* a screen's backdrop zone (widgets/backdrop.h) */
-CTUI_WIDGET *ctui_wm_zone_build_backdrop(const CTUI_WM_CONFIG *cfg,
+CTUI_WIDGET *ctui_wm_zone_build_backdrop(const CTUI_WM_CONFIG *config,
                                          const char *screen,
                                          const CTUI_WM_ZONE *zone, char *err,
                                          size_t cap);

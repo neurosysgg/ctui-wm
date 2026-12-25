@@ -114,33 +114,36 @@ const char ctui_wm_web_home_90s[] =
     "</body></html>\n";
 
 int ctui_wm_web_home_path(const char *name, char *out, size_t cap) {
-  const char *xdg = getenv("XDG_CONFIG_HOME"), *home = getenv("HOME");
-  int n = xdg && xdg[0] == '/' ? snprintf(out, cap, "%s/ctui-web/%s", xdg, name)
-          : home && home[0]
-              ? snprintf(out, cap, "%s/.config/ctui-web/%s", home, name)
-              : -1;
-  return n > 0 && (size_t)n < cap ? 0 : -1;
+  const char *xdg = getenv("XDG_CONFIG_HOME");
+  const char *home = getenv("HOME");
+  int written = xdg && xdg[0] == '/'
+                    ? snprintf(out, cap, "%s/ctui-web/%s", xdg, name)
+                : home && home[0]
+                    ? snprintf(out, cap, "%s/.config/ctui-web/%s", home, name)
+                    : -1;
+
+  return written > 0 && (size_t)written < cap ? 0 : -1;
 }
 
 /* --- HTML out --- */
 
-static void esc(CTUI_BUF *b, const char *s) {
-  for (; s && *s; s++) {
-    switch (*s) {
+static void esc(CTUI_BUF *buf, const char *text) {
+  for (; text && *text; text++) {
+    switch (*text) {
     case '&':
-      ctui_buf_add(b, "&amp;", 5);
+      ctui_buf_add(buf, "&amp;", 5);
       break;
     case '<':
-      ctui_buf_add(b, "&lt;", 4);
+      ctui_buf_add(buf, "&lt;", 4);
       break;
     case '>':
-      ctui_buf_add(b, "&gt;", 4);
+      ctui_buf_add(buf, "&gt;", 4);
       break;
     case '"':
-      ctui_buf_add(b, "&quot;", 6);
+      ctui_buf_add(buf, "&quot;", 6);
       break;
     default:
-      ctui_buf_add(b, s, 1);
+      ctui_buf_add(buf, text, 1);
     }
   }
 }
@@ -152,214 +155,270 @@ typedef struct {
   size_t nlen, vlen;
 } ATTR;
 
-/* the attributes of the tag t[0..n) (after its name) into a: how many */
-static int attrs(const char *t, size_t n, ATTR *a, int cap) {
-  int k = 0;
+/* the attributes of the tag text[0..len) (after its name) into a: how many */
+static int attrs(const char *text, size_t len, ATTR *attr_list, int cap) {
+  int attr_count = 0;
   size_t i = 0;
-  while (i < n && k < cap) {
-    while (i < n && (isspace((unsigned char)t[i]) || t[i] == '/')) {
+
+  while (i < len && attr_count < cap) {
+    while (i < len && (isspace((unsigned char)text[i]) || text[i] == '/')) {
       i++;
     }
-    size_t s = i;
-    while (i < n && !isspace((unsigned char)t[i]) && t[i] != '=' &&
-           t[i] != '/') {
+
+    size_t start = i;
+    while (i < len && !isspace((unsigned char)text[i]) && text[i] != '=' &&
+           text[i] != '/') {
       i++;
     }
-    if (i == s) {
+
+    if (i == start) {
       break;
     }
-    ATTR at = {.name = t + s, .nlen = i - s};
-    while (i < n && isspace((unsigned char)t[i])) {
+
+    ATTR at = {.name = text + start, .nlen = i - start};
+    while (i < len && isspace((unsigned char)text[i])) {
       i++;
     }
-    if (i < n && t[i] == '=') {
+
+    if (i < len && text[i] == '=') {
       i++;
-      while (i < n && isspace((unsigned char)t[i])) {
+      while (i < len && isspace((unsigned char)text[i])) {
         i++;
       }
-      if (i < n && (t[i] == '"' || t[i] == '\'')) {
-        char q = t[i++];
-        const char *e = memchr(t + i, q, n - i);
-        size_t vl = e ? (size_t)(e - (t + i)) : n - i;
-        at.val = t + i;
-        at.vlen = vl;
-        i += vl + (e != NULL);
-      } else {
-        size_t vs = i;
-        while (i < n && !isspace((unsigned char)t[i])) {
+
+      if (i < len && (text[i] == '"' || text[i] == '\'')) {
+        char quote = text[i++];
+        const char *end = memchr(text + i, quote, len - i);
+        size_t value_len = end ? (size_t)(end - (text + i)) : len - i;
+
+        at.val = text + i;
+        at.vlen = value_len;
+        i += value_len + (end != NULL);
+      }
+
+      else {
+        size_t value_start = i;
+        while (i < len && !isspace((unsigned char)text[i])) {
           i++;
         }
-        at.val = t + vs;
-        at.vlen = i - vs;
+
+        at.val = text + value_start;
+        at.vlen = i - value_start;
       }
     }
-    a[k++] = at;
+
+    attr_list[attr_count++] = at;
   }
-  return k;
+
+  return attr_count;
 }
 
-static const ATTR *attr(const ATTR *a, int n, const char *name) {
-  for (int i = 0; i < n; i++) {
-    if (a[i].nlen == strlen(name) && !strncasecmp(a[i].name, name, a[i].nlen)) {
-      return &a[i];
+static const ATTR *attr(const ATTR *attr_list, int count, const char *name) {
+  for (int i = 0; i < count; i++) {
+    if (attr_list[i].nlen == strlen(name) &&
+        !strncasecmp(attr_list[i].name, name, attr_list[i].nlen)) {
+      return &attr_list[i];
     }
   }
+
   return NULL;
 }
 
 /* an attribute's value as a string (entities left as written) */
-static void val(const ATTR *a, char *out, size_t cap) {
-  snprintf(out, cap, "%.*s", a && a->val ? (int)a->vlen : 0,
-           a && a->val ? a->val : "");
+static void val(const ATTR *attr_in, char *out, size_t cap) {
+  snprintf(out, cap, "%.*s", attr_in && attr_in->val ? (int)attr_in->vlen : 0,
+           attr_in && attr_in->val ? attr_in->val : "");
 }
 
-static long num(const ATTR *a, int def, int lo, int hi) {
-  char v[16];
-  val(a, v, sizeof v);
-  long x = v[0] ? strtol(v, NULL, 10) : def;
+static long num(const ATTR *attr_in, int def, int lo, int hi) {
+  char value[16];
+  val(attr_in, value, sizeof value);
+  long x = value[0] ? strtol(value, NULL, 10) : def;
+
   return x < lo ? lo : x > hi ? hi : x;
 }
 
 /* --- the elements --- */
 
-static void search(CTUI_BUF *o, const CTUI_WM_WEB_HOME *h, const ATTR *a,
-                   int na) {
-  char want[64], size[8];
-  val(attr(a, na, "site"), want, sizeof want);
-  snprintf(size, sizeof size, "%ld", num(attr(a, na, "size"), 30, 4, 200));
-  const CTUI_WM_SITES *s = h->sites;
-  const char *chosen = want[0] ? want : s && s->def ? s->def : "";
-  ctui_buf_printf(o, "<form class=ctui-search action=\"about:search\" "
-                     "method=get><select name=site>");
-  for (int i = 0; s && i < s->n; i++) {
-    const CTUI_WM_SITE *e = &s->sites[i];
-    ctui_buf_add(o, "<option value=\"", 15);
-    esc(o, e->key);
-    ctui_buf_printf(o, "\"%s>", !strcasecmp(e->key, chosen) ? " selected" : "");
-    esc(o, e->name);
-    ctui_buf_add(o, "</option>", 9);
+static void search(CTUI_BUF *buf, const CTUI_WM_WEB_HOME *h,
+                   const ATTR *attr_list, int arg_count) {
+  char want[64];
+  char size[8];
+
+  val(attr(attr_list, arg_count, "site"), want, sizeof want);
+  snprintf(size, sizeof size, "%ld",
+           num(attr(attr_list, arg_count, "size"), 30, 4, 200));
+  const CTUI_WM_SITES *sites = h->sites;
+  const char *chosen = want[0] ? want : sites && sites->def ? sites->def : "";
+
+  ctui_buf_printf(buf, "<form class=ctui-search action=\"about:search\" "
+                       "method=get><select name=site>");
+  for (int i = 0; sites && i < sites->n; i++) {
+    const CTUI_WM_SITE *site = &sites->sites[i];
+    ctui_buf_add(buf, "<option value=\"", 15);
+    esc(buf, site->key);
+    ctui_buf_printf(buf, "\"%s>",
+                    !strcasecmp(site->key, chosen) ? " selected" : "");
+    esc(buf, site->name);
+    ctui_buf_add(buf, "</option>", 9);
   }
-  ctui_buf_printf(o,
+
+  ctui_buf_printf(buf,
                   "</select> <input name=q size=%s "
                   "placeholder=\"Search\"> <input type=submit "
                   "value=\"Search\"></form>",
                   size);
 }
 
-static void bookmarks(CTUI_BUF *o, const CTUI_WM_WEB_HOME *h, const ATTR *a,
-                      int na) {
+static void bookmarks(CTUI_BUF *buf, const CTUI_WM_WEB_HOME *h,
+                      const ATTR *attr_list, int arg_count) {
   char folder[256];
-  val(attr(a, na, "folder"), folder, sizeof folder);
-  int from = 0, to = h->nbookmarks, base = 0;
+  val(attr(attr_list, arg_count, "folder"), folder, sizeof folder);
+  int from = 0;
+  int to = h->nbookmarks;
+  int base = 0;
+
   if (folder[0]) {
     from = to = 0;
     for (int i = 0; i < h->nbookmarks; i++) {
-      const CTUI_WM_BOOKMARK *b = &h->bookmarks[i];
-      if (!b->url && b->title && !strcmp(b->title, folder)) {
-        base = b->depth + 1;
+      const CTUI_WM_BOOKMARK *bookmark = &h->bookmarks[i];
+      if (!bookmark->url && bookmark->title &&
+          !strcmp(bookmark->title, folder)) {
+        base = bookmark->depth + 1;
         from = to = i + 1;
+
         while (to < h->nbookmarks && h->bookmarks[to].depth >= base) {
           to++;
         }
+
         break;
       }
     }
   }
+
   if (from == to) {
-    ctui_buf_printf(o, "<p class=ctui-bookmarks>No bookmarks yet: "
-                       "Ctrl+D bookmarks the page shown.</p>");
+    ctui_buf_printf(buf, "<p class=ctui-bookmarks>No bookmarks yet: "
+                         "Ctrl+D bookmarks the page shown.</p>");
     return;
   }
-  ctui_buf_printf(o, "<ul class=ctui-bookmarks>");
+
+  ctui_buf_printf(buf, "<ul class=ctui-bookmarks>");
   int depth = base;
+
   for (int i = from; i < to; i++) {
-    const CTUI_WM_BOOKMARK *b = &h->bookmarks[i];
+    const CTUI_WM_BOOKMARK *bookmark = &h->bookmarks[i];
     /* back out of the folders it isn't in (deeper than the folder
      * before it allows: as deep as that) */
-    int d = b->depth < base ? base : b->depth;
-    while (depth > d) {
-      ctui_buf_printf(o, "</ul></li>");
+    int level = bookmark->depth < base ? base : bookmark->depth;
+
+    while (depth > level) {
+      ctui_buf_printf(buf, "</ul></li>");
       depth--;
     }
-    if (b->url) {
-      ctui_buf_add(o, "<li><a href=\"", 13);
-      esc(o, b->url);
-      ctui_buf_add(o, "\">", 2);
-      esc(o, b->title && *b->title ? b->title : b->url);
-      ctui_buf_add(o, "</a></li>", 9);
-    } else {
-      ctui_buf_add(o, "<li class=folder><b>", 20);
-      esc(o, b->title ? b->title : "");
-      ctui_buf_add(o, "</b><ul>", 8);
+
+    if (bookmark->url) {
+      ctui_buf_add(buf, "<li><a href=\"", 13);
+      esc(buf, bookmark->url);
+      ctui_buf_add(buf, "\">", 2);
+      esc(buf, bookmark->title && *bookmark->title ? bookmark->title
+                                                   : bookmark->url);
+      ctui_buf_add(buf, "</a></li>", 9);
+    }
+
+    else {
+      ctui_buf_add(buf, "<li class=folder><b>", 20);
+      esc(buf, bookmark->title ? bookmark->title : "");
+      ctui_buf_add(buf, "</b><ul>", 8);
       /* its items one deeper: closed when one comes as shallow */
       depth++;
       int next = i + 1 < to ? h->bookmarks[i + 1].depth : base;
+
       if (next < depth) {
-        ctui_buf_add(o, "<li><i>(empty)</i></li>", 23);
+        ctui_buf_add(buf, "<li><i>(empty)</i></li>", 23);
       }
     }
   }
+
   while (depth > base) {
-    ctui_buf_printf(o, "</ul></li>");
+    ctui_buf_printf(buf, "</ul></li>");
     depth--;
   }
-  ctui_buf_printf(o, "</ul>");
+
+  ctui_buf_printf(buf, "</ul>");
 }
 
 /* how long ago, short */
-static void ago(CTUI_BUF *o, long long secs) {
+static void ago(CTUI_BUF *buf, long long secs) {
   if (secs < 60) {
-    ctui_buf_printf(o, "just now");
-  } else if (secs < 3600) {
-    ctui_buf_printf(o, "%lld min ago", secs / 60);
-  } else if (secs < 86400) {
-    ctui_buf_printf(o, "%lld h ago", secs / 3600);
-  } else {
-    long long d = secs / 86400;
-    ctui_buf_printf(o, "%lld day%s ago", d, d == 1 ? "" : "s");
+    ctui_buf_printf(buf, "just now");
+  }
+
+  else if (secs < 3600) {
+    ctui_buf_printf(buf, "%lld min ago", secs / 60);
+  }
+
+  else if (secs < 86400) {
+    ctui_buf_printf(buf, "%lld h ago", secs / 3600);
+  }
+
+  else {
+    long long days = secs / 86400;
+    ctui_buf_printf(buf, "%lld day%s ago", days, days == 1 ? "" : "s");
   }
 }
 
-static void recent(CTUI_BUF *o, const CTUI_WM_WEB_HOME *h, const ATTR *a,
-                   int na) {
-  int want = (int)num(attr(a, na, "n"), 10, 1, CTUI_WM_WEB_RECENT_MAX);
-  const CTUI_WM_WEB_RECENT *r = h->recent;
+static void recent(CTUI_BUF *buf, const CTUI_WM_WEB_HOME *h,
+                   const ATTR *attr_list, int arg_count) {
+  int want =
+      (int)num(attr(attr_list, arg_count, "n"), 10, 1, CTUI_WM_WEB_RECENT_MAX);
+  const CTUI_WM_WEB_RECENT *web_recent = h->recent;
   int shown = 0;
-  for (int i = 0; r && i < r->n && shown < want; i++) {
-    const CTUI_WM_WEB_RECENT_PAGE *p = &r->p[i];
-    if (strncasecmp(p->url, "http", 4)) {
+
+  for (int i = 0; web_recent && i < web_recent->n && shown < want; i++) {
+    const CTUI_WM_WEB_RECENT_PAGE *page = &web_recent->p[i];
+    if (strncasecmp(page->url, "http", 4)) {
       continue;
     }
+
     if (!shown++) {
-      ctui_buf_printf(o, "<ol class=ctui-recent>");
+      ctui_buf_printf(buf, "<ol class=ctui-recent>");
     }
-    ctui_buf_add(o, "<li><a href=\"", 13);
-    esc(o, p->url);
-    ctui_buf_add(o, "\">", 2);
-    esc(o, p->title);
-    ctui_buf_add(o, "</a> <span class=ctui-when>", 27);
-    const char *host = strstr(p->url, "://");
+
+    ctui_buf_add(buf, "<li><a href=\"", 13);
+    esc(buf, page->url);
+    ctui_buf_add(buf, "\">", 2);
+    esc(buf, page->title);
+    ctui_buf_add(buf, "</a> <span class=ctui-when>", 27);
+    const char *host = strstr(page->url, "://");
+
     if (host) {
       host += 3;
-      size_t hl = strcspn(host, "/?#");
-      char hb[256];
-      snprintf(hb, sizeof hb, "%.*s", (int)(hl < 255 ? hl : 255), host);
-      esc(o, hb);
-      ctui_buf_add(o, " \xc2\xb7 ", 4);
+      size_t len = strcspn(host, "/?#");
+      char host_text[256];
+
+      snprintf(host_text, sizeof host_text, "%.*s",
+               (int)(len < 255 ? len : 255), host);
+      esc(buf, host_text);
+      ctui_buf_add(buf, " \xc2\xb7 ", 4);
     }
-    ago(o, h->now - p->when);
-    ctui_buf_add(o, "</span></li>", 12);
+
+    ago(buf, h->now - page->when);
+    ctui_buf_add(buf, "</span></li>", 12);
   }
-  ctui_buf_printf(o, shown ? "</ol>"
-                           : "<p class=ctui-recent>Nothing yet: the pages "
-                             "you visit show up here.</p>");
+
+  ctui_buf_printf(buf, shown ? "</ol>"
+                             : "<p class=ctui-recent>Nothing yet: the pages "
+                               "you visit show up here.</p>");
 }
 
-static void counter(CTUI_BUF *o, const CTUI_WM_WEB_HOME *h, const ATTR *a,
-                    int na) {
-  int digits = (int)num(attr(a, na, "digits"), 6, 1, 18);
-  long long n = h->hits_path ? ctui_wm_web_home_hit(h->hits_path) : h->hits;
-  ctui_buf_printf(o, "<span class=ctui-counter>%0*lld</span>", digits, n);
+static void counter(CTUI_BUF *buf, const CTUI_WM_WEB_HOME *h,
+                    const ATTR *attr_list, int arg_count) {
+  int digits = (int)num(attr(attr_list, arg_count, "digits"), 6, 1, 18);
+  long long number =
+      h->hits_path ? ctui_wm_web_home_hit(h->hits_path) : h->hits;
+
+  ctui_buf_printf(buf, "<span class=ctui-counter>%0*lld</span>", digits,
+                  number);
 }
 
 /* --- the page's own files --- */
@@ -371,255 +430,326 @@ static char *own_file(const CTUI_WM_WEB_HOME *h, const char *name,
       strchr(name, ':') || strchr(name, '?') || strchr(name, '#')) {
     return NULL;
   }
+
   char path[4096];
   if (snprintf(path, sizeof path, "%s/%s", h->dir, name) >= (int)sizeof path) {
     return NULL;
   }
-  FILE *f = fopen(path, "rb");
-  if (!f) {
+
+  FILE *file = fopen(path, "rb");
+  if (!file) {
     return NULL;
   }
-  char *b = malloc(INLINE_MAX + 1);
-  size_t n = b ? fread(b, 1, INLINE_MAX + 1, f) : 0;
-  fclose(f);
-  if (!b || n > INLINE_MAX) {
-    free(b);
+
+  char *buf = malloc(INLINE_MAX + 1);
+  size_t got = buf ? fread(buf, 1, INLINE_MAX + 1, file) : 0;
+
+  fclose(file);
+  if (!buf || got > INLINE_MAX) {
+    free(buf);
     return NULL;
   }
-  b[n] = '\0';
-  *len = n;
-  return b;
+
+  buf[got] = '\0';
+  *len = got;
+  return buf;
 }
 
 static const char *mime_of(const char *name) {
   static const struct {
     const char *ext, *type;
-  } T[] = {{".png", "image/png"},   {".gif", "image/gif"},
-           {".jpg", "image/jpeg"},  {".jpeg", "image/jpeg"},
-           {".webp", "image/webp"}, {".svg", "image/svg+xml"}};
+  } TYPES[] = {{".png", "image/png"},   {".gif", "image/gif"},
+               {".jpg", "image/jpeg"},  {".jpeg", "image/jpeg"},
+               {".webp", "image/webp"}, {".svg", "image/svg+xml"}};
   size_t nl = strlen(name);
-  for (size_t i = 0; i < sizeof T / sizeof *T; i++) {
-    size_t el = strlen(T[i].ext);
-    if (nl > el && !strcasecmp(name + nl - el, T[i].ext)) {
-      return T[i].type;
+
+  for (size_t i = 0; i < sizeof TYPES / sizeof *TYPES; i++) {
+    size_t len = strlen(TYPES[i].ext);
+    if (nl > len && !strcasecmp(name + nl - len, TYPES[i].ext)) {
+      return TYPES[i].type;
     }
   }
+
   return NULL;
 }
 
 /* <link rel=stylesheet href=NAME> of the page's own: its sheet as a
  * <style>; 0 if it isn't one (the tag goes as it is) */
-static int own_sheet(CTUI_BUF *o, const CTUI_WM_WEB_HOME *h, const ATTR *a,
-                     int na) {
-  char rel[64], href[512];
-  val(attr(a, na, "rel"), rel, sizeof rel);
-  val(attr(a, na, "href"), href, sizeof href);
+static int own_sheet(CTUI_BUF *buf, const CTUI_WM_WEB_HOME *h,
+                     const ATTR *attr_list, int arg_count) {
+  char rel[64];
+  char href[512];
+
+  val(attr(attr_list, arg_count, "rel"), rel, sizeof rel);
+  val(attr(attr_list, arg_count, "href"), href, sizeof href);
   size_t len;
   char *css = strcasecmp(rel, "stylesheet") ? NULL : own_file(h, href, &len);
+
   if (!css) {
     return 0;
   }
+
   if (strstr(css, "</")) {
     free(css);
     return 0;
   }
-  ctui_buf_add(o, "<style>", 7);
-  ctui_buf_add(o, css, len);
-  ctui_buf_add(o, "</style>", 8);
+
+  ctui_buf_add(buf, "<style>", 7);
+  ctui_buf_add(buf, css, len);
+  ctui_buf_add(buf, "</style>", 8);
   free(css);
+
   return 1;
 }
 
 /* <img src=NAME ...> of the page's own: the tag again, its src a data:
  * URI; 0 if it isn't one */
-static int own_img(CTUI_BUF *o, const CTUI_WM_WEB_HOME *h, const char *tag,
-                   size_t tl, const ATTR *a, int na) {
-  const ATTR *src = attr(a, na, "src");
+static int own_img(CTUI_BUF *buf, const CTUI_WM_WEB_HOME *h, const char *tag,
+                   size_t text_len, const ATTR *attr_list, int arg_count) {
+  const ATTR *src = attr(attr_list, arg_count, "src");
   char name[512];
   val(src, name, sizeof name);
   const char *type = mime_of(name);
   size_t len;
   char *data = type && src && src->val ? own_file(h, name, &len) : NULL;
+
   if (!data) {
     return 0;
   }
-  size_t bl = ctui_util_base64_len(len);
-  char *b64 = malloc(bl + 1);
+
+  size_t base64_len = ctui_util_base64_len(len);
+  char *b64 = malloc(base64_len + 1);
+
   if (!b64 || ctui_util_base64_encode((const unsigned char *)data, len, b64,
-                                      bl + 1) != bl) {
+                                      base64_len + 1) != base64_len) {
     free(data);
     free(b64);
     return 0;
   }
+
   /* the tag up to the value, the URI, the rest after it (its quote) */
-  ctui_buf_add(o, tag, (size_t)(src->val - tag));
-  ctui_buf_printf(o, "data:%s;base64,", type);
-  ctui_buf_add(o, b64, bl);
+  ctui_buf_add(buf, tag, (size_t)(src->val - tag));
+  ctui_buf_printf(buf, "data:%s;base64,", type);
+  ctui_buf_add(buf, b64, base64_len);
   const char *after = src->val + src->vlen;
-  ctui_buf_add(o, after, tl - (size_t)(after - tag));
+
+  ctui_buf_add(buf, after, text_len - (size_t)(after - tag));
   free(data);
   free(b64);
+
   return 1;
 }
 
 /* --- expansion --- */
 
-static int is_name(const char *s, size_t n, const char *name) {
-  size_t k = strlen(name);
-  return n >= k && !strncasecmp(s, name, k) &&
-         (n == k || isspace((unsigned char)s[k]) || s[k] == '/' || s[k] == '>');
+static int is_name(const char *text, size_t len, const char *name) {
+  size_t text_len = strlen(name);
+  return len >= text_len && !strncasecmp(text, name, text_len) &&
+         (len == text_len || isspace((unsigned char)text[text_len]) ||
+          text[text_len] == '/' || text[text_len] == '>');
 }
 
-/* 1 if html[0..n) has a <base> of its own */
-static int has_base(const char *html, size_t n) {
-  for (const char *s = html; (s = memchr(s, '<', n - (size_t)(s - html)));
-       s++) {
-    if (is_name(s + 1, n - (size_t)(s + 1 - html), "base")) {
+/* 1 if html[0..len) has a <base> of its own */
+static int has_base(const char *html, size_t len) {
+  for (const char *text = html;
+       (text = memchr(text, '<', len - (size_t)(text - html))); text++) {
+    if (is_name(text + 1, len - (size_t)(text + 1 - html), "base")) {
       return 1;
     }
   }
+
   return 0;
 }
 
-void ctui_wm_web_home_expand(const char *html, size_t n,
+void ctui_wm_web_home_expand(const char *html, size_t len,
                              const CTUI_WM_WEB_HOME *h, CTUI_BUF *out) {
   size_t i = 0;
   char base[4096];
-  if (h->dir && !has_base(html, n) &&
+
+  if (h->dir && !has_base(html, len) &&
       ctui_wm_url_of_path(h->dir, NULL, NULL, base, sizeof base - 1) == 0) {
     /* its links go from its folder: the pages of one's own beside it */
     ctui_buf_printf(out, "<base href=\"%s%s\">", base,
                     base[strlen(base) - 1] == '/' ? "" : "/");
   }
-  while (i < n) {
-    const char *lt = memchr(html + i, '<', n - i);
-    if (!lt) {
-      ctui_buf_add(out, html + i, n - i);
+
+  while (i < len) {
+    const char *found = memchr(html + i, '<', len - i);
+    if (!found) {
+      ctui_buf_add(out, html + i, len - i);
       break;
     }
-    size_t at = (size_t)(lt - html);
+
+    size_t at = (size_t)(found - html);
     ctui_buf_add(out, html + i, at - i);
-    if (n - at >= 4 && !strncmp(lt, "<!--", 4)) {
+
+    if (len - at >= 4 && !strncmp(found, "<!--", 4)) {
       /* a comment as it is: nothing in it expanded */
-      const char *e = NULL;
-      for (size_t k = at + 4; k + 3 <= n && !e; k++) {
-        e = !strncmp(html + k, "-->", 3) ? html + k + 3 : NULL;
+      const char *stop = NULL;
+      for (size_t k = at + 4; k + 3 <= len && !stop; k++) {
+        stop = !strncmp(html + k, "-->", 3) ? html + k + 3 : NULL;
       }
-      size_t end = e ? (size_t)(e - html) : n;
-      ctui_buf_add(out, lt, end - at);
+
+      size_t end = stop ? (size_t)(stop - html) : len;
+      ctui_buf_add(out, found, end - at);
       i = end;
       continue;
     }
-    const char *gt = memchr(lt, '>', n - at);
-    if (!gt) {
-      ctui_buf_add(out, lt, n - at);
+
+    const char *greater = memchr(found, '>', len - at);
+    if (!greater) {
+      ctui_buf_add(out, found, len - at);
       break;
     }
-    size_t tl = (size_t)(gt - lt) + 1;
-    const char *nm = lt + 1;
-    size_t nl = tl - 2;
+
+    size_t text_len = (size_t)(greater - found) + 1;
+    const char *name = found + 1;
+    size_t nl = text_len - 2;
     /* the tag's name, its attributes after it */
     static const char *const OURS[] = {"ctui-search", "ctui-bookmarks",
                                        "ctui-recent", "ctui-counter",
                                        "link",        "img"};
-    int which = -1, closing = nl && nm[0] == '/';
+    int which = -1;
+    int closing = nl && name[0] == '/';
+
     for (int k = 0; k < 6 && which < 0; k++) {
-      which = is_name(nm + closing, nl - closing, OURS[k]) ? k : -1;
+      which = is_name(name + closing, nl - closing, OURS[k]) ? k : -1;
     }
-    ATTR a[24];
-    int na = 0, done = 1;
+
+    ATTR attr_list[24];
+    int arg_count = 0;
+    int done = 1;
+
     if (which >= 0 && !closing) {
       size_t skip = strlen(OURS[which]);
-      na = attrs(nm + skip, nl - skip, a, 24);
+      arg_count = attrs(name + skip, nl - skip, attr_list, 24);
     }
+
     if (which < 0 || (closing && which >= 4)) {
       done = 0;
-    } else if (closing) {
+    }
+
+    else if (closing) {
       /* closing tags of ours: nothing */
-    } else if (which == 0) {
-      search(out, h, a, na);
-    } else if (which == 1) {
-      bookmarks(out, h, a, na);
-    } else if (which == 2) {
-      recent(out, h, a, na);
-    } else if (which == 3) {
-      counter(out, h, a, na);
-    } else if (which == 4) {
-      done = own_sheet(out, h, a, na);
-    } else {
-      done = own_img(out, h, lt, tl, a, na);
     }
+
+    else if (which == 0) {
+      search(out, h, attr_list, arg_count);
+    }
+
+    else if (which == 1) {
+      bookmarks(out, h, attr_list, arg_count);
+    }
+
+    else if (which == 2) {
+      recent(out, h, attr_list, arg_count);
+    }
+
+    else if (which == 3) {
+      counter(out, h, attr_list, arg_count);
+    }
+
+    else if (which == 4) {
+      done = own_sheet(out, h, attr_list, arg_count);
+    }
+
+    else {
+      done = own_img(out, h, found, text_len, attr_list, arg_count);
+    }
+
     if (!done) {
-      ctui_buf_add(out, lt, tl);
+      ctui_buf_add(out, found, text_len);
     }
-    i = at + tl;
+
+    i = at + text_len;
   }
+
   ctui_buf_add(out, "", 0);
 }
 
 /* --- about:search --- */
 
-/* s[0..n) urlencoded ('+' a space, %XX) into out */
-static void unquote(const char *s, size_t n, char *out, size_t cap) {
-  size_t k = 0;
-  for (size_t i = 0; i < n && k + 1 < cap; i++) {
-    if (s[i] == '+') {
-      out[k++] = ' ';
-    } else if (s[i] == '%' && i + 2 < n && isxdigit((unsigned char)s[i + 1]) &&
-               isxdigit((unsigned char)s[i + 2])) {
-      char hx[3] = {s[i + 1], s[i + 2], 0};
-      out[k++] = (char)strtol(hx, NULL, 16);
+/* text[0..len) urlencoded ('+' a space, %XX) into out */
+static void unquote(const char *text, size_t len, char *out, size_t cap) {
+  size_t slot = 0;
+  for (size_t i = 0; i < len && slot + 1 < cap; i++) {
+    if (text[i] == '+') {
+      out[slot++] = ' ';
+    }
+
+    else if (text[i] == '%' && i + 2 < len &&
+             isxdigit((unsigned char)text[i + 1]) &&
+             isxdigit((unsigned char)text[i + 2])) {
+      char hex_pair[3] = {text[i + 1], text[i + 2], 0};
+      out[slot++] = (char)strtol(hex_pair, NULL, 16);
       i += 2;
-    } else {
-      out[k++] = s[i];
+    }
+
+    else {
+      out[slot++] = text[i];
     }
   }
-  out[k] = '\0';
+
+  out[slot] = '\0';
 }
 
-int ctui_wm_web_home_search(const char *url, const CTUI_WM_SITES *s, char *out,
-                            size_t cap) {
+int ctui_wm_web_home_search(const char *url, const CTUI_WM_SITES *sites,
+                            char *out, size_t cap) {
   if (strncasecmp(url, "about:search", 12) || (url[12] && url[12] != '?')) {
     return -1;
   }
-  char key[64] = "", q[2048] = "";
-  for (const char *p = url[12] ? url + 13 : url + 12; *p;) {
-    size_t l = strcspn(p, "&#");
-    const char *eq = memchr(p, '=', l);
-    if (eq) {
-      size_t kl = (size_t)(eq - p);
-      if (kl == 4 && !strncmp(p, "site", 4)) {
-        unquote(eq + 1, l - kl - 1, key, sizeof key);
-      } else if (kl == 1 && *p == 'q') {
-        unquote(eq + 1, l - kl - 1, q, sizeof q);
+
+  char key[64] = "";
+  char query[2048] = "";
+
+  for (const char *cur = url[12] ? url + 13 : url + 12; *cur;) {
+    size_t len = strcspn(cur, "&#");
+    const char *equals = memchr(cur, '=', len);
+
+    if (equals) {
+      size_t key_len = (size_t)(equals - cur);
+      if (key_len == 4 && !strncmp(cur, "site", 4)) {
+        unquote(equals + 1, len - key_len - 1, key, sizeof key);
+      }
+
+      else if (key_len == 1 && *cur == 'q') {
+        unquote(equals + 1, len - key_len - 1, query, sizeof query);
       }
     }
-    p += l;
-    if (*p != '&') {
+
+    cur += len;
+    if (*cur != '&') {
       break;
     }
-    p++;
+
+    cur++;
   }
-  const CTUI_WM_SITE *e =
-      key[0] ? ctui_wm_sites_find(s, key, strlen(key)) : NULL;
-  e = e ? e : ctui_wm_sites_default(s);
-  return e ? ctui_wm_sites_url(e, q, out, cap) : -1;
+
+  const CTUI_WM_SITE *site =
+      key[0] ? ctui_wm_sites_find(sites, key, strlen(key)) : NULL;
+  site = site ? site : ctui_wm_sites_default(sites);
+  return site ? ctui_wm_sites_url(site, query, out, cap) : -1;
 }
 
 long long ctui_wm_web_home_hit(const char *path) {
-  long long n = 0;
-  FILE *f = fopen(path, "r");
-  if (f) {
-    if (fscanf(f, "%lld", &n) != 1 || n < 0) {
-      n = 0;
+  long long count = 0;
+  FILE *file = fopen(path, "r");
+
+  if (file) {
+    if (fscanf(file, "%lld", &count) != 1 || count < 0) {
+      count = 0;
     }
-    fclose(f);
+
+    fclose(file);
   }
-  n++;
-  f = fopen(path, "w");
-  if (f) {
-    fprintf(f, "%lld\n", n);
-    fclose(f);
+
+  count++;
+  file = fopen(path, "w");
+
+  if (file) {
+    fprintf(file, "%lld\n", count);
+    fclose(file);
   }
-  return n;
+
+  return count;
 }

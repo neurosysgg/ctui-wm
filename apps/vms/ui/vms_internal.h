@@ -229,14 +229,15 @@ void ctui_wm_vms_human(double bytes, int spelled, char *out, size_t cap);
 void ctui_wm_vms_table_bind(VMS_UI *ui);
 void ctui_wm_vms_page_refresh(VMS_UI *ui);
 void ctui_wm_vms_select_moved(VMS_UI *ui);
-int ctui_wm_vms_on_stats(CTUI_WIDGET *self, CTUI_EVENT *ev);
+int ctui_wm_vms_on_stats(CTUI_WIDGET *self, CTUI_EVENT *event);
 void ctui_wm_vms_connect_now(VMS_UI *ui);
 void ctui_wm_vms_notify(void *ctx);
 int ctui_wm_vms_job_slot(VMS_UI *ui);
 void ctui_wm_vms_job_watch(VMS_UI *ui, int slot);
 int ctui_wm_vms_job_go(VMS_UI *ui, const char *uuid, const char *name,
-                       CTUI_WM_VMS_ACTION a, const char *arg, const char *snap);
-void ctui_wm_vms_act(VMS_UI *ui, CTUI_WM_VM *vm, CTUI_WM_VMS_ACTION a);
+                       CTUI_WM_VMS_ACTION action, const char *arg,
+                       const char *snap);
+void ctui_wm_vms_act(VMS_UI *ui, CTUI_WM_VM *vm, CTUI_WM_VMS_ACTION action);
 void ctui_wm_vms_view(VMS_UI *ui, CTUI_WM_VM *vm);
 void ctui_wm_vms_dialog_open(VMS_UI *ui, int mode, const char *uuid, int focus);
 void ctui_wm_vms_destroy_ask(VMS_UI *ui, CTUI_WM_VM *vm);
@@ -247,9 +248,9 @@ void ctui_wm_vms_snaps_close(VMS_UI *ui);
 void ctui_wm_vms_snaps_open(VMS_UI *ui, CTUI_WM_VM *vm);
 void ctui_wm_vms_snap_take_ask(VMS_UI *ui, CTUI_WM_VM *vm);
 void ctui_wm_vms_snap_revert_ask(VMS_UI *ui, CTUI_WM_VM *vm,
-                                 const CTUI_WM_VMS_SNAP *sn);
+                                 const CTUI_WM_VMS_SNAP *snap);
 void ctui_wm_vms_snap_delete_ask(VMS_UI *ui, CTUI_WM_VM *vm,
-                                 const CTUI_WM_VMS_SNAP *sn);
+                                 const CTUI_WM_VMS_SNAP *snap);
 void ctui_wm_vms_snap_menu_open(VMS_UI *ui, CTUI_WM_VM *vm);
 void ctui_wm_vms_edit_clear(VMS_UI *ui);
 void ctui_wm_vms_edit_start(VMS_UI *ui, CTUI_WM_VM *vm);
@@ -277,17 +278,17 @@ void ctui_wm_vms_vols_load(VMS_UI *ui);
 void ctui_wm_vms_vols_open(VMS_UI *ui);
 void ctui_wm_vms_oform_open(VMS_UI *ui, int kind);
 void ctui_wm_vms_oform_did(VMS_UI *ui, int what);
-int ctui_wm_vms_oform_key(VMS_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp);
+int ctui_wm_vms_oform_key(VMS_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *keypress);
 void ctui_wm_vms_obj_edit(VMS_UI *ui);
 void ctui_wm_vms_obj_delete_ask(VMS_UI *ui);
 void ctui_wm_vms_vol_delete_ask(VMS_UI *ui);
-int ctui_wm_vms_vol_key(VMS_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp);
+int ctui_wm_vms_vol_key(VMS_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *keypress);
 
 /* new.c */
 void ctui_wm_vms_new_open(VMS_UI *ui);
 void ctui_wm_vms_new_done(VMS_UI *ui, const CTUI_WM_VMS_JOB *j);
 void ctui_wm_vms_new_form_did(VMS_UI *ui, int what);
-int ctui_wm_vms_new_key(VMS_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp);
+int ctui_wm_vms_new_key(VMS_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *keypress);
 
 /* render.c */
 void ctui_wm_vms_header_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
@@ -324,7 +325,7 @@ const char *ctui_wm_vms_cell(void *ctx, int row, int col, char *scratch,
 unsigned char ctui_wm_vms_row_fg(void *ctx, int row);
 
 /* input.c */
-int ctui_wm_vms_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev);
-int ctui_wm_vms_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev);
+int ctui_wm_vms_on_key(CTUI_WIDGET *self, CTUI_EVENT *event);
+int ctui_wm_vms_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *event);
 
 #endif

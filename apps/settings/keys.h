@@ -32,10 +32,10 @@ typedef struct {
 /* the bindings doc (a parsed config, may be NULL) gives: the defaults in
  * their order, then the config's own in its. 0, or -1 (out of memory) */
 int ctui_wm_keys_load(const CTUI_JSON *doc, CTUI_WM_KEYS *out);
-void ctui_wm_keys_free(CTUI_WM_KEYS *k);
+void ctui_wm_keys_free(CTUI_WM_KEYS *keys);
 
 /* the item that is key spec ("Super+Q" is "super+q"), or -1 */
-int ctui_wm_keys_find(const CTUI_WM_KEYS *k, const char *spec);
+int ctui_wm_keys_find(const CTUI_WM_KEYS *keys, const char *spec);
 
 /* spec's key checked: 0, or -1 with why in err */
 int ctui_wm_keys_check_key(const char *spec, char *err, size_t cap);

@@ -37,17 +37,17 @@ typedef struct {
 
 /* opens path (here: "not an audio file" comes back at once, in err) and
  * starts the worker, the source in dir: 0, or -1 with err set */
-int ctui_wm_audio_decode_start(CTUI_WM_AUDIO_DECODE *d, const char *path,
+int ctui_wm_audio_decode_start(CTUI_WM_AUDIO_DECODE *decode, const char *path,
                                const char *dir, char *err, size_t cap);
 
 /* the same, on the calling thread (the tests): 0, or -1 with err set */
-int ctui_wm_audio_decode_run(CTUI_WM_AUDIO_DECODE *d, const char *path,
+int ctui_wm_audio_decode_run(CTUI_WM_AUDIO_DECODE *decode, const char *path,
                              const char *dir, char *err, size_t cap);
 
 /* a recording left behind (its sidecar, spool.h's sweep): its source
  * opened again and summarized on the worker, its frames published as they
  * are, the way a file comes in. 0, or -1 with err set */
-int ctui_wm_audio_decode_recover(CTUI_WM_AUDIO_DECODE *d, const char *side,
+int ctui_wm_audio_decode_recover(CTUI_WM_AUDIO_DECODE *decode, const char *side,
                                  char *err, size_t cap);
 
 static inline int ctui_wm_audio_decode_state(CTUI_WM_AUDIO_DECODE *d) {
@@ -55,6 +55,6 @@ static inline int ctui_wm_audio_decode_state(CTUI_WM_AUDIO_DECODE *d) {
 }
 
 /* waits for the worker (cancel: asks it to stop first) */
-void ctui_wm_audio_decode_join(CTUI_WM_AUDIO_DECODE *d, int cancel);
+void ctui_wm_audio_decode_join(CTUI_WM_AUDIO_DECODE *decode, int cancel);
 
 #endif

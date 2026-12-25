@@ -47,37 +47,42 @@ int ctui_wm_pw_default_name(const char *json, char *out, size_t cap) {
       !*out) {
     return -1;
   }
+
   return 0;
 }
 
-static void changed(CTUI_WM_PW_GRAPH *g) {
-  if (g->changed) {
-    g->changed(g->data);
+static void changed(CTUI_WM_PW_GRAPH *graph) {
+  if (graph->changed) {
+    graph->changed(graph->data);
   }
 }
 
-static void node_props(CTUI_WM_PW_NODE *n, const struct spa_dict *props) {
+static void node_props(CTUI_WM_PW_NODE *node, const struct spa_dict *props) {
   const char *desc = spa_dict_lookup(props, PW_KEY_NODE_DESCRIPTION);
   const char *ch = spa_dict_lookup(props, PW_KEY_AUDIO_CHANNELS);
+
   if (desc && *desc) {
-    snprintf(n->desc, sizeof n->desc, "%s", desc);
+    snprintf(node->desc, sizeof node->desc, "%s", desc);
   }
+
   if (ch) {
-    n->channels = atoi(ch);
+    node->channels = atoi(ch);
   }
 }
 
 static void on_node_info(void *data, const struct pw_node_info *info) {
-  NODE *n = data;
+  NODE *node = data;
   int running = info->state == PW_NODE_STATE_RUNNING;
-  int any = running != n->node.running;
-  n->node.running = running;
+  int any = running != node->node.running;
+
+  node->node.running = running;
   if ((info->change_mask & PW_NODE_CHANGE_MASK_PROPS) && info->props) {
-    node_props(&n->node, info->props);
+    node_props(&node->node, info->props);
     any = 1;
   }
+
   if (any) {
-    changed(n->g);
+    changed(node->g);
   }
 }
 
@@ -89,39 +94,45 @@ static const struct pw_node_events NODE_EVENTS = {
 static int on_defaults(void *data, uint32_t subject, const char *key,
                        const char *type, const char *value) {
   (void)type;
-  CTUI_WM_PW_GRAPH *g = ((META *)data)->g;
+  CTUI_WM_PW_GRAPH *graph = ((META *)data)->g;
+
   if (subject != PW_ID_CORE) {
     return 0;
   }
+
   /* a NULL key: everything cleared */
   if (!key || strcmp(key, "default.audio.sink") == 0) {
-    if (ctui_wm_pw_default_name(value, g->default_sink,
-                                sizeof g->default_sink) != 0) {
-      g->default_sink[0] = '\0';
+    if (ctui_wm_pw_default_name(value, graph->default_sink,
+                                sizeof graph->default_sink) != 0) {
+      graph->default_sink[0] = '\0';
     }
   }
+
   if (!key || strcmp(key, "default.audio.source") == 0) {
-    if (ctui_wm_pw_default_name(value, g->default_source,
-                                sizeof g->default_source) != 0) {
-      g->default_source[0] = '\0';
+    if (ctui_wm_pw_default_name(value, graph->default_source,
+                                sizeof graph->default_source) != 0) {
+      graph->default_source[0] = '\0';
     }
   }
+
   ctui_logf(E_INF, "[CTUI_WM:PW] - default sink %s, source %s @ tick %d\n",
-            *g->default_sink ? g->default_sink : "(none)",
-            *g->default_source ? g->default_source : "(none)",
+            *graph->default_sink ? graph->default_sink : "(none)",
+            *graph->default_source ? graph->default_source : "(none)",
             ctui_tick_advance());
-  changed(g);
+  changed(graph);
   return 0;
 }
 
 static int on_settings(void *data, uint32_t subject, const char *key,
                        const char *type, const char *value) {
   (void)type;
-  CTUI_WM_PW_GRAPH *g = ((META *)data)->g;
+  CTUI_WM_PW_GRAPH *graph = ((META *)data)->g;
+
   if (subject == PW_ID_CORE && (!key || strcmp(key, "clock.rate") == 0)) {
-    g->rate = value ? atoi(value) : 0;
-    changed(g);
+    graph->rate = value ? atoi(value) : 0;
+    changed(graph);
   }
+
   return 0;
 }
 
@@ -135,24 +146,26 @@ static const struct pw_metadata_events SETTINGS_EVENTS = {
     .property = on_settings,
 };
 
-static void meta_bind(CTUI_WM_PW_GRAPH *g, META *m, uint32_t id,
+static void meta_bind(CTUI_WM_PW_GRAPH *graph, META *meta, uint32_t id,
                       const char *type,
                       const struct pw_metadata_events *events) {
-  if (m->md) {
+  if (meta->md) {
     return;
   }
-  m->md = pw_registry_bind(g->registry, id, type, PW_VERSION_METADATA, 0);
-  if (m->md) {
-    m->g = g;
-    pw_metadata_add_listener(m->md, &m->listener, events, m);
+
+  meta->md =
+      pw_registry_bind(graph->registry, id, type, PW_VERSION_METADATA, 0);
+  if (meta->md) {
+    meta->g = graph;
+    pw_metadata_add_listener(meta->md, &meta->listener, events, meta);
   }
 }
 
-static void meta_free(META *m) {
-  if (m->md) {
-    spa_hook_remove(&m->listener);
-    pw_proxy_destroy((struct pw_proxy *)m->md);
-    m->md = NULL;
+static void meta_free(META *meta) {
+  if (meta->md) {
+    spa_hook_remove(&meta->listener);
+    pw_proxy_destroy((struct pw_proxy *)meta->md);
+    meta->md = NULL;
   }
 }
 
@@ -161,24 +174,32 @@ static void on_global(void *data, uint32_t id, uint32_t permissions,
                       const struct spa_dict *props) {
   (void)permissions;
   (void)version;
-  CTUI_WM_PW_GRAPH *g = data;
+  CTUI_WM_PW_GRAPH *graph = data;
+
   if (!props) {
     return;
   }
+
   if (strcmp(type, PW_TYPE_INTERFACE_Metadata) == 0) {
     const char *name = spa_dict_lookup(props, PW_KEY_METADATA_NAME);
     if (name && strcmp(name, "default") == 0) {
-      meta_bind(g, &g->defaults, id, type, &DEFAULTS_EVENTS);
-    } else if (name && strcmp(name, "settings") == 0) {
-      meta_bind(g, &g->settings, id, type, &SETTINGS_EVENTS);
+      meta_bind(graph, &graph->defaults, id, type, &DEFAULTS_EVENTS);
     }
+
+    else if (name && strcmp(name, "settings") == 0) {
+      meta_bind(graph, &graph->settings, id, type, &SETTINGS_EVENTS);
+    }
+
     return;
   }
+
   if (strcmp(type, PW_TYPE_INTERFACE_Node) != 0) {
     return;
   }
+
   const char *cls = spa_dict_lookup(props, PW_KEY_MEDIA_CLASS);
   const char *name = spa_dict_lookup(props, PW_KEY_NODE_NAME);
+
   /* Audio/Source/Virtual: a loopback's or a null sink's end, recorded
    * from like a mic */
   if (!cls || !name ||
@@ -186,47 +207,56 @@ static void on_global(void *data, uint32_t id, uint32_t permissions,
        strcmp(cls, "Audio/Source/Virtual") != 0)) {
     return;
   }
+
   int slot = 0;
-  while (slot < g->node_count && g->nodes[slot].proxy) {
+  while (slot < graph->node_count && graph->nodes[slot].proxy) {
     slot++;
   }
+
   if (slot == CTUI_WM_PW_MAX_NODES) {
     return;
   }
-  NODE *n = &g->nodes[slot];
-  memset(n, 0, sizeof *n);
-  n->proxy = pw_registry_bind(g->registry, id, type, PW_VERSION_NODE, 0);
-  if (!n->proxy) {
+
+  NODE *node = &graph->nodes[slot];
+  memset(node, 0, sizeof *node);
+  node->proxy = pw_registry_bind(graph->registry, id, type, PW_VERSION_NODE, 0);
+
+  if (!node->proxy) {
     return;
   }
-  n->g = g;
-  n->node.id = id;
-  snprintf(n->node.name, sizeof n->node.name, "%s", name);
-  snprintf(n->node.desc, sizeof n->node.desc, "%s", name);
-  n->node.sink = strcmp(cls, "Audio/Sink") == 0;
-  node_props(&n->node, props);
-  pw_proxy_add_object_listener(n->proxy, &n->listener, &NODE_EVENTS, n);
-  if (slot == g->node_count) {
-    g->node_count++;
+
+  node->g = graph;
+  node->node.id = id;
+  snprintf(node->node.name, sizeof node->node.name, "%s", name);
+  snprintf(node->node.desc, sizeof node->node.desc, "%s", name);
+  node->node.sink = strcmp(cls, "Audio/Sink") == 0;
+  node_props(&node->node, props);
+  pw_proxy_add_object_listener(node->proxy, &node->listener, &NODE_EVENTS,
+                               node);
+
+  if (slot == graph->node_count) {
+    graph->node_count++;
   }
-  changed(g);
+
+  changed(graph);
 }
 
-static void node_free(NODE *n) {
-  if (!n->proxy) {
+static void node_free(NODE *node) {
+  if (!node->proxy) {
     return;
   }
-  spa_hook_remove(&n->listener);
-  pw_proxy_destroy(n->proxy);
-  n->proxy = NULL;
+
+  spa_hook_remove(&node->listener);
+  pw_proxy_destroy(node->proxy);
+  node->proxy = NULL;
 }
 
 static void on_global_remove(void *data, uint32_t id) {
-  CTUI_WM_PW_GRAPH *g = data;
-  for (int i = 0; i < g->node_count; i++) {
-    if (g->nodes[i].proxy && g->nodes[i].node.id == id) {
-      node_free(&g->nodes[i]);
-      changed(g);
+  CTUI_WM_PW_GRAPH *graph = data;
+  for (int i = 0; i < graph->node_count; i++) {
+    if (graph->nodes[i].proxy && graph->nodes[i].node.id == id) {
+      node_free(&graph->nodes[i]);
+      changed(graph);
     }
   }
 }
@@ -240,51 +270,57 @@ static const struct pw_registry_events REGISTRY_EVENTS = {
 CTUI_WM_PW_GRAPH *ctui_wm_pw_graph_new(struct pw_core *core,
                                        void (*on_changed)(void *data),
                                        void *data) {
-  CTUI_WM_PW_GRAPH *g = calloc(1, sizeof *g);
-  if (!g) {
+  CTUI_WM_PW_GRAPH *graph = calloc(1, sizeof *graph);
+  if (!graph) {
     return NULL;
   }
-  g->core = core;
-  g->changed = on_changed;
-  g->data = data;
-  g->registry = pw_core_get_registry(core, PW_VERSION_REGISTRY, 0);
-  if (!g->registry) {
-    free(g);
+
+  graph->core = core;
+  graph->changed = on_changed;
+  graph->data = data;
+  graph->registry = pw_core_get_registry(core, PW_VERSION_REGISTRY, 0);
+
+  if (!graph->registry) {
+    free(graph);
     return NULL;
   }
-  pw_registry_add_listener(g->registry, &g->registry_listener, &REGISTRY_EVENTS,
-                           g);
-  return g;
+
+  pw_registry_add_listener(graph->registry, &graph->registry_listener,
+                           &REGISTRY_EVENTS, graph);
+  return graph;
 }
 
-void ctui_wm_pw_graph_free(CTUI_WM_PW_GRAPH *g) {
-  if (!g) {
+void ctui_wm_pw_graph_free(CTUI_WM_PW_GRAPH *graph) {
+  if (!graph) {
     return;
   }
-  for (int i = 0; i < g->node_count; i++) {
-    node_free(&g->nodes[i]);
+
+  for (int i = 0; i < graph->node_count; i++) {
+    node_free(&graph->nodes[i]);
   }
-  meta_free(&g->defaults);
-  meta_free(&g->settings);
-  spa_hook_remove(&g->registry_listener);
-  pw_proxy_destroy((struct pw_proxy *)g->registry);
-  free(g);
+
+  meta_free(&graph->defaults);
+  meta_free(&graph->settings);
+  spa_hook_remove(&graph->registry_listener);
+  pw_proxy_destroy((struct pw_proxy *)graph->registry);
+  free(graph);
 }
 
-int ctui_wm_pw_graph_nodes(const CTUI_WM_PW_GRAPH *g, CTUI_WM_PW_NODE *out,
+int ctui_wm_pw_graph_nodes(const CTUI_WM_PW_GRAPH *graph, CTUI_WM_PW_NODE *out,
                            int cap) {
-  int n = 0;
-  for (int i = 0; i < g->node_count && n < cap; i++) {
-    if (g->nodes[i].proxy) {
-      out[n++] = g->nodes[i].node;
+  int count = 0;
+  for (int i = 0; i < graph->node_count && count < cap; i++) {
+    if (graph->nodes[i].proxy) {
+      out[count++] = graph->nodes[i].node;
     }
   }
-  return n;
+
+  return count;
 }
 
-const char *ctui_wm_pw_graph_default(const CTUI_WM_PW_GRAPH *g, int sink) {
-  const char *s = sink ? g->default_sink : g->default_source;
-  return *s ? s : NULL;
+const char *ctui_wm_pw_graph_default(const CTUI_WM_PW_GRAPH *graph, int sink) {
+  const char *text = sink ? graph->default_sink : graph->default_source;
+  return *text ? text : NULL;
 }
 
-int ctui_wm_pw_graph_rate(const CTUI_WM_PW_GRAPH *g) { return g->rate; }
+int ctui_wm_pw_graph_rate(const CTUI_WM_PW_GRAPH *graph) { return graph->rate; }

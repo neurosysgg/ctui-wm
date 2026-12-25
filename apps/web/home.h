@@ -49,15 +49,15 @@ extern const char ctui_wm_web_home_90s[];
  * or -1 */
 int ctui_wm_web_home_path(const char *name, char *out, size_t cap);
 
-/* html[0..n) with the elements above expanded, appended to out */
-void ctui_wm_web_home_expand(const char *html, size_t n,
+/* html[0..len) with the elements above expanded, appended to out */
+void ctui_wm_web_home_expand(const char *html, size_t len,
                              const CTUI_WM_WEB_HOME *h, CTUI_BUF *out);
 
 /* about:search?site=KEY&q=WORDS (urlencoded, as a form sends it) as the
  * site's search URL into out (no site=, or an unknown one: the default
  * site's): 0, or -1 (not one, no site) */
-int ctui_wm_web_home_search(const char *url, const CTUI_WM_SITES *s, char *out,
-                            size_t cap);
+int ctui_wm_web_home_search(const char *url, const CTUI_WM_SITES *sites,
+                            char *out, size_t cap);
 
 /* the counter in path (a number), one more, written back: the new count
  * (1 for a missing or broken file; written or not) */

@@ -7,8 +7,8 @@
 
 #include "base/plugin.h"
 
-static int svg_init(const CTUI_WM_CONFIG *cfg) {
-  (void)cfg;
+static int svg_init(const CTUI_WM_CONFIG *config) {
+  (void)config;
   ctui_wm_svgdec_quiet();
   return 0;
 }

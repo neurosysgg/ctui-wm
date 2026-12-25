@@ -26,8 +26,9 @@ int ctui_wm_xkb_load(CTUI_WM_XKB *x, const char *path);
 void ctui_wm_xkb_free(CTUI_WM_XKB *x);
 
 /* a variant's lookup needs its layout; layouts and options take NULL */
-const CTUI_WM_XKB_ITEM *ctui_wm_xkb_find(const CTUI_WM_XKB_ITEM *items, int n,
-                                         const char *name, const char *of);
+const CTUI_WM_XKB_ITEM *ctui_wm_xkb_find(const CTUI_WM_XKB_ITEM *items,
+                                         int count, const char *name,
+                                         const char *parent_name);
 
 /* the keyboard settings as the config writes them ("us,de", ",nodeadkeys",
  * "caps:escape,compose:ralt") checked against the list: 0 with what they

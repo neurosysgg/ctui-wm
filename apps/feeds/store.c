@@ -24,57 +24,65 @@
 #define KEEP_DAYS 90
 
 int ctui_wm_feeds_dir(char *out, size_t cap) {
-  const char *xdg = getenv("XDG_STATE_HOME"), *home = getenv("HOME");
-  int n = xdg && xdg[0] == '/' ? snprintf(out, cap, "%s/ctui-feeds", xdg)
-          : home && home[0]
-              ? snprintf(out, cap, "%s/.local/state/ctui-feeds", home)
-              : -1;
-  return n > 0 && (size_t)n < cap ? 0 : -1;
+  const char *xdg = getenv("XDG_STATE_HOME");
+  const char *home = getenv("HOME");
+  int written = xdg && xdg[0] == '/' ? snprintf(out, cap, "%s/ctui-feeds", xdg)
+                : home && home[0]
+                    ? snprintf(out, cap, "%s/.local/state/ctui-feeds", home)
+                    : -1;
+
+  return written > 0 && (size_t)written < cap ? 0 : -1;
 }
 
-static char *dup0(const char *s) { return strdup(s ? s : ""); }
+static char *dup0(const char *text) { return strdup(text ? text : ""); }
 
-static void set_str(char **dst, const char *v) {
-  char *d = dup0(v);
-  if (d) {
+static void set_str(char **dst, const char *value) {
+  char *copy = dup0(value);
+  if (copy) {
     free(*dst);
-    *dst = d;
+    *dst = copy;
   }
 }
 
 /* --- files --- */
 
 static int mkdirs(const char *dir) {
-  char p[4200];
-  if (snprintf(p, sizeof p, "%s/items", dir) >= (int)sizeof p) {
+  char path[4200];
+  if (snprintf(path, sizeof path, "%s/items", dir) >= (int)sizeof path) {
     return -1;
   }
-  for (char *c = p + 1; *c; c++) {
+
+  for (char *c = path + 1; *c; c++) {
     if (*c == '/') {
       *c = '\0';
-      if (mkdir(p, 0700) != 0 && errno != EEXIST) {
+      if (mkdir(path, 0700) != 0 && errno != EEXIST) {
         return -1;
       }
+
       *c = '/';
     }
   }
-  return mkdir(p, 0700) == 0 || errno == EEXIST ? 0 : -1;
+
+  return mkdir(path, 0700) == 0 || errno == EEXIST ? 0 : -1;
 }
 
 /* the folder's lock taken (flock, exclusive): its fd, or -1 */
 static int lock(const char *dir) {
-  char p[4200];
-  snprintf(p, sizeof p, "%s/lock", dir);
-  int fd = open(p, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+  char path[4200];
+  snprintf(path, sizeof path, "%s/lock", dir);
+  int fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+
   if (fd < 0) {
     return -1;
   }
+
   while (flock(fd, LOCK_EX) != 0) {
     if (errno != EINTR) {
       close(fd);
       return -1;
     }
   }
+
   return fd;
 }
 
@@ -87,73 +95,94 @@ static void unlock(int fd) {
 /* path's contents, malloc'd and NUL-terminated: NULL if it can't be read
  * (errno ENOENT: there is none) */
 static char *slurp(const char *path, size_t *len) {
-  FILE *f = fopen(path, "rb");
-  if (!f) {
+  FILE *file = fopen(path, "rb");
+  if (!file) {
     return NULL;
   }
-  char *b = NULL;
-  size_t n = 0, cap = 0;
+
+  char *buf = NULL;
+  size_t size = 0;
+  size_t cap = 0;
+
   for (;;) {
-    if (cap - n < 65536) {
+    if (cap - size < 65536) {
       cap = cap ? cap * 2 : 65536 + 1;
-      char *nb = realloc(b, cap);
-      if (!nb) {
-        free(b);
-        fclose(f);
+      char *bytes = realloc(buf, cap);
+
+      if (!bytes) {
+        free(buf);
+        fclose(file);
         errno = ENOMEM;
+
         return NULL;
       }
-      b = nb;
+
+      buf = bytes;
     }
-    size_t want = cap - n - 1;
-    size_t got = fread(b + n, 1, want, f);
-    n += got;
+
+    size_t want = cap - size - 1;
+    size_t got = fread(buf + size, 1, want, file);
+
+    size += got;
     if (got < want) {
       break; /* the end, or an error: what came is what there is */
     }
   }
-  fclose(f);
-  b[n] = '\0';
+
+  fclose(file);
+  buf[size] = '\0';
+
   if (len) {
-    *len = n;
+    *len = size;
   }
-  return b;
+
+  return buf;
 }
 
-/* s[0..n) as path: a temporary file beside it renamed in (its inode into
+/* text[0..len) as path: a temporary file beside it renamed in (its inode into
  * *ino). 0, or -1 */
-static int write_file(const char *path, const char *s, size_t n,
+static int write_file(const char *path, const char *text, size_t len,
                       unsigned long long *ino) {
   char tmp[4300];
   snprintf(tmp, sizeof tmp, "%s.XXXXXX", path);
   int fd = mkstemp(tmp);
+
   if (fd < 0) {
     return -1;
   }
+
   fchmod(fd, 0600);
   size_t done = 0;
-  while (done < n) {
-    ssize_t w = write(fd, s + done, n - done);
+
+  while (done < len) {
+    ssize_t w = write(fd, text + done, len - done);
     if (w < 0 && errno == EINTR) {
       continue;
     }
+
     if (w <= 0) {
       break;
     }
+
     done += (size_t)w;
   }
-  int ok = done == n;
-  struct stat st;
-  if (ok && fstat(fd, &st) == 0) {
-    *ino = (unsigned long long)st.st_ino;
+
+  int ok = done == len;
+  struct stat file_info;
+
+  if (ok && fstat(fd, &file_info) == 0) {
+    *ino = (unsigned long long)file_info.st_ino;
   }
+
   if (close(fd) != 0) {
     ok = 0;
   }
+
   if (!ok || rename(tmp, path) != 0) {
     unlink(tmp);
     return -1;
   }
+
   return 0;
 }
 
@@ -162,473 +191,569 @@ void ctui_wm_feeds_unlock(int fd) { unlock(fd); }
 char *ctui_wm_feeds_slurp(const char *path, size_t *len) {
   return slurp(path, len);
 }
-int ctui_wm_feeds_write_file(const char *path, const char *s, size_t n,
+int ctui_wm_feeds_write_file(const char *path, const char *text, size_t len,
                              unsigned long long *ino) {
-  return write_file(path, s, n, ino);
+  return write_file(path, text, len, ino);
 }
 
 /* url's items file: FNV-1a 64 of the URL */
 static void items_path(const char *dir, const char *url, char *out,
                        size_t cap) {
   uint64_t h = 0xcbf29ce484222325ULL;
-  for (const unsigned char *p = (const unsigned char *)url; *p; p++) {
-    h = (h ^ *p) * 0x100000001b3ULL;
+  for (const unsigned char *bytes = (const unsigned char *)url; *bytes;
+       bytes++) {
+    h = (h ^ *bytes) * 0x100000001b3ULL;
   }
+
   snprintf(out, cap, "%s/items/%016llx.json", dir, (unsigned long long)h);
 }
 
 /* --- items --- */
 
-static void item_free(CTUI_WM_FEEDS_ITEM *it) {
-  free(it->id);
-  free(it->title);
-  free(it->link);
-  free(it->author);
-  free(it->summary);
-  free(it->content);
-  free(it->enc_url);
-  free(it->enc_type);
+static void item_free(CTUI_WM_FEEDS_ITEM *item) {
+  free(item->id);
+  free(item->title);
+  free(item->link);
+  free(item->author);
+  free(item->summary);
+  free(item->content);
+  free(item->enc_url);
+  free(item->enc_type);
 }
 
-static void items_free(CTUI_WM_FEEDS_FEED *f) {
-  for (int k = 0; k < f->nitems; k++) {
-    item_free(&f->items[k]);
+static void items_free(CTUI_WM_FEEDS_FEED *feed) {
+  for (int k = 0; k < feed->nitems; k++) {
+    item_free(&feed->items[k]);
   }
-  free(f->items);
-  f->items = NULL;
-  f->nitems = f->capitems = 0;
+
+  free(feed->items);
+  feed->items = NULL;
+  feed->nitems = feed->capitems = 0;
 }
 
-static void feed_free(CTUI_WM_FEEDS_FEED *f) {
-  free(f->url);
-  free(f->name);
-  free(f->folder);
-  free(f->title);
-  free(f->site);
-  free(f->err);
-  items_free(f);
+static void feed_free(CTUI_WM_FEEDS_FEED *feed) {
+  free(feed->url);
+  free(feed->name);
+  free(feed->folder);
+  free(feed->title);
+  free(feed->site);
+  free(feed->err);
+  items_free(feed);
 }
 
-static CTUI_WM_FEEDS_ITEM *item_add(CTUI_WM_FEEDS_FEED *f) {
-  if (f->nitems == f->capitems) {
-    int cap = f->capitems ? f->capitems * 2 : 32;
-    CTUI_WM_FEEDS_ITEM *n = realloc(f->items, (size_t)cap * sizeof *n);
-    if (!n) {
+static CTUI_WM_FEEDS_ITEM *item_add(CTUI_WM_FEEDS_FEED *feed) {
+  if (feed->nitems == feed->capitems) {
+    int cap = feed->capitems ? feed->capitems * 2 : 32;
+    CTUI_WM_FEEDS_ITEM *feeds_item =
+        realloc(feed->items, (size_t)cap * sizeof *feeds_item);
+
+    if (!feeds_item) {
       return NULL;
     }
-    f->items = n;
-    f->capitems = cap;
+
+    feed->items = feeds_item;
+    feed->capitems = cap;
   }
-  CTUI_WM_FEEDS_ITEM *it = &f->items[f->nitems];
-  memset(it, 0, sizeof *it);
-  return it;
+
+  CTUI_WM_FEEDS_ITEM *item = &feed->items[feed->nitems];
+  memset(item, 0, sizeof *item);
+  return item;
 }
 
-static int item_find(const CTUI_WM_FEEDS_FEED *f, const char *id) {
-  for (int k = 0; k < f->nitems; k++) {
-    if (!strcmp(f->items[k].id, id)) {
+static int item_find(const CTUI_WM_FEEDS_FEED *feed, const char *id) {
+  for (int k = 0; k < feed->nitems; k++) {
+    if (!strcmp(feed->items[k].id, id)) {
       return k;
     }
   }
+
   return -1;
 }
 
 static int newest_first(const void *a, const void *b) {
-  const CTUI_WM_FEEDS_ITEM *x = a, *y = b;
+  const CTUI_WM_FEEDS_ITEM *x = a;
+  const CTUI_WM_FEEDS_ITEM *y = b;
+
   if (x->date != y->date) {
     return x->date < y->date ? 1 : -1;
   }
+
   if (x->seen != y->seen) {
     return x->seen < y->seen ? 1 : -1;
   }
+
   return strcmp(x->id, y->id);
 }
 
-static void recount(CTUI_WM_FEEDS_FEED *f) {
-  if (f->nitems > 1) {
-    qsort(f->items, (size_t)f->nitems, sizeof *f->items, newest_first);
+static void recount(CTUI_WM_FEEDS_FEED *feed) {
+  if (feed->nitems > 1) {
+    qsort(feed->items, (size_t)feed->nitems, sizeof *feed->items, newest_first);
   }
-  f->unread = 0;
-  for (int k = 0; k < f->nitems; k++) {
-    f->unread += !(f->items[k].flags & CTUI_WM_FEEDS_READ);
+
+  feed->unread = 0;
+  for (int k = 0; k < feed->nitems; k++) {
+    feed->unread += !(feed->items[k].flags & CTUI_WM_FEEDS_READ);
   }
 }
 
-static const char *jstr(const CTUI_JSON *o, const char *key) {
-  return ctui_json_str(ctui_json_get(o, key), NULL);
+static const char *jstr(const CTUI_JSON *object, const char *key) {
+  return ctui_json_str(ctui_json_get(object, key), NULL);
 }
 
-/* an item file's JSON into d (d->url etc. left alone): 0, or -1 */
-static int items_from_json(CTUI_WM_FEEDS_FEED *d, const CTUI_JSON *v) {
-  set_str(&d->title, jstr(v, "title"));
-  set_str(&d->site, jstr(v, "site"));
-  set_str(&d->err, jstr(v, "err"));
-  d->checked = ctui_json_llong(ctui_json_get(v, "checked"), 0);
-  d->ok = ctui_json_llong(ctui_json_get(v, "ok"), 0);
-  d->fails = ctui_json_int(ctui_json_get(v, "fails"), 0);
-  d->next = ctui_json_llong(ctui_json_get(v, "next"), 0);
-  const CTUI_JSON *a = ctui_json_get(v, "items");
-  if (!a || a->type != CTUI_JSON_ARRAY) {
+/* an item file's JSON into `feed` (feed->url etc. left alone): 0, or -1 */
+static int items_from_json(CTUI_WM_FEEDS_FEED *feed, const CTUI_JSON *value) {
+  set_str(&feed->title, jstr(value, "title"));
+  set_str(&feed->site, jstr(value, "site"));
+  set_str(&feed->err, jstr(value, "err"));
+  feed->checked = ctui_json_llong(ctui_json_get(value, "checked"), 0);
+  feed->ok = ctui_json_llong(ctui_json_get(value, "ok"), 0);
+  feed->fails = ctui_json_int(ctui_json_get(value, "fails"), 0);
+  feed->next = ctui_json_llong(ctui_json_get(value, "next"), 0);
+  const CTUI_JSON *array = ctui_json_get(value, "items");
+
+  if (!array || array->type != CTUI_JSON_ARRAY) {
     return 0;
   }
-  for (int i = 0; i < a->count; i++) {
-    const CTUI_JSON *o = &a->items[i];
-    const char *id = jstr(o, "id");
-    if (o->type != CTUI_JSON_OBJECT || !id || item_find(d, id) >= 0) {
+
+  for (int i = 0; i < array->count; i++) {
+    const CTUI_JSON *object = &array->items[i];
+    const char *id = jstr(object, "id");
+
+    if (object->type != CTUI_JSON_OBJECT || !id || item_find(feed, id) >= 0) {
       continue;
     }
-    CTUI_WM_FEEDS_ITEM *it = item_add(d);
-    if (!it) {
+
+    CTUI_WM_FEEDS_ITEM *item = item_add(feed);
+    if (!item) {
       return -1;
     }
-    it->id = strdup(id);
-    if (!it->id) {
+
+    item->id = strdup(id);
+    if (!item->id) {
       return -1;
     }
-    d->nitems++;
-    const char *t;
-    it->title = (t = jstr(o, "title")) ? strdup(t) : NULL;
-    it->link = (t = jstr(o, "link")) ? strdup(t) : NULL;
-    it->author = (t = jstr(o, "author")) ? strdup(t) : NULL;
-    it->summary = (t = jstr(o, "summary")) ? strdup(t) : NULL;
-    it->content = (t = jstr(o, "content")) ? strdup(t) : NULL;
-    it->enc_url = (t = jstr(o, "enc")) ? strdup(t) : NULL;
-    it->enc_type = (t = jstr(o, "enc_type")) ? strdup(t) : NULL;
-    it->enc_len = ctui_json_llong(ctui_json_get(o, "enc_len"), 0);
-    it->date = ctui_json_llong(ctui_json_get(o, "date"), 0);
-    it->seen = ctui_json_llong(ctui_json_get(o, "seen"), 0);
-    it->in_feed = ctui_json_bool(ctui_json_get(o, "in"), 0);
-    it->flags =
-        (ctui_json_bool(ctui_json_get(o, "read"), 0) ? CTUI_WM_FEEDS_READ : 0) |
-        (ctui_json_bool(ctui_json_get(o, "star"), 0) ? CTUI_WM_FEEDS_STAR : 0);
+
+    feed->nitems++;
+    const char *text;
+
+    item->title = (text = jstr(object, "title")) ? strdup(text) : NULL;
+    item->link = (text = jstr(object, "link")) ? strdup(text) : NULL;
+    item->author = (text = jstr(object, "author")) ? strdup(text) : NULL;
+    item->summary = (text = jstr(object, "summary")) ? strdup(text) : NULL;
+    item->content = (text = jstr(object, "content")) ? strdup(text) : NULL;
+    item->enc_url = (text = jstr(object, "enc")) ? strdup(text) : NULL;
+    item->enc_type = (text = jstr(object, "enc_type")) ? strdup(text) : NULL;
+    item->enc_len = ctui_json_llong(ctui_json_get(object, "enc_len"), 0);
+    item->date = ctui_json_llong(ctui_json_get(object, "date"), 0);
+    item->seen = ctui_json_llong(ctui_json_get(object, "seen"), 0);
+    item->in_feed = ctui_json_bool(ctui_json_get(object, "in"), 0);
+    item->flags =
+        (ctui_json_bool(ctui_json_get(object, "read"), 0) ? CTUI_WM_FEEDS_READ
+                                                          : 0) |
+        (ctui_json_bool(ctui_json_get(object, "star"), 0) ? CTUI_WM_FEEDS_STAR
+                                                          : 0);
   }
+
   return 0;
 }
 
-/* url's items file into d (fields zeroed first; url/name/folder not
+/* url's items file into `feed` (fields zeroed first; url/name/folder not
  * touched): 0 (no file is 0 too, nothing in it), -1 unreadable */
-static int items_read(const char *dir, const char *url, CTUI_WM_FEEDS_FEED *d) {
+static int items_read(const char *dir, const char *url,
+                      CTUI_WM_FEEDS_FEED *feed) {
   char path[4300];
   items_path(dir, url, path, sizeof path);
-  struct stat st;
-  d->ino = stat(path, &st) == 0 ? (unsigned long long)st.st_ino : 0;
-  char *s = slurp(path, NULL);
-  if (!s) {
+  struct stat file_info;
+  feed->ino =
+      stat(path, &file_info) == 0 ? (unsigned long long)file_info.st_ino : 0;
+
+  char *text = slurp(path, NULL);
+  if (!text) {
     return errno == ENOENT ? 0 : -1;
   }
+
   char err[128];
-  CTUI_JSON *v = ctui_json_parse(s, err, sizeof err);
-  free(s);
-  if (!v) {
+  CTUI_JSON *value = ctui_json_parse(text, err, sizeof err);
+
+  free(text);
+  if (!value) {
     ctui_logf(E_WRN, "[CTUI_WM:FEEDS] - %s: %s (left as it is)\n", path, err);
     return -1;
   }
-  int r = items_from_json(d, v);
-  ctui_json_free(v);
-  return r;
+
+  int rc = items_from_json(feed, value);
+  ctui_json_free(value);
+  return rc;
 }
 
-void ctui_wm_feeds_put(CTUI_BUF *b, const char *s) {
-  ctui_buf_add(b, s, strlen(s));
+void ctui_wm_feeds_put(CTUI_BUF *buf, const char *text) {
+  ctui_buf_add(buf, text, strlen(text));
 }
 
-static void add_field(CTUI_BUF *b, const char *key, const char *v) {
-  if (v && v[0]) {
-    ctui_buf_printf(b, ",\"%s\":", key);
-    ctui_json_quote(b, v);
+static void add_field(CTUI_BUF *buf, const char *key, const char *value) {
+  if (value && value[0]) {
+    ctui_buf_printf(buf, ",\"%s\":", key);
+    ctui_json_quote(buf, value);
   }
 }
 
-static int items_write(const char *dir, CTUI_WM_FEEDS_FEED *f) {
-  CTUI_BUF b = {0};
-  ctui_wm_feeds_put(&b, "{\"url\":");
-  ctui_json_quote(&b, f->url);
-  add_field(&b, "title", f->title);
-  add_field(&b, "site", f->site);
-  add_field(&b, "err", f->err);
-  ctui_buf_printf(&b, ",\"checked\":%lld,\"ok\":%lld", f->checked, f->ok);
-  if (f->fails) {
-    ctui_buf_printf(&b, ",\"fails\":%d", f->fails);
+static int items_write(const char *dir, CTUI_WM_FEEDS_FEED *feed) {
+  CTUI_BUF buf = {0};
+  ctui_wm_feeds_put(&buf, "{\"url\":");
+  ctui_json_quote(&buf, feed->url);
+  add_field(&buf, "title", feed->title);
+  add_field(&buf, "site", feed->site);
+  add_field(&buf, "err", feed->err);
+  ctui_buf_printf(&buf, ",\"checked\":%lld,\"ok\":%lld", feed->checked,
+                  feed->ok);
+
+  if (feed->fails) {
+    ctui_buf_printf(&buf, ",\"fails\":%d", feed->fails);
   }
-  if (f->next) {
-    ctui_buf_printf(&b, ",\"next\":%lld", f->next);
+
+  if (feed->next) {
+    ctui_buf_printf(&buf, ",\"next\":%lld", feed->next);
   }
-  ctui_wm_feeds_put(&b, ",\"items\":[\n");
-  for (int k = 0; k < f->nitems; k++) {
-    const CTUI_WM_FEEDS_ITEM *it = &f->items[k];
-    ctui_wm_feeds_put(&b, k ? ",\n{\"id\":" : "{\"id\":");
-    ctui_json_quote(&b, it->id);
-    ctui_buf_printf(&b, ",\"date\":%lld,\"seen\":%lld", it->date, it->seen);
-    if (it->flags & CTUI_WM_FEEDS_READ) {
-      ctui_wm_feeds_put(&b, ",\"read\":true");
+
+  ctui_wm_feeds_put(&buf, ",\"items\":[\n");
+  for (int k = 0; k < feed->nitems; k++) {
+    const CTUI_WM_FEEDS_ITEM *item = &feed->items[k];
+    ctui_wm_feeds_put(&buf, k ? ",\n{\"id\":" : "{\"id\":");
+    ctui_json_quote(&buf, item->id);
+    ctui_buf_printf(&buf, ",\"date\":%lld,\"seen\":%lld", item->date,
+                    item->seen);
+
+    if (item->flags & CTUI_WM_FEEDS_READ) {
+      ctui_wm_feeds_put(&buf, ",\"read\":true");
     }
-    if (it->flags & CTUI_WM_FEEDS_STAR) {
-      ctui_wm_feeds_put(&b, ",\"star\":true");
+
+    if (item->flags & CTUI_WM_FEEDS_STAR) {
+      ctui_wm_feeds_put(&buf, ",\"star\":true");
     }
-    if (it->in_feed) {
-      ctui_wm_feeds_put(&b, ",\"in\":true");
+
+    if (item->in_feed) {
+      ctui_wm_feeds_put(&buf, ",\"in\":true");
     }
-    add_field(&b, "title", it->title);
-    add_field(&b, "link", it->link);
-    add_field(&b, "author", it->author);
-    add_field(&b, "enc", it->enc_url);
-    add_field(&b, "enc_type", it->enc_type);
-    if (it->enc_len > 0) {
-      ctui_buf_printf(&b, ",\"enc_len\":%lld", it->enc_len);
+
+    add_field(&buf, "title", item->title);
+    add_field(&buf, "link", item->link);
+    add_field(&buf, "author", item->author);
+    add_field(&buf, "enc", item->enc_url);
+    add_field(&buf, "enc_type", item->enc_type);
+
+    if (item->enc_len > 0) {
+      ctui_buf_printf(&buf, ",\"enc_len\":%lld", item->enc_len);
     }
-    add_field(&b, "summary", it->summary);
-    add_field(&b, "content", it->content);
-    ctui_wm_feeds_put(&b, "}");
+
+    add_field(&buf, "summary", item->summary);
+    add_field(&buf, "content", item->content);
+    ctui_wm_feeds_put(&buf, "}");
   }
-  ctui_wm_feeds_put(&b, "\n]}\n");
-  if (!b.s) {
+
+  ctui_wm_feeds_put(&buf, "\n]}\n");
+  if (!buf.s) {
     return -1;
   }
+
   char path[4300];
-  items_path(dir, f->url, path, sizeof path);
-  int r = write_file(path, b.s, b.len, &f->ino);
-  free(b.s);
-  if (r != 0) {
+  items_path(dir, feed->url, path, sizeof path);
+  int sent = write_file(path, buf.s, buf.len, &feed->ino);
+
+  free(buf.s);
+  if (sent != 0) {
     ctui_logf(E_ERR, "[CTUI_WM:FEEDS] - can't write %s: %s\n", path,
               strerror(errno));
   }
-  return r;
+
+  return sent;
 }
 
 /* --- subscriptions --- */
 
-void ctui_wm_feeds_subs_free(SUBS *l) {
-  for (int i = 0; i < l->n; i++) {
-    free(l->v[i].url);
-    free(l->v[i].name);
-    free(l->v[i].folder);
+void ctui_wm_feeds_subs_free(SUBS *subs) {
+  for (int i = 0; i < subs->n; i++) {
+    free(subs->v[i].url);
+    free(subs->v[i].name);
+    free(subs->v[i].folder);
   }
-  free(l->v);
-  memset(l, 0, sizeof *l);
+
+  free(subs->v);
+  memset(subs, 0, sizeof *subs);
 }
 
-int ctui_wm_feeds_subs_find(const SUBS *l, const char *url) {
-  for (int i = 0; i < l->n; i++) {
-    if (!strcmp(l->v[i].url, url)) {
+int ctui_wm_feeds_subs_find(const SUBS *subs, const char *url) {
+  for (int i = 0; i < subs->n; i++) {
+    if (!strcmp(subs->v[i].url, url)) {
       return i;
     }
   }
+
   return -1;
 }
 
-int ctui_wm_feeds_subs_add(SUBS *l, const char *url, const char *name,
+int ctui_wm_feeds_subs_add(SUBS *subs, const char *url, const char *name,
                            const char *folder) {
-  if (l->n == l->cap) {
-    int cap = l->cap ? l->cap * 2 : 16;
-    SUB *n = realloc(l->v, (size_t)cap * sizeof *n);
-    if (!n) {
+  if (subs->n == subs->cap) {
+    int cap = subs->cap ? subs->cap * 2 : 16;
+    SUB *sub = realloc(subs->v, (size_t)cap * sizeof *sub);
+
+    if (!sub) {
       return -1;
     }
-    l->v = n;
-    l->cap = cap;
+
+    subs->v = sub;
+    subs->cap = cap;
   }
-  SUB *s = &l->v[l->n];
-  s->url = dup0(url);
-  s->name = dup0(name);
-  s->folder = dup0(folder);
-  if (!s->url || !s->name || !s->folder) {
-    free(s->url);
-    free(s->name);
-    free(s->folder);
+
+  SUB *sub = &subs->v[subs->n];
+  sub->url = dup0(url);
+  sub->name = dup0(name);
+  sub->folder = dup0(folder);
+
+  if (!sub->url || !sub->name || !sub->folder) {
+    free(sub->url);
+    free(sub->name);
+    free(sub->folder);
+
     return -1;
   }
-  l->n++;
+
+  subs->n++;
   return 0;
 }
 
-static int subs_read(const char *dir, SUBS *l, unsigned long long *ino,
+static int subs_read(const char *dir, SUBS *subs, unsigned long long *ino,
                      char *err, size_t err_cap) {
-  memset(l, 0, sizeof *l);
+  memset(subs, 0, sizeof *subs);
   char path[4200];
   snprintf(path, sizeof path, "%s/feeds.json", dir);
-  struct stat st;
-  *ino = stat(path, &st) == 0 ? (unsigned long long)st.st_ino : 0;
-  char *s = slurp(path, NULL);
-  if (!s) {
+  struct stat file_info;
+  *ino = stat(path, &file_info) == 0 ? (unsigned long long)file_info.st_ino : 0;
+
+  char *text = slurp(path, NULL);
+  if (!text) {
     if (errno == ENOENT) {
       return 0;
     }
+
     snprintf(err, err_cap, "%s: %s", path, strerror(errno));
     return -1;
   }
+
   char perr[128];
-  CTUI_JSON *v = ctui_json_parse(s, perr, sizeof perr);
-  free(s);
-  if (!v) {
+  CTUI_JSON *value = ctui_json_parse(text, perr, sizeof perr);
+
+  free(text);
+  if (!value) {
     snprintf(err, err_cap, "%s: %s", path, perr);
     return -1;
   }
-  const CTUI_JSON *a = ctui_json_get(v, "feeds");
-  for (int i = 0; a && a->type == CTUI_JSON_ARRAY && i < a->count; i++) {
-    const CTUI_JSON *o = &a->items[i];
-    const char *url = jstr(o, "url");
-    if (!url || !url[0] || ctui_wm_feeds_subs_find(l, url) >= 0) {
+
+  const CTUI_JSON *array = ctui_json_get(value, "feeds");
+  for (int i = 0; array && array->type == CTUI_JSON_ARRAY && i < array->count;
+       i++) {
+    const CTUI_JSON *object = &array->items[i];
+    const char *url = jstr(object, "url");
+
+    if (!url || !url[0] || ctui_wm_feeds_subs_find(subs, url) >= 0) {
       continue;
     }
-    if (ctui_wm_feeds_subs_add(l, url, jstr(o, "name"), jstr(o, "folder")) !=
-        0) {
-      ctui_json_free(v);
-      ctui_wm_feeds_subs_free(l);
+
+    if (ctui_wm_feeds_subs_add(subs, url, jstr(object, "name"),
+                               jstr(object, "folder")) != 0) {
+      ctui_json_free(value);
+      ctui_wm_feeds_subs_free(subs);
       snprintf(err, err_cap, "out of memory");
+
       return -1;
     }
   }
-  ctui_json_free(v);
+
+  ctui_json_free(value);
   return 0;
 }
 
-static int subs_write(const char *dir, const SUBS *l, unsigned long long *ino) {
-  CTUI_BUF b = {0};
-  ctui_wm_feeds_put(&b, "{\"feeds\": [\n");
-  for (int i = 0; i < l->n; i++) {
-    ctui_wm_feeds_put(&b, "  {\"url\": ");
-    ctui_json_quote(&b, l->v[i].url);
-    if (l->v[i].name[0]) {
-      ctui_wm_feeds_put(&b, ", \"name\": ");
-      ctui_json_quote(&b, l->v[i].name);
+static int subs_write(const char *dir, const SUBS *subs,
+                      unsigned long long *ino) {
+  CTUI_BUF buf = {0};
+  ctui_wm_feeds_put(&buf, "{\"feeds\": [\n");
+
+  for (int i = 0; i < subs->n; i++) {
+    ctui_wm_feeds_put(&buf, "  {\"url\": ");
+    ctui_json_quote(&buf, subs->v[i].url);
+
+    if (subs->v[i].name[0]) {
+      ctui_wm_feeds_put(&buf, ", \"name\": ");
+      ctui_json_quote(&buf, subs->v[i].name);
     }
-    if (l->v[i].folder[0]) {
-      ctui_wm_feeds_put(&b, ", \"folder\": ");
-      ctui_json_quote(&b, l->v[i].folder);
+
+    if (subs->v[i].folder[0]) {
+      ctui_wm_feeds_put(&buf, ", \"folder\": ");
+      ctui_json_quote(&buf, subs->v[i].folder);
     }
-    ctui_wm_feeds_put(&b, i + 1 < l->n ? "},\n" : "}\n");
+
+    ctui_wm_feeds_put(&buf, i + 1 < subs->n ? "},\n" : "}\n");
   }
-  ctui_wm_feeds_put(&b, "]}\n");
-  if (!b.s) {
+
+  ctui_wm_feeds_put(&buf, "]}\n");
+  if (!buf.s) {
     return -1;
   }
+
   char path[4200];
   snprintf(path, sizeof path, "%s/feeds.json", dir);
-  int r = write_file(path, b.s, b.len, ino);
-  free(b.s);
-  return r;
+  int sent = write_file(path, buf.s, buf.len, ino);
+
+  free(buf.s);
+  return sent;
 }
 
-/* s's feeds made l's, in l's order: a feed s had keeps its items, a new
- * one's are read. 0, or -1 without memory (s as it was) */
-static int subs_apply(CTUI_WM_FEEDS *s, const SUBS *l) {
-  CTUI_WM_FEEDS_FEED *nf = calloc((size_t)(l->n ? l->n : 1), sizeof *nf);
-  unsigned char *used = calloc((size_t)(s->n ? s->n : 1), 1);
-  if (!nf || !used) {
-    free(nf);
+/* `feeds`'s feeds made `subs`'s, in `subs`'s order: a feed `feeds` had keeps
+ * its items, a new one's are read. 0, or -1 without memory (`feeds` as it
+ * was) */
+static int subs_apply(CTUI_WM_FEEDS *feeds, const SUBS *subs) {
+  CTUI_WM_FEEDS_FEED *new_feeds =
+      calloc((size_t)(subs->n ? subs->n : 1), sizeof *new_feeds);
+  unsigned char *used = calloc((size_t)(feeds->n ? feeds->n : 1), 1);
+
+  if (!new_feeds || !used) {
+    free(new_feeds);
     free(used);
     return -1;
   }
-  for (int i = 0; i < l->n; i++) {
-    CTUI_WM_FEEDS_FEED *f = &nf[i];
-    int old = ctui_wm_feeds_find(s, l->v[i].url);
+
+  for (int i = 0; i < subs->n; i++) {
+    CTUI_WM_FEEDS_FEED *feed = &new_feeds[i];
+    int old = ctui_wm_feeds_find(feeds, subs->v[i].url);
+
     if (old >= 0 && !used[old]) {
-      *f = s->feeds[old];
+      *feed = feeds->feeds[old];
       used[old] = 1;
-    } else {
-      f->url = dup0(l->v[i].url);
-      f->title = dup0(NULL);
-      f->site = dup0(NULL);
-      f->err = dup0(NULL);
-      items_read(s->dir, f->url, f);
-      f->synced = f->checked;
-      recount(f);
     }
-    free(f->name);
-    free(f->folder);
-    f->name = dup0(l->v[i].name);
-    f->folder = dup0(l->v[i].folder);
+
+    else {
+      feed->url = dup0(subs->v[i].url);
+      feed->title = dup0(NULL);
+      feed->site = dup0(NULL);
+      feed->err = dup0(NULL);
+      items_read(feeds->dir, feed->url, feed);
+      feed->synced = feed->checked;
+      recount(feed);
+    }
+
+    free(feed->name);
+    free(feed->folder);
+    feed->name = dup0(subs->v[i].name);
+    feed->folder = dup0(subs->v[i].folder);
   }
-  for (int i = 0; i < s->n; i++) {
+
+  for (int i = 0; i < feeds->n; i++) {
     if (!used[i]) {
-      feed_free(&s->feeds[i]);
+      feed_free(&feeds->feeds[i]);
     }
   }
+
   free(used);
-  free(s->feeds);
-  s->feeds = nf;
-  s->n = s->cap = l->n;
-  ctui_wm_feeds_lists_mark(s);
+  free(feeds->feeds);
+  feeds->feeds = new_feeds;
+  feeds->n = feeds->cap = subs->n;
+  ctui_wm_feeds_lists_mark(feeds);
+
   return 0;
 }
 
-int ctui_wm_feeds_load(CTUI_WM_FEEDS *s, const char *dir, char *err,
+int ctui_wm_feeds_load(CTUI_WM_FEEDS *feeds, const char *dir, char *err,
                        size_t err_cap) {
-  memset(s, 0, sizeof *s);
-  if (snprintf(s->dir, sizeof s->dir, "%s", dir) >= (int)sizeof s->dir ||
+  memset(feeds, 0, sizeof *feeds);
+  if (snprintf(feeds->dir, sizeof feeds->dir, "%s", dir) >=
+          (int)sizeof feeds->dir ||
       mkdirs(dir) != 0) {
     snprintf(err, err_cap, "can't make %s", dir);
     return -1;
   }
-  ctui_wm_feeds_svc_memo_at(&s->memo, dir);
-  SUBS l;
-  if (subs_read(dir, &l, &s->subs_ino, err, err_cap) != 0) {
+
+  ctui_wm_feeds_svc_memo_at(&feeds->memo, dir);
+  SUBS subs;
+
+  if (subs_read(dir, &subs, &feeds->subs_ino, err, err_cap) != 0) {
     return -1;
   }
+
   int fd = lock(dir);
-  int r = ctui_wm_feeds_lists_read(s, err, err_cap);
+  int rc = ctui_wm_feeds_lists_read(feeds, err, err_cap);
+
   unlock(fd);
-  if (r != 0) {
-    ctui_wm_feeds_subs_free(&l);
+  if (rc != 0) {
+    ctui_wm_feeds_subs_free(&subs);
     return -1;
   }
-  r = subs_apply(s, &l);
-  ctui_wm_feeds_subs_free(&l);
-  if (r != 0) {
+
+  rc = subs_apply(feeds, &subs);
+  ctui_wm_feeds_subs_free(&subs);
+
+  if (rc != 0) {
     snprintf(err, err_cap, "out of memory");
   }
-  return r;
+
+  return rc;
 }
 
-void ctui_wm_feeds_free(CTUI_WM_FEEDS *s) {
-  for (int i = 0; i < s->n; i++) {
-    feed_free(&s->feeds[i]);
+void ctui_wm_feeds_free(CTUI_WM_FEEDS *feeds) {
+  for (int i = 0; i < feeds->n; i++) {
+    feed_free(&feeds->feeds[i]);
   }
-  free(s->feeds);
-  s->feeds = NULL;
-  s->n = s->cap = 0;
-  ctui_wm_feeds_lists_free(s);
+
+  free(feeds->feeds);
+  feeds->feeds = NULL;
+  feeds->n = feeds->cap = 0;
+  ctui_wm_feeds_lists_free(feeds);
 }
 
-int ctui_wm_feeds_find(const CTUI_WM_FEEDS *s, const char *url) {
-  for (int i = 0; i < s->n; i++) {
-    if (!strcmp(s->feeds[i].url, url)) {
+int ctui_wm_feeds_find(const CTUI_WM_FEEDS *feeds, const char *url) {
+  for (int i = 0; i < feeds->n; i++) {
+    if (!strcmp(feeds->feeds[i].url, url)) {
       return i;
     }
   }
+
   return -1;
 }
 
-const char *ctui_wm_feeds_label(const CTUI_WM_FEEDS_FEED *f) {
-  return f->name && f->name[0]     ? f->name
-         : f->title && f->title[0] ? f->title
-                                   : f->url;
+const char *ctui_wm_feeds_label(const CTUI_WM_FEEDS_FEED *feed) {
+  return feed->name && feed->name[0]     ? feed->name
+         : feed->title && feed->title[0] ? feed->title
+                                         : feed->url;
 }
 
-int ctui_wm_feeds_subs_edit(CTUI_WM_FEEDS *s, EDIT edit, void *ctx, char *err,
-                            size_t err_cap) {
-  int fd = lock(s->dir);
+int ctui_wm_feeds_subs_edit(CTUI_WM_FEEDS *feeds, EDIT edit, void *ctx,
+                            char *err, size_t err_cap) {
+  int fd = lock(feeds->dir);
   if (fd < 0) {
-    snprintf(err, err_cap, "can't lock %s: %s", s->dir, strerror(errno));
+    snprintf(err, err_cap, "can't lock %s: %s", feeds->dir, strerror(errno));
     return -1;
   }
-  SUBS l;
-  int r = subs_read(s->dir, &l, &s->subs_ino, err, err_cap);
-  if (r == 0) {
-    r = edit(&l, ctx, err, err_cap);
+
+  SUBS subs;
+  int rc = subs_read(feeds->dir, &subs, &feeds->subs_ino, err, err_cap);
+
+  if (rc == 0) {
+    rc = edit(&subs, ctx, err, err_cap);
   }
-  if (r == 0 && subs_write(s->dir, &l, &s->subs_ino) != 0) {
-    snprintf(err, err_cap, "can't write %s/feeds.json: %s", s->dir,
+
+  if (rc == 0 && subs_write(feeds->dir, &subs, &feeds->subs_ino) != 0) {
+    snprintf(err, err_cap, "can't write %s/feeds.json: %s", feeds->dir,
              strerror(errno));
-    r = -1;
+    rc = -1;
   }
-  if (r == 0 && subs_apply(s, &l) != 0) {
+
+  if (rc == 0 && subs_apply(feeds, &subs) != 0) {
     snprintf(err, err_cap, "out of memory");
-    r = -1;
+    rc = -1;
   }
-  ctui_wm_feeds_subs_free(&l);
+
+  ctui_wm_feeds_subs_free(&subs);
   unlock(fd);
-  return r;
+  return rc;
 }
 
 typedef struct {
@@ -636,26 +761,29 @@ typedef struct {
   int remove; /* the file's items too */
 } ONE;
 
-static int edit_add(SUBS *l, void *ctx, char *err, size_t err_cap) {
-  ONE *o = ctx;
-  if (ctui_wm_feeds_subs_find(l, o->url) >= 0) {
-    snprintf(err, err_cap, "already subscribed: %s", o->url);
+static int edit_add(SUBS *subs, void *ctx, char *err, size_t err_cap) {
+  ONE *one = ctx;
+  if (ctui_wm_feeds_subs_find(subs, one->url) >= 0) {
+    snprintf(err, err_cap, "already subscribed: %s", one->url);
     return -1;
   }
-  if (ctui_wm_feeds_subs_add(l, o->url, o->name, o->folder) != 0) {
+
+  if (ctui_wm_feeds_subs_add(subs, one->url, one->name, one->folder) != 0) {
     snprintf(err, err_cap, "out of memory");
     return -1;
   }
+
   return 0;
 }
 
-int ctui_wm_feeds_add(CTUI_WM_FEEDS *s, const char *url, const char *folder,
+int ctui_wm_feeds_add(CTUI_WM_FEEDS *feeds, const char *url, const char *folder,
                       const char *name, char *err, size_t err_cap) {
-  ONE o = {url, folder, name, 0};
-  if (ctui_wm_feeds_subs_edit(s, edit_add, &o, err, err_cap) != 0) {
+  ONE one = {url, folder, name, 0};
+  if (ctui_wm_feeds_subs_edit(feeds, edit_add, &one, err, err_cap) != 0) {
     return -1;
   }
-  return ctui_wm_feeds_find(s, url);
+
+  return ctui_wm_feeds_find(feeds, url);
 }
 
 typedef struct {
@@ -664,365 +792,456 @@ typedef struct {
   const char *folder;
 } MANY;
 
-static int edit_many(SUBS *l, void *ctx, char *err, size_t err_cap) {
-  MANY *m = ctx;
-  for (int i = 0; i < m->n; i++) {
-    if (ctui_wm_feeds_subs_find(l, m->f[i].url) >= 0) {
+static int edit_many(SUBS *subs, void *ctx, char *err, size_t err_cap) {
+  MANY *many = ctx;
+  for (int i = 0; i < many->n; i++) {
+    if (ctui_wm_feeds_subs_find(subs, many->f[i].url) >= 0) {
       continue;
     }
-    if (ctui_wm_feeds_subs_add(l, m->f[i].url, m->f[i].title, m->folder) != 0) {
+
+    if (ctui_wm_feeds_subs_add(subs, many->f[i].url, many->f[i].title,
+                               many->folder) != 0) {
       snprintf(err, err_cap, "out of memory");
       return -1;
     }
-    m->added++;
+
+    many->added++;
   }
+
   return 0;
 }
 
-int ctui_wm_feeds_add_many(CTUI_WM_FEEDS *s, const CTUI_WM_FEEDS_FOLLOW *f,
-                           int n, const char *folder, char *err,
-                           size_t err_cap) {
-  MANY m = {f, n, 0, folder};
-  if (n <= 0) {
+int ctui_wm_feeds_add_many(CTUI_WM_FEEDS *feeds,
+                           const CTUI_WM_FEEDS_FOLLOW *follow, int count,
+                           const char *folder, char *err, size_t err_cap) {
+  MANY many = {follow, count, 0, folder};
+  if (count <= 0) {
     return 0;
   }
-  return ctui_wm_feeds_subs_edit(s, edit_many, &m, err, err_cap) == 0 ? m.added
-                                                                      : -1;
+
+  return ctui_wm_feeds_subs_edit(feeds, edit_many, &many, err, err_cap) == 0
+             ? many.added
+             : -1;
 }
 
-static int edit_remove(SUBS *l, void *ctx, char *err, size_t err_cap) {
-  ONE *o = ctx;
-  int i = ctui_wm_feeds_subs_find(l, o->url);
+static int edit_remove(SUBS *subs, void *ctx, char *err, size_t err_cap) {
+  ONE *one = ctx;
+  int i = ctui_wm_feeds_subs_find(subs, one->url);
+
   if (i < 0) {
-    snprintf(err, err_cap, "not subscribed: %s", o->url);
+    snprintf(err, err_cap, "not subscribed: %s", one->url);
     return -1;
   }
-  free(l->v[i].url);
-  free(l->v[i].name);
-  free(l->v[i].folder);
-  memmove(&l->v[i], &l->v[i + 1], (size_t)(l->n - i - 1) * sizeof *l->v);
-  l->n--;
+
+  free(subs->v[i].url);
+  free(subs->v[i].name);
+  free(subs->v[i].folder);
+  memmove(&subs->v[i], &subs->v[i + 1],
+          (size_t)(subs->n - i - 1) * sizeof *subs->v);
+  subs->n--;
+
   return 0;
 }
 
-int ctui_wm_feeds_remove(CTUI_WM_FEEDS *s, int i, char *err, size_t err_cap) {
-  if (i < 0 || i >= s->n) {
+int ctui_wm_feeds_remove(CTUI_WM_FEEDS *feeds, int i, char *err,
+                         size_t err_cap) {
+  if (i < 0 || i >= feeds->n) {
     snprintf(err, err_cap, "no such feed");
     return -1;
   }
-  char url[4096], path[4300];
-  snprintf(url, sizeof url, "%s", s->feeds[i].url);
-  ONE o = {url, NULL, NULL, 1};
-  if (ctui_wm_feeds_subs_edit(s, edit_remove, &o, err, err_cap) != 0) {
-    return -1;
-  }
-  items_path(s->dir, url, path, sizeof path);
-  unlink(path);
-  ctui_wm_feeds_lists_dismiss(s, url);
-  return 0;
-}
 
-static int edit_set(SUBS *l, void *ctx, char *err, size_t err_cap) {
-  ONE *o = ctx;
-  int i = ctui_wm_feeds_subs_find(l, o->url);
-  if (i < 0) {
-    snprintf(err, err_cap, "not subscribed: %s", o->url);
-    return -1;
-  }
-  if (o->name) {
-    char *d = dup0(o->name);
-    if (!d) {
-      return -1;
-    }
-    free(l->v[i].name);
-    l->v[i].name = d;
-  }
-  if (o->folder) {
-    char *d = dup0(o->folder);
-    if (!d) {
-      return -1;
-    }
-    free(l->v[i].folder);
-    l->v[i].folder = d;
-  }
-  return 0;
-}
-
-int ctui_wm_feeds_set(CTUI_WM_FEEDS *s, int i, const char *name,
-                      const char *folder, char *err, size_t err_cap) {
-  if (i < 0 || i >= s->n) {
-    snprintf(err, err_cap, "no such feed");
-    return -1;
-  }
   char url[4096];
-  snprintf(url, sizeof url, "%s", s->feeds[i].url);
-  ONE o = {url, folder, name, 0};
-  return ctui_wm_feeds_subs_edit(s, edit_set, &o, err, err_cap);
+  char path[4300];
+  snprintf(url, sizeof url, "%s", feeds->feeds[i].url);
+  ONE one = {url, NULL, NULL, 1};
+
+  if (ctui_wm_feeds_subs_edit(feeds, edit_remove, &one, err, err_cap) != 0) {
+    return -1;
+  }
+
+  items_path(feeds->dir, url, path, sizeof path);
+  unlink(path);
+  ctui_wm_feeds_lists_dismiss(feeds, url);
+
+  return 0;
+}
+
+static int edit_set(SUBS *subs, void *ctx, char *err, size_t err_cap) {
+  ONE *one = ctx;
+  int i = ctui_wm_feeds_subs_find(subs, one->url);
+
+  if (i < 0) {
+    snprintf(err, err_cap, "not subscribed: %s", one->url);
+    return -1;
+  }
+
+  if (one->name) {
+    char *copy = dup0(one->name);
+    if (!copy) {
+      return -1;
+    }
+
+    free(subs->v[i].name);
+    subs->v[i].name = copy;
+  }
+
+  if (one->folder) {
+    char *text = dup0(one->folder);
+    if (!text) {
+      return -1;
+    }
+
+    free(subs->v[i].folder);
+    subs->v[i].folder = text;
+  }
+
+  return 0;
+}
+
+int ctui_wm_feeds_set(CTUI_WM_FEEDS *feeds, int i, const char *name,
+                      const char *folder, char *err, size_t err_cap) {
+  if (i < 0 || i >= feeds->n) {
+    snprintf(err, err_cap, "no such feed");
+    return -1;
+  }
+
+  char url[4096];
+  snprintf(url, sizeof url, "%s", feeds->feeds[i].url);
+  ONE one = {url, folder, name, 0};
+
+  return ctui_wm_feeds_subs_edit(feeds, edit_set, &one, err, err_cap);
 }
 
 /* --- a fetch merged in --- */
 
-/* it's text fields made the parsed item's (a NULL leaves one as it is:
+/* `item`'s text fields made the parsed item's (a NULL leaves one as it is:
  * the feed stopped carrying it, what we had is still true) */
-static void take_text(CTUI_WM_FEEDS_ITEM *it, const CTUI_WM_FEED_ITEM *p) {
-  if (p->title) {
-    set_str(&it->title, p->title);
+static void take_text(CTUI_WM_FEEDS_ITEM *item,
+                      const CTUI_WM_FEED_ITEM *feed_item) {
+  if (feed_item->title) {
+    set_str(&item->title, feed_item->title);
   }
-  if (p->link) {
-    set_str(&it->link, p->link);
+
+  if (feed_item->link) {
+    set_str(&item->link, feed_item->link);
   }
-  if (p->author) {
-    set_str(&it->author, p->author);
+
+  if (feed_item->author) {
+    set_str(&item->author, feed_item->author);
   }
-  if (p->summary) {
-    set_str(&it->summary, p->summary);
+
+  if (feed_item->summary) {
+    set_str(&item->summary, feed_item->summary);
   }
-  if (p->content) {
-    set_str(&it->content, p->content);
+
+  if (feed_item->content) {
+    set_str(&item->content, feed_item->content);
   }
-  if (p->nenc > 0) {
-    set_str(&it->enc_url, p->enc[0].url);
-    if (p->enc[0].type) {
-      set_str(&it->enc_type, p->enc[0].type);
+
+  if (feed_item->nenc > 0) {
+    set_str(&item->enc_url, feed_item->enc[0].url);
+    if (feed_item->enc[0].type) {
+      set_str(&item->enc_type, feed_item->enc[0].type);
     }
-    it->enc_len = p->enc[0].length;
+
+    item->enc_len = feed_item->enc[0].length;
   }
 }
 
-static void trim(CTUI_WM_FEEDS_FEED *f, long long now) {
-  int kept = 0, rest = 0;
-  for (int k = 0; k < f->nitems; k++) {
-    CTUI_WM_FEEDS_ITEM *it = &f->items[k];
-    int keep = it->in_feed || (it->flags & CTUI_WM_FEEDS_STAR);
-    if (!keep && it->seen >= now - KEEP_DAYS * 86400LL &&
+static void trim(CTUI_WM_FEEDS_FEED *feed, long long now) {
+  int kept = 0;
+  int rest = 0;
+
+  for (int k = 0; k < feed->nitems; k++) {
+    CTUI_WM_FEEDS_ITEM *item = &feed->items[k];
+    int keep = item->in_feed || (item->flags & CTUI_WM_FEEDS_STAR);
+
+    if (!keep && item->seen >= now - KEEP_DAYS * 86400LL &&
         rest < CTUI_WM_FEEDS_KEEP_MAX) {
       keep = 1;
       rest++;
     }
+
     if (keep) {
-      f->items[kept++] = *it;
-    } else {
-      item_free(it);
+      feed->items[kept++] = *item;
+    }
+
+    else {
+      item_free(item);
     }
   }
-  f->nitems = kept;
+
+  feed->nitems = kept;
 }
 
-int ctui_wm_feeds_merge(CTUI_WM_FEEDS_FEED *f, const CTUI_WM_FEED *parsed,
+int ctui_wm_feeds_merge(CTUI_WM_FEEDS_FEED *feed, const CTUI_WM_FEED *parsed,
                         const char *fail, long long now) {
-  f->checked = now;
+  feed->checked = now;
   if (!parsed) {
-    set_str(&f->err, fail && fail[0] ? fail : "failed");
+    set_str(&feed->err, fail && fail[0] ? fail : "failed");
     return 0;
   }
-  f->ok = now;
-  set_str(&f->err, "");
+
+  feed->ok = now;
+  set_str(&feed->err, "");
+
   if (parsed->title) {
-    set_str(&f->title, parsed->title);
+    set_str(&feed->title, parsed->title);
   }
+
   if (parsed->link) {
-    set_str(&f->site, parsed->link);
+    set_str(&feed->site, parsed->link);
   }
-  for (int k = 0; k < f->nitems; k++) {
-    f->items[k].in_feed = 0;
+
+  for (int k = 0; k < feed->nitems; k++) {
+    feed->items[k].in_feed = 0;
   }
+
   int fresh = 0;
   for (int j = 0; j < parsed->nitems; j++) {
-    const CTUI_WM_FEED_ITEM *p = &parsed->items[j];
-    int k = item_find(f, p->id);
-    CTUI_WM_FEEDS_ITEM *it;
-    if (k >= 0) {
-      it = &f->items[k];
-      if (it->in_feed) {
+    const CTUI_WM_FEED_ITEM *feed_item = &parsed->items[j];
+    int found = item_find(feed, feed_item->id);
+    CTUI_WM_FEEDS_ITEM *item;
+
+    if (found >= 0) {
+      item = &feed->items[found];
+      if (item->in_feed) {
         continue; /* the same id twice in one document */
       }
-    } else {
-      it = item_add(f);
-      if (!it || !(it->id = strdup(p->id))) {
+    }
+
+    else {
+      item = item_add(feed);
+      if (!item || !(item->id = strdup(feed_item->id))) {
         break;
       }
-      f->nitems++;
-      it->seen = now;
+
+      feed->nitems++;
+      item->seen = now;
       fresh++;
     }
-    it->in_feed = 1;
-    take_text(it, p);
-    if (p->date) {
-      it->date = p->date;
-    } else if (!it->date) {
-      it->date = it->seen;
+
+    item->in_feed = 1;
+    take_text(item, feed_item);
+
+    if (feed_item->date) {
+      item->date = feed_item->date;
+    }
+
+    else if (!item->date) {
+      item->date = item->seen;
     }
   }
+
   /* newest first before trimming: it keeps the newest of the rest */
-  recount(f);
-  trim(f, now);
-  recount(f);
+  recount(feed);
+  trim(feed, now);
+  recount(feed);
+
   return fresh;
 }
 
-void ctui_wm_feeds_flag(CTUI_WM_FEEDS_FEED *f, int k, unsigned flag, int on) {
-  if (k < 0 || k >= f->nitems) {
+void ctui_wm_feeds_flag(CTUI_WM_FEEDS_FEED *feed, int slot, unsigned flag,
+                        int on) {
+  if (slot < 0 || slot >= feed->nitems) {
     return;
   }
-  CTUI_WM_FEEDS_ITEM *it = &f->items[k];
-  unsigned was = it->flags;
-  it->flags = on ? it->flags | flag : it->flags & ~flag;
-  if (it->flags != was) {
-    it->changed |= flag;
+
+  CTUI_WM_FEEDS_ITEM *item = &feed->items[slot];
+  unsigned was = item->flags;
+
+  item->flags = on ? item->flags | flag : item->flags & ~flag;
+  if (item->flags != was) {
+    item->changed |= flag;
     if (flag & CTUI_WM_FEEDS_READ) {
-      f->unread += on ? -1 : 1;
+      feed->unread += on ? -1 : 1;
     }
   }
 }
 
-/* d (the file as it is now) merged into f: see save_items() */
-static void merge_file(CTUI_WM_FEEDS_FEED *f, CTUI_WM_FEEDS_FEED *d) {
-  int theirs = d->checked > f->checked;
+/* `feeds_feed` (the file as it is now) merged into `feed`: see
+ * save_items() */
+static void merge_file(CTUI_WM_FEEDS_FEED *feed,
+                       CTUI_WM_FEEDS_FEED *feeds_feed) {
+  int theirs = feeds_feed->checked > feed->checked;
   if (theirs) {
-    set_str(&f->title, d->title);
-    set_str(&f->site, d->site);
-    set_str(&f->err, d->err);
-    f->checked = d->checked;
-    f->ok = d->ok > f->ok ? d->ok : f->ok;
-    f->fails = d->fails;
-    f->next = d->next;
+    set_str(&feed->title, feeds_feed->title);
+    set_str(&feed->site, feeds_feed->site);
+    set_str(&feed->err, feeds_feed->err);
+    feed->checked = feeds_feed->checked;
+    feed->ok = feeds_feed->ok > feed->ok ? feeds_feed->ok : feed->ok;
+    feed->fails = feeds_feed->fails;
+    feed->next = feeds_feed->next;
   }
-  for (int j = 0; j < d->nitems; j++) {
-    CTUI_WM_FEEDS_ITEM *di = &d->items[j];
-    int k = item_find(f, di->id);
-    if (k >= 0) {
-      CTUI_WM_FEEDS_ITEM *it = &f->items[k];
-      it->flags = (it->flags & it->changed) | (di->flags & ~it->changed);
+
+  for (int j = 0; j < feeds_feed->nitems; j++) {
+    CTUI_WM_FEEDS_ITEM *dst_item = &feeds_feed->items[j];
+    int found = item_find(feed, dst_item->id);
+
+    if (found >= 0) {
+      CTUI_WM_FEEDS_ITEM *item = &feed->items[found];
+      item->flags =
+          (item->flags & item->changed) | (dst_item->flags & ~item->changed);
+
       if (theirs) {
-        it->in_feed = di->in_feed;
+        item->in_feed = dst_item->in_feed;
       }
-    } else if (di->seen > f->synced) {
+    }
+
+    else if (dst_item->seen > feed->synced) {
       /* came from another process: moved over */
-      CTUI_WM_FEEDS_ITEM *it = item_add(f);
-      if (!it) {
+      CTUI_WM_FEEDS_ITEM *item = item_add(feed);
+      if (!item) {
         break;
       }
-      *it = *di;
-      memset(di, 0, sizeof *di);
-      f->nitems++;
+
+      *item = *dst_item;
+      memset(dst_item, 0, sizeof *dst_item);
+      feed->nitems++;
     }
   }
-  recount(f);
+
+  recount(feed);
 }
 
-int ctui_wm_feeds_save_items(const CTUI_WM_FEEDS *s, CTUI_WM_FEEDS_FEED *f) {
-  int fd = lock(s->dir);
+int ctui_wm_feeds_save_items(const CTUI_WM_FEEDS *feeds,
+                             CTUI_WM_FEEDS_FEED *feed) {
+  int fd = lock(feeds->dir);
   if (fd < 0) {
-    ctui_logf(E_ERR, "[CTUI_WM:FEEDS] - can't lock %s: %s\n", s->dir,
+    ctui_logf(E_ERR, "[CTUI_WM:FEEDS] - can't lock %s: %s\n", feeds->dir,
               strerror(errno));
     return -1;
   }
-  CTUI_WM_FEEDS_FEED d = {0};
-  if (items_read(s->dir, f->url, &d) == 0) {
-    merge_file(f, &d);
+
+  CTUI_WM_FEEDS_FEED feeds_feed = {0};
+  if (items_read(feeds->dir, feed->url, &feeds_feed) == 0) {
+    merge_file(feed, &feeds_feed);
   }
-  feed_free(&d);
-  int r = items_write(s->dir, f);
-  if (r == 0) {
-    for (int k = 0; k < f->nitems; k++) {
-      f->items[k].changed = 0;
+
+  feed_free(&feeds_feed);
+  int rc = items_write(feeds->dir, feed);
+
+  if (rc == 0) {
+    for (int k = 0; k < feed->nitems; k++) {
+      feed->items[k].changed = 0;
     }
-    f->synced = f->checked;
+
+    feed->synced = feed->checked;
   }
+
   unlock(fd);
-  return r;
+  return rc;
 }
 
-int ctui_wm_feeds_reload_items(const CTUI_WM_FEEDS *s, CTUI_WM_FEEDS_FEED *f) {
-  int fd = lock(s->dir);
-  CTUI_WM_FEEDS_FEED d = {0};
-  int r = items_read(s->dir, f->url, &d);
+int ctui_wm_feeds_reload_items(const CTUI_WM_FEEDS *feeds,
+                               CTUI_WM_FEEDS_FEED *feed) {
+  int fd = lock(feeds->dir);
+  CTUI_WM_FEEDS_FEED feeds_feed = {0};
+  int rc = items_read(feeds->dir, feed->url, &feeds_feed);
+
   unlock(fd);
-  if (r != 0) {
-    feed_free(&d);
+  if (rc != 0) {
+    feed_free(&feeds_feed);
     return -1;
   }
+
   /* the file's items, with our unsaved flag changes over them */
-  for (int k = 0; k < f->nitems; k++) {
-    const CTUI_WM_FEEDS_ITEM *it = &f->items[k];
-    int j = it->changed ? item_find(&d, it->id) : -1;
-    if (j >= 0 && d.items) {
-      d.items[j].flags =
-          (d.items[j].flags & ~it->changed) | (it->flags & it->changed);
-      d.items[j].changed = it->changed;
+  for (int k = 0; k < feed->nitems; k++) {
+    const CTUI_WM_FEEDS_ITEM *item = &feed->items[k];
+    int j = item->changed ? item_find(&feeds_feed, item->id) : -1;
+
+    if (j >= 0 && feeds_feed.items) {
+      feeds_feed.items[j].flags = (feeds_feed.items[j].flags & ~item->changed) |
+                                  (item->flags & item->changed);
+      feeds_feed.items[j].changed = item->changed;
     }
   }
-  items_free(f);
-  f->items = d.items;
-  f->nitems = d.nitems;
-  f->capitems = d.capitems;
-  d.items = NULL;
-  d.nitems = d.capitems = 0;
-  set_str(&f->title, d.title);
-  set_str(&f->site, d.site);
-  set_str(&f->err, d.err);
-  f->checked = d.checked;
-  f->ok = d.ok;
-  f->fails = d.fails;
-  f->next = d.next;
-  f->synced = d.checked;
-  f->ino = d.ino;
-  feed_free(&d);
-  recount(f);
+
+  items_free(feed);
+  feed->items = feeds_feed.items;
+  feed->nitems = feeds_feed.nitems;
+  feed->capitems = feeds_feed.capitems;
+  feeds_feed.items = NULL;
+  feeds_feed.nitems = feeds_feed.capitems = 0;
+  set_str(&feed->title, feeds_feed.title);
+  set_str(&feed->site, feeds_feed.site);
+  set_str(&feed->err, feeds_feed.err);
+  feed->checked = feeds_feed.checked;
+  feed->ok = feeds_feed.ok;
+  feed->fails = feeds_feed.fails;
+  feed->next = feeds_feed.next;
+  feed->synced = feeds_feed.checked;
+  feed->ino = feeds_feed.ino;
+  feed_free(&feeds_feed);
+  recount(feed);
+
   return 0;
 }
 
-int ctui_wm_feeds_changed(const CTUI_WM_FEEDS *s, const char *name,
+int ctui_wm_feeds_changed(const CTUI_WM_FEEDS *feeds, const char *name,
                           int in_items) {
   char path[4300];
-  struct stat st;
+  struct stat file_info;
+
   if (!in_items && !strcmp(name, "lists.json")) {
-    snprintf(path, sizeof path, "%s/lists.json", s->dir);
-    return stat(path, &st) == 0 && (unsigned long long)st.st_ino == s->lists_ino
+    snprintf(path, sizeof path, "%s/lists.json", feeds->dir);
+    return stat(path, &file_info) == 0 &&
+                   (unsigned long long)file_info.st_ino == feeds->lists_ino
                ? -1
                : CTUI_WM_FEEDS_LISTS;
   }
+
   if (!in_items) {
     if (strcmp(name, "feeds.json") != 0) {
       return -1;
     }
-    snprintf(path, sizeof path, "%s/feeds.json", s->dir);
-    return stat(path, &st) == 0 && (unsigned long long)st.st_ino == s->subs_ino
+
+    snprintf(path, sizeof path, "%s/feeds.json", feeds->dir);
+    return stat(path, &file_info) == 0 &&
+                   (unsigned long long)file_info.st_ino == feeds->subs_ino
                ? -1
                : CTUI_WM_FEEDS_SUBS;
   }
-  for (int i = 0; i < s->n; i++) {
-    items_path(s->dir, s->feeds[i].url, path, sizeof path);
+
+  for (int i = 0; i < feeds->n; i++) {
+    items_path(feeds->dir, feeds->feeds[i].url, path, sizeof path);
     const char *base = strrchr(path, '/') + 1;
+
     if (strcmp(base, name) != 0) {
       continue;
     }
-    if (stat(path, &st) == 0 &&
-        (unsigned long long)st.st_ino == s->feeds[i].ino) {
+
+    if (stat(path, &file_info) == 0 &&
+        (unsigned long long)file_info.st_ino == feeds->feeds[i].ino) {
       return -1;
     }
+
     return i;
   }
+
   return -1;
 }
 
-int ctui_wm_feeds_reload_subs(CTUI_WM_FEEDS *s, char *err, size_t err_cap) {
-  int fd = lock(s->dir);
-  SUBS l;
-  int r = subs_read(s->dir, &l, &s->subs_ino, err, err_cap);
-  if (r == 0) {
-    if (subs_apply(s, &l) != 0) {
+int ctui_wm_feeds_reload_subs(CTUI_WM_FEEDS *feeds, char *err, size_t err_cap) {
+  int fd = lock(feeds->dir);
+  SUBS subs;
+  int rc = subs_read(feeds->dir, &subs, &feeds->subs_ino, err, err_cap);
+
+  if (rc == 0) {
+    if (subs_apply(feeds, &subs) != 0) {
       snprintf(err, err_cap, "out of memory");
-      r = -1;
+      rc = -1;
     }
-    ctui_wm_feeds_subs_free(&l);
+
+    ctui_wm_feeds_subs_free(&subs);
   }
+
   unlock(fd);
-  return r;
+  return rc;
 }
 
-void ctui_wm_feeds_shed(CTUI_WM_FEEDS_FEED *f) {
-  int unread = f->unread;
-  items_free(f);
-  f->unread = unread;
+void ctui_wm_feeds_shed(CTUI_WM_FEEDS_FEED *feed) {
+  int unread = feed->unread;
+  items_free(feed);
+  feed->unread = unread;
 }

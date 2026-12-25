@@ -52,14 +52,14 @@ typedef struct {
 int ctui_wm_gh_search_args(const char *query, int sort, int page, int per_page,
                            CTUI_WM_GH_ARGS *bufs, const char **argv);
 
-/* one page of search/repositories' JSON appended to s (a repo already
+/* one page of search/repositories' JSON appended to `search` (a repo already
  * there is skipped: pages shift when the ranking does). The number added,
  * or -1 with err set. */
-int ctui_wm_gh_search_parse(const char *json, CTUI_WM_GH_SEARCH *s, char *err,
-                            size_t cap);
-void ctui_wm_gh_search_free(CTUI_WM_GH_SEARCH *s);
+int ctui_wm_gh_search_parse(const char *json, CTUI_WM_GH_SEARCH *search,
+                            char *err, size_t cap);
+void ctui_wm_gh_search_free(CTUI_WM_GH_SEARCH *search);
 /* whether another page is worth asking for */
-int ctui_wm_gh_search_more(const CTUI_WM_GH_SEARCH *s);
+int ctui_wm_gh_search_more(const CTUI_WM_GH_SEARCH *search);
 
 /* what went wrong, in a line: gh's stderr's first line ("gh: " and a
  * trailing "(HTTP 422)" left out), then the JSON body's errors[].message
@@ -70,12 +70,13 @@ void ctui_wm_gh_error(const char *err, const char *out, char *msg, size_t cap);
 /* r's card as markdown (for the markup view): its name, description,
  * counts, topics, language, license, dates (ages from now), homepage and
  * page as links, archived / fork / template; appended to out */
-void ctui_wm_gh_card_md(const CTUI_WM_GH_REPO *r, long long now, CTUI_BUF *out);
+void ctui_wm_gh_card_md(const CTUI_WM_GH_REPO *repo, long long now,
+                        CTUI_BUF *out);
 
 /* "2009-03-01T20:39:25Z" -> Unix time, 0 if it isn't one */
 long long ctui_wm_gh_time(const char *iso);
 /* 950, 13.4k, 211k, 1.2M */
-void ctui_wm_gh_count(long long n, char *out, size_t cap);
+void ctui_wm_gh_count(long long count, char *out, size_t cap);
 /* a repo's size (GitHub's, in KB): "812 KB", "7.1 MB", "4.4 GB" */
 void ctui_wm_gh_size(long long kb, char *out, size_t cap);
 

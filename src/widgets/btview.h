@@ -68,15 +68,15 @@ CTUI_WM_BTVIEW ctui_wm_btview_make(void);
 
 /* replaces the state with a {"bluetooth": {...}} snapshot; 1 if it was
  * one */
-int ctui_wm_btview_load(CTUI_WM_BTVIEW *bv, const CTUI_JSON *msg);
-void ctui_wm_btview_clear(CTUI_WM_BTVIEW *bv);
+int ctui_wm_btview_load(CTUI_WM_BTVIEW *view, const CTUI_JSON *msg);
+void ctui_wm_btview_clear(CTUI_WM_BTVIEW *view);
 
 void ctui_wm_btview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 
 /* the hub command a click at widget-relative (row, col) asks for, written
  * into out; 0 if it asks for none. Uses the last render's layout. */
-int ctui_wm_btview_click(const CTUI_WM_BTVIEW *bv, int row, int col, char *out,
-                         size_t cap);
+int ctui_wm_btview_click(const CTUI_WM_BTVIEW *view, int row, int col,
+                         char *out, size_t cap);
 
 /* registers the hub connection and mouse handling; run after
  * ctui_app_init() (ctui_wm_after_init()) */

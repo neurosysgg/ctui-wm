@@ -31,88 +31,100 @@ static const char *CONFIG =
     "  },\n"
     "}\n";
 
-static int find_zone(const CTUI_WM_LZONE *z, int n, const char *name) {
-  for (int i = 0; i < n; i++) {
+static int find_zone(const CTUI_WM_LZONE *z, int count, const char *name) {
+  for (int i = 0; i < count; i++) {
     if (strcmp(z[i].name, name) == 0) {
       return i;
     }
   }
+
   return -1;
 }
 
 /* the handle zone's side belongs to */
-static const CTUI_WM_LHANDLE *handle_of(const CTUI_WM_LHANDLE *h, int nh,
+static const CTUI_WM_LHANDLE *handle_of(const CTUI_WM_LHANDLE *h, int new_h,
                                         int zone, CTUI_WM_LSIDE side) {
-  for (int i = 0; i < nh; i++) {
-    for (int m = 0; m < h[i].count; m++) {
-      if (h[i].m[m].zone == zone && h[i].m[m].side == side) {
+  for (int i = 0; i < new_h; i++) {
+    for (int member_at = 0; member_at < h[i].count; member_at++) {
+      if (h[i].m[member_at].zone == zone && h[i].m[member_at].side == side) {
         return &h[i];
       }
     }
   }
+
   return NULL;
 }
 
 int main(void) {
   ctui_log_init(E_ALL);
   char err[512] = "";
-  CTUI_WM_CONFIG *cfg = ctui_wm_config_parse(CONFIG, "test", err, sizeof err);
-  CTUI_TEST_ASSERT(cfg != NULL, "the fixture parses (%s)", cfg ? "" : err);
-  if (!cfg) {
+  CTUI_WM_CONFIG *config =
+      ctui_wm_config_parse(CONFIG, "test", err, sizeof err);
+
+  CTUI_TEST_ASSERT(config != NULL, "the fixture parses (%s)",
+                   config ? "" : err);
+  if (!config) {
     return ctui_test_summary();
   }
 
   CTUI_WM_LZONE z[16];
-  int n = ctui_wm_layout_zones(cfg, "DP-1", 2560, 1440, z, 16);
-  CTUI_TEST_ASSERT(n == 4, "four zones, the backdrop left out (%d)", n);
-  int top = find_zone(z, n, "topbar"), dock = find_zone(z, n, "dock");
-  int col = find_zone(z, n, "widgets"), main = find_zone(z, n, "main");
+  int total = ctui_wm_layout_zones(config, "DP-1", 2560, 1440, z, 16);
+  CTUI_TEST_ASSERT(total == 4, "four zones, the backdrop left out (%d)", total);
+  int top = find_zone(z, total, "topbar");
+  int dock = find_zone(z, total, "dock");
+  int col = find_zone(z, total, "widgets");
+  int main = find_zone(z, total, "main");
+
   CTUI_TEST_ASSERT(z[main].x == 435 && z[main].y == 40 && z[main].w == 2115,
                    "17%% of 2560 resolves to 435 (%d)", z[main].x);
   CTUI_TEST_ASSERT(z[dock].y == 1412 && z[dock].h == 28,
                    "the dock sits on the bottom edge");
 
   CTUI_WM_LHANDLE h[32];
-  int nh = ctui_wm_layout_handles(z, n, 24, h, 32);
+  int new_h = ctui_wm_layout_handles(z, total, 24, h, 32);
   /* the bar's bottom + the column's and main's tops; the dock's top + both
    * bottoms; column right + main left; column left; main right */
-  CTUI_TEST_ASSERT(nh == 5, "five handles (%d)", nh);
-  const CTUI_WM_LHANDLE *bar = handle_of(h, nh, top, CTUI_WM_LSIDE_BOTTOM);
+  CTUI_TEST_ASSERT(new_h == 5, "five handles (%d)", new_h);
+  const CTUI_WM_LHANDLE *bar = handle_of(h, new_h, top, CTUI_WM_LSIDE_BOTTOM);
+
   CTUI_TEST_ASSERT(bar && bar->count == 3 && !bar->vertical,
                    "the bar's inner edge moves the two tops below with it");
   CTUI_TEST_ASSERT(bar && bar->pos == 34 && bar->lo == 0 && bar->hi == 2560,
                    "drawn down the gap's middle, the whole width");
-  const CTUI_WM_LHANDLE *mid = handle_of(h, nh, col, CTUI_WM_LSIDE_RIGHT);
+  const CTUI_WM_LHANDLE *mid = handle_of(h, new_h, col, CTUI_WM_LSIDE_RIGHT);
+
   CTUI_TEST_ASSERT(mid && mid->vertical && mid->count == 2 &&
-                       handle_of(h, nh, main, CTUI_WM_LSIDE_LEFT) == mid,
+                       handle_of(h, new_h, main, CTUI_WM_LSIDE_LEFT) == mid,
                    "column and main share the line between them");
-  CTUI_TEST_ASSERT(handle_of(h, nh, dock, CTUI_WM_LSIDE_BOTTOM) == NULL,
+  CTUI_TEST_ASSERT(handle_of(h, new_h, dock, CTUI_WM_LSIDE_BOTTOM) == NULL,
                    "an edge strip's outer edge isn't a handle");
-  CTUI_TEST_ASSERT(handle_of(h, nh, col, CTUI_WM_LSIDE_LEFT)->count == 1,
+  CTUI_TEST_ASSERT(handle_of(h, new_h, col, CTUI_WM_LSIDE_LEFT)->count == 1,
                    "an edge facing nothing is a handle of its own");
 
   /* moving */
-  int d = ctui_wm_layout_move(z, n, mid, 50, 2560, 1440, 40);
-  CTUI_TEST_ASSERT(d == 50 && z[col].w == 465 && z[main].x == 485 &&
+  int moved = ctui_wm_layout_move(z, total, mid, 50, 2560, 1440, 40);
+  CTUI_TEST_ASSERT(moved == 50 && z[col].w == 465 && z[main].x == 485 &&
                        z[main].w == 2065,
                    "the shared line widens one, narrows the other");
   CTUI_TEST_ASSERT(z[main].x - (z[col].x + z[col].w) == 10, "the gap stays");
-  d = ctui_wm_layout_move(z, n, mid, -1000, 2560, 1440, 40);
-  CTUI_TEST_ASSERT(d == -425 && z[col].w == 40,
-                   "clamped so the column keeps its minimum (%d)", d);
-  ctui_wm_layout_move(z, n, mid, 375, 2560, 1440, 40);
-  d = ctui_wm_layout_move(z, n, bar, 6, 2560, 1440, 40);
-  CTUI_TEST_ASSERT(d == 6 && z[top].h == 34 && z[col].y == 46 &&
+  moved = ctui_wm_layout_move(z, total, mid, -1000, 2560, 1440, 40);
+  CTUI_TEST_ASSERT(moved == -425 && z[col].w == 40,
+                   "clamped so the column keeps its minimum (%d)", moved);
+  ctui_wm_layout_move(z, total, mid, 375, 2560, 1440, 40);
+  moved = ctui_wm_layout_move(z, total, bar, 6, 2560, 1440, 40);
+  CTUI_TEST_ASSERT(moved == 6 && z[top].h == 34 && z[col].y == 46 &&
                        z[col].h == 1354 && z[main].y == 46,
                    "the bar grows, the zones below give way");
-  const CTUI_WM_LHANDLE *right = handle_of(h, nh, main, CTUI_WM_LSIDE_RIGHT);
-  d = ctui_wm_layout_move(z, n, right, 100, 2560, 1440, 40);
-  CTUI_TEST_ASSERT(d == 10, "not past the output's edge (%d)", d);
+  const CTUI_WM_LHANDLE *right = handle_of(h, new_h, main, CTUI_WM_LSIDE_RIGHT);
+
+  moved = ctui_wm_layout_move(z, total, right, 100, 2560, 1440, 40);
+  CTUI_TEST_ASSERT(moved == 10, "not past the output's edge (%d)", moved);
 
   /* writing back */
-  char *text =
-      ctui_wm_layout_rewrite(CONFIG, "DP-1", z, n, 2560, 1440, err, sizeof err);
+  char *text = ctui_wm_layout_rewrite(CONFIG, "DP-1", z, total, 2560, 1440, err,
+                                      sizeof err);
   CTUI_TEST_ASSERT(text != NULL, "rewritten (%s)", text ? "" : err);
+
   if (text) {
     CTUI_TEST_ASSERT(strstr(text, "\"height\": \"34px\""),
                      "px strings stay px strings");
@@ -129,9 +141,12 @@ int main(void) {
                      "comments stay where they were");
     CTUI_WM_CONFIG *back =
         ctui_wm_config_parse(text, "rewritten", err, sizeof err);
-    CTUI_WM_LZONE z2[16];
-    int n2 = back ? ctui_wm_layout_zones(back, "DP-1", 2560, 1440, z2, 16) : 0;
-    CTUI_TEST_ASSERT(n2 == n && memcmp(z, z2, sizeof(*z) * (size_t)n) == 0,
+    CTUI_WM_LZONE zones2[16];
+    int count2 =
+        back ? ctui_wm_layout_zones(back, "DP-1", 2560, 1440, zones2, 16) : 0;
+
+    CTUI_TEST_ASSERT(count2 == total &&
+                         memcmp(z, zones2, sizeof(*z) * (size_t)total) == 0,
                      "it reads back as the edited layout");
     ctui_wm_config_free(back);
     free(text);
@@ -140,45 +155,53 @@ int main(void) {
   /* a percentage comes back with as few decimals as it needs */
   z[main].x = 436;
   z[main].w -= 1;
-  text =
-      ctui_wm_layout_rewrite(CONFIG, "DP-1", z, n, 2560, 1440, err, sizeof err);
+  text = ctui_wm_layout_rewrite(CONFIG, "DP-1", z, total, 2560, 1440, err,
+                                sizeof err);
   CTUI_TEST_ASSERT(text && strstr(text, "\"x\": \"17.03%\""),
                    "436 of 2560 px is 17.03%%");
   free(text);
 
   /* the hub message the editor and the backdrop get */
-  static CTUI_WM_LAYOUT_STATE st, back;
+  static CTUI_WM_LAYOUT_STATE st;
+  static CTUI_WM_LAYOUT_STATE back;
+
   snprintf(st.screen, sizeof st.screen, "DP-1");
-  st.w = 2560, st.h = 1440, st.scale = 1.45, st.unsaved = 1;
-  memcpy(st.zones, z, sizeof(*z) * (size_t)n);
-  st.count = n;
-  CTUI_BUF b = {0};
-  ctui_wm_layout_state_write(&b, &st);
-  CTUI_JSON *msg = ctui_json_parse(b.s, err, sizeof err);
+  st.w = 2560;
+  st.h = 1440;
+  st.scale = 1.45;
+  st.unsaved = 1;
+  memcpy(st.zones, z, sizeof(*z) * (size_t)total);
+  st.count = total;
+  CTUI_BUF buf = {0};
+  ctui_wm_layout_state_write(&buf, &st);
+  CTUI_JSON *msg = ctui_json_parse(buf.s, err, sizeof err);
+
   CTUI_TEST_ASSERT(msg && ctui_wm_layout_state_read(msg, &back) == 0 &&
                        strcmp(back.screen, "DP-1") == 0 && back.w == 2560 &&
-                       back.scale == 1.45 && back.unsaved && back.count == n &&
-                       memcmp(back.zones, z, sizeof(*z) * (size_t)n) == 0,
+                       back.scale == 1.45 && back.unsaved &&
+                       back.count == total &&
+                       memcmp(back.zones, z, sizeof(*z) * (size_t)total) == 0,
                    "the layout message reads back as written");
   CTUI_TEST_ASSERT(back.zones[top].edge == CTUI_WM_EDGE_TOP &&
                        back.zones[dock].edge == CTUI_WM_EDGE_BOTTOM,
                    "edges included");
   ctui_json_free(msg);
-  free(b.s);
+  free(buf.s);
 
   /* one zone twice (a hub message, or a config key given twice) would be
      two edits over one value: refused, not written over each other */
   CTUI_WM_LZONE twice[2] = {z[main], z[main]};
-  twice[0].w -= 20, twice[1].w -= 40;
+  twice[0].w -= 20;
+  twice[1].w -= 40;
   CTUI_TEST_ASSERT(ctui_wm_layout_rewrite(CONFIG, "DP-1", twice, 2, 2560, 1440,
                                           err, sizeof err) == NULL &&
                        strstr(err, "twice"),
                    "a zone given twice is an error: %s", err);
 
-  CTUI_TEST_ASSERT(ctui_wm_layout_rewrite(CONFIG, "HDMI-A-1", z, n, 2560, 1440,
-                                          err, sizeof err) == NULL &&
+  CTUI_TEST_ASSERT(ctui_wm_layout_rewrite(CONFIG, "HDMI-A-1", z, total, 2560,
+                                          1440, err, sizeof err) == NULL &&
                        strstr(err, "HDMI-A-1"),
                    "an unknown screen is an error: %s", err);
-  ctui_wm_config_free(cfg);
+  ctui_wm_config_free(config);
   return ctui_test_summary();
 }

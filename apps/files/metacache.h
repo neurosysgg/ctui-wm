@@ -29,22 +29,23 @@ CTUI_WM_FILES_CACHE *ctui_wm_files_cache_open(const CTUI_WM_META_OPS *meta,
 /* path (absolute, or from the cwd) with st's size and mtime: 1 a hit,
  * *out its record (NULL: meta couldn't read it; valid until the next call
  * or close), 0 not there or stale */
-int ctui_wm_files_cache_get(CTUI_WM_FILES_CACHE *c, const char *path,
-                            const struct stat *st,
+int ctui_wm_files_cache_get(CTUI_WM_FILES_CACHE *cache, const char *path,
+                            const struct stat *file_info,
                             const CTUI_WM_META_REC **out);
-/* what meta read of path (r NULL: nothing) appended */
-void ctui_wm_files_cache_put(CTUI_WM_FILES_CACHE *c, const char *path,
-                             const struct stat *st, const CTUI_WM_META_REC *r);
+/* what meta read of path (`rec` NULL: nothing) appended */
+void ctui_wm_files_cache_put(CTUI_WM_FILES_CACHE *cache, const char *path,
+                             const struct stat *file_info,
+                             const CTUI_WM_META_REC *rec);
 
 /* how it went: lookups that hit, missed, lines written */
 typedef struct {
   long long hits, misses, written, lines;
 } CTUI_WM_FILES_CACHE_STATS;
-void ctui_wm_files_cache_stats(const CTUI_WM_FILES_CACHE *c,
+void ctui_wm_files_cache_stats(const CTUI_WM_FILES_CACHE *cache,
                                CTUI_WM_FILES_CACHE_STATS *st);
 
 /* closed; compacted first when its superseded lines are worth it */
-void ctui_wm_files_cache_close(CTUI_WM_FILES_CACHE *c);
+void ctui_wm_files_cache_close(CTUI_WM_FILES_CACHE *cache);
 
 /* the default file: $XDG_CACHE_HOME/ctui-files/meta.ndjson */
 int ctui_wm_files_cache_path(char *out, size_t cap);

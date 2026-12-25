@@ -10,7 +10,7 @@
  * config has a look */
 int ctui_wm_appshell_draw_control(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                                   int row, int col, int cols,
-                                  const CTUI_CONTROL *c, unsigned char bg,
+                                  const CTUI_CONTROL *control, unsigned char bg,
                                   void *arg);
 
 #endif

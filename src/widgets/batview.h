@@ -104,24 +104,24 @@ typedef struct {
 CTUI_WM_BATVIEW ctui_wm_batview_make(void);
 
 /* replaces the state with a {"battery": {...}} snapshot; 1 if it was one */
-int ctui_wm_batview_load(CTUI_WM_BATVIEW *bv, const CTUI_JSON *msg);
-void ctui_wm_batview_clear(CTUI_WM_BATVIEW *bv);
+int ctui_wm_batview_load(CTUI_WM_BATVIEW *view, const CTUI_JSON *msg);
+void ctui_wm_batview_clear(CTUI_WM_BATVIEW *view);
 
 void ctui_wm_batview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 
 /* the hub command a click at widget-relative (row, col) asks for, written
  * into out; 0 if it asks for none. Uses the last render's layout. */
-int ctui_wm_batview_click(const CTUI_WM_BATVIEW *bv, int row, int col,
+int ctui_wm_batview_click(const CTUI_WM_BATVIEW *view, int row, int col,
                           char *out, size_t cap);
 /* ... or the wheel there (+1 up, -1 down; 0 = a click) */
-int ctui_wm_batview_mouse(const CTUI_WM_BATVIEW *bv, int row, int col,
+int ctui_wm_batview_mouse(const CTUI_WM_BATVIEW *view, int row, int col,
                           int wheel, char *out, size_t cap);
 
 /* a drag on a brightness bar: CTUI_MOUSE_PRESS starts one if (row, col)
  * is on a bar, CTUI_MOUSE_MOTION (the left button held) sets the level
  * under col, clamped to the bar, whatever the row; CTUI_MOUSE_RELEASE
  * ends it. 1 and the hub command in out when the level changed, else 0. */
-int ctui_wm_batview_drag(CTUI_WM_BATVIEW *bv, int action, int row, int col,
+int ctui_wm_batview_drag(CTUI_WM_BATVIEW *view, int action, int row, int col,
                          char *out, size_t cap);
 
 /* registers the hub connection and mouse handling; run after

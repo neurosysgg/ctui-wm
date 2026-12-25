@@ -17,16 +17,16 @@ typedef struct CTUI_WM_EMOJI CTUI_WM_EMOJI;
 /* the colour font fontconfig names; NULL (logged) when there's none */
 CTUI_WM_EMOJI *ctui_wm_emoji_open(void);
 /* the font's file, for the log */
-const char *ctui_wm_emoji_file(const CTUI_WM_EMOJI *e);
-void ctui_wm_emoji_free(CTUI_WM_EMOJI *e);
+const char *ctui_wm_emoji_file(const CTUI_WM_EMOJI *emoji);
+void ctui_wm_emoji_free(CTUI_WM_EMOJI *emoji);
 
-/* cps (n codepoints: one, or a cluster) as one colour glyph into rgba
+/* cps (`count` codepoints: one, or a cluster) as one colour glyph into rgba
  * (w x h words, rows of w, 0xRRGGBBAA premultiplied, cleared first):
  * fit into w x h with its aspect kept, centred across, its baseline at
  * row base (moved up or down as far as it must to stay inside). 0, or -1
  * when the font has no one glyph for it (a sequence it doesn't join, a
  * codepoint it lacks) or no colour one */
-int ctui_wm_emoji_draw(CTUI_WM_EMOJI *e, const uint32_t *cps, int n,
+int ctui_wm_emoji_draw(CTUI_WM_EMOJI *emoji, const uint32_t *cps, int count,
                        uint32_t *rgba, int w, int h, int base);
 
 #endif

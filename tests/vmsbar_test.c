@@ -22,6 +22,7 @@ int main(void) {
       {.name = "arch", .uuid = "u2", .cpu_ns = 1000000ULL, .vcpus = 2},
       {.name = "new", .uuid = "u3", .cpu_ns = 5ULL, .vcpus = 1},
   };
+
   ctui_wm_vmsbar_rates(prev, 2, cur, 3, 2000);
   CTUI_TEST_ASSERT(cur[0].cpu_pct == 50 && cur[1].cpu_pct == 0 &&
                        cur[2].cpu_pct == -1,
@@ -34,7 +35,8 @@ int main(void) {
   ctui_wm_vmsbar_rates(prev, 2, cur, 1, 0);
   CTUI_TEST_ASSERT(cur[0].cpu_pct == -1, "no time passed: not yet");
 
-  unsigned long long busy, total;
+  unsigned long long busy;
+  unsigned long long total;
   CTUI_TEST_ASSERT(ctui_wm_vmsbar_stat("cpu  100 5 50 800 45 0 0 0 0 0\n",
                                        &busy, &total) == 0 &&
                        total == 1000 && busy == 155,
@@ -47,26 +49,28 @@ int main(void) {
                        ctui_wm_vmsbar_mem("MemTotal: 1000 kB\n") == -1,
                    "/proc/meminfo: used = total less available");
 
-  CTUI_WM_VMSBAR b = ctui_wm_vmsbar_make();
+  CTUI_WM_VMSBAR vmsbar = ctui_wm_vmsbar_make();
   char line[256];
-  ctui_wm_vmsbar_line(&b, line, sizeof line);
+
+  ctui_wm_vmsbar_line(&vmsbar, line, sizeof line);
   CTUI_TEST_ASSERT(!strcmp(line, "\xe2\xac\xa2 none"),
                    "no machines, no host "
                    "yet: %s",
                    line);
-  b.vms[0] = (CTUI_WM_VMSBAR_VM){.name = "win11", .cpu_pct = 12};
-  b.vms[1] = (CTUI_WM_VMSBAR_VM){.name = "arch", .cpu_pct = -1};
-  b.count = 2;
-  b.host_cpu = 23;
-  ctui_wm_vmsbar_line(&b, line, sizeof line);
+  vmsbar.vms[0] = (CTUI_WM_VMSBAR_VM){.name = "win11", .cpu_pct = 12};
+  vmsbar.vms[1] = (CTUI_WM_VMSBAR_VM){.name = "arch", .cpu_pct = -1};
+  vmsbar.count = 2;
+  vmsbar.host_cpu = 23;
+  ctui_wm_vmsbar_line(&vmsbar, line, sizeof line);
   CTUI_TEST_ASSERT(!strcmp(line, "\xe2\xac\xa2 win11 12% \xc2\xb7 arch "
                                  "\xe2\x94\x82 host 23%"),
                    "one row: each with its CPU once known, then the host (%s)",
                    line);
-  snprintf(b.error, sizeof b.error, "no libvirt");
-  ctui_wm_vmsbar_line(&b, line, sizeof line);
+  snprintf(vmsbar.error, sizeof vmsbar.error, "no libvirt");
+  ctui_wm_vmsbar_line(&vmsbar, line, sizeof line);
   CTUI_TEST_ASSERT(!strcmp(line, "\xe2\xac\xa2 no libvirt"), "an error says "
                                                              "so");
   ctui_log_shutdown();
+
   return ctui_test_summary();
 }

@@ -12,8 +12,8 @@
 #include <unistd.h>
 
 static int is_dir(const char *path) {
-  struct stat st;
-  return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
+  struct stat file_info;
+  return stat(path, &file_info) == 0 && S_ISDIR(file_info.st_mode);
 }
 
 /* an icon theme's index.theme lists icon directories (a cursor-only
@@ -21,17 +21,21 @@ static int is_dir(const char *path) {
 static int has_icons(const char *dir) {
   char path[PATH_MAX];
   snprintf(path, sizeof path, "%s/index.theme", dir);
-  FILE *f = fopen(path, "r");
-  if (!f) {
+  FILE *file = fopen(path, "r");
+
+  if (!file) {
     return 0;
   }
+
   char line[4096];
   int yes = 0;
-  while (!yes && fgets(line, sizeof line, f)) {
+
+  while (!yes && fgets(line, sizeof line, file)) {
     yes =
         strncmp(line, "Directories=", 12) == 0 && line[12] && line[12] != '\n';
   }
-  fclose(f);
+
+  fclose(file);
   return yes;
 }
 
@@ -43,6 +47,7 @@ static int wanted(CTUI_WM_LOOK_KIND kind, const char *dir) {
     if (is_dir(sub)) {
       return 1;
     }
+
     snprintf(sub, sizeof sub, "%s/gtk-4.0", dir);
     return is_dir(sub);
   case CTUI_WM_LOOK_ICONS:
@@ -51,13 +56,16 @@ static int wanted(CTUI_WM_LOOK_KIND kind, const char *dir) {
     snprintf(sub, sizeof sub, "%s/cursors", dir);
     return is_dir(sub);
   }
+
   return 0;
 }
 
 static int cmp(const void *a, const void *b) {
-  const char *x = *(char *const *)a, *y = *(char *const *)b;
-  int c = strcasecmp(x, y);
-  return c ? c : strcmp(x, y);
+  const char *x = *(char *const *)a;
+  const char *y = *(char *const *)b;
+  int order = strcasecmp(x, y);
+
+  return order ? order : strcmp(x, y);
 }
 
 char **ctui_wm_look_themes(CTUI_WM_LOOK_KIND kind) {
@@ -66,65 +74,87 @@ char **ctui_wm_look_themes(CTUI_WM_LOOK_KIND kind) {
   const char *data_home = getenv("XDG_DATA_HOME");
   const char *data_dirs = getenv("XDG_DATA_DIRS");
   char roots[16][PATH_MAX];
-  int nr = 0;
+  int new_row = 0;
+
   if (home) {
-    snprintf(roots[nr++], PATH_MAX, "%s/.%s", home, sub);
+    snprintf(roots[new_row++], PATH_MAX, "%s/.%s", home, sub);
   }
+
   if (data_home && *data_home) {
-    snprintf(roots[nr++], PATH_MAX, "%s/%s", data_home, sub);
-  } else if (home) {
-    snprintf(roots[nr++], PATH_MAX, "%s/.local/share/%s", home, sub);
+    snprintf(roots[new_row++], PATH_MAX, "%s/%s", data_home, sub);
   }
+
+  else if (home) {
+    snprintf(roots[new_row++], PATH_MAX, "%s/.local/share/%s", home, sub);
+  }
+
   if (!data_dirs || !*data_dirs) {
     data_dirs = "/usr/local/share:/usr/share";
   }
-  for (const char *p = data_dirs; *p && nr < 16;) {
-    size_t n = strcspn(p, ":");
-    if (n) {
-      snprintf(roots[nr++], PATH_MAX, "%.*s/%s", (int)n, p, sub);
+
+  for (const char *cur = data_dirs; *cur && new_row < 16;) {
+    size_t len = strcspn(cur, ":");
+    if (len) {
+      snprintf(roots[new_row++], PATH_MAX, "%.*s/%s", (int)len, cur, sub);
     }
-    p += n + (p[n] == ':');
+
+    cur += len + (cur[len] == ':');
   }
+
   char **names = NULL;
-  int count = 0, cap = 0;
-  for (int r = 0; r < nr; r++) {
-    DIR *d = opendir(roots[r]);
-    struct dirent *e;
-    while (d && (e = readdir(d))) {
-      if (e->d_name[0] == '.' || strcmp(e->d_name, "default") == 0) {
+  int count = 0;
+  int cap = 0;
+
+  for (int r = 0; r < new_row; r++) {
+    DIR *folder = opendir(roots[r]);
+    struct dirent *entry;
+
+    while (folder && (entry = readdir(folder))) {
+      if (entry->d_name[0] == '.' || strcmp(entry->d_name, "default") == 0) {
         continue;
       }
+
       char dir[PATH_MAX + 256];
-      snprintf(dir, sizeof dir, "%s/%s", roots[r], e->d_name);
+      snprintf(dir, sizeof dir, "%s/%s", roots[r], entry->d_name);
+
       if (!wanted(kind, dir)) {
         continue;
       }
+
       int dup = 0;
       for (int i = 0; i < count && !dup; i++) {
-        dup = strcmp(names[i], e->d_name) == 0;
+        dup = strcmp(names[i], entry->d_name) == 0;
       }
+
       if (dup) {
         continue;
       }
+
       if (count + 1 >= cap) {
         int grown = cap ? cap * 2 : 32;
-        char **g = realloc(names, (size_t)grown * sizeof *names);
-        if (!g) {
+        char **groups = realloc(names, (size_t)grown * sizeof *names);
+
+        if (!groups) {
           break;
         }
-        names = g;
+
+        names = groups;
         cap = grown;
       }
-      names[count++] = strdup(e->d_name);
+
+      names[count++] = strdup(entry->d_name);
     }
-    if (d) {
-      closedir(d);
+
+    if (folder) {
+      closedir(folder);
     }
   }
+
   if (!names) {
     names = calloc(1, sizeof *names);
     return names;
   }
+
   qsort(names, (size_t)count, sizeof *names, cmp);
   names[count] = NULL;
   return names;
@@ -134,43 +164,54 @@ void ctui_wm_look_free(char **names) {
   for (int i = 0; names && names[i]; i++) {
     free(names[i]);
   }
+
   free(names);
 }
 
-void ctui_wm_look_quote(const char *s, char *out, size_t cap) {
+void ctui_wm_look_quote(const char *text, char *out, size_t cap) {
   size_t len = 0;
   if (cap < 3) {
     return;
   }
+
   out[len++] = '\'';
-  for (; *s && len + 3 < cap; s++) {
-    if (*s == '\'' || *s == '\\') {
+  for (; *text && len + 3 < cap; text++) {
+    if (*text == '\'' || *text == '\\') {
       out[len++] = '\\';
     }
-    out[len++] = *s;
+
+    out[len++] = *text;
   }
+
   out[len++] = '\'';
   out[len] = '\0';
 }
 
-void ctui_wm_look_unquote(const char *s, char *out, size_t cap) {
+void ctui_wm_look_unquote(const char *text, char *out, size_t cap) {
   size_t len = 0;
-  while (*s == ' ') {
-    s++;
+  while (*text == ' ') {
+    text++;
   }
-  int quoted = *s == '\'' || *s == '"';
-  char q = *s;
+
+  int quoted = *text == '\'' || *text == '"';
+  char quote = *text;
+
   if (quoted) {
-    s++;
+    text++;
   }
-  for (; *s && *s != '\n' && len + 1 < cap; s++) {
-    if (quoted && *s == '\\' && s[1]) {
-      s++;
-    } else if (quoted && *s == q) {
+
+  for (; *text && *text != '\n' && len + 1 < cap; text++) {
+    if (quoted && *text == '\\' && text[1]) {
+      text++;
+    }
+
+    else if (quoted && *text == quote) {
       break;
     }
-    out[len++] = *s;
+
+    out[len++] = *text;
   }
+
   out[len] = '\0';
 }
 
@@ -187,5 +228,6 @@ const char *ctui_wm_look_ini_key(const char *key) {
       return MAP[i][1];
     }
   }
+
   return NULL;
 }

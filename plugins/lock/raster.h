@@ -19,18 +19,20 @@ typedef struct {
 } CTUI_WM_PALETTE;
 
 /* kitty's default colours and the xterm 256-colour cube */
-void ctui_wm_palette_default(CTUI_WM_PALETTE *p);
+void ctui_wm_palette_default(CTUI_WM_PALETTE *palette);
 /* reads "name #rrggbb" lines (kitty's `get-colors`: colorN, foreground,
- * background) over what p holds; the number of colours read */
-int ctui_wm_palette_parse(CTUI_WM_PALETTE *p, const char *text);
-/* asks the shared widget kitty ($XDG_RUNTIME_DIR/ctui-wm/host-*.sock) for
- * its colours, so drawn surfaces match the panels: 0, or -1 (p keeps what
+ * background) over what `palette` holds; the number of colours read */
+int ctui_wm_palette_parse(CTUI_WM_PALETTE *palette, const char *text);
+/* asks the shared widget kitty ($XDG_RUNTIME_DIR/ctui-wm/host-*.sock) for its
+ * colours, so drawn surfaces match the panels: 0, or -1 (`palette` keeps what
  * it had) */
-int ctui_wm_palette_from_kitty(CTUI_WM_PALETTE *p);
+int ctui_wm_palette_from_kitty(CTUI_WM_PALETTE *palette);
 
 /* a cell's colours through pal */
-uint32_t ctui_wm_palette_fg(const CTUI_WM_PALETTE *pal, const CTUI_CELL *c);
-uint32_t ctui_wm_palette_bg(const CTUI_WM_PALETTE *pal, const CTUI_CELL *c);
+uint32_t ctui_wm_palette_fg(const CTUI_WM_PALETTE *palette,
+                            const CTUI_CELL *cell);
+uint32_t ctui_wm_palette_bg(const CTUI_WM_PALETTE *palette,
+                            const CTUI_CELL *cell);
 
 /* kitty.conf's font_family and font_size (pt), if it sets them: family is
  * left alone and *size too when not */
@@ -49,23 +51,23 @@ typedef struct CTUI_WM_RASTER CTUI_WM_RASTER;
 /* family through fontconfig ("monospace" if NULL), px the font's pixel
  * size (points x 96/72 x the output scale). NULL (logged) if no font. */
 CTUI_WM_RASTER *ctui_wm_raster_open(const char *family, double px);
-void ctui_wm_raster_free(CTUI_WM_RASTER *r);
+void ctui_wm_raster_free(CTUI_WM_RASTER *raster);
 /* one cell's size in pixels */
-void ctui_wm_raster_cell(const CTUI_WM_RASTER *r, int *w, int *h);
+void ctui_wm_raster_cell(const CTUI_WM_RASTER *raster, int *w, int *h);
 /* cp's glyph (the font's, else the first fallback that has it) into cov
  * (w x h bytes of coverage, rows of w, cleared first): its advance
  * centred across w, the baseline at row base, what falls outside
  * clipped. For ctui-host's glyph provider (ctui's CTUI_VK_GLYPH_FN). 0,
  * or -1 when no font has it */
-int ctui_wm_raster_coverage(CTUI_WM_RASTER *r, uint32_t cp, unsigned char *cov,
-                            int w, int h, int base);
+int ctui_wm_raster_coverage(CTUI_WM_RASTER *raster, uint32_t codepoint,
+                            unsigned char *cov, int w, int h, int base);
 
-/* draws s->cells into pixels (XRGB8888, stride in pixels) with the grid's
- * top left at (ox, oy); only cells that differ from shown (the frame the
- * pixels already hold, rows*cols like s; NULL = all of them), and shown is
- * brought up to date. Cells outside the pixels are clipped. */
-void ctui_wm_raster_draw(CTUI_WM_RASTER *r, const CTUI_SCREEN *s,
-                         CTUI_CELL *shown, const CTUI_WM_PALETTE *pal,
+/* draws screen->cells into pixels (XRGB8888, stride in pixels) with the
+ * grid's top left at (ox, oy); only cells that differ from shown (the frame
+ * the pixels already hold, rows*cols like `screen`; NULL = all of them), and
+ * shown is brought up to date. Cells outside the pixels are clipped. */
+void ctui_wm_raster_draw(CTUI_WM_RASTER *raster, const CTUI_SCREEN *screen,
+                         CTUI_CELL *shown, const CTUI_WM_PALETTE *palette,
                          uint32_t *pixels, int stride, int width, int height,
                          int ox, int oy);
 

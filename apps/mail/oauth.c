@@ -35,115 +35,142 @@ static CTUI_WM_MAIL_OAUTH PROVIDERS[] = {
 
 #define NPROV (sizeof PROVIDERS / sizeof *PROVIDERS)
 
-/* p past blanks and comments (JavaScript's) */
-static const char *js_skip(const char *p) {
+/* `cur` past blanks and comments (JavaScript's) */
+static const char *js_skip(const char *cur) {
   for (;;) {
-    while (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r') {
-      p++;
+    while (*cur == ' ' || *cur == '\t' || *cur == '\n' || *cur == '\r') {
+      cur++;
     }
-    if (p[0] == '/' && p[1] == '/') {
-      p += strcspn(p, "\n");
-    } else if (p[0] == '/' && p[1] == '*') {
-      const char *e = strstr(p + 2, "*/");
-      p = e ? e + 2 : p + strlen(p);
-    } else {
-      return p;
+
+    if (cur[0] == '/' && cur[1] == '/') {
+      cur += strcspn(cur, "\n");
+    }
+
+    else if (cur[0] == '/' && cur[1] == '*') {
+      const char *end = strstr(cur + 2, "*/");
+      cur = end ? end + 2 : cur + strlen(cur);
+    }
+
+    else {
+      return cur;
     }
   }
 }
 
-/* the string literal at p ("..." or '...', no escapes: an id has none) into
+/* the string literal at `cur` ("..." or '...', no escapes: an id has none) into
  * out: past it, or NULL */
-static const char *js_str(const char *p, char *out, size_t cap) {
-  char q = *p;
-  if (q != '"' && q != '\'') {
+static const char *js_str(const char *cur, char *out, size_t cap) {
+  char quote = *cur;
+  if (quote != '"' && quote != '\'') {
     return NULL;
   }
-  size_t n = strcspn(p + 1, q == '"' ? "\"\\\n" : "'\\\n");
-  if (p[1 + n] != q || n >= cap) {
+
+  size_t len = strcspn(cur + 1, quote == '"' ? "\"\\\n" : "'\\\n");
+  if (cur[1 + len] != quote || len >= cap) {
     return NULL;
   }
-  memcpy(out, p + 1, n);
-  out[n] = '\0';
-  return p + 2 + n;
+
+  memcpy(out, cur + 1, len);
+  out[len] = '\0';
+  return cur + 2 + len;
 }
 
-/* key's string value inside the object [p, end): into out, 1, or 0 */
-static int js_field(const char *p, const char *end, const char *key, char *out,
-                    size_t cap) {
-  size_t kl = strlen(key);
-  for (const char *k = p; (k = strstr(k, key)) && k < end; k += kl) {
-    if (k > p &&
+/* key's string value inside the object [`cur`, end): into out, 1, or 0 */
+static int js_field(const char *cur, const char *end, const char *key,
+                    char *out, size_t cap) {
+  size_t len = strlen(key);
+  for (const char *k = cur; (k = strstr(k, key)) && k < end; k += len) {
+    if (k > cur &&
         (k[-1] == '_' || ((k[-1] | 32) >= 'a' && (k[-1] | 32) <= 'z'))) {
       continue;
     }
-    const char *v = js_skip(k + kl);
-    if (*v != ':') {
+
+    const char *value = js_skip(k + len);
+    if (*value != ':') {
       continue;
     }
-    v = js_skip(v + 1);
-    const char *after = js_str(v, out, cap);
+
+    value = js_skip(value + 1);
+    const char *after = js_str(value, out, cap);
+
     if (after && after <= end) {
       return 1;
     }
   }
+
   return 0;
 }
 
 /* the end of the object `name: ...` sits in: its closing brace, or the
  * text's end (strings and comments skipped) */
-static const char *js_object_end(const char *p) {
+static const char *js_object_end(const char *cur) {
   int depth = 0;
-  while (*p) {
-    const char *s = js_skip(p);
-    if (s != p) {
-      p = s;
+  while (*cur) {
+    const char *text = js_skip(cur);
+    if (text != cur) {
+      cur = text;
       continue;
     }
-    if (*p == '"' || *p == '\'' || *p == '`') {
-      char q = *p++;
-      while (*p && *p != q) {
-        p += *p == '\\' && p[1] ? 2 : 1;
+
+    if (*cur == '"' || *cur == '\'' || *cur == '`') {
+      char quote = *cur++;
+      while (*cur && *cur != quote) {
+        cur += *cur == '\\' && cur[1] ? 2 : 1;
       }
-      p += *p ? 1 : 0;
+
+      cur += *cur ? 1 : 0;
       continue;
     }
-    if (*p == '{' || *p == '[') {
+
+    if (*cur == '{' || *cur == '[') {
       depth++;
-    } else if (*p == '}' || *p == ']') {
+    }
+
+    else if (*cur == '}' || *cur == ']') {
       if (--depth < 0) {
-        return p;
+        return cur;
       }
     }
-    p++;
+
+    cur++;
   }
-  return p;
+
+  return cur;
 }
 
 int ctui_wm_mail_oauth_clients(const char *mjs) {
   int got = 0;
   for (size_t i = 0; i < NPROV; i++) {
-    CTUI_WM_MAIL_OAUTH *o = &PROVIDERS[i];
-    o->client_id[0] = o->client_secret[0] = '\0';
+    CTUI_WM_MAIL_OAUTH *oauth = &PROVIDERS[i];
+    oauth->client_id[0] = oauth->client_secret[0] = '\0';
+
     for (const char *k = mjs; (k = strstr(k, "name")); k += 4) {
-      const char *v = js_skip(k + 4);
+      const char *value = js_skip(k + 4);
       char issuer[128];
-      if (*v != ':' || !(v = js_str(js_skip(v + 1), issuer, sizeof issuer)) ||
-          strcmp(issuer, o->issuer) != 0) {
+
+      if (*value != ':' ||
+          !(value = js_str(js_skip(value + 1), issuer, sizeof issuer)) ||
+          strcmp(issuer, oauth->issuer) != 0) {
         continue;
       }
-      const char *end = js_object_end(v);
-      if (js_field(v, end, "clientId", o->client_id, sizeof o->client_id) &&
-          o->client_id[0]) {
-        js_field(v, end, "clientSecret", o->client_secret,
-                 sizeof o->client_secret);
+
+      const char *end = js_object_end(value);
+      if (js_field(value, end, "clientId", oauth->client_id,
+                   sizeof oauth->client_id) &&
+          oauth->client_id[0]) {
+        js_field(value, end, "clientSecret", oauth->client_secret,
+                 sizeof oauth->client_secret);
         got++;
-      } else {
-        o->client_id[0] = '\0';
       }
+
+      else {
+        oauth->client_id[0] = '\0';
+      }
+
       break;
     }
   }
+
   return got;
 }
 
@@ -156,73 +183,87 @@ int ctui_wm_mail_oauth_load(const char *profile, char *err, size_t err_cap) {
              profile);
     return -1;
   }
+
   char *mjs = ctui_wm_mail_omni_member(dir, "modules/OAuth2Providers.sys.mjs",
                                        err, err_cap);
   if (!mjs) {
     return -1;
   }
+
   int got = ctui_wm_mail_oauth_clients(mjs);
   free(mjs);
+
   if (got == 0) {
     snprintf(err, err_cap, "%s/omni.ja: no OAuth2 client ids found", dir);
     return -1;
   }
+
   return 0;
 }
 
 const CTUI_WM_MAIL_OAUTH *ctui_wm_mail_oauth_for(const char *host) {
-  size_t hl = strlen(host);
+  size_t len = strlen(host);
   for (size_t i = 0; i < NPROV; i++) {
-    const char *d = PROVIDERS[i].domain;
-    size_t dl = strlen(d);
-    if (hl == dl ? !strcasecmp(host, d)
-                 : hl > dl && host[hl - dl - 1] == '.' &&
-                       !strcasecmp(host + hl - dl, d)) {
+    const char *domain = PROVIDERS[i].domain;
+    size_t text_len = strlen(domain);
+
+    if (len == text_len ? !strcasecmp(host, domain)
+                        : len > text_len && host[len - text_len - 1] == '.' &&
+                              !strcasecmp(host + len - text_len, domain)) {
       return &PROVIDERS[i];
     }
   }
+
   return NULL;
 }
 
-const char *ctui_wm_mail_oauth_scope(const CTUI_WM_MAIL_OAUTH *o,
+const char *ctui_wm_mail_oauth_scope(const CTUI_WM_MAIL_OAUTH *oauth,
                                      const char *type) {
-  return !strcmp(type, "imap")   ? o->imap_scope
-         : !strcmp(type, "smtp") ? o->smtp_scope
+  return !strcmp(type, "imap")   ? oauth->imap_scope
+         : !strcmp(type, "smtp") ? oauth->smtp_scope
                                  : NULL;
 }
 
-/* s form-encoded (application/x-www-form-urlencoded) into b */
-static void form_add(CTUI_BUF *b, const char *name, const char *s) {
-  if (b->len) {
-    ctui_buf_add(b, "&", 1);
+/* `text` form-encoded (application/x-www-form-urlencoded) into b */
+static void form_add(CTUI_BUF *buf, const char *name, const char *text) {
+  if (buf->len) {
+    ctui_buf_add(buf, "&", 1);
   }
-  ctui_buf_add(b, name, strlen(name));
-  ctui_buf_add(b, "=", 1);
-  for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
-    if ((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') ||
-        (*p >= '0' && *p <= '9') || strchr("-._~", *p)) {
-      ctui_buf_add(b, (const char *)p, 1);
-    } else {
+
+  ctui_buf_add(buf, name, strlen(name));
+  ctui_buf_add(buf, "=", 1);
+
+  for (const unsigned char *bytes = (const unsigned char *)text; *bytes;
+       bytes++) {
+    if ((*bytes >= 'a' && *bytes <= 'z') || (*bytes >= 'A' && *bytes <= 'Z') ||
+        (*bytes >= '0' && *bytes <= '9') || strchr("-._~", *bytes)) {
+      ctui_buf_add(buf, (const char *)bytes, 1);
+    }
+
+    else {
       char h[4];
-      snprintf(h, sizeof h, "%%%02X", *p);
-      ctui_buf_add(b, h, 3);
+      snprintf(h, sizeof h, "%%%02X", *bytes);
+      ctui_buf_add(buf, h, 3);
     }
   }
 }
 
-char *ctui_wm_mail_oauth_form(const CTUI_WM_MAIL_OAUTH *o, const char *refresh,
-                              const char *scope) {
-  CTUI_BUF b = {0};
-  form_add(&b, "grant_type", "refresh_token");
-  form_add(&b, "client_id", o->client_id);
-  if (o->client_secret[0]) {
-    form_add(&b, "client_secret", o->client_secret);
+char *ctui_wm_mail_oauth_form(const CTUI_WM_MAIL_OAUTH *oauth,
+                              const char *refresh, const char *scope) {
+  CTUI_BUF buf = {0};
+  form_add(&buf, "grant_type", "refresh_token");
+  form_add(&buf, "client_id", oauth->client_id);
+
+  if (oauth->client_secret[0]) {
+    form_add(&buf, "client_secret", oauth->client_secret);
   }
-  form_add(&b, "refresh_token", refresh);
+
+  form_add(&buf, "refresh_token", refresh);
   if (scope && scope[0]) {
-    form_add(&b, "scope", scope);
+    form_add(&buf, "scope", scope);
   }
-  return b.s;
+
+  return buf.s;
 }
 
 int ctui_wm_mail_oauth_reply(int status, const char *body, const char *refresh,
@@ -230,72 +271,86 @@ int ctui_wm_mail_oauth_reply(int status, const char *body, const char *refresh,
                              char *err, size_t err_cap) {
   *access = NULL;
   char jerr[128];
-  CTUI_JSON *j = ctui_json_parse(body, jerr, sizeof jerr);
-  if (!j) {
+  CTUI_JSON *json = ctui_json_parse(body, jerr, sizeof jerr);
+
+  if (!json) {
     snprintf(err, err_cap, "HTTP %d, not JSON (%s)", status, jerr);
     return -1;
   }
-  const char *tok = ctui_json_str(ctui_json_get(j, "access_token"), NULL);
+
+  const char *tok = ctui_json_str(ctui_json_get(json, "access_token"), NULL);
   if (status != 200 || !tok || !tok[0]) {
-    const char *e = ctui_json_str(ctui_json_get(j, "error"), "no token");
-    const char *d = ctui_json_str(ctui_json_get(j, "error_description"), "");
+    const char *end = ctui_json_str(ctui_json_get(json, "error"), "no token");
+    const char *value =
+        ctui_json_str(ctui_json_get(json, "error_description"), "");
+
     /* Microsoft's descriptions run to several lines of trace ids */
-    snprintf(err, err_cap, "HTTP %d, %s%s%.*s", status, e, d[0] ? ": " : "",
-             (int)strcspn(d, "\r\n"), d);
-    ctui_json_free(j);
+    snprintf(err, err_cap, "HTTP %d, %s%s%.*s", status, end,
+             value[0] ? ": " : "", (int)strcspn(value, "\r\n"), value);
+    ctui_json_free(json);
     return -1;
   }
+
   *access = strdup(tok);
-  *expires_s = ctui_json_int(ctui_json_get(j, "expires_in"), 3600);
-  const char *next = ctui_json_str(ctui_json_get(j, "refresh_token"), NULL);
+  *expires_s = ctui_json_int(ctui_json_get(json, "expires_in"), 3600);
+  const char *next = ctui_json_str(ctui_json_get(json, "refresh_token"), NULL);
   *rotated = next && strcmp(next, refresh) != 0;
   /* the tree held the tokens too */
-  CTUI_JSON *t = ctui_json_get(j, "access_token");
-  explicit_bzero(t->string, strlen(t->string));
+  CTUI_JSON *item = ctui_json_get(json, "access_token");
+
+  explicit_bzero(item->string, strlen(item->string));
   if (next) {
-    t = ctui_json_get(j, "refresh_token");
-    explicit_bzero(t->string, strlen(t->string));
+    item = ctui_json_get(json, "refresh_token");
+    explicit_bzero(item->string, strlen(item->string));
   }
-  ctui_json_free(j);
+
+  ctui_json_free(json);
   if (!*access) {
     snprintf(err, err_cap, "out of memory");
     return -1;
   }
+
   return 0;
 }
 
-int ctui_wm_mail_oauth_refresh(const CTUI_WM_MAIL_OAUTH *o, const char *refresh,
-                               const char *scope, int timeout_ms, char **access,
-                               int *expires_s, int *rotated, char *err,
-                               size_t err_cap) {
+int ctui_wm_mail_oauth_refresh(const CTUI_WM_MAIL_OAUTH *oauth,
+                               const char *refresh, const char *scope,
+                               int timeout_ms, char **access, int *expires_s,
+                               int *rotated, char *err, size_t err_cap) {
   *access = NULL;
-  if (!o->client_id[0]) {
+  if (!oauth->client_id[0]) {
     snprintf(err, err_cap, "%s: no client id (Thunderbird's omni.ja not read)",
-             o->issuer);
+             oauth->issuer);
     return -1;
   }
-  char *form = ctui_wm_mail_oauth_form(o, refresh, scope);
+
+  char *form = ctui_wm_mail_oauth_form(oauth, refresh, scope);
   if (!form) {
     snprintf(err, err_cap, "out of memory");
     return -1;
   }
+
   CSERVE_HTTP_REQ req = {.method = "POST",
-                         .url = o->token_url,
+                         .url = oauth->token_url,
                          .content_type = "application/x-www-form-urlencoded",
                          .body = form,
                          .body_len = strlen(form),
                          .timeout_ms = timeout_ms,
                          .max = 1 << 20};
-  CSERVE_HTTP_REPLY rep;
-  int rc = cserve_net_http(&req, &rep, err, err_cap);
+  CSERVE_HTTP_REPLY reply;
+  int rc = cserve_net_http(&req, &reply, err, err_cap);
+
   explicit_bzero(form, strlen(form));
   free(form);
+
   if (rc != 0) {
     return -1;
   }
-  rc = ctui_wm_mail_oauth_reply(rep.status, rep.body, refresh, access,
+
+  rc = ctui_wm_mail_oauth_reply(reply.status, reply.body, refresh, access,
                                 expires_s, rotated, err, err_cap);
-  explicit_bzero(rep.body, rep.len);
-  free(rep.body);
+  explicit_bzero(reply.body, reply.len);
+  free(reply.body);
+
   return rc;
 }

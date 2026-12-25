@@ -17,11 +17,12 @@ typedef struct {
   int at;
 } CTUI_WM_TERM_OSC22;
 
-/* the filtered bytes, in runs (n may be 0) */
-typedef void (*CTUI_WM_TERM_OSC22_OUT)(void *ctx, const uint8_t *p, size_t n);
+/* the filtered bytes, in runs (`len` may be 0) */
+typedef void (*CTUI_WM_TERM_OSC22_OUT)(void *ctx, const uint8_t *bytes,
+                                       size_t len);
 
-/* p's n bytes through the filter into out */
-void ctui_wm_term_osc22(CTUI_WM_TERM_OSC22 *s, const uint8_t *p, size_t n,
-                        CTUI_WM_TERM_OSC22_OUT out, void *ctx);
+/* p's `len` bytes through the filter into out */
+void ctui_wm_term_osc22(CTUI_WM_TERM_OSC22 *osc22, const uint8_t *bytes,
+                        size_t len, CTUI_WM_TERM_OSC22_OUT out, void *ctx);
 
 #endif

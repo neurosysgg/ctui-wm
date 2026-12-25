@@ -22,13 +22,14 @@ static void fill_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 
 static CTUI_SCREEN *render(CTUI_WM_ART *art, int rows, int cols) {
   CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
-  CTUI_WIDGET w =
+  CTUI_WIDGET widget =
       ctui_widget_make(0, 0, 0, 0, art, ctui_wm_art_render, fill_layout);
-  CTUI_WIDGET *widgets[] = {&w};
+  CTUI_WIDGET *widgets[] = {&widget};
   CTUI_APP app;
   ctui_app_init(&app, widgets, 1, rows, cols);
   ctui_app_render(&app, screen);
   ctui_app_free(&app);
+
   return screen;
 }
 
@@ -48,17 +49,17 @@ static void test_plain(void) {
                    "short lines are padded; default colors become the "
                    "widget's fg/bg");
 
-  CTUI_SCREEN *s = render(&art, 5, 11);
-  CTUI_TEST_ASSERT(ctui_test_row_contains(s, 1, "   /\\_/\\") &&
-                       ctui_test_row_contains(s, 2, "  ( o.o )") &&
-                       ctui_test_row_contains(s, 3, "   > ^ <"),
+  CTUI_SCREEN *screen = render(&art, 5, 11);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 1, "   /\\_/\\") &&
+                       ctui_test_row_contains(screen, 2, "  ( o.o )") &&
+                       ctui_test_row_contains(screen, 3, "   > ^ <"),
                    "the block is centered both ways");
-  ctui_screen_free(s);
+  ctui_screen_free(screen);
 
-  s = render(&art, 1, 3);
-  CTUI_TEST_ASSERT(ctui_test_row_contains(s, 0, "o.o"),
+  screen = render(&art, 1, 3);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "o.o"),
                    "a block bigger than the widget shows its middle");
-  ctui_screen_free(s);
+  ctui_screen_free(screen);
   free(art.cells);
 }
 
@@ -98,6 +99,7 @@ static void test_ansi(void) {
   CTUI_TEST_ASSERT(cell(&art, 0, 4)->fg_r == 1 && cell(&art, 0, 4)->fg_b == 3,
                    "38;2;r;g;b is truecolor");
   CTUI_WM_ART big = {.fg = CTUI_COLOR_DEFAULT, .bg = CTUI_COLOR_DEFAULT};
+
   ctui_wm_art_parse(&big, "\x1b[99999999999;38;5;4444444444mQ");
   CTUI_TEST_ASSERT(big.cols == 1 && big.cells[0].ch == 'Q' &&
                        big.cells[0].fg == CTUI_COLOR_DEFAULT,
@@ -108,6 +110,7 @@ static void test_ansi(void) {
                        x->bg_r == 4 && x->bg_b == 6,
                    "an RGB bg makes an RGB cell, keeping the fg");
   CTUI_CELL *y = cell(&art, 0, 6);
+
   CTUI_TEST_ASSERT(y->color_mode == CTUI_COLOR_MODE_RGB && y->fg_r == 0xe5 &&
                        y->bg_g == 5,
                    "a default fg over an RGB bg falls back to xterm white");
@@ -119,27 +122,36 @@ static void test_ansi(void) {
                        cell(&art, 0, 9)->ch == '.',
                    "OSC, other CSI and charset escapes leave nothing behind");
 
-  CTUI_SCREEN *s = render(&art, 1, 10);
-  CTUI_CELL *on = &s->cells[5];
+  CTUI_SCREEN *screen = render(&art, 1, 10);
+  CTUI_CELL *on = &screen->cells[5];
+
   CTUI_TEST_ASSERT(on->ch == 'X' && on->color_mode == CTUI_COLOR_MODE_RGB &&
                        on->bg_b == 6,
                    "cells render in their own color mode");
-  ctui_screen_free(s);
+  ctui_screen_free(screen);
   free(art.cells);
 }
 
 static void test_png(const char *dir) {
-  char path[512], out[512], err[256], cache[512];
+  char path[512];
+  char out[512];
+  char err[256];
+  char cache[512];
+
   snprintf(cache, sizeof cache, "%s/cache", dir);
 
   snprintf(path, sizeof path, "%s/a.png", dir);
-  FILE *f = fopen(path, "wb");
-  if (f) {
-    fwrite("\x89PNG\r\n\x1a\nrest", 1, 12, f);
-    fclose(f);
-  } else {
+  FILE *file = fopen(path, "wb");
+
+  if (file) {
+    fwrite("\x89PNG\r\n\x1a\nrest", 1, 12, file);
+    fclose(file);
+  }
+
+  else {
     CTUI_TEST_ASSERT(0, "can't write %s", path);
   }
+
   CTUI_TEST_ASSERT(
       ctui_wm_art_png(path, cache, out, sizeof out, err, sizeof err) == 0 &&
           strcmp(out, path) == 0,
@@ -155,28 +167,38 @@ static void test_png(const char *dir) {
     printf("  --  skipping the conversion checks: no magick\n");
     return;
   }
+
   snprintf(path, sizeof path, "%s/b.ppm", dir);
-  f = fopen(path, "wb");
-  if (f) {
-    fwrite("P6 1 1 255\n\xff\x00\x00", 1, 14, f);
-    fclose(f);
-  } else {
+  file = fopen(path, "wb");
+
+  if (file) {
+    fwrite("P6 1 1 255\n\xff\x00\x00", 1, 14, file);
+    fclose(file);
+  }
+
+  else {
     CTUI_TEST_ASSERT(0, "can't write %s", path);
   }
+
   CTUI_TEST_ASSERT(
       ctui_wm_art_png(path, cache, out, sizeof out, err, sizeof err) == 0 &&
           strncmp(out, cache, strlen(cache)) == 0,
       "anything else is converted into the cache");
-  f = fopen(out, "rb");
+  file = fopen(out, "rb");
   char head[8] = {0};
-  if (f) {
-    CTUI_TEST_ASSERT(fread(head, 1, 8, f) == 8, "the conversion is readable");
-    fclose(f);
+
+  if (file) {
+    CTUI_TEST_ASSERT(fread(head, 1, 8, file) == 8,
+                     "the conversion is readable");
+    fclose(file);
   }
+
   CTUI_TEST_ASSERT(memcmp(head, "\x89PNG", 4) == 0, "... and is a PNG");
-  struct stat before, after;
+  struct stat before;
+  struct stat after;
   stat(out, &before);
   char again[512];
+
   ctui_wm_art_png(path, cache, again, sizeof again, err, sizeof err);
   stat(again, &after);
   CTUI_TEST_ASSERT(strcmp(again, out) == 0 && before.st_ino == after.st_ino,
@@ -185,13 +207,16 @@ static void test_png(const char *dir) {
   /* a relative name starting with "-" is a file, not an option */
   char cwd[512];
   if (getcwd(cwd, sizeof cwd) && chdir(dir) == 0) {
-    f = fopen("-d.ppm", "wb");
-    if (f) {
-      fwrite("P6 1 1 255\n\x00\xff\x00", 1, 14, f);
-      fclose(f);
-    } else {
+    file = fopen("-d.ppm", "wb");
+    if (file) {
+      fwrite("P6 1 1 255\n\x00\xff\x00", 1, 14, file);
+      fclose(file);
+    }
+
+    else {
       CTUI_TEST_ASSERT(0, "can't write -d.ppm");
     }
+
     CTUI_TEST_ASSERT(
         ctui_wm_art_png("-d.ppm", cache, out, sizeof out, err, sizeof err) == 0,
         "a relative \"-d.ppm\" converts (%s)", err);
@@ -199,13 +224,17 @@ static void test_png(const char *dir) {
   }
 
   snprintf(path, sizeof path, "%s/c.jpg", dir);
-  f = fopen(path, "wb");
-  if (f) {
-    fwrite("not an image", 1, 12, f);
-    fclose(f);
-  } else {
+  file = fopen(path, "wb");
+
+  if (file) {
+    fwrite("not an image", 1, 12, file);
+    fclose(file);
+  }
+
+  else {
     CTUI_TEST_ASSERT(0, "can't write %s", path);
   }
+
   CTUI_TEST_ASSERT(
       ctui_wm_art_png(path, cache, out, sizeof out, err, sizeof err) == -1 &&
           strstr(err, "couldn't convert"),
@@ -215,27 +244,30 @@ static void test_png(const char *dir) {
 static void test_image_render(void) {
   CTUI_WM_ART art = {
       .png = "/x.png", .image_id = 0xA70001, .bg = CTUI_COLOR_DEFAULT};
-  CTUI_SCREEN *s = render(&art, 3, 4);
-  CTUI_CELL *tl = &s->cells[0], *br = &s->cells[2 * 4 + 3];
-  CTUI_TEST_ASSERT(tl->ch == CTUI_GFX_KITTY_PLACEHOLDER &&
-                       br->ch == CTUI_GFX_KITTY_PLACEHOLDER &&
-                       tl->fg_r == 0xA7 && tl->fg_b == 0x01 &&
-                       tl->kitty_row == 1 && br->kitty_row == 3,
+  CTUI_SCREEN *screen = render(&art, 3, 4);
+  CTUI_CELL *top_left = &screen->cells[0];
+  CTUI_CELL *bottom_right = &screen->cells[2 * 4 + 3];
+
+  CTUI_TEST_ASSERT(top_left->ch == CTUI_GFX_KITTY_PLACEHOLDER &&
+                       bottom_right->ch == CTUI_GFX_KITTY_PLACEHOLDER &&
+                       top_left->fg_r == 0xA7 && top_left->fg_b == 0x01 &&
+                       top_left->kitty_row == 1 && bottom_right->kitty_row == 3,
                    "an image fills the widget with placeholders, row by row");
   CTUI_TEST_ASSERT(art.placed_cols == 4 && art.placed_rows == 3,
                    "... placed at the widget's size");
-  ctui_screen_free(s);
+  ctui_screen_free(screen);
 
   art.image_id = 0;
-  s = render(&art, 2, 2);
-  CTUI_TEST_ASSERT(s->cells[0].ch == ' ',
+  screen = render(&art, 2, 2);
+  CTUI_TEST_ASSERT(screen->cells[0].ch == ' ',
                    "without kitty (no image id) it stays blank");
-  ctui_screen_free(s);
+  ctui_screen_free(screen);
 }
 
 int main(void) {
   ctui_log_init(E_ALL);
   char dir[] = "/tmp/ctui-wm-art-XXXXXX";
+
   if (!mkdtemp(dir)) {
     return 1;
   }
@@ -249,5 +281,6 @@ int main(void) {
   char cmd[128];
   snprintf(cmd, sizeof cmd, "rm -rf %s", dir);
   CTUI_TEST_ASSERT(system(cmd) == 0, "temp dir removed");
+
   return ctui_test_summary();
 }

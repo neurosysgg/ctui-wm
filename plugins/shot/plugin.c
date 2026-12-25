@@ -11,8 +11,8 @@
  * slot takes none) */
 static const CTUI_WM_CONFIG *g_cfg;
 
-static int shot_init(const CTUI_WM_CONFIG *cfg) {
-  g_cfg = cfg;
+static int shot_init(const CTUI_WM_CONFIG *config) {
+  g_cfg = config;
   return 0;
 }
 

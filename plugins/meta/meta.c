@@ -101,96 +101,118 @@ const char *const ctui_wm_meta_help[META_NFIELDS] = {
 
 const CTUI_WM_PIX_OPS *ctui_wm_meta_pix;
 
-size_t ctui_wm_meta_src_read(const META_SRC *s, long long off, void *buf,
-                             size_t n) {
-  if (off < 0 || off >= s->size) {
+size_t ctui_wm_meta_src_read(const META_SRC *source, long long off, void *buf,
+                             size_t len) {
+  if (off < 0 || off >= source->size) {
     return 0;
   }
-  if ((long long)n > s->size - off) {
-    n = (size_t)(s->size - off);
+
+  if ((long long)len > source->size - off) {
+    len = (size_t)(source->size - off);
   }
-  if (s->fd < 0) {
-    memcpy(buf, s->mem + off, n);
-    return n;
+
+  if (source->fd < 0) {
+    memcpy(buf, source->mem + off, len);
+    return len;
   }
+
   size_t got = 0;
-  while (got < n) {
-    ssize_t k = pread(s->fd, (char *)buf + got, n - got, (off_t)(off + got));
-    if (k <= 0) {
+  while (got < len) {
+    ssize_t got_len =
+        pread(source->fd, (char *)buf + got, len - got, (off_t)(off + got));
+    if (got_len <= 0) {
       break;
     }
-    got += (size_t)k;
+
+    got += (size_t)got_len;
   }
+
   return got;
 }
 
-unsigned char *ctui_wm_meta_src_dup(const META_SRC *s, long long off,
-                                    size_t n) {
-  if (n == 0 || n > META_COVER_MAX) {
+unsigned char *ctui_wm_meta_src_dup(const META_SRC *source, long long off,
+                                    size_t count) {
+  if (count == 0 || count > META_COVER_MAX) {
     return NULL;
   }
-  unsigned char *p = malloc(n);
-  if (p && ctui_wm_meta_src_read(s, off, p, n) != n) {
-    free(p);
-    p = NULL;
+
+  unsigned char *buf = malloc(count);
+  if (buf && ctui_wm_meta_src_read(source, off, buf, count) != count) {
+    free(buf);
+    buf = NULL;
   }
-  return p;
+
+  return buf;
 }
 
 /* the first value of a NUL-separated list, as UTF-8, trimmed */
-static char *text_of(const void *s, size_t len) {
+static char *text_of(const void *raw, size_t len) {
   size_t cap = (len > META_BLOCK_MAX ? META_BLOCK_MAX : len) * 3 + 1;
-  char *t = malloc(cap);
-  if (!t) {
+  char *buf = malloc(cap);
+
+  if (!buf) {
     return NULL;
   }
-  size_t n = meta_tag_text(t, cap, s, len), a = 0;
-  while (n > 0 && (unsigned char)t[n - 1] <= ' ') {
-    n--;
+
+  size_t size = meta_tag_text(buf, cap, raw, len);
+  size_t at = 0;
+
+  while (size > 0 && (unsigned char)buf[size - 1] <= ' ') {
+    size--;
   }
-  while (a < n && (unsigned char)t[a] <= ' ') {
-    a++;
+
+  while (at < size && (unsigned char)buf[at] <= ' ') {
+    at++;
   }
-  memmove(t, t + a, n - a);
-  t[n - a] = '\0';
-  if (n == a) {
-    free(t);
+
+  memmove(buf, buf + at, size - at);
+  buf[size - at] = '\0';
+
+  if (size == at) {
+    free(buf);
     return NULL;
   }
-  return t;
+
+  return buf;
 }
 
-void ctui_wm_meta_text(META_REC *r, int f, const void *s, size_t len) {
-  char *t = text_of(s, len);
-  if (!t) {
+void ctui_wm_meta_text(META_REC *record, int field, const void *raw,
+                       size_t len) {
+  char *title = text_of(raw, len);
+  if (!title) {
     return;
   }
-  free(r->text[f]);
-  r->text[f] = t;
-  r->v[f].s = t;
-  r->v[f].has = 1;
+
+  free(record->text[field]);
+  record->text[field] = title;
+  record->v[field].s = title;
+  record->v[field].has = 1;
 }
 
-void ctui_wm_meta_text_once(META_REC *r, int f, const void *s, size_t len) {
-  if (!r->text[f]) {
-    ctui_wm_meta_text(r, f, s, len);
+void ctui_wm_meta_text_once(META_REC *record, int field, const void *raw,
+                            size_t len) {
+  if (!record->text[field]) {
+    ctui_wm_meta_text(record, field, raw, len);
   }
 }
 
-void ctui_wm_meta_num(META_REC *r, int f, long long n) {
-  r->v[f].n = n;
-  r->v[f].has = 1;
+void ctui_wm_meta_num(META_REC *record, int field, long long count) {
+  record->v[field].n = count;
+  record->v[field].has = 1;
 }
 
 /* "3/12" -> 3 */
-static void number_tag(META_REC *r, int f, const void *val, size_t len) {
-  char s[24];
-  size_t n = len < sizeof s - 1 ? len : sizeof s - 1;
-  memcpy(s, val, n);
-  s[n] = '\0';
-  long v = strtol(s, NULL, 10);
-  if (v > 0 && !r->v[f].has) {
-    ctui_wm_meta_num(r, f, v);
+static void number_tag(META_REC *record, int field, const void *val,
+                       size_t len) {
+  char text[24];
+  size_t size = len < sizeof text - 1 ? len : sizeof text - 1;
+
+  memcpy(text, val, size);
+  text[size] = '\0';
+  long number = strtol(text, NULL, 10);
+
+  if (number > 0 && !record->v[field].has) {
+    ctui_wm_meta_num(record, field, number);
   }
 }
 
@@ -214,103 +236,118 @@ static const struct {
     {"disc", META_DISC},
 };
 
-void ctui_wm_meta_tag(META_REC *r, const char *key, size_t key_len,
+void ctui_wm_meta_tag(META_REC *record, const char *key, size_t key_len,
                       const void *val, size_t len) {
   for (size_t i = 0; i < sizeof TAGS / sizeof *TAGS; i++) {
     if (strlen(TAGS[i].key) != key_len ||
         strncasecmp(TAGS[i].key, key, key_len) != 0) {
       continue;
     }
+
     switch (TAGS[i].field) {
     case META_TRACK:
     case META_DISC:
-      number_tag(r, TAGS[i].field, val, len);
+      number_tag(record, TAGS[i].field, val, len);
       break;
     case META_DATE: /* DATE over YEAR, whichever comes first */
-      ctui_wm_meta_text(r, META_DATE, val, len);
+      ctui_wm_meta_text(record, META_DATE, val, len);
       break;
     case META_YEAR:
-      ctui_wm_meta_text_once(r, META_DATE, val, len);
+      ctui_wm_meta_text_once(record, META_DATE, val, len);
       break;
     default:
-      ctui_wm_meta_text_once(r, TAGS[i].field, val, len);
+      ctui_wm_meta_text_once(record, TAGS[i].field, val, len);
     }
+
     return;
   }
 }
 
-static const char *sniff_picture(const unsigned char *p, size_t len) {
-  if (len >= 3 && p[0] == 0xFF && p[1] == 0xD8 && p[2] == 0xFF) {
+static const char *sniff_picture(const unsigned char *bytes, size_t len) {
+  if (len >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF) {
     return "image/jpeg";
   }
-  if (len >= 8 && memcmp(p, "\x89PNG\r\n\x1a\n", 8) == 0) {
+
+  if (len >= 8 && memcmp(bytes, "\x89PNG\r\n\x1a\n", 8) == 0) {
     return "image/png";
   }
-  if (len >= 12 && memcmp(p, "RIFF", 4) == 0 && memcmp(p + 8, "WEBP", 4) == 0) {
+
+  if (len >= 12 && memcmp(bytes, "RIFF", 4) == 0 &&
+      memcmp(bytes + 8, "WEBP", 4) == 0) {
     return "image/webp";
   }
-  if (len >= 4 && memcmp(p, "GIF8", 4) == 0) {
+
+  if (len >= 4 && memcmp(bytes, "GIF8", 4) == 0) {
     return "image/gif";
   }
-  if (len >= 2 && p[0] == 'B' && p[1] == 'M') {
+
+  if (len >= 2 && bytes[0] == 'B' && bytes[1] == 'M') {
     return "image/bmp";
   }
+
   return "application/octet-stream";
 }
 
-void ctui_wm_meta_picture(META_REC *r, int rank, unsigned char *data,
+void ctui_wm_meta_picture(META_REC *record, int rank, unsigned char *data,
                           size_t len, const char *mime) {
-  ctui_wm_meta_num(r, META_COVER, 1);
-  if (!(r->flags & CTUI_WM_META_COVER) || rank <= r->cover_rank || !data ||
-      !len) {
+  ctui_wm_meta_num(record, META_COVER, 1);
+  if (!(record->flags & CTUI_WM_META_COVER) || rank <= record->cover_rank ||
+      !data || !len) {
     free(data);
     return;
   }
-  free(r->cover);
-  r->cover = data;
-  r->pub.cover_len = len;
-  snprintf(r->cover_mime, sizeof r->cover_mime, "%s",
+
+  free(record->cover);
+  record->cover = data;
+  record->pub.cover_len = len;
+  snprintf(record->cover_mime, sizeof record->cover_mime, "%s",
            mime && strchr(mime, '/') ? mime : sniff_picture(data, len));
-  r->cover_rank = rank;
+  record->cover_rank = rank;
 }
 
-void ctui_wm_meta_audio(META_REC *r, const char *codec, int rate, int channels,
-                        int bits, double seconds) {
+void ctui_wm_meta_audio(META_REC *record, const char *codec, int rate,
+                        int channels, int bits, double seconds) {
   if (codec && *codec) {
-    ctui_wm_meta_text(r, META_CODEC, codec, strlen(codec));
+    ctui_wm_meta_text(record, META_CODEC, codec, strlen(codec));
   }
+
   if (rate > 0) {
-    ctui_wm_meta_num(r, META_SAMPLERATE, rate);
+    ctui_wm_meta_num(record, META_SAMPLERATE, rate);
   }
+
   if (channels > 0) {
-    ctui_wm_meta_num(r, META_CHANNELS, channels);
+    ctui_wm_meta_num(record, META_CHANNELS, channels);
   }
+
   if (bits > 0) {
-    ctui_wm_meta_num(r, META_BITS, bits);
+    ctui_wm_meta_num(record, META_BITS, bits);
   }
+
   if (seconds > 0 && seconds < 1e9) {
-    ctui_wm_meta_num(r, META_LENGTH, (long long)(seconds + 0.5));
+    ctui_wm_meta_num(record, META_LENGTH, (long long)(seconds + 0.5));
   }
 }
 
-void ctui_wm_meta_video(META_REC *r, const char *codec, long long w,
+void ctui_wm_meta_video(META_REC *record, const char *codec, long long w,
                         long long h, double fps) {
   if (codec && *codec) {
-    ctui_wm_meta_text(r, META_VCODEC, codec, strlen(codec));
+    ctui_wm_meta_text(record, META_VCODEC, codec, strlen(codec));
   }
+
   if (w > 0 && h > 0 && w < 1 << 20 && h < 1 << 20) {
-    ctui_wm_meta_num(r, META_WIDTH, w);
-    ctui_wm_meta_num(r, META_HEIGHT, h);
+    ctui_wm_meta_num(record, META_WIDTH, w);
+    ctui_wm_meta_num(record, META_HEIGHT, h);
   }
+
   if (fps > 0.5 && fps < 1e6) {
-    ctui_wm_meta_num(r, META_FPS, (long long)(fps + 0.5));
+    ctui_wm_meta_num(record, META_FPS, (long long)(fps + 0.5));
   }
 }
 
 /* the suffix's provider, when its name says which */
 static const struct {
   const char *ext;
-  int (*read)(META_REC *r, const META_SRC *s);
+  int (*read)(META_REC *record, const META_SRC *source);
 } BY_EXT[] = {
     {"mp3", ctui_wm_meta_mp3},    {"mp2", ctui_wm_meta_mp3},
     {"flac", ctui_wm_meta_flac},  {"ogg", ctui_wm_meta_ogg},
@@ -324,11 +361,12 @@ static const struct {
     {"wma", ctui_wm_meta_asf},    {"weba", ctui_wm_meta_mkv},
 };
 
-long long ctui_wm_meta_id3_skip(const META_SRC *s) {
+long long ctui_wm_meta_id3_skip(const META_SRC *source) {
   unsigned char h[10];
   long long at = 0;
+
   /* some taggers stack a second tag after the first */
-  for (int i = 0; i < 8 && ctui_wm_meta_src_read(s, at, h, 10) == 10 &&
+  for (int i = 0; i < 8 && ctui_wm_meta_src_read(source, at, h, 10) == 10 &&
                   !memcmp(h, "ID3", 3);
        i++) {
     at += 10 +
@@ -336,51 +374,64 @@ long long ctui_wm_meta_id3_skip(const META_SRC *s) {
            (h[8] & 0x7F) << 7 | (h[9] & 0x7F)) +
           ((h[5] & 0x10) ? 10 : 0);
   }
+
   return at;
 }
 
 /* the bytes' provider, by their magic (ID3v2 tags skipped) */
-static int (*by_magic(const META_SRC *s))(META_REC *, const META_SRC *) {
+static int (*by_magic(const META_SRC *source))(META_REC *, const META_SRC *) {
   unsigned char h[16] = {0};
-  long long at = ctui_wm_meta_id3_skip(s);
+  long long at = ctui_wm_meta_id3_skip(source);
+
   memset(h, 0, sizeof h);
-  ctui_wm_meta_src_read(s, at, h, sizeof h);
+  ctui_wm_meta_src_read(source, at, h, sizeof h);
+
   if (!memcmp(h, "fLaC", 4)) {
     return ctui_wm_meta_flac;
   }
+
   if (!memcmp(h, "OggS", 4)) {
     return ctui_wm_meta_ogg;
   }
+
   if (!memcmp(h, "MAC ", 4) || !memcmp(h, "MACF", 4)) {
     return ctui_wm_meta_ape;
   }
+
   if (!memcmp(h, "RIFF", 4) && !memcmp(h + 8, "WAVE", 4)) {
     return ctui_wm_meta_wav;
   }
+
   if (!memcmp(h, "FORM", 4) && !memcmp(h + 8, "AIF", 3)) {
     return ctui_wm_meta_aiff;
   }
+
   if (!memcmp(h + 4, "ftyp", 4)) {
     return ctui_wm_meta_mp4;
   }
+
   if (!memcmp(h, "wvpk", 4)) {
     return ctui_wm_meta_wavpack;
   }
+
   if (!memcmp(h, "\x1a\x45\xdf\xa3", 4)) {
     return ctui_wm_meta_mkv;
   }
+
   if (!memcmp(h, "\x30\x26\xb2\x75\x8e\x66\xcf\x11", 8)) {
     return ctui_wm_meta_asf;
   }
+
   if (at || (h[0] == 0xFF && (h[1] & 0xE0) == 0xE0)) {
     return ctui_wm_meta_mp3;
   }
+
   return NULL;
 }
 
 static int is_type(const char *mime, const char *major) {
-  size_t n = strlen(major);
-  return mime && !strncmp(mime, major, n) && mime[n] == '/';
+  size_t len = strlen(major);
+  return mime && !strncmp(mime, major, len) && mime[len] == '/';
 }
 
 /* the audio types a reader here takes (globs2's names; a tracker module,
@@ -450,6 +501,7 @@ static int in(const char *const *list, const char *mime) {
       return 1;
     }
   }
+
   return 0;
 }
 
@@ -457,98 +509,133 @@ const char *ctui_wm_meta_kind(const char *name, const char *mime) {
   if (in(AUDIO, mime)) {
     return "audio";
   }
+
   if (is_type(mime, "image") && !strstr(mime, "svg")) {
     return "image";
   }
+
   if (in(VIDEO, mime)) {
     return "video";
   }
+
   if (in(MARKDOWN, mime)) {
     return "markdown";
   }
+
   if (mime && !strcmp(mime, "application/pdf")) {
     return "pdf";
   }
+
   if (in(DOCS, mime)) {
     return "document";
   }
+
   if (mime && !strcmp(mime, "application/x-bittorrent")) {
     return "torrent";
   }
+
   /* globs2 gives .otf to ODF's formula templates as much as to fonts (at
    * the same weight, magic deciding): it's a font near enough always */
   const char *dot = name ? strrchr(name, '.') : NULL;
   if (in(FONT, mime) || (dot && !strcasecmp(dot, ".otf"))) {
     return "font";
   }
+
   return NULL;
 }
 
 /* what's derived once the provider is done: the year from the date, the
  * average bitrate from the size (a lossless file's, a WAV's) */
-static void finish(META_REC *r, long long size) {
-  if (r->text[META_DATE] && !r->v[META_YEAR].has) {
-    const char *d = r->text[META_DATE];
-    while (*d && (*d < '0' || *d > '9')) {
-      d++;
+static void finish(META_REC *record, long long size) {
+  if (record->text[META_DATE] && !record->v[META_YEAR].has) {
+    const char *date = record->text[META_DATE];
+    while (*date && (*date < '0' || *date > '9')) {
+      date++;
     }
-    int y = 0, k = 0;
-    for (; k < 4 && d[k] >= '0' && d[k] <= '9'; k++) {
-      y = y * 10 + d[k] - '0';
+
+    int y = 0;
+    int slot = 0;
+
+    for (; slot < 4 && date[slot] >= '0' && date[slot] <= '9'; slot++) {
+      y = y * 10 + date[slot] - '0';
     }
-    if (k == 4) {
-      ctui_wm_meta_num(r, META_YEAR, y);
+
+    if (slot == 4) {
+      ctui_wm_meta_num(record, META_YEAR, y);
     }
   }
-  if (!r->v[META_BITRATE].has && r->v[META_LENGTH].n > 0 &&
-      (!strcmp(r->pub.kind, "audio") || !strcmp(r->pub.kind, "video"))) {
+
+  if (!record->v[META_BITRATE].has && record->v[META_LENGTH].n > 0 &&
+      (!strcmp(record->pub.kind, "audio") ||
+       !strcmp(record->pub.kind, "video"))) {
     ctui_wm_meta_num(
-        r, META_BITRATE,
-        (long long)((double)size * 8 / r->v[META_LENGTH].n / 1000 + 0.5));
+        record, META_BITRATE,
+        (long long)((double)size * 8 / record->v[META_LENGTH].n / 1000 + 0.5));
   }
-  r->pub.cover = r->cover;
-  r->pub.cover_mime = r->cover ? r->cover_mime : NULL;
+
+  record->pub.cover = record->cover;
+  record->pub.cover_mime = record->cover ? record->cover_mime : NULL;
 }
 
-int ctui_wm_meta_read_src(const META_SRC *s, const char *name, const char *mime,
-                          int flags, META_REC **out, char *err,
-                          size_t err_cap) {
+int ctui_wm_meta_read_src(const META_SRC *source, const char *name,
+                          const char *mime, int flags, META_REC **out,
+                          char *err, size_t err_cap) {
   *out = NULL;
   const char *kind = ctui_wm_meta_kind(name, mime);
+
   if (!kind) {
     return 1;
   }
-  META_REC *r = calloc(1, sizeof *r);
-  if (!r) {
+
+  META_REC *record = calloc(1, sizeof *record);
+  if (!record) {
     snprintf(err, err_cap, "no memory");
     return -1;
   }
-  r->flags = flags;
-  r->pub.kind = kind;
-  r->pub.v = r->v;
+
+  record->flags = flags;
+  record->pub.kind = kind;
+  record->pub.v = record->v;
   int rc;
+
   if (!strcmp(kind, "image")) {
-    rc = ctui_wm_meta_image(r, s);
-  } else if (!strcmp(kind, "markdown")) {
-    rc = ctui_wm_meta_markdown(r, s);
-  } else if (!strcmp(kind, "pdf")) {
-    rc = ctui_wm_meta_pdf(r, s);
-  } else if (!strcmp(kind, "font")) {
-    rc = ctui_wm_meta_font(r, s);
-  } else if (!strcmp(kind, "document")) {
-    rc = ctui_wm_meta_office(r, s, mime);
-  } else if (!strcmp(kind, "torrent")) {
-    rc = ctui_wm_meta_torrent(r, s);
-  } else if (!strcmp(kind, "video")) {
+    rc = ctui_wm_meta_image(record, source);
+  }
+
+  else if (!strcmp(kind, "markdown")) {
+    rc = ctui_wm_meta_markdown(record, source);
+  }
+
+  else if (!strcmp(kind, "pdf")) {
+    rc = ctui_wm_meta_pdf(record, source);
+  }
+
+  else if (!strcmp(kind, "font")) {
+    rc = ctui_wm_meta_font(record, source);
+  }
+
+  else if (!strcmp(kind, "document")) {
+    rc = ctui_wm_meta_office(record, source, mime);
+  }
+
+  else if (!strcmp(kind, "torrent")) {
+    rc = ctui_wm_meta_torrent(record, source);
+  }
+
+  else if (!strcmp(kind, "video")) {
     unsigned char h[12] = {0};
-    ctui_wm_meta_src_read(s, 0, h, sizeof h);
-    rc = !memcmp(h, "\x1a\x45\xdf\xa3", 4)   ? ctui_wm_meta_mkv(r, s)
-         : !memcmp(h, "RIFF", 4)             ? ctui_wm_meta_avi(r, s)
-         : !memcmp(h, "\x30\x26\xb2\x75", 4) ? ctui_wm_meta_asf(r, s)
-                                             : ctui_wm_meta_mp4_video(r, s);
-  } else {
-    int (*read)(META_REC *, const META_SRC *) = by_magic(s);
+    ctui_wm_meta_src_read(source, 0, h, sizeof h);
+    rc = !memcmp(h, "\x1a\x45\xdf\xa3", 4) ? ctui_wm_meta_mkv(record, source)
+         : !memcmp(h, "RIFF", 4)           ? ctui_wm_meta_avi(record, source)
+         : !memcmp(h, "\x30\x26\xb2\x75", 4)
+             ? ctui_wm_meta_asf(record, source)
+             : ctui_wm_meta_mp4_video(record, source);
+  }
+
+  else {
+    int (*read)(META_REC *, const META_SRC *) = by_magic(source);
     const char *dot = name ? strrchr(name, '/') : NULL;
+
     dot = strrchr(dot ? dot : name ? name : "", '.');
     for (size_t i = 0; !read && dot && i < sizeof BY_EXT / sizeof *BY_EXT;
          i++) {
@@ -556,12 +643,14 @@ int ctui_wm_meta_read_src(const META_SRC *s, const char *name, const char *mime,
         read = BY_EXT[i].read;
       }
     }
-    rc = read ? read(r, s) : -1;
+
+    rc = read ? read(record, source) : -1;
     if (rc != 0) {
       /* tags a reader for its format may not have looked for */
-      rc = ctui_wm_meta_tail_tags(r, s, NULL);
+      rc = ctui_wm_meta_tail_tags(record, source, NULL);
     }
   }
+
   if (rc != 0) {
     snprintf(err, err_cap, "not %s it can read",
              !strcmp(kind, "image")      ? "a picture kind"
@@ -571,22 +660,25 @@ int ctui_wm_meta_read_src(const META_SRC *s, const char *name, const char *mime,
              : !strcmp(kind, "document") ? "a document format"
              : !strcmp(kind, "torrent")  ? "a torrent"
                                          : "an audio format");
-    ctui_wm_meta_free(&r->pub);
+    ctui_wm_meta_free(&record->pub);
     return -1;
   }
-  finish(r, s->size);
-  *out = r;
+
+  finish(record, source->size);
+  *out = record;
   return 0;
 }
 
 void ctui_wm_meta_free(CTUI_WM_META_REC *pub) {
-  META_REC *r = (META_REC *)pub;
-  if (!r) {
+  META_REC *record = (META_REC *)pub;
+  if (!record) {
     return;
   }
+
   for (int i = 0; i < META_NFIELDS; i++) {
-    free(r->text[i]);
+    free(record->text[i]);
   }
-  free(r->cover);
-  free(r);
+
+  free(record->cover);
+  free(record);
 }

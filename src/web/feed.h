@@ -43,33 +43,34 @@ typedef struct {
   int nitems;
 } CTUI_WM_FEED;
 
-/* s[0..n) (as fetched: charset is the Content-Type's, or NULL; the
+/* text[0..len) (as fetched: charset is the Content-Type's, or NULL; the
  * document's own declaration or byte order mark is honoured either
  * way) read as a feed, or NULL with why in err ("not a feed", "out of
  * memory") */
-CTUI_WM_FEED *ctui_wm_feed_parse(const char *s, size_t n, const char *charset,
-                                 char *err, size_t err_cap);
+CTUI_WM_FEED *ctui_wm_feed_parse(const char *text, size_t len,
+                                 const char *charset, char *err,
+                                 size_t err_cap);
 /* the same, keeping only the newest max items (by date; of equal dates
  * the first in the document; 0 = all): the others are let go while
  * parsing, so a huge feed's model stays small */
-CTUI_WM_FEED *ctui_wm_feed_parse_max(const char *s, size_t n,
+CTUI_WM_FEED *ctui_wm_feed_parse_max(const char *str, size_t text_len,
                                      const char *charset, int max, char *err,
                                      size_t err_cap);
-void ctui_wm_feed_free(CTUI_WM_FEED *f);
+void ctui_wm_feed_free(CTUI_WM_FEED *feed);
 
 /* an RFC 822 date ("Tue, 22 Sep 2026 09:09:27 GMT", zones by name or
  * offset, two-digit years) or RFC 3339 ("2026-09-22T09:09:27.5+02:00",
  * a date alone) as Unix seconds, 0 if it's neither */
-long long ctui_wm_feed_date(const char *s);
+long long ctui_wm_feed_date(const char *text);
 
 /* the feeds an HTML page names (<link rel="alternate" type="application/
  * rss+xml|atom+xml|feed+json" href=...>): up to max hrefs as written
  * (relative ones too; entities decoded) into urls, malloc'd: how many */
-int ctui_wm_feed_links(const char *html, size_t n, char **urls, int max);
+int ctui_wm_feed_links(const char *html, size_t len, char **urls, int max);
 /* the same for any <link>: rel one of its rel tokens, its type starting
  * with one of types (NULL-terminated): OpenSearch's rel="search"
  * type="application/opensearchdescription+xml" */
-int ctui_wm_feed_head_links(const char *html, size_t n, const char *rel,
+int ctui_wm_feed_head_links(const char *html, size_t len, const char *rel,
                             const char *const *types, char **urls, int max);
 
 #endif

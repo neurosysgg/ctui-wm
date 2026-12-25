@@ -78,58 +78,59 @@ struct CTUI_WM_NOTIFY {
   int timeout_ms; /* popup time when the app says "default" */
   int history;    /* notes kept; the oldest go past this */
   /* called after every change, e.g. to push the new state to the hub */
-  void (*changed)(CTUI_WM_NOTIFY *n, void *userdata);
+  void (*changed)(CTUI_WM_NOTIFY *notify, void *userdata);
   void *userdata;
   /* set by ctui_wm_notify_bus() */
   sd_bus *bus;
   sd_bus_slot *slot;
 };
 
-void ctui_wm_notify_init(CTUI_WM_NOTIFY *n);
+void ctui_wm_notify_init(CTUI_WM_NOTIFY *notify);
 /* releases the bus name/object (if any) and every note, without
  * signalling anyone */
-void ctui_wm_notify_free(CTUI_WM_NOTIFY *n);
+void ctui_wm_notify_free(CTUI_WM_NOTIFY *notify);
 
 /* adds (or, for a live replaces_id, updates in place) a note and pops it
  * up; returns its id */
-unsigned ctui_wm_notify_add(CTUI_WM_NOTIFY *n, const CTUI_WM_NOTE_SPEC *spec,
-                            long now_ms);
+unsigned ctui_wm_notify_add(CTUI_WM_NOTIFY *notify,
+                            const CTUI_WM_NOTE_SPEC *spec, long now_ms);
 /* removes a note and tells its app why; -1 if there's no such id */
-int ctui_wm_notify_close(CTUI_WM_NOTIFY *n, unsigned id, int reason);
+int ctui_wm_notify_close(CTUI_WM_NOTIFY *notify, unsigned id, int reason);
 /* the user picked action key ("default" = clicked the note itself):
  * ActionInvoked, then the note closes unless it's resident. -1 if there's
  * no such note or action */
-int ctui_wm_notify_invoke(CTUI_WM_NOTIFY *n, unsigned id, const char *key);
+int ctui_wm_notify_invoke(CTUI_WM_NOTIFY *notify, unsigned id, const char *key);
 /* takes a note off screen early, keeping it in the history (a transient
  * one closes); -1 if there's no such id */
-int ctui_wm_notify_hide(CTUI_WM_NOTIFY *n, unsigned id);
+int ctui_wm_notify_hide(CTUI_WM_NOTIFY *notify, unsigned id);
 /* the note with that id, NULL if it's gone */
-const CTUI_WM_NOTE *ctui_wm_notify_get(const CTUI_WM_NOTIFY *n, unsigned id);
+const CTUI_WM_NOTE *ctui_wm_notify_get(const CTUI_WM_NOTIFY *notify,
+                                       unsigned id);
 /* dismisses every note */
-void ctui_wm_notify_clear(CTUI_WM_NOTIFY *n);
+void ctui_wm_notify_clear(CTUI_WM_NOTIFY *notify);
 /* ends every popup whose time is up (transient ones close for good);
  * returns 1 if anything changed */
-int ctui_wm_notify_tick(CTUI_WM_NOTIFY *n, long now_ms);
+int ctui_wm_notify_tick(CTUI_WM_NOTIFY *notify, long now_ms);
 /* ms until the next popup times out, or -1 */
-long ctui_wm_notify_next_ms(const CTUI_WM_NOTIFY *n, long now_ms);
+long ctui_wm_notify_next_ms(const CTUI_WM_NOTIFY *notify, long now_ms);
 /* notes that are popped up right now */
-int ctui_wm_notify_popups(const CTUI_WM_NOTIFY *n);
+int ctui_wm_notify_popups(const CTUI_WM_NOTIFY *notify);
 
 /* the store as one JSON object for the hub:
  * {"notifications":[{"id","app","summary","body","urgency","time",
  *  "popup","actions":[[key,label],...]}, ...]}, newest first */
-void ctui_wm_notify_json(const CTUI_WM_NOTIFY *n, CTUI_BUF *out);
+void ctui_wm_notify_json(const CTUI_WM_NOTIFY *notify, CTUI_BUF *out);
 
 /* w x h pixels (stride bytes a row, 3 or 4 channels) as RGBA no larger
- * than max px either way (box-averaged, aspect kept); *ow, *oh set.
+ * than max px either way (box-averaged, aspect kept); *old_w, *old_h set.
  * NULL on bad input */
 unsigned char *ctui_wm_notify_scale_rgba(const unsigned char *px, int w, int h,
                                          int stride, int channels, int max,
-                                         int *ow, int *oh);
+                                         int *old_w, int *old_h);
 
 /* exports /org/freedesktop/Notifications on bus and asks for the name,
  * queueing behind a current owner (plasmashell): we take over as soon as
  * it lets go. 0 on success. */
-int ctui_wm_notify_bus(CTUI_WM_NOTIFY *n, sd_bus *bus);
+int ctui_wm_notify_bus(CTUI_WM_NOTIFY *notify, sd_bus *bus);
 
 #endif

@@ -60,30 +60,31 @@ typedef struct {
 } CTUI_WM_TOP_PLIST;
 
 /* sorted by CPU, the busiest first */
-void ctui_wm_top_plist_init(CTUI_WM_TOP_PLIST *pl, unsigned uid,
+void ctui_wm_top_plist_init(CTUI_WM_TOP_PLIST *list, unsigned uid,
                             CTUI_WM_TOP_USER_FN user, void *ctx);
-void ctui_wm_top_plist_free(CTUI_WM_TOP_PLIST *pl);
+void ctui_wm_top_plist_free(CTUI_WM_TOP_PLIST *list);
 /* the rows again from t's processes; the cursor found on its pid (gone:
  * the row it was on, now someone else's) */
-void ctui_wm_top_plist_build(CTUI_WM_TOP_PLIST *pl, const CTUI_WM_TOP *t);
+void ctui_wm_top_plist_build(CTUI_WM_TOP_PLIST *list,
+                             const CTUI_WM_TOP *top_state);
 /* the cursor onto row (clamped) and its process */
-void ctui_wm_top_plist_select(CTUI_WM_TOP_PLIST *pl, const CTUI_WM_TOP *t,
-                              int row);
+void ctui_wm_top_plist_select(CTUI_WM_TOP_PLIST *list,
+                              const CTUI_WM_TOP *top_state, int row);
 /* the process under the cursor, or NULL */
-const CTUI_WM_TOP_PROC *ctui_wm_top_plist_cursor(const CTUI_WM_TOP_PLIST *pl,
-                                                 const CTUI_WM_TOP *t);
-/* whether p passes the filter */
-int ctui_wm_top_plist_match(const CTUI_WM_TOP_PLIST *pl,
-                            const CTUI_WM_TOP_PROC *p);
+const CTUI_WM_TOP_PROC *ctui_wm_top_plist_cursor(const CTUI_WM_TOP_PLIST *list,
+                                                 const CTUI_WM_TOP *top_state);
+/* whether `proc` passes the filter */
+int ctui_wm_top_plist_match(const CTUI_WM_TOP_PLIST *list,
+                            const CTUI_WM_TOP_PROC *proc);
 /* the tree's guides and fold mark before row's command ("│ ├─▾ "),
  * into out; "" outside the tree */
-void ctui_wm_top_plist_guides(const CTUI_WM_TOP_PLIST *pl, int row, char *out,
+void ctui_wm_top_plist_guides(const CTUI_WM_TOP_PLIST *list, int row, char *out,
                               size_t cap);
 /* folds (1) or unfolds (0) row's branch; 0 if it has none to change */
-int ctui_wm_top_plist_fold(CTUI_WM_TOP_PLIST *pl, const CTUI_WM_TOP *t, int row,
-                           int fold);
+int ctui_wm_top_plist_fold(CTUI_WM_TOP_PLIST *list,
+                           const CTUI_WM_TOP *top_state, int row, int fold);
 /* row's parent's row, or -1 (a root, or outside the tree) */
-int ctui_wm_top_plist_parent(const CTUI_WM_TOP_PLIST *pl, int row);
+int ctui_wm_top_plist_parent(const CTUI_WM_TOP_PLIST *list, int row);
 /* a column's sort key's name ("cpu"), and back (-1 unknown) */
 const char *ctui_wm_top_sort_name(int sort);
 int ctui_wm_top_sort_parse(const char *name);

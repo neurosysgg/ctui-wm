@@ -23,7 +23,7 @@ typedef struct {
   int on, has_size, has_gain, has_on;
 } REC;
 
-static const CTUI_JSON_REC_FIELD F[] = {
+static const CTUI_JSON_REC_FIELD FIELDS[] = {
     {"path", CTUI_JSON_REC_STR, offsetof(REC, path), -1},
     {"artist", CTUI_JSON_REC_STR, offsetof(REC, artist), -1},
     {"size", CTUI_JSON_REC_LLONG, offsetof(REC, size), offsetof(REC, has_size)},
@@ -33,7 +33,7 @@ static const CTUI_JSON_REC_FIELD F[] = {
 };
 
 /* a meta of every kind, for the cache's table */
-static const CTUI_QUERY_FIELD MF[] = {
+static const CTUI_QUERY_FIELD META_FIELDS[] = {
     {"title", CTUI_QUERY_TEXT, 0, 10, 0},
     {"year", CTUI_QUERY_NUMBER, 0, 10, 0},
     {"size2", CTUI_QUERY_SIZE, 0, 10, 0},
@@ -41,93 +41,116 @@ static const CTUI_QUERY_FIELD MF[] = {
     {"taken", CTUI_QUERY_DATE, 0, 10, 0},
     {"cover", CTUI_QUERY_FLAG, 0, 10, 0},
 };
-static const CTUI_WM_META_OPS META = {.fields = MF, .nfields = 6, .version = 7};
+static const CTUI_WM_META_OPS META = {
+    .fields = META_FIELDS, .nfields = 6, .version = 7};
 
-static int same_str(const char *a, const CTUI_JSON *v) {
-  const char *b = ctui_json_str(v, NULL);
+static int same_str(const char *a, const CTUI_JSON *value) {
+  const char *b = ctui_json_str(value, NULL);
   return (!a && !b) || (a && b && !strcmp(a, b));
 }
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
-  static CTUI_JSON_REC *r;
-  if (!r) {
-    r = ctui_json_rec_new(F, (int)(sizeof F / sizeof *F));
+  static CTUI_JSON_REC *recorder;
+  if (!recorder) {
+    recorder = ctui_json_rec_new(FIELDS, (int)(sizeof FIELDS / sizeof *FIELDS));
   }
-  CTUI_JSON_ARENA a = {0};
-  REC rec = {0};
-  int rc = ctui_json_rec_read(r, (const char *)data, size, &rec, &a);
+
+  CTUI_JSON_ARENA array = {0};
+  REC record = {0};
+  int rc =
+      ctui_json_rec_read(recorder, (const char *)data, size, &record, &array);
+
   if (rc == 0 && !memchr(data, '\0', size)) {
     char *text = malloc(size + 1);
     memcpy(text, data, size);
     text[size] = '\0';
     char err[128];
-    CTUI_JSON *j = ctui_json_parse(text, err, sizeof err);
+    CTUI_JSON *json = ctui_json_parse(text, err, sizeof err);
     /* past a double's range json.c refuses, the reader clamps */
-    FUZZ_CHECK((j && j->type == CTUI_JSON_OBJECT) ||
-                   (!j && strstr(err, "out of range")),
+    FUZZ_CHECK((json && json->type == CTUI_JSON_OBJECT) ||
+                   (!json && strstr(err, "out of range")),
                "the reader took what json.c refuses (%s)", err);
-    const CTUI_JSON *path = ctui_json_get(j, "path");
-    const CTUI_JSON *artist = ctui_json_get(j, "artist");
+    const CTUI_JSON *path = ctui_json_get(json, "path");
+    const CTUI_JSON *artist = ctui_json_get(json, "artist");
     /* json.c keeps a duplicate key's first; ours the last: only compare
      * keys that come once */
     int once = 1;
-    for (int i = 0; j && i < j->count; i++) {
-      for (int k = i + 1; k < j->count; k++) {
-        once &= strcmp(j->keys[i], j->keys[k]) != 0;
+
+    for (int i = 0; json && i < json->count; i++) {
+      for (int k = i + 1; k < json->count; k++) {
+        once &= strcmp(json->keys[i], json->keys[k]) != 0;
       }
     }
+
     if (once && path && path->type == CTUI_JSON_STRING) {
-      FUZZ_CHECK(same_str(rec.path, path), "path differs");
+      FUZZ_CHECK(same_str(record.path, path), "path differs");
     }
+
     if (once && artist && artist->type == CTUI_JSON_STRING) {
-      FUZZ_CHECK(same_str(rec.artist, artist), "artist differs");
+      FUZZ_CHECK(same_str(record.artist, artist), "artist differs");
     }
-    const CTUI_JSON *sz = ctui_json_get(j, "size");
-    if (once && sz && sz->type == CTUI_JSON_NUMBER && sz->number > -1e15 &&
-        sz->number < 1e15 && sz->number == (double)(long long)sz->number) {
-      FUZZ_CHECK(rec.has_size && rec.size == (long long)sz->number,
-                 "size %lld vs %f", rec.size, sz->number);
+
+    const CTUI_JSON *size_json = ctui_json_get(json, "size");
+    if (once && size_json && size_json->type == CTUI_JSON_NUMBER &&
+        size_json->number > -1e15 && size_json->number < 1e15 &&
+        size_json->number == (double)(long long)size_json->number) {
+      FUZZ_CHECK(record.has_size && record.size == (long long)size_json->number,
+                 "size %lld vs %f", record.size, size_json->number);
     }
-    ctui_json_free(j);
+
+    ctui_json_free(json);
     free(text);
   }
-  if (rc == 0 && rec.path) {
-    FUZZ_CHECK(strlen(rec.path) <= size, "a string longer than the input");
+
+  if (rc == 0 && record.path) {
+    FUZZ_CHECK(strlen(record.path) <= size, "a string longer than the input");
   }
-  ctui_json_arena_free(&a);
+
+  ctui_json_arena_free(&array);
 
   /* as a cache: a header, then the input's lines */
   const char *file = "fuzz-meta.ndjson";
   int fd = open(file, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+
   if (fd < 0) {
     return 0;
   }
+
   static const char HEAD[] =
       "{\"ctui-files-meta\":1,\"version\":7,\"fields\":6}\n";
   if (write(fd, HEAD, sizeof HEAD - 1) < 0 || write(fd, data, size) < 0) {
     close(fd);
     return 0;
   }
+
   close(fd);
-  CTUI_WM_FILES_CACHE *c = ctui_wm_files_cache_open(&META, file);
-  if (c) {
+  CTUI_WM_FILES_CACHE *cache = ctui_wm_files_cache_open(&META, file);
+
+  if (cache) {
     static const char *const PATHS[] = {"/x", "/a/b.flac", "", "/"};
-    struct stat st = {0};
+    struct stat file_info = {0};
+
     for (size_t i = 0; i < sizeof PATHS / sizeof *PATHS; i++) {
-      for (long long s = 0; s < 3; s++) {
-        st.st_size = s;
-        const CTUI_WM_META_REC *m;
-        if (ctui_wm_files_cache_get(c, PATHS[i], &st, &m) && m) {
-          for (int f = 0; f < 6; f++) {
-            if (MF[f].kind == CTUI_QUERY_TEXT && m->v[f].has) {
-              FUZZ_CHECK(m->v[f].s != NULL, "a text field with no string");
+      for (long long seconds = 0; seconds < 3; seconds++) {
+        file_info.st_size = seconds;
+        const CTUI_WM_META_REC *meta_rec;
+
+        if (ctui_wm_files_cache_get(cache, PATHS[i], &file_info, &meta_rec) &&
+            meta_rec) {
+          for (int field_at = 0; field_at < 6; field_at++) {
+            if (META_FIELDS[field_at].kind == CTUI_QUERY_TEXT &&
+                meta_rec->v[field_at].has) {
+              FUZZ_CHECK(meta_rec->v[field_at].s != NULL,
+                         "a text field with no string");
             }
           }
         }
       }
     }
+
     /* never compacted here: closed with its counts as they are */
-    ctui_wm_files_cache_close(c);
+    ctui_wm_files_cache_close(cache);
   }
+
   return 0;
 }

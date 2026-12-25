@@ -91,28 +91,30 @@ CTUI_WM_WEATHER ctui_wm_weather_make(void);
 
 /* the URL the next fetch asks for: the geocoding search while there are no
  * coordinates yet, else the forecast */
-void ctui_wm_weather_url(const CTUI_WM_WEATHER *w, CTUI_BUF *out);
+void ctui_wm_weather_url(const CTUI_WM_WEATHER *weather, CTUI_BUF *out);
 
 /* a geocoding reply: takes the first result (or the first whose country
  * code, country or region matches the part of "location" after a comma)
- * as the coordinates. 0, or -1 with w->error set. */
-int ctui_wm_weather_geocode(CTUI_WM_WEATHER *w, const char *reply);
+ * as the coordinates. 0, or -1 with weather->error set. */
+int ctui_wm_weather_geocode(CTUI_WM_WEATHER *weather, const char *reply);
 
-/* a forecast reply, fetched at `now`. 0, or -1 with w->error set (the
+/* a forecast reply, fetched at `now`. 0, or -1 with weather->error set (the
  * last good forecast stays). */
-int ctui_wm_weather_load(CTUI_WM_WEATHER *w, const char *reply, time_t now);
+int ctui_wm_weather_load(CTUI_WM_WEATHER *weather, const char *reply,
+                         time_t now);
 
-/* the hourly temperatures' range over days [0, n): the pixel graphs'
+/* the hourly temperatures' range over days [0, `count`): the pixel graphs'
  * shared scale. 0, or -1 if none is known */
-int ctui_wm_weather_temp_range(const CTUI_WM_WEATHER *w, int n, float *lo,
-                               float *hi);
+int ctui_wm_weather_temp_range(const CTUI_WM_WEATHER *weather, int count,
+                               float *lo, float *hi);
 
-/* day i's pixel graph into rgba (pw x ph, transparent where nothing is):
- * 24 hourly slots, a rain bar each (height from the amount, a faint
- * baseline when dry, colour from the chance), the temperature as a line
- * over them on the [lo, hi] scale; hours before `now` dimmed (-1: none) */
-void ctui_wm_weather_paint(const CTUI_WM_WEATHER *w, int i, int now, float lo,
-                           float hi, unsigned char *rgba, int pw, int ph);
+/* day i's pixel graph into rgba (`px_w` x `px_h`, transparent where nothing
+ * is): 24 hourly slots, a rain bar each (height from the amount, a faint
+ * baseline when dry, colour from the chance), the temperature as a line over
+ * them on the [lo, hi] scale; hours before `now` dimmed (-1: none) */
+void ctui_wm_weather_paint(const CTUI_WM_WEATHER *weather, int i, int now,
+                           float lo, float hi, unsigned char *rgba, int px_w,
+                           int px_h);
 
 /* a WMO code as a width-1 glyph, a short text and a color */
 void ctui_wm_weather_describe(int code, int is_day, const char **glyph,

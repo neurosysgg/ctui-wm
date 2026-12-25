@@ -62,18 +62,18 @@ static const char *const MODIFIED_TERMS[] = {
     "", "age<1d", "age<7d", "age<1mo", "age<1y", "age>1y",
 };
 
-#define COUNT(a) ((int)(sizeof(a) / sizeof *(a)))
+#define COUNT(array) ((int)(sizeof(array) / sizeof *(array)))
 
-const char *const *ctui_wm_files_form_options(int which, int *n) {
+const char *const *ctui_wm_files_form_options(int which, int *count) {
   switch (which) {
   case CTUI_WM_FILES_FORM_TYPE:
-    *n = COUNT(TYPES);
+    *count = COUNT(TYPES);
     return TYPES;
   case CTUI_WM_FILES_FORM_SIZE:
-    *n = COUNT(SIZES);
+    *count = COUNT(SIZES);
     return SIZES;
   default:
-    *n = COUNT(MODIFIED);
+    *count = COUNT(MODIFIED);
     return MODIFIED;
   }
 }
@@ -86,20 +86,22 @@ static const CTUI_QUERY_FIELD *field_of(const CTUI_QUERY_SCHEMA *schema,
       return &schema->fields[i];
     }
   }
+
   return NULL;
 }
 
-/* list's names (len at most) that schema has into out from n: the new
+/* list's names (len at most) that schema has into out from `count`: the new
  * count */
-static int pick(const char *const *list, int len,
-                const CTUI_QUERY_SCHEMA *schema, const char **out, int n,
+static int pick(const char *const *list, int list_count,
+                const CTUI_QUERY_SCHEMA *schema, const char **out, int count,
                 int max) {
-  for (int i = 0; i < len && list[i]; i++) {
-    if (n < max && field_of(schema, list[i])) {
-      out[n++] = list[i];
+  for (int i = 0; i < list_count && list[i]; i++) {
+    if (count < max && field_of(schema, list[i])) {
+      out[count++] = list[i];
     }
   }
-  return n;
+
+  return count;
 }
 
 int ctui_wm_files_form_kind_fields(int type, int more,
@@ -108,10 +110,12 @@ int ctui_wm_files_form_kind_fields(int type, int more,
   if (type < 0 || type >= COUNT(KIND_FIELDS)) {
     return 0;
   }
-  int n = pick(KIND_FIELDS[type], COUNT(KIND_FIELDS[0]), schema, out, 0, max);
-  return more ? pick(MORE_FIELDS[type], COUNT(MORE_FIELDS[0]), schema, out, n,
-                     max)
-              : n;
+
+  int count =
+      pick(KIND_FIELDS[type], COUNT(KIND_FIELDS[0]), schema, out, 0, max);
+  return more ? pick(MORE_FIELDS[type], COUNT(MORE_FIELDS[0]), schema, out,
+                     count, max)
+              : count;
 }
 
 int ctui_wm_files_form_more_count(int type, const CTUI_QUERY_SCHEMA *schema) {
@@ -122,125 +126,153 @@ int ctui_wm_files_form_more_count(int type, const CTUI_QUERY_SCHEMA *schema) {
                                         CTUI_WM_FILES_FORM_KIND_MAX);
 }
 
-/* s without the blanks around it, as [*start, *start + len) */
-static size_t trimmed(const char *s, const char **start) {
-  while (*s == ' ' || *s == '\t') {
-    s++;
+/* `text` without the blanks around it, as [*start, *start + len) */
+static size_t trimmed(const char *text, const char **start) {
+  while (*text == ' ' || *text == '\t') {
+    text++;
   }
-  size_t n = strlen(s);
-  while (n && (s[n - 1] == ' ' || s[n - 1] == '\t')) {
-    n--;
+
+  size_t len = strlen(text);
+  while (len && (text[len - 1] == ' ' || text[len - 1] == '\t')) {
+    len--;
   }
-  *start = s;
-  return n;
+
+  *start = text;
+  return len;
 }
 
-/* s[0..n) as one value: bare when nothing in it is syntax, else quoted --
+/* text[0..len) as one value: bare when nothing in it is syntax, else quoted --
  * with ' when it holds a ", its "s dropped when it holds both (the
  * engine has no escapes) */
-static void value(CTUI_BUF *b, const char *s, size_t n, int bare_word) {
-  int plain = n > 0 && !(bare_word && s[0] == '-');
-  int dq = 0, sq = 0;
-  for (size_t i = 0; i < n; i++) {
-    char c = s[i];
-    dq |= c == '"';
-    sq |= c == '\'';
-    if (c == ' ' || c == '\t' || c == '(' || c == ')' || c == '"' ||
-        c == '\'' || (bare_word && strchr(":<>=,", c))) {
+static void value(CTUI_BUF *buf, const char *text, size_t len, int bare_word) {
+  int plain = len > 0 && !(bare_word && text[0] == '-');
+  int has_double = 0;
+  int has_single = 0;
+
+  for (size_t i = 0; i < len; i++) {
+    char ch = text[i];
+    has_double |= ch == '"';
+    has_single |= ch == '\'';
+
+    if (ch == ' ' || ch == '\t' || ch == '(' || ch == ')' || ch == '"' ||
+        ch == '\'' || (bare_word && strchr(":<>=,", ch))) {
       plain = 0;
     }
   }
+
   if (plain) {
-    ctui_buf_add(b, s, n);
+    ctui_buf_add(buf, text, len);
     return;
   }
-  char q = dq && !sq ? '\'' : '"';
-  ctui_buf_add(b, &q, 1);
-  for (size_t i = 0; i < n; i++) {
-    if (s[i] != q) {
-      ctui_buf_add(b, s + i, 1);
+
+  char quote = has_double && !has_single ? '\'' : '"';
+  ctui_buf_add(buf, &quote, 1);
+
+  for (size_t i = 0; i < len; i++) {
+    if (text[i] != quote) {
+      ctui_buf_add(buf, text + i, 1);
     }
   }
-  ctui_buf_add(b, &q, 1);
+
+  ctui_buf_add(buf, &quote, 1);
 }
 
-static void sep(CTUI_BUF *b) {
-  if (b->len) {
-    ctui_buf_add(b, " ", 1);
+static void sep(CTUI_BUF *buf) {
+  if (buf->len) {
+    ctui_buf_add(buf, " ", 1);
   }
 }
 
-/* "OR" as a word of its own in s: what's typed after the form's terms is
+/* "OR" as a word of its own in `text`: what's typed after the form's terms is
  * then grouped, so the form's terms still hold for all of it */
-static int has_or(const char *s, size_t n) {
-  for (size_t i = 0; i + 2 <= n; i++) {
-    if (s[i] == 'O' && s[i + 1] == 'R' && (i == 0 || s[i - 1] == ' ') &&
-        (i + 2 == n || s[i + 2] == ' ')) {
+static int has_or(const char *text, size_t len) {
+  for (size_t i = 0; i + 2 <= len; i++) {
+    if (text[i] == 'O' && text[i + 1] == 'R' &&
+        (i == 0 || text[i - 1] == ' ') &&
+        (i + 2 == len || text[i + 2] == ' ')) {
       return 1;
     }
   }
+
   return 0;
 }
 
-int ctui_wm_files_form_query(const CTUI_WM_FILES_FORM *f,
+int ctui_wm_files_form_query(const CTUI_WM_FILES_FORM *form,
                              const CTUI_QUERY_SCHEMA *schema, char *out,
                              size_t cap) {
-  CTUI_BUF b = {0};
-  if (f->type > 0 && f->type < COUNT(TYPE_TERMS)) {
-    ctui_buf_add(&b, TYPE_TERMS[f->type], strlen(TYPE_TERMS[f->type]));
+  CTUI_BUF buf = {0};
+  if (form->type > 0 && form->type < COUNT(TYPE_TERMS)) {
+    ctui_buf_add(&buf, TYPE_TERMS[form->type], strlen(TYPE_TERMS[form->type]));
   }
-  for (const char *w = f->name; *w;) {
+
+  for (const char *w = form->name; *w;) {
     w += strspn(w, " \t");
-    size_t n = strcspn(w, " \t");
-    if (n) {
-      sep(&b);
-      value(&b, w, n, 1);
+    size_t text_len = strcspn(w, " \t");
+
+    if (text_len) {
+      sep(&buf);
+      value(&buf, w, text_len, 1);
     }
-    w += n;
+
+    w += text_len;
   }
+
   const char *kinds[CTUI_WM_FILES_FORM_KIND_MAX];
-  int nk = ctui_wm_files_form_kind_fields(f->type, f->more, schema, kinds,
-                                          CTUI_WM_FILES_FORM_KIND_MAX);
-  for (int i = 0; i < nk; i++) {
-    const char *v;
-    size_t n = trimmed(f->kind[i], &v);
-    if (!n) {
+  int field_count = ctui_wm_files_form_kind_fields(
+      form->type, form->more, schema, kinds, CTUI_WM_FILES_FORM_KIND_MAX);
+
+  for (int i = 0; i < field_count; i++) {
+    const char *val;
+    size_t val_len = trimmed(form->kind[i], &val);
+
+    if (!val_len) {
       continue;
     }
-    sep(&b);
+
+    sep(&buf);
     const CTUI_QUERY_FIELD *fd = field_of(schema, kinds[i]);
-    if (fd && fd->kind == CTUI_QUERY_FLAG) { /* "yes" or "no" */
-      int no = n == 2 && !strncmp(v, "no", 2);
-      ctui_buf_add(&b, no ? "-is:" : "is:", no ? 4 : 3);
-      ctui_buf_add(&b, kinds[i], strlen(kinds[i]));
+
+    if (fd && fd->kind == CTUI_QUERY_FLAG) {
+      /* "yes" or "no" */
+      int is_no = val_len == 2 && !strncmp(val, "no", 2);
+      ctui_buf_add(&buf, is_no ? "-is:" : "is:", is_no ? 4 : 3);
+      ctui_buf_add(&buf, kinds[i], strlen(kinds[i]));
       continue;
     }
-    ctui_buf_add(&b, kinds[i], strlen(kinds[i]));
-    if (strchr("<>=:", v[0])) {
-      ctui_buf_add(&b, v, n); /* the operator typed with it */
-    } else {
-      ctui_buf_add(&b, ":", 1);
-      value(&b, v, n, 0);
+
+    ctui_buf_add(&buf, kinds[i], strlen(kinds[i]));
+    if (strchr("<>=:", val[0])) {
+      ctui_buf_add(&buf, val, val_len); /* the operator typed with it */
+    }
+
+    else {
+      ctui_buf_add(&buf, ":", 1);
+      value(&buf, val, val_len, 0);
     }
   }
-  if (f->size > 0 && f->size < COUNT(SIZE_TERMS)) {
-    sep(&b);
-    ctui_buf_add(&b, SIZE_TERMS[f->size], strlen(SIZE_TERMS[f->size]));
+
+  if (form->size > 0 && form->size < COUNT(SIZE_TERMS)) {
+    sep(&buf);
+    ctui_buf_add(&buf, SIZE_TERMS[form->size], strlen(SIZE_TERMS[form->size]));
   }
-  if (f->modified > 0 && f->modified < COUNT(MODIFIED_TERMS)) {
-    sep(&b);
-    ctui_buf_add(&b, MODIFIED_TERMS[f->modified],
-                 strlen(MODIFIED_TERMS[f->modified]));
+
+  if (form->modified > 0 && form->modified < COUNT(MODIFIED_TERMS)) {
+    sep(&buf);
+    ctui_buf_add(&buf, MODIFIED_TERMS[form->modified],
+                 strlen(MODIFIED_TERMS[form->modified]));
   }
+
   const char *also;
-  size_t an = trimmed(f->also, &also);
-  if (an) {
-    int group = b.len && has_or(also, an);
-    sep(&b);
-    ctui_buf_add(&b, "(", group);
-    ctui_buf_add(&b, also, an);
-    ctui_buf_add(&b, ")", group);
+  size_t arg_len = trimmed(form->also, &also);
+
+  if (arg_len) {
+    int group = buf.len && has_or(also, arg_len);
+    sep(&buf);
+    ctui_buf_add(&buf, "(", group);
+    ctui_buf_add(&buf, also, arg_len);
+    ctui_buf_add(&buf, ")", group);
   }
-  ctui_buf_add(&b, "", 0);
-  return ctui_buf_move(&b, out, cap) ? 0 : -1;
+
+  ctui_buf_add(&buf, "", 0);
+  return ctui_buf_move(&buf, out, cap) ? 0 : -1;
 }

@@ -54,10 +54,10 @@ typedef struct {
   CTUI_WM_RWM_POINTER touchpad;  /* over "pointer" for touchpads */
 } CTUI_WM_RWM_INPUT;
 
-/* wm's "keyboard", "pointer" and "touchpad" (wm may be NULL): 0, or -1
- * with why in err. The keymap is compiled once to check it; out is set
- * up either way (nothing to free) */
-int ctui_wm_rwm_input_load(const CTUI_JSON *wm, CTUI_WM_RWM_INPUT *out,
+/* `wm_json`'s "keyboard", "pointer" and "touchpad" (`wm_json` may be NULL):
+ * 0, or -1 with why in err. The keymap is compiled once to check it; out is
+ * set up either way (nothing to free) */
+int ctui_wm_rwm_input_load(const CTUI_JSON *wm_json, CTUI_WM_RWM_INPUT *out,
                            char *err, size_t err_cap);
 
 /* setting i for a touchpad or not: touchpad's, else pointer's; 0 if
@@ -80,9 +80,9 @@ typedef struct CTUI_WM_RWM_INPUTS CTUI_WM_RWM_INPUTS;
 CTUI_WM_RWM_INPUTS *ctui_wm_rwm_inputs_new(const CTUI_WM_RWM_INPUT *cfg);
 void ctui_wm_rwm_inputs_free(CTUI_WM_RWM_INPUTS *in);
 /* offered every registry global; binds the ones it needs */
-void ctui_wm_rwm_inputs_global(CTUI_WM_RWM_INPUTS *in, struct wl_registry *reg,
-                               uint32_t name, const char *iface,
-                               uint32_t version);
+void ctui_wm_rwm_inputs_global(CTUI_WM_RWM_INPUTS *in,
+                               struct wl_registry *registry, uint32_t name,
+                               const char *iface, uint32_t version);
 /* a reloaded config: applied to every device now */
 void ctui_wm_rwm_inputs_set(CTUI_WM_RWM_INPUTS *in,
                             const CTUI_WM_RWM_INPUT *cfg);

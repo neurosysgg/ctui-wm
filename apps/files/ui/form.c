@@ -16,47 +16,52 @@ static const char *const WHERE[] = {"here \xe2\x86\x93", "home \xe2\x86\x93"};
 static const char *const FLAG[] = {"any", "yes", "no"};
 
 /* the type's field i's row: a flag's choice, else an entry */
-static int is_flag_row(const FILES_UI_FORM *sf, int i) {
-  return sf->rows[sf->kind_row[i]].kind == CTUI_FORM_CHOICE;
+static int is_flag_row(const FILES_UI_FORM *form, int i) {
+  return form->rows[form->kind_row[i]].kind == CTUI_FORM_CHOICE;
 }
 
-/* the rows' values into sf->v, and the query they make */
+/* the rows' values into form->v, and the query they make */
 static void rebuild_query(FILES_UI *ui) {
-  FILES_UI_FORM *sf = &ui->sf;
-  sf->v.type = sf->rows[sf->row_type].value;
-  sf->v.size = sf->rows[sf->row_size].value;
-  sf->v.modified = sf->rows[sf->row_modified].value;
-  sf->where = sf->rows[sf->row_where].value;
-  if (sf->row_more >= 0) {
-    sf->v.more = sf->rows[sf->row_more].value;
+  FILES_UI_FORM *form = &ui->sf;
+  form->v.type = form->rows[form->row_type].value;
+  form->v.size = form->rows[form->row_size].value;
+  form->v.modified = form->rows[form->row_modified].value;
+  form->where = form->rows[form->row_where].value;
+
+  if (form->row_more >= 0) {
+    form->v.more = form->rows[form->row_more].value;
   }
-  for (int i = 0; i < sf->nkinds; i++) {
-    if (is_flag_row(sf, i)) {
-      int v = sf->rows[sf->kind_row[i]].value;
-      snprintf(sf->v.kind[i], sizeof sf->v.kind[i], "%s", v ? FLAG[v] : "");
+
+  for (int i = 0; i < form->nkinds; i++) {
+    if (is_flag_row(form, i)) {
+      int number = form->rows[form->kind_row[i]].value;
+      snprintf(form->v.kind[i], sizeof form->v.kind[i], "%s",
+               number ? FLAG[number] : "");
     }
   }
-  if (ctui_wm_files_form_query(&sf->v, &ui->ff.schema, sf->query,
-                               sizeof sf->query) != 0) {
-    snprintf(sf->query, sizeof sf->query, "(too long)");
+
+  if (ctui_wm_files_form_query(&form->v, &ui->ff.schema, form->query,
+                               sizeof form->query) != 0) {
+    snprintf(form->query, sizeof form->query, "(too long)");
   }
 }
 
 static CTUI_FORM_ROW choice(const char *label, int which, int value) {
-  int n;
-  const char *const *opts = ctui_wm_files_form_options(which, &n);
+  int count;
+  const char *const *opts = ctui_wm_files_form_options(which, &count);
   return (CTUI_FORM_ROW){.kind = CTUI_FORM_CHOICE,
                          .label = label,
                          .value = value,
                          .options = opts,
-                         .option_count = n};
+                         .option_count = count};
 }
 
-static CTUI_FORM_ROW entry(const char *label, CTUI_ENTRY *e, char *buf,
+static CTUI_FORM_ROW entry(const char *label, CTUI_ENTRY *entry, char *buf,
                            size_t cap, const char *hint) {
-  *e = (CTUI_ENTRY){
+  *entry = (CTUI_ENTRY){
       .buf = buf, .cap = cap, .cursor = strlen(buf), .placeholder = hint};
-  return (CTUI_FORM_ROW){.kind = CTUI_FORM_ENTRY, .label = label, .entry = e};
+  return (CTUI_FORM_ROW){
+      .kind = CTUI_FORM_ENTRY, .label = label, .entry = entry};
 }
 
 /* the field called name in ui's fields (NULL: none) and its help */
@@ -68,90 +73,107 @@ static const CTUI_QUERY_FIELD *field_named(FILES_UI *ui, const char *name,
       return &ui->ff.fields[k];
     }
   }
+
   *help = NULL;
   return NULL;
 }
 
-/* the rows for sf->v's type (its own fields between Type and Size, its
+/* the rows for form->v's type (its own fields between Type and Size, its
  * other ones too behind "More fields") */
 static void rows_make(FILES_UI *ui) {
-  FILES_UI_FORM *sf = &ui->sf;
-  int n = 0;
-  sf->rows[n++] = entry("Name", &sf->name, sf->v.name, sizeof sf->v.name,
-                        "words in the name");
-  sf->row_type = n;
-  sf->rows[n++] = choice("Type", CTUI_WM_FILES_FORM_TYPE, sf->v.type);
-  sf->nkinds =
-      ctui_wm_files_form_kind_fields(sf->v.type, sf->v.more, &ui->ff.schema,
-                                     sf->kinds, CTUI_WM_FILES_FORM_KIND_MAX);
-  int base = ctui_wm_files_form_kind_fields(
-      sf->v.type, 0, &ui->ff.schema, sf->kinds, CTUI_WM_FILES_FORM_KIND_MAX);
-  sf->row_more = -1;
-  for (int i = 0; i < sf->nkinds; i++) {
-    if (i == base) { /* the switch above the rest */
-      sf->row_more = n;
-      sf->rows[n++] = (CTUI_FORM_ROW){
+  FILES_UI_FORM *form = &ui->sf;
+  int total = 0;
+
+  form->rows[total++] = entry("Name", &form->name, form->v.name,
+                              sizeof form->v.name, "words in the name");
+  form->row_type = total;
+  form->rows[total++] = choice("Type", CTUI_WM_FILES_FORM_TYPE, form->v.type);
+  form->nkinds =
+      ctui_wm_files_form_kind_fields(form->v.type, form->v.more, &ui->ff.schema,
+                                     form->kinds, CTUI_WM_FILES_FORM_KIND_MAX);
+  int base =
+      ctui_wm_files_form_kind_fields(form->v.type, 0, &ui->ff.schema,
+                                     form->kinds, CTUI_WM_FILES_FORM_KIND_MAX);
+
+  form->row_more = -1;
+  for (int i = 0; i < form->nkinds; i++) {
+    if (i == base) {
+      /* the switch above the rest */
+      form->row_more = total;
+      form->rows[total++] = (CTUI_FORM_ROW){
           .kind = CTUI_FORM_TOGGLE, .label = "  More fields", .value = 1};
     }
-    sf->kind_row[i] = n;
-    snprintf(sf->labels[i], sizeof sf->labels[i], "  %s", sf->kinds[i]);
-    sf->labels[i][2] = (char)toupper((unsigned char)sf->labels[i][2]);
+
+    form->kind_row[i] = total;
+    snprintf(form->labels[i], sizeof form->labels[i], "  %s", form->kinds[i]);
+    form->labels[i][2] = (char)toupper((unsigned char)form->labels[i][2]);
     const char *help;
-    const CTUI_QUERY_FIELD *f = field_named(ui, sf->kinds[i], &help);
-    if (f && f->kind == CTUI_QUERY_FLAG) {
-      const char *v = sf->v.kind[i];
-      sf->rows[n++] = (CTUI_FORM_ROW){.kind = CTUI_FORM_CHOICE,
-                                      .label = sf->labels[i],
-                                      .value = !strcmp(v, "yes")  ? 1
-                                               : !strcmp(v, "no") ? 2
-                                                                  : 0,
-                                      .options = FLAG,
-                                      .option_count = 3,
-                                      .hint = help};
+    const CTUI_QUERY_FIELD *field = field_named(ui, form->kinds[i], &help);
+
+    if (field && field->kind == CTUI_QUERY_FLAG) {
+      const char *val = form->v.kind[i];
+      form->rows[total++] = (CTUI_FORM_ROW){.kind = CTUI_FORM_CHOICE,
+                                            .label = form->labels[i],
+                                            .value = !strcmp(val, "yes")  ? 1
+                                                     : !strcmp(val, "no") ? 2
+                                                                          : 0,
+                                            .options = FLAG,
+                                            .option_count = 3,
+                                            .hint = help};
       continue;
     }
+
     /* the base rows say how to write a value; the rest, the field's own
      * help line (bitrate's unit, ...) */
-    const char *hint = i >= base && help                  ? help
-                       : !f || f->kind == CTUI_QUERY_TEXT ? "contains"
-                       : f->kind == CTUI_QUERY_DATE     ? "2024, 2024-06, >2020"
-                       : f->kind == CTUI_QUERY_DURATION ? "<5m, 3:00..4:00"
-                                                        : ">1999, 1990..1999";
-    sf->rows[n++] = entry(sf->labels[i], &sf->kind[i], sf->v.kind[i],
-                          sizeof sf->v.kind[i], hint);
+    const char *hint = i >= base && help                          ? help
+                       : !field || field->kind == CTUI_QUERY_TEXT ? "contains"
+                       : field->kind == CTUI_QUERY_DATE ? "2024, 2024-06, >2020"
+                       : field->kind == CTUI_QUERY_DURATION
+                           ? "<5m, 3:00..4:00"
+                           : ">1999, 1990..1999";
+    form->rows[total++] = entry(form->labels[i], &form->kind[i],
+                                form->v.kind[i], sizeof form->v.kind[i], hint);
   }
-  if (sf->row_more < 0 &&
-      ctui_wm_files_form_more_count(sf->v.type, &ui->ff.schema) > 0) {
-    sf->row_more = n;
-    sf->rows[n++] = (CTUI_FORM_ROW){
+
+  if (form->row_more < 0 &&
+      ctui_wm_files_form_more_count(form->v.type, &ui->ff.schema) > 0) {
+    form->row_more = total;
+    form->rows[total++] = (CTUI_FORM_ROW){
         .kind = CTUI_FORM_TOGGLE, .label = "  More fields", .value = 0};
   }
-  sf->row_size = n;
-  sf->rows[n++] = choice("Size", CTUI_WM_FILES_FORM_SIZE, sf->v.size);
-  sf->row_modified = n;
-  sf->rows[n++] =
-      choice("Modified", CTUI_WM_FILES_FORM_MODIFIED, sf->v.modified);
-  sf->row_where = n;
-  sf->rows[n++] = (CTUI_FORM_ROW){.kind = CTUI_FORM_CHOICE,
-                                  .label = "Where",
-                                  .value = sf->where,
-                                  .options = WHERE,
-                                  .option_count = 2};
-  sf->row_also = n;
-  sf->rows[n++] = entry("Also", &sf->also, sf->v.also, sizeof sf->v.also,
-                        "more query: -ext:part OR ... (tab completes a field)");
-  sf->row_search = n;
-  sf->rows[n++] = (CTUI_FORM_ROW){.kind = CTUI_FORM_BUTTON, .label = "Search"};
-  sf->rows[n++] = (CTUI_FORM_ROW){.kind = CTUI_FORM_BUTTON, .label = "Save..."};
-  sf->rows[n++] = (CTUI_FORM_ROW){.kind = CTUI_FORM_BUTTON, .label = "Cancel"};
-  int focus = sf->form.focus, scroll = sf->form.scroll;
-  sf->form = (CTUI_FORM){.rows = sf->rows,
-                         .count = n,
-                         .drag = -1,
-                         .label_width = 14,
-                         .scroll = scroll,
-                         .style = &ui->sh.style};
-  ctui_form_focus(&sf->form, focus < n ? focus : 0);
+
+  form->row_size = total;
+  form->rows[total++] = choice("Size", CTUI_WM_FILES_FORM_SIZE, form->v.size);
+  form->row_modified = total;
+  form->rows[total++] =
+      choice("Modified", CTUI_WM_FILES_FORM_MODIFIED, form->v.modified);
+  form->row_where = total;
+  form->rows[total++] = (CTUI_FORM_ROW){.kind = CTUI_FORM_CHOICE,
+                                        .label = "Where",
+                                        .value = form->where,
+                                        .options = WHERE,
+                                        .option_count = 2};
+  form->row_also = total;
+  form->rows[total++] =
+      entry("Also", &form->also, form->v.also, sizeof form->v.also,
+            "more query: -ext:part OR ... (tab completes a field)");
+  form->row_search = total;
+  form->rows[total++] =
+      (CTUI_FORM_ROW){.kind = CTUI_FORM_BUTTON, .label = "Search"};
+  form->rows[total++] =
+      (CTUI_FORM_ROW){.kind = CTUI_FORM_BUTTON, .label = "Save..."};
+  form->rows[total++] =
+      (CTUI_FORM_ROW){.kind = CTUI_FORM_BUTTON, .label = "Cancel"};
+  int focus = form->form.focus;
+  int scroll = form->form.scroll;
+
+  form->form = (CTUI_FORM){.rows = form->rows,
+                           .count = total,
+                           .drag = -1,
+                           .label_width = 14,
+                           .scroll = scroll,
+                           .style = &ui->sh.style};
+  ctui_form_focus(&form->form, focus < total ? focus : 0);
   rebuild_query(ui);
 }
 
@@ -159,6 +181,7 @@ void ctui_wm_files_ui_meta_load(FILES_UI *ui) {
   if (!ui->ff.meta && !ui->meta_tried) {
     ui->meta_tried = 1;
     const CTUI_WM_META_OPS *meta = ctui_wm_files_meta();
+
     if (meta) {
       ctui_wm_files_fields_init(&ui->ff, meta, ui->dir.path);
       ui->dir.fields = &ui->ff;
@@ -172,17 +195,20 @@ void ctui_wm_files_ui_form_open(FILES_UI *ui) {
                             in_archive(ui) ? "an archive" : "the trash");
     return;
   }
-  FILES_UI_FORM *sf = &ui->sf;
+
+  FILES_UI_FORM *form = &ui->sf;
   ctui_wm_files_ui_meta_load(ui); /* the kinds' rows need meta's fields */
-  if (!sf->built[0] || strcmp(sf->built, ui->srch.query) != 0) {
-    sf->v = (CTUI_WM_FILES_FORM){0};
-    snprintf(sf->v.also, sizeof sf->v.also, "%s", ui->srch.query);
-    sf->where = ui->srch.scope;
-    sf->form.focus = 0;
-    sf->form.scroll = 0;
+
+  if (!form->built[0] || strcmp(form->built, ui->srch.query) != 0) {
+    form->v = (CTUI_WM_FILES_FORM){0};
+    snprintf(form->v.also, sizeof form->v.also, "%s", ui->srch.query);
+    form->where = ui->srch.scope;
+    form->form.focus = 0;
+    form->form.scroll = 0;
   }
+
   rows_make(ui);
-  sf->open = 1;
+  form->open = 1;
   ui->status[0] = '\0';
 }
 
@@ -195,16 +221,18 @@ static void where_dir(FILES_UI *ui, char *out, size_t cap) {
 }
 
 static void form_search(FILES_UI *ui) {
-  FILES_UI_FORM *sf = &ui->sf;
+  FILES_UI_FORM *form = &ui->sf;
   rebuild_query(ui);
-  if (!sf->query[0]) {
+
+  if (!form->query[0]) {
     ctui_wm_files_ui_status(ui, "the form is empty: nothing to search for");
     return;
   }
-  sf->open = 0;
-  snprintf(sf->built, sizeof sf->built, "%s", sf->query);
-  ctui_entry_set(&ui->srch.entry, sf->query);
-  ui->srch.scope = sf->where;
+
+  form->open = 0;
+  snprintf(form->built, sizeof form->built, "%s", form->query);
+  ctui_entry_set(&ui->srch.entry, form->query);
+  ui->srch.scope = form->where;
   where_dir(ui, ui->srch.at, sizeof ui->srch.at);
   ctui_wm_files_ui_search_start(ui);
 }
@@ -215,15 +243,18 @@ void ctui_wm_files_ui_save_ask(FILES_UI *ui, const char *query,
     ctui_wm_files_ui_status(ui, "nothing to save: no query");
     return;
   }
+
   if (ui->saved.count == CTUI_WM_FILES_SAVED_MAX) {
     ctui_wm_files_ui_status(ui, "%d searches saved already: remove one first",
                             CTUI_WM_FILES_SAVED_MAX);
     return;
   }
+
   snprintf(ui->save_query, sizeof ui->save_query, "%s", query);
   snprintf(ui->save_in, sizeof ui->save_in, "%s", in);
   /* a name to start from: the query, as much as a place's label shows */
   char start[48];
+
   snprintf(start, sizeof start, "%.40s", query);
   ctui_entry_set(&ui->name_entry, start);
   ui->name_entry.placeholder = "name";
@@ -248,27 +279,33 @@ static int saved_write(FILES_UI *ui) {
     ctui_wm_files_ui_status(ui, "can't save the searches: %s", err);
     ctui_wm_files_saved_load(&ui->saved, ui->saved_path); /* as on disk */
     places_resync(ui);
+
     return -1;
   }
+
   places_resync(ui);
   return 0;
 }
 
 void ctui_wm_files_ui_save_done(FILES_UI *ui) {
   char name[sizeof ui->name];
-  const char *s = ui->name + strspn(ui->name, " ");
-  snprintf(name, sizeof name, "%s", s);
-  for (size_t n = strlen(name); n && name[n - 1] == ' ';) {
-    name[--n] = '\0';
+  const char *text = ui->name + strspn(ui->name, " ");
+
+  snprintf(name, sizeof name, "%s", text);
+  for (size_t len = strlen(name); len && name[len - 1] == ' ';) {
+    name[--len] = '\0';
   }
+
   if (!name[0]) {
     ctui_wm_files_ui_status(ui, "a saved search needs a name");
     return;
   }
+
   int replaced = 0;
   for (int i = 0; i < ui->saved.count; i++) {
     replaced |= !strcmp(ui->saved.items[i].name, name);
   }
+
   if (ctui_wm_files_saved_put(&ui->saved, name, ui->save_query, ui->save_in,
                               ui->home) < 0) {
     ctui_wm_files_ui_status(ui,
@@ -277,6 +314,7 @@ void ctui_wm_files_ui_save_done(FILES_UI *ui) {
                             name);
     return;
   }
+
   if (saved_write(ui) == 0) {
     ctui_wm_files_ui_status(ui, "%s \xe2\x80\x9c%s\xe2\x80\x9d under Searches",
                             replaced ? "changed" : "saved", name);
@@ -288,6 +326,7 @@ void ctui_wm_files_ui_forget_ask(FILES_UI *ui, int place) {
       !ui->places.items[place].search) {
     return;
   }
+
   ui->forget = ui->places.items[place].search - 1;
   snprintf(ui->dlg_text, sizeof ui->dlg_text,
            "Remove the saved search \xe2\x80\x9c%s\xe2\x80\x9d? (Only the "
@@ -301,10 +340,12 @@ void ctui_wm_files_ui_forget_done(FILES_UI *ui) {
   if (ui->forget < 0 || ui->forget >= ui->saved.count) {
     return;
   }
+
   char name[sizeof ui->saved.items[0].name];
   snprintf(name, sizeof name, "%s", ui->saved.items[ui->forget].name);
   ctui_wm_files_saved_remove(&ui->saved, ui->forget);
   ui->forget = -1;
+
   if (saved_write(ui) == 0) {
     ctui_wm_files_ui_status(ui, "removed \xe2\x80\x9c%s\xe2\x80\x9d", name);
   }
@@ -314,17 +355,20 @@ void ctui_wm_files_ui_saved_run(FILES_UI *ui, int i) {
   if (i < 0 || i >= ui->saved.count) {
     return;
   }
-  const CTUI_WM_FILES_SAVED_ITEM *it = &ui->saved.items[i];
+
+  const CTUI_WM_FILES_SAVED_ITEM *item = &ui->saved.items[i];
   char dir[PATH_MAX];
-  ctui_wm_files_saved_dir(it, ui->home, dir, sizeof dir);
-  struct stat st;
-  if (stat(dir, &st) != 0 || !S_ISDIR(st.st_mode)) {
+  ctui_wm_files_saved_dir(item, ui->home, dir, sizeof dir);
+  struct stat file_info;
+
+  if (stat(dir, &file_info) != 0 || !S_ISDIR(file_info.st_mode)) {
     ctui_wm_files_ui_status(ui,
                             "\xe2\x80\x9c%s\xe2\x80\x9d searches below %s: "
                             "it's gone",
-                            it->name, it->in);
+                            item->name, item->in);
     return;
   }
+
   ui->dir.filter[0] = '\0';
   /* the results go back to a folder: from an archive or the trash, the
    * search's own */
@@ -332,7 +376,8 @@ void ctui_wm_files_ui_saved_run(FILES_UI *ui, int i) {
       ctui_wm_files_ui_go(ui, dir, NULL) != 0) {
     return;
   }
-  ctui_entry_set(&ui->srch.entry, it->query);
+
+  ctui_entry_set(&ui->srch.entry, item->query);
   snprintf(ui->srch.at, sizeof ui->srch.at, "%s", dir);
   ctui_wm_files_ui_search_start(ui);
 }
@@ -341,90 +386,113 @@ int ctui_wm_files_ui_saved_shown(FILES_UI *ui) {
   for (int i = 0; ui->srch.active && i < ui->saved.count; i++) {
     char dir[PATH_MAX];
     ctui_wm_files_saved_dir(&ui->saved.items[i], ui->home, dir, sizeof dir);
+
     if (!strcmp(ui->saved.items[i].query, ui->srch.query) &&
         !strcmp(dir, ui->srch.root)) {
       return i;
     }
   }
+
   return -1;
 }
 
 static void form_result(FILES_UI *ui, int what) {
-  FILES_UI_FORM *sf = &ui->sf;
-  if (what == CTUI_FORM_CHANGED && sf->form.focus == sf->row_type) {
-    sf->v.type = sf->rows[sf->row_type].value;
-    memset(sf->v.kind, 0, sizeof sf->v.kind); /* another type's fields */
-    sf->where = sf->rows[sf->row_where].value;
-    sf->v.size = sf->rows[sf->row_size].value;
-    sf->v.modified = sf->rows[sf->row_modified].value;
+  FILES_UI_FORM *form = &ui->sf;
+  if (what == CTUI_FORM_CHANGED && form->form.focus == form->row_type) {
+    form->v.type = form->rows[form->row_type].value;
+    memset(form->v.kind, 0, sizeof form->v.kind); /* another type's fields */
+    form->where = form->rows[form->row_where].value;
+    form->v.size = form->rows[form->row_size].value;
+    form->v.modified = form->rows[form->row_modified].value;
     rows_make(ui);
+
     return;
   }
-  if (what == CTUI_FORM_CHANGED && sf->form.focus == sf->row_more) {
+
+  if (what == CTUI_FORM_CHANGED && form->form.focus == form->row_more) {
     rebuild_query(ui); /* the flags' values and the switch into v */
     rows_make(ui);
     return;
   }
+
   if (what == CTUI_FORM_CHANGED) {
     rebuild_query(ui);
     return;
   }
+
   if (what != CTUI_FORM_PRESSED) {
     return;
   }
-  int row = sf->form.focus;
-  if (row == sf->row_search + 2) {
-    sf->open = 0; /* Cancel */
-  } else if (row == sf->row_search + 1) {
+
+  int row = form->form.focus;
+  if (row == form->row_search + 2) {
+    form->open = 0; /* Cancel */
+  }
+
+  else if (row == form->row_search + 1) {
     rebuild_query(ui);
     char in[PATH_MAX];
+
     where_dir(ui, in, sizeof in);
-    snprintf(sf->built, sizeof sf->built, "%s", sf->query);
-    sf->open = 0;
-    ctui_wm_files_ui_save_ask(ui, sf->query, in);
-  } else {
+    snprintf(form->built, sizeof form->built, "%s", form->query);
+    form->open = 0;
+    ctui_wm_files_ui_save_ask(ui, form->query, in);
+  }
+
+  else {
     form_search(ui); /* Search, or Enter in a text row */
   }
 }
 
 int ctui_wm_files_ui_form_key(FILES_UI *ui,
-                              const CTUI_KEYPRESS_EVENT_DATA *kp) {
-  FILES_UI_FORM *sf = &ui->sf;
-  if (sf->form.focus == sf->row_also &&
-      ctui_wm_files_ui_compl_key(ui, &sf->also, COMPL_ALSO, kp)) {
+                              const CTUI_KEYPRESS_EVENT_DATA *keypress) {
+  FILES_UI_FORM *form = &ui->sf;
+  if (form->form.focus == form->row_also &&
+      ctui_wm_files_ui_compl_key(ui, &form->also, COMPL_ALSO, keypress)) {
     rebuild_query(ui);
     return 1;
   }
-  if (kp->type == CTUI_KEY_ESC && !ctui_form_list_open(&sf->form)) {
-    sf->open = 0;
+
+  if (keypress->type == CTUI_KEY_ESC && !ctui_form_list_open(&form->form)) {
+    form->open = 0;
     ctui_wm_files_ui_compl_close(ui);
     return 1;
   }
+
   ui->status[0] = '\0';
   /* Enter searches from any row; on an open list it takes the option */
-  if (kp->type == CTUI_KEY_ENTER && !ctui_form_list_open(&sf->form) &&
-      (sf->rows[sf->form.focus].kind == CTUI_FORM_CHOICE ||
-       sf->rows[sf->form.focus].kind == CTUI_FORM_TOGGLE)) {
+  if (keypress->type == CTUI_KEY_ENTER && !ctui_form_list_open(&form->form) &&
+      (form->rows[form->form.focus].kind == CTUI_FORM_CHOICE ||
+       form->rows[form->form.focus].kind == CTUI_FORM_TOGGLE)) {
     form_search(ui); /* a search form: Enter searches from any row */
     return 1;
   }
-  form_result(ui, ctui_form_key(&sf->form, kp));
-  if (sf->open && sf->form.focus == sf->row_also) {
-    ctui_wm_files_ui_compl_update(ui, &sf->also, COMPL_ALSO);
-  } else {
+
+  form_result(ui, ctui_form_key(&form->form, keypress));
+  if (form->open && form->form.focus == form->row_also) {
+    ctui_wm_files_ui_compl_update(ui, &form->also, COMPL_ALSO);
+  }
+
+  else {
     ctui_wm_files_ui_compl_close(ui);
   }
+
   return 1;
 }
 
-int ctui_wm_files_ui_form_mouse(FILES_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
-  FILES_UI_FORM *sf = &ui->sf;
-  int inside = m->col >= sf->form_w.x && m->col < sf->form_w.x + sf->form_w.w &&
-               m->row >= sf->form_w.y && m->row < sf->form_w.y + sf->form_w.h;
-  int what = inside ? ctui_form_mouse(&sf->form, &sf->form_w, m) : 0;
+int ctui_wm_files_ui_form_mouse(FILES_UI *ui,
+                                const CTUI_MOUSE_EVENT_DATA *mouse) {
+  FILES_UI_FORM *form = &ui->sf;
+  int inside = mouse->col >= form->form_w.x &&
+               mouse->col < form->form_w.x + form->form_w.w &&
+               mouse->row >= form->form_w.y &&
+               mouse->row < form->form_w.y + form->form_w.h;
+  int what = inside ? ctui_form_mouse(&form->form, &form->form_w, mouse) : 0;
+
   if (what == CTUI_FORM_HOVER) {
     return 1;
   }
+
   form_result(ui, what);
   return 1;
 }
@@ -440,47 +508,56 @@ void ctui_wm_files_ui_form_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 
 void ctui_wm_files_ui_form_render(FILES_UI *ui, CTUI_WIDGET *self,
                                   CTUI_COMPOSITOR *comp) {
-  FILES_UI_FORM *sf = &ui->sf;
-  const CTUI_STYLE *st = &ui->sh.style;
+  FILES_UI_FORM *form = &ui->sf;
+  const CTUI_STYLE *style = &ui->sh.style;
   int w = self->w - 4 < 84 ? self->w - 4 : 84;
   /* the query under the rows, the keys below; the rows scroll when the
    * screen is shorter than them */
   /* room under each choice for its whole list (it drops inside the form) */
-  int rows = sf->form.count;
-  for (int i = 0; i < sf->form.count; i++) {
-    const CTUI_FORM_ROW *r = &sf->rows[i];
-    int need = r->kind == CTUI_FORM_CHOICE ? i + 1 + r->option_count + 2 : 0;
+  int rows = form->form.count;
+
+  for (int i = 0; i < form->form.count; i++) {
+    const CTUI_FORM_ROW *form_row = &form->rows[i];
+    int need = form_row->kind == CTUI_FORM_CHOICE
+                   ? i + 1 + form_row->option_count + 2
+                   : 0;
+
     rows = need > rows ? need : rows;
   }
+
   int h = rows + 5;
   if (h > self->h - 1) {
     h = self->h - 1;
   }
+
   if (w < 36 || h < 10) {
     return;
   }
-  sf->w = w;
-  sf->h = h;
-  sf->x = self->x + (self->w - w) / 2;
-  sf->y = self->y + (self->h > h + 3 ? 2 : 0);
-  ctui_wm_appshell_box(&ui->sh, self, comp, sf->y - self->y, sf->x - self->x, w,
-                       h, "Search",
+
+  form->w = w;
+  form->h = h;
+  form->x = self->x + (self->w - w) / 2;
+  form->y = self->y + (self->h > h + 3 ? 2 : 0);
+  ctui_wm_appshell_box(&ui->sh, self, comp, form->y - self->y,
+                       form->x - self->x, w, h, "Search",
                        "\xe2\x86\x91\xe2\x86\x93 move \xc2\xb7 \xe2\x86\x90"
                        "\xe2\x86\x92 space choose \xc2\xb7 enter search "
                        "\xc2\xb7 esc cancel");
-  ctui_widget_init(&sf->form_w, comp);
-  ctui_widget_dispatch_render(&sf->form_w, comp);
-  int row = sf->y - self->y + 1 + (h - 5) + 1;
-  ctui_widget_puts(self, comp, row, sf->x - self->x + 2, "query:", st->dim_fg,
-                   st->bg);
-  ctui_widget_puts_cut(self, comp, row, sf->x - self->x + 9,
-                       sf->query[0] ? sf->query : "(everything)", w - 11,
-                       st->fg, st->bg);
+  ctui_widget_init(&form->form_w, comp);
+  ctui_widget_dispatch_render(&form->form_w, comp);
+  int row = form->y - self->y + 1 + (h - 5) + 1;
+
+  ctui_widget_puts(self, comp, row, form->x - self->x + 2,
+                   "query:", style->dim_fg, style->bg);
+  ctui_widget_puts_cut(self, comp, row, form->x - self->x + 9,
+                       form->query[0] ? form->query : "(everything)", w - 11,
+                       style->fg, style->bg);
   /* the Also row's completions, under it */
-  int also = sf->row_also - sf->form.scroll;
-  if (also >= 0 && also < sf->form_w.h) {
+  int also = form->row_also - form->form.scroll;
+
+  if (also >= 0 && also < form->form_w.h) {
     ctui_wm_files_ui_compl_render(ui, self, comp,
-                                  sf->form_w.x + sf->form.control_col,
-                                  sf->form_w.y + also, COMPL_ALSO);
+                                  form->form_w.x + form->form.control_col,
+                                  form->form_w.y + also, COMPL_ALSO);
   }
 }

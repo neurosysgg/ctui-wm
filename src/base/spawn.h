@@ -60,16 +60,16 @@ typedef struct {
   int group;        /* its own process group (GROUP, SESSION) */
 } CTUI_WM_PROC;
 
-/* starts s; 0, or -1 with errno (the child's when it couldn't exec or
- * enter cwd) and *p all -1. The child is the caller's to reap (by pid, its
+/* starts `spawn`; 0, or -1 with errno (the child's when it couldn't exec or
+ * enter cwd) and *proc all -1. The child is the caller's to reap (by pid, its
  * pidfd or ctui_wm_spawn_wait()), except with DETACH. */
-int ctui_wm_spawn(const CTUI_WM_SPAWN *s, CTUI_WM_PROC *p);
+int ctui_wm_spawn(const CTUI_WM_SPAWN *spawn, CTUI_WM_PROC *proc);
 
 /* closes p's pipes, then waits for it, at most timeout_ms (< 0: however
  * long) before a SIGKILL (to its group, if it has one) -- then waits for
  * that. Closes the pidfd too. Its exit status, 128 + the signal that
  * ended it, or -1 if there's nothing to wait for. */
-int ctui_wm_spawn_wait(CTUI_WM_PROC *p, int timeout_ms);
+int ctui_wm_spawn_wait(CTUI_WM_PROC *proc, int timeout_ms);
 
 /* argv with stdio on /dev/null, waited for (as ctui_wm_spawn_wait()):
  * its exit status, or -1 with errno if it couldn't be started */

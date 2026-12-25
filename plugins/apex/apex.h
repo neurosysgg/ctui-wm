@@ -66,32 +66,32 @@ typedef struct {
   unsigned char px[CTUI_WM_APEX_FRAME];
 } CTUI_WM_APEX_BITS;
 
-void ctui_wm_apex_px(CTUI_WM_APEX_BITS *b, int x, int y, int on);
-int ctui_wm_apex_px_get(const CTUI_WM_APEX_BITS *b, int x, int y);
+void ctui_wm_apex_px(CTUI_WM_APEX_BITS *bits, int x, int y, int on);
+int ctui_wm_apex_px_get(const CTUI_WM_APEX_BITS *bits, int x, int y);
 /* the rectangle x,y w*h filled with on (clipped) */
-void ctui_wm_apex_fill(CTUI_WM_APEX_BITS *b, int x, int y, int w, int h,
+void ctui_wm_apex_fill(CTUI_WM_APEX_BITS *bits, int x, int y, int w, int h,
                        int on);
 /* the time as HH:MM in big digits, centred (step 1's only program) */
-void ctui_wm_apex_clock(CTUI_WM_APEX_BITS *b, int hour, int minute);
+void ctui_wm_apex_clock(CTUI_WM_APEX_BITS *bits, int hour, int minute);
 
-/* the burn-in shift for step n: an offset within one pixel, going round
+/* the burn-in shift for `step`: an offset within one pixel, going round
  * the eight neighbours and the centre */
-void ctui_wm_apex_shift(int n, int *dx, int *dy);
+void ctui_wm_apex_shift(int step, int *dx, int *dy);
 
 /* the OLED report for b moved by dx,dy (what leaves the screen is lost) */
-void ctui_wm_apex_oled_report(const CTUI_WM_APEX_BITS *b, int dx, int dy,
+void ctui_wm_apex_oled_report(const CTUI_WM_APEX_BITS *bits, int dx, int dy,
                               unsigned char out[CTUI_WM_APEX_OLED_REPORT]);
 /* the direct-colour report: key i (a HID usage) gets rgb[i]. The count
  * sent (at most CTUI_WM_APEX_RGB_KEYS) */
 int ctui_wm_apex_rgb_report(const unsigned char *keys,
-                            const unsigned char (*rgb)[3], int n,
+                            const unsigned char (*rgb)[3], int count,
                             unsigned char out[CTUI_WM_APEX_RGB_REPORT]);
 /* the board's keys as HID usages (OpenRGB's gen-1 list: the full size,
  * both layouts); their count */
 int ctui_wm_apex_keys(const unsigned char **keys);
 
 /* "#rrggbb" into rgb: 0, or -1 */
-int ctui_wm_apex_color(const char *s, unsigned char rgb[3]);
+int ctui_wm_apex_color(const char *text, unsigned char rgb[3]);
 
 /* a /sys/class/hidraw/<node>/device/uevent's text: the interface number
  * if it is one of the board's nodes, else -1 */
@@ -119,7 +119,8 @@ struct CTUI_WM_APEX {
   char firmware[32];
   /* a report to the command node: feature (HIDIOCSFEATURE) or output
    * (write); 0, or -1. The tests replace it */
-  int (*send)(CTUI_WM_APEX *k, int feature, const unsigned char *buf, size_t n);
+  int (*send)(CTUI_WM_APEX *apex, int feature, const unsigned char *buf,
+              size_t len);
   void *send_data;
   /* the wall clock (the clock's time); NULL: time() */
   time_t (*wall)(void);
@@ -141,35 +142,35 @@ struct CTUI_WM_APEX {
 };
 
 /* the store from a "keyboard" config object; -1 with why in err */
-int ctui_wm_apex_init(CTUI_WM_APEX *k, const CTUI_JSON *settings, char *err,
+int ctui_wm_apex_init(CTUI_WM_APEX *apex, const CTUI_JSON *settings, char *err,
                       size_t cap);
 /* the OLED dark and the lighting handed back (if the board is there), the
  * nodes closed */
-void ctui_wm_apex_free(CTUI_WM_APEX *k);
+void ctui_wm_apex_free(CTUI_WM_APEX *apex);
 
 /* the board is there (the command node on fds[1]): the lighting and the
  * OLED set up from now */
-void ctui_wm_apex_attach(CTUI_WM_APEX *k, long now_ms);
+void ctui_wm_apex_attach(CTUI_WM_APEX *apex, long now_ms);
 /* a report from node iface: activity (0, 2, 3) or an event (4) */
-void ctui_wm_apex_input(CTUI_WM_APEX *k, int iface, const unsigned char *r,
-                        int n, long now_ms);
+void ctui_wm_apex_input(CTUI_WM_APEX *apex, int iface,
+                        const unsigned char *report, int len, long now_ms);
 /* the frame due now sent (or the dark one), if the board is there */
-void ctui_wm_apex_draw(CTUI_WM_APEX *k, long now_ms);
+void ctui_wm_apex_draw(CTUI_WM_APEX *apex, long now_ms);
 
 /* a widget's or the shell's {"cmd":"keyboard","action":...}: "blank" (dark
  * until "wake"), "wake", "show" + "what" ("clock" | "none"), "color" +
  * "value" ("#rrggbb": every key; "" or none: the board's own lighting
  * back). 1 if it was one of ours */
-int ctui_wm_apex_command(CTUI_WM_APEX *k, const CTUI_JSON *msg, long now_ms);
+int ctui_wm_apex_command(CTUI_WM_APEX *apex, const CTUI_JSON *msg, long now_ms);
 
 /* --- the board --- */
 
 /* finds the board's nodes and starts on them; 0, or -1 */
-int ctui_wm_apex_open(CTUI_WM_APEX *k, long now_ms);
-int ctui_wm_apex_prepare(CTUI_WM_APEX *k, struct pollfd *pfd);
-void ctui_wm_apex_dispatch(CTUI_WM_APEX *k, const struct pollfd *pfd,
+int ctui_wm_apex_open(CTUI_WM_APEX *apex, long now_ms);
+int ctui_wm_apex_prepare(CTUI_WM_APEX *apex, struct pollfd *poll_fds);
+void ctui_wm_apex_dispatch(CTUI_WM_APEX *apex, const struct pollfd *poll_fds,
                            long now_ms);
-long ctui_wm_apex_next_ms(const CTUI_WM_APEX *k, long now_ms);
-void ctui_wm_apex_tick(CTUI_WM_APEX *k, long now_ms);
+long ctui_wm_apex_next_ms(const CTUI_WM_APEX *apex, long now_ms);
+void ctui_wm_apex_tick(CTUI_WM_APEX *apex, long now_ms);
 
 #endif

@@ -46,9 +46,9 @@ typedef struct {
 } CONN;
 
 static long mono_ms(void) {
-  struct timespec ts;
-  clock_gettime(CLOCK_MONOTONIC, &ts);
-  return (long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+  struct timespec now;
+  clock_gettime(CLOCK_MONOTONIC, &now);
+  return (long)now.tv_sec * 1000 + now.tv_nsec / 1000000;
 }
 
 /* --- the connection --- */
@@ -56,9 +56,10 @@ static long mono_ms(void) {
 static void offer_mime(void *data, struct ext_data_control_offer_v1 *offer,
                        const char *mime) {
   (void)offer;
-  OFFER *o = data;
-  if (o->count < WLSEL_MAX_MIMES) {
-    o->mimes[o->count++] = strdup(mime);
+  OFFER *offer_at = data;
+
+  if (offer_at->count < WLSEL_MAX_MIMES) {
+    offer_at->mimes[offer_at->count++] = strdup(mime);
   }
 }
 
@@ -68,14 +69,16 @@ static const struct ext_data_control_offer_v1_listener OFFER_LISTENER = {
 static void device_offer(void *data, struct ext_data_control_device_v1 *dev,
                          struct ext_data_control_offer_v1 *id) {
   (void)dev;
-  CONN *c = data;
-  if (c->noffers == WLSEL_MAX_OFFERS) {
+  CONN *conn = data;
+
+  if (conn->noffers == WLSEL_MAX_OFFERS) {
     ext_data_control_offer_v1_destroy(id);
     return;
   }
-  OFFER *o = &c->offers[c->noffers++];
-  *o = (OFFER){.offer = id};
-  ext_data_control_offer_v1_add_listener(id, &OFFER_LISTENER, o);
+
+  OFFER *offer_at = &conn->offers[conn->noffers++];
+  *offer_at = (OFFER){.offer = id};
+  ext_data_control_offer_v1_add_listener(id, &OFFER_LISTENER, offer_at);
 }
 
 static void device_selection(void *data, struct ext_data_control_device_v1 *dev,
@@ -103,72 +106,90 @@ static const struct ext_data_control_device_v1_listener DEVICE_LISTENER = {
     .finished = device_finished,
     .primary_selection = device_primary};
 
-static void registry_global(void *data, struct wl_registry *reg, uint32_t name,
-                            const char *iface, uint32_t version) {
+static void registry_global(void *data, struct wl_registry *registry,
+                            uint32_t name, const char *iface,
+                            uint32_t version) {
   (void)version;
-  CONN *c = data;
-  if (!c->seat && strcmp(iface, wl_seat_interface.name) == 0) {
-    c->seat = wl_registry_bind(reg, name, &wl_seat_interface, 1);
-  } else if (strcmp(iface, ext_data_control_manager_v1_interface.name) == 0) {
-    c->manager =
-        wl_registry_bind(reg, name, &ext_data_control_manager_v1_interface, 1);
+  CONN *conn = data;
+
+  if (!conn->seat && strcmp(iface, wl_seat_interface.name) == 0) {
+    conn->seat = wl_registry_bind(registry, name, &wl_seat_interface, 1);
+  }
+
+  else if (strcmp(iface, ext_data_control_manager_v1_interface.name) == 0) {
+    conn->manager = wl_registry_bind(registry, name,
+                                     &ext_data_control_manager_v1_interface, 1);
   }
 }
 
-static void registry_remove(void *data, struct wl_registry *reg,
+static void registry_remove(void *data, struct wl_registry *registry,
                             uint32_t name) {
   (void)data;
-  (void)reg;
+  (void)registry;
   (void)name;
 }
 
 static const struct wl_registry_listener REGISTRY_LISTENER = {
     .global = registry_global, .global_remove = registry_remove};
 
-static void conn_close(CONN *c) {
-  for (int i = 0; i < c->noffers; i++) {
-    ext_data_control_offer_v1_destroy(c->offers[i].offer);
-    for (int m = 0; m < c->offers[i].count; m++) {
-      free(c->offers[i].mimes[m]);
+static void conn_close(CONN *conn) {
+  for (int i = 0; i < conn->noffers; i++) {
+    ext_data_control_offer_v1_destroy(conn->offers[i].offer);
+    for (int mime_at = 0; mime_at < conn->offers[i].count; mime_at++) {
+      free(conn->offers[i].mimes[mime_at]);
     }
   }
-  if (c->device) {
-    ext_data_control_device_v1_destroy(c->device);
+
+  if (conn->device) {
+    ext_data_control_device_v1_destroy(conn->device);
   }
-  if (c->manager) {
-    ext_data_control_manager_v1_destroy(c->manager);
+
+  if (conn->manager) {
+    ext_data_control_manager_v1_destroy(conn->manager);
   }
-  if (c->seat) {
-    wl_seat_destroy(c->seat);
+
+  if (conn->seat) {
+    wl_seat_destroy(conn->seat);
   }
-  if (c->registry) {
-    wl_registry_destroy(c->registry);
+
+  if (conn->registry) {
+    wl_registry_destroy(conn->registry);
   }
-  if (c->display) {
-    wl_display_disconnect(c->display);
+
+  if (conn->display) {
+    wl_display_disconnect(conn->display);
   }
-  *c = (CONN){0};
+
+  *conn = (CONN){0};
 }
 
 /* connected, with the data device and the current selection known */
-static int conn_open(CONN *c) {
-  *c = (CONN){0};
-  c->display = wl_display_connect(NULL);
-  if (!c->display) {
+static int conn_open(CONN *conn) {
+  *conn = (CONN){0};
+  conn->display = wl_display_connect(NULL);
+
+  if (!conn->display) {
     return -1;
   }
-  c->registry = wl_display_get_registry(c->display);
-  wl_registry_add_listener(c->registry, &REGISTRY_LISTENER, c);
-  if (wl_display_roundtrip(c->display) < 0 || !c->seat || !c->manager) {
-    conn_close(c);
+
+  conn->registry = wl_display_get_registry(conn->display);
+  wl_registry_add_listener(conn->registry, &REGISTRY_LISTENER, conn);
+
+  if (wl_display_roundtrip(conn->display) < 0 || !conn->seat ||
+      !conn->manager) {
+    conn_close(conn);
     return -1;
   }
-  c->device = ext_data_control_manager_v1_get_data_device(c->manager, c->seat);
-  ext_data_control_device_v1_add_listener(c->device, &DEVICE_LISTENER, c);
-  if (wl_display_roundtrip(c->display) < 0) {
-    conn_close(c);
+
+  conn->device =
+      ext_data_control_manager_v1_get_data_device(conn->manager, conn->seat);
+  ext_data_control_device_v1_add_listener(conn->device, &DEVICE_LISTENER, conn);
+
+  if (wl_display_roundtrip(conn->display) < 0) {
+    conn_close(conn);
     return -1;
   }
+
   return 0;
 }
 
@@ -176,74 +197,89 @@ static int conn_open(CONN *c) {
 
 int ctui_wm_wlsel_get(const char *const *want, int nwant, int timeout_ms,
                       char **out, size_t *len, int *which) {
-  CONN c;
-  if (conn_open(&c) != 0) {
+  CONN conn;
+  if (conn_open(&conn) != 0) {
     ctui_log(E_WRN, "[CTUI_WM:CLIP] - no clipboard to read (no compositor "
                     "or no ext-data-control-v1)\n");
     return -1;
   }
+
   const OFFER *sel = NULL;
-  for (int i = 0; i < c.noffers; i++) {
-    if (c.offers[i].offer == c.selection) {
-      sel = &c.offers[i];
+  for (int i = 0; i < conn.noffers; i++) {
+    if (conn.offers[i].offer == conn.selection) {
+      sel = &conn.offers[i];
     }
   }
+
   int pick = -1;
   for (int w = 0; sel && pick < 0 && w < nwant; w++) {
-    for (int m = 0; m < sel->count; m++) {
-      if (!strcmp(sel->mimes[m], want[w])) {
+    for (int mime_at = 0; mime_at < sel->count; mime_at++) {
+      if (!strcmp(sel->mimes[mime_at], want[w])) {
         pick = w;
         break;
       }
     }
   }
-  int p[2];
-  if (pick < 0 || pipe2(p, O_CLOEXEC) != 0) {
-    conn_close(&c);
+
+  int pipe_fds[2];
+  if (pick < 0 || pipe2(pipe_fds, O_CLOEXEC) != 0) {
+    conn_close(&conn);
     return -1;
   }
-  ext_data_control_offer_v1_receive(sel->offer, want[pick], p[1]);
-  wl_display_flush(c.display);
-  close(p[1]);
-  size_t n = 0, cap = 4096;
+
+  ext_data_control_offer_v1_receive(sel->offer, want[pick], pipe_fds[1]);
+  wl_display_flush(conn.display);
+  close(pipe_fds[1]);
+  size_t size = 0;
+  size_t cap = 4096;
   char *buf = malloc(cap);
   long deadline = mono_ms() + timeout_ms;
   int rc = -1;
+
   for (;;) {
     long left = deadline - mono_ms();
-    struct pollfd pfd = {.fd = p[0], .events = POLLIN};
-    if (left <= 0 || poll(&pfd, 1, (int)left) <= 0) {
+    struct pollfd poll_fd = {.fd = pipe_fds[0], .events = POLLIN};
+
+    if (left <= 0 || poll(&poll_fd, 1, (int)left) <= 0) {
       break;
     }
-    if (n + 4096 > cap) {
+
+    if (size + 4096 > cap) {
       cap *= 2;
       buf = realloc(buf, cap);
     }
-    ssize_t r = read(p[0], buf + n, cap - n - 1);
-    if (r < 0 && errno == EINTR) {
+
+    ssize_t got = read(pipe_fds[0], buf + size, cap - size - 1);
+    if (got < 0 && errno == EINTR) {
       continue;
     }
-    if (r <= 0) {
-      rc = r == 0 ? 0 : -1;
+
+    if (got <= 0) {
+      rc = got == 0 ? 0 : -1;
       break;
     }
-    n += (size_t)r;
-    if (n > WLSEL_MAX_READ) {
+
+    size += (size_t)got;
+    if (size > WLSEL_MAX_READ) {
       break;
     }
   }
-  close(p[0]);
-  conn_close(&c);
+
+  close(pipe_fds[0]);
+  conn_close(&conn);
+
   if (rc != 0) {
     free(buf);
     ctui_logf(E_WRN, "[CTUI_WM:CLIP] - reading the clipboard as %s failed\n",
               want[pick]);
     return -1;
   }
-  buf[n] = '\0';
+
+  buf[size] = '\0';
   *out = buf;
-  *len = n;
+  *len = size;
   *which = pick;
+
   return 0;
 }
 
@@ -252,23 +288,29 @@ int ctui_wm_wlsel_get(const char *const *want, int nwant, int timeout_ms,
 static void source_send(void *data, struct ext_data_control_source_v1 *src,
                         const char *mime, int fd) {
   (void)src;
-  CONN *c = data;
-  for (int i = 0; i < c->nitems; i++) {
-    if (!strcmp(c->items[i].mime, mime)) {
+  CONN *conn = data;
+
+  for (int i = 0; i < conn->nitems; i++) {
+    if (!strcmp(conn->items[i].mime, mime)) {
       size_t off = 0;
-      while (off < c->items[i].len) {
-        ssize_t w = write(fd, c->items[i].data + off, c->items[i].len - off);
+      while (off < conn->items[i].len) {
+        ssize_t w =
+            write(fd, conn->items[i].data + off, conn->items[i].len - off);
         if (w < 0 && errno == EINTR) {
           continue;
         }
+
         if (w <= 0) {
           break;
         }
+
         off += (size_t)w;
       }
+
       break;
     }
   }
+
   close(fd);
 }
 
@@ -283,29 +325,37 @@ static const struct ext_data_control_source_v1_listener SOURCE_LISTENER = {
 
 /* the detached child: holds the selection, answers pastes, exits when
  * it's taken (or the compositor goes) */
-static _Noreturn void serve(const CTUI_WM_WLSEL_ITEM *items, int n, int ready) {
+static _Noreturn void serve(const CTUI_WM_WLSEL_ITEM *items, int count,
+                            int ready) {
   signal(SIGPIPE, SIG_IGN);
   signal(SIGHUP, SIG_IGN);
-  CONN c;
-  if (conn_open(&c) != 0) {
+  CONN conn;
+
+  if (conn_open(&conn) != 0) {
     _exit(1);
   }
-  c.items = items;
-  c.nitems = n;
+
+  conn.items = items;
+  conn.nitems = count;
   struct ext_data_control_source_v1 *src =
-      ext_data_control_manager_v1_create_data_source(c.manager);
-  ext_data_control_source_v1_add_listener(src, &SOURCE_LISTENER, &c);
-  for (int i = 0; i < n; i++) {
+      ext_data_control_manager_v1_create_data_source(conn.manager);
+
+  ext_data_control_source_v1_add_listener(src, &SOURCE_LISTENER, &conn);
+  for (int i = 0; i < count; i++) {
     ext_data_control_source_v1_offer(src, items[i].mime);
   }
-  ext_data_control_device_v1_set_selection(c.device, src);
-  if (wl_display_roundtrip(c.display) < 0) {
+
+  ext_data_control_device_v1_set_selection(conn.device, src);
+  if (wl_display_roundtrip(conn.display) < 0) {
     _exit(1);
   }
+
   (void)!write(ready, "1", 1);
   close(ready);
-  while (!c.cancelled && wl_display_dispatch(c.display) >= 0) {
+
+  while (!conn.cancelled && wl_display_dispatch(conn.display) >= 0) {
   }
+
   _exit(0);
 }
 
@@ -315,44 +365,48 @@ typedef struct {
 } SERVE;
 
 static int serve_child(void *arg) {
-  const SERVE *sv = arg;
-  serve(sv->items, sv->n, 3);
+  const SERVE *to_serve = arg;
+  serve(to_serve->items, to_serve->n, 3);
 }
 
-int ctui_wm_wlsel_serve(const CTUI_WM_WLSEL_ITEM *items, int n) {
-  int p[2];
-  if (pipe2(p, O_CLOEXEC) != 0) {
+int ctui_wm_wlsel_serve(const CTUI_WM_WLSEL_ITEM *items, int count) {
+  int pipe_fds[2];
+  if (pipe2(pipe_fds, O_CLOEXEC) != 0) {
     return -1;
   }
+
   /* a grandchild nobody waits for, out of the terminal's session; the
    * pipe's write end its fd 3 */
-  SERVE sv = {items, n};
-  CTUI_WM_SPAWN s = {.fn = serve_child,
-                     .arg = &sv,
-                     .pass_fd = p[1],
-                     .flags = CTUI_WM_SPAWN_DETACH};
+  SERVE serve = {items, count};
+  CTUI_WM_SPAWN spawn = {.fn = serve_child,
+                         .arg = &serve,
+                         .pass_fd = pipe_fds[1],
+                         .flags = CTUI_WM_SPAWN_DETACH};
   CTUI_WM_PROC proc;
-  int started = ctui_wm_spawn(&s, &proc) == 0;
-  close(p[1]);
-  struct pollfd pfd = {.fd = p[0], .events = POLLIN};
+  int started = ctui_wm_spawn(&spawn, &proc) == 0;
+  close(pipe_fds[1]);
+  struct pollfd poll_fd = {.fd = pipe_fds[0], .events = POLLIN};
   char ok = 0;
-  int rc = started && poll(&pfd, 1, WLSEL_READY_MS) > 0 &&
-                   read(p[0], &ok, 1) == 1 && ok == '1'
+  int rc = started && poll(&poll_fd, 1, WLSEL_READY_MS) > 0 &&
+                   read(pipe_fds[0], &ok, 1) == 1 && ok == '1'
                ? 0
                : -1;
-  close(p[0]);
+
+  close(pipe_fds[0]);
   ctui_logf(rc == 0 ? E_INF : E_WRN, "[CTUI_WM:CLIP] - serving %d type%s: %s\n",
-            n, n == 1 ? "" : "s", rc == 0 ? "ok" : "failed");
+            count, count == 1 ? "" : "s", rc == 0 ? "ok" : "failed");
   return rc;
 }
 
 int ctui_wm_wlsel_clear(void) {
-  CONN c;
-  if (conn_open(&c) != 0) {
+  CONN conn;
+  if (conn_open(&conn) != 0) {
     return -1;
   }
-  ext_data_control_device_v1_set_selection(c.device, NULL);
-  int rc = wl_display_roundtrip(c.display) < 0 ? -1 : 0;
-  conn_close(&c);
+
+  ext_data_control_device_v1_set_selection(conn.device, NULL);
+  int rc = wl_display_roundtrip(conn.display) < 0 ? -1 : 0;
+
+  conn_close(&conn);
   return rc;
 }

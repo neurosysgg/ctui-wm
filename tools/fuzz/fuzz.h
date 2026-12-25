@@ -38,6 +38,7 @@ static inline void fuzz_split(const uint8_t *data, size_t size, char **part,
     while (end < size && data[end] != 0) {
       end++;
     }
+
     part[i] = malloc(end - at + 1);
     memcpy(part[i], data + at, end - at);
     part[i][end - at] = '\0';
@@ -56,6 +57,7 @@ static inline char *fuzz_str(const uint8_t *data, size_t size) {
   char *s = malloc(size + 1);
   memcpy(s, data, size);
   s[size] = '\0';
+
   return s;
 }
 
@@ -69,16 +71,20 @@ static inline int fuzz_utf8_ok(const char *s, size_t n) {
                  : c >= 0xe0 && c <= 0xef ? 3
                  : c >= 0xf0 && c <= 0xf4 ? 4
                                           : 0;
+
     if (!len || i + len > n) {
       return 0;
     }
+
     for (size_t k = 1; k < len; k++) {
       if ((u[i + k] & 0xc0) != 0x80) {
         return 0;
       }
     }
+
     i += len;
   }
+
   return 1;
 }
 

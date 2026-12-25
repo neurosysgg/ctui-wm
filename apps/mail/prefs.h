@@ -19,14 +19,14 @@ typedef struct {
   int bad; /* statements skipped */
 } CTUI_WM_PREFS;
 
-/* text's statements into p (zeroed first): 0, or -1 out of memory */
-int ctui_wm_prefs_parse(const char *text, CTUI_WM_PREFS *p);
-void ctui_wm_prefs_free(CTUI_WM_PREFS *p);
+/* text's statements into `prefs` (zeroed first): 0, or -1 out of memory */
+int ctui_wm_prefs_parse(const char *text, CTUI_WM_PREFS *prefs);
+void ctui_wm_prefs_free(CTUI_WM_PREFS *prefs);
 
 /* name's value (the last one set wins), or NULL */
-const char *ctui_wm_prefs_get(const CTUI_WM_PREFS *p, const char *name);
+const char *ctui_wm_prefs_get(const CTUI_WM_PREFS *prefs, const char *name);
 /* printf-style name */
-const char *ctui_wm_prefs_getf(const CTUI_WM_PREFS *p, const char *fmt, ...)
+const char *ctui_wm_prefs_getf(const CTUI_WM_PREFS *prefs, const char *fmt, ...)
     __attribute__((format(printf, 2, 3)));
 /* an integer's value, or fallback (missing, or not an integer) */
 int ctui_wm_prefs_int(const char *value, int fallback);

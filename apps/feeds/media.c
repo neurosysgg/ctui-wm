@@ -15,12 +15,14 @@
 #include <unistd.h>
 
 int ctui_wm_feeds_media_dir(char *out, size_t cap) {
-  const char *xdg = getenv("XDG_CACHE_HOME"), *home = getenv("HOME");
-  int n = xdg && xdg[0] == '/' ? snprintf(out, cap, "%s/ctui-feeds/media", xdg)
-          : home && home[0]
-              ? snprintf(out, cap, "%s/.cache/ctui-feeds/media", home)
-              : -1;
-  return n > 0 && (size_t)n < cap ? 0 : -1;
+  const char *xdg = getenv("XDG_CACHE_HOME");
+  const char *home = getenv("HOME");
+  int written =
+      xdg && xdg[0] == '/' ? snprintf(out, cap, "%s/ctui-feeds/media", xdg)
+      : home && home[0] ? snprintf(out, cap, "%s/.cache/ctui-feeds/media", home)
+                        : -1;
+
+  return written > 0 && (size_t)written < cap ? 0 : -1;
 }
 
 /* an extension for type ("audio/mpeg" -> "mp3"), NULL if unknown */
@@ -32,11 +34,13 @@ static const char *ext_of(const char *type) {
       {"audio/wav", "wav"},   {"audio/x-wav", "wav"}, {"video/mp4", "mp4"},
       {"video/webm", "webm"}};
   for (size_t i = 0; type && i < sizeof map / sizeof *map; i++) {
-    size_t l = strlen(map[i][0]);
-    if (!strncasecmp(type, map[i][0], l) && (!type[l] || type[l] == ';')) {
+    size_t len = strlen(map[i][0]);
+    if (!strncasecmp(type, map[i][0], len) &&
+        (!type[len] || type[len] == ';')) {
       return map[i][1];
     }
   }
+
   return NULL;
 }
 
@@ -46,63 +50,78 @@ int ctui_wm_feeds_media_path(const char *dir, const char *url, const char *type,
   for (const unsigned char *c = (const unsigned char *)url; *c; c++) {
     h = (h ^ *c) * 0x100000001b3ULL;
   }
+
   /* the last path segment: after the host, before ?/# */
-  const char *p = strstr(url, "://");
-  p = p ? p + 3 : url;
-  size_t end = strcspn(p, "?#");
-  const char *seg = p;
+  const char *found = strstr(url, "://");
+  found = found ? found + 3 : url;
+  size_t end = strcspn(found, "?#");
+  const char *seg = found;
+
   for (size_t i = 0; i < end; i++) {
-    if (p[i] == '/') {
-      seg = p + i + 1;
+    if (found[i] == '/') {
+      seg = found + i + 1;
     }
   }
-  size_t sl = (size_t)(p + end - seg);
-  if (seg == p) {
-    sl = 0; /* no path: only a host */
+
+  size_t suffix_len = (size_t)(found + end - seg);
+  if (seg == found) {
+    suffix_len = 0; /* no path: only a host */
   }
+
   char name[72];
-  size_t n = 0;
-  for (size_t i = 0; i < sl && n < 60; i++) {
-    unsigned char c = (unsigned char)seg[i];
-    name[n++] = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-                        (c >= '0' && c <= '9') || c == '.' || c == '-' ||
-                        c == '_'
-                    ? (char)c
-                    : '_';
+  size_t count = 0;
+
+  for (size_t i = 0; i < suffix_len && count < 60; i++) {
+    unsigned char ch = (unsigned char)seg[i];
+    name[count++] = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+                            (ch >= '0' && ch <= '9') || ch == '.' ||
+                            ch == '-' || ch == '_'
+                        ? (char)ch
+                        : '_';
   }
-  while (n && name[n - 1] == '.') {
-    n--;
+
+  while (count && name[count - 1] == '.') {
+    count--;
   }
-  name[n] = '\0';
-  if (!n) {
+
+  name[count] = '\0';
+  if (!count) {
     snprintf(name, sizeof name, "episode");
   }
+
   const char *dot = strrchr(name, '.');
   const char *ext = !dot || !dot[1] ? ext_of(type) : NULL;
   int w = snprintf(out, cap, "%s/%016llx-%s%s%s", dir, (unsigned long long)h,
                    name, ext ? "." : "", ext ? ext : "");
+
   return w > 0 && (size_t)w < cap ? 0 : -1;
 }
 
 int ctui_wm_feeds_media_state(const char *path, long long *size) {
-  struct stat st;
+  struct stat file_info;
   char part[4200];
+
   if (size) {
     *size = 0;
   }
-  if (stat(path, &st) == 0 && S_ISREG(st.st_mode)) {
+
+  if (stat(path, &file_info) == 0 && S_ISREG(file_info.st_mode)) {
     if (size) {
-      *size = (long long)st.st_size;
+      *size = (long long)file_info.st_size;
     }
+
     return CTUI_WM_FEEDS_MEDIA_DONE;
   }
+
   snprintf(part, sizeof part, "%s.part", path);
-  if (stat(part, &st) == 0 && S_ISREG(st.st_mode)) {
+  if (stat(part, &file_info) == 0 && S_ISREG(file_info.st_mode)) {
     if (size) {
-      *size = (long long)st.st_size;
+      *size = (long long)file_info.st_size;
     }
+
     return CTUI_WM_FEEDS_MEDIA_PART;
   }
+
   return CTUI_WM_FEEDS_MEDIA_NONE;
 }
 
@@ -122,7 +141,8 @@ typedef struct {
 } ENTRY;
 
 static int by_use(const void *a, const void *b) {
-  const ENTRY *x = a, *y = b;
+  const ENTRY *x = a;
+  const ENTRY *y = b;
   return x->used != y->used ? (x->used > y->used) - (x->used < y->used)
                             : strcmp(x->name, y->name);
 }
@@ -134,59 +154,76 @@ static int ours(const char *name) {
 }
 
 int ctui_wm_feeds_media_trim(const char *dir, long long cap, const char *keep) {
-  DIR *d = opendir(dir);
-  int fd = d ? dirfd(d) : -1;
+  DIR *folder = opendir(dir);
+  int fd = folder ? dirfd(folder) : -1;
+
   if (fd < 0) {
-    if (d) {
-      closedir(d);
+    if (folder) {
+      closedir(folder);
     }
+
     return 0;
   }
+
   const char *kb = keep ? strrchr(keep, '/') : NULL;
   kb = kb ? kb + 1 : keep;
-  size_t kl = kb ? strlen(kb) : 0;
-  ENTRY *e = NULL;
-  size_t n = 0, ecap = 0;
+  size_t len = kb ? strlen(kb) : 0;
+  ENTRY *entry = NULL;
+  size_t count = 0;
+  size_t ecap = 0;
   long long total = 0;
-  for (struct dirent *de; (de = readdir(d));) {
-    struct stat st;
-    if (!ours(de->d_name) || strlen(de->d_name) >= sizeof e->name ||
-        fstatat(fd, de->d_name, &st, AT_SYMLINK_NOFOLLOW) != 0 ||
-        !S_ISREG(st.st_mode)) {
+
+  for (struct dirent *dir_entry; (dir_entry = readdir(folder));) {
+    struct stat file_info;
+    if (!ours(dir_entry->d_name) ||
+        strlen(dir_entry->d_name) >= sizeof entry->name ||
+        fstatat(fd, dir_entry->d_name, &file_info, AT_SYMLINK_NOFOLLOW) != 0 ||
+        !S_ISREG(file_info.st_mode)) {
       continue;
     }
-    total += (long long)st.st_size;
+
+    total += (long long)file_info.st_size;
     /* keep and its .part: counted, never removed */
-    if (kl && !strncmp(de->d_name, kb, kl) &&
-        (!de->d_name[kl] || !strcmp(de->d_name + kl, ".part"))) {
+    if (len && !strncmp(dir_entry->d_name, kb, len) &&
+        (!dir_entry->d_name[len] ||
+         !strcmp(dir_entry->d_name + len, ".part"))) {
       continue;
     }
-    if (n == ecap) {
+
+    if (count == ecap) {
       ecap = ecap ? ecap * 2 : 32;
-      ENTRY *ne = realloc(e, ecap * sizeof *e);
-      if (!ne) {
+      ENTRY *grown = realloc(entry, ecap * sizeof *entry);
+
+      if (!grown) {
         break;
       }
-      e = ne;
+
+      entry = grown;
     }
-    snprintf(e[n].name, sizeof e[n].name, "%s", de->d_name);
-    e[n].size = (long long)st.st_size;
-    e[n].used =
-        (long long)(st.st_atime > st.st_mtime ? st.st_atime : st.st_mtime);
-    n++;
+
+    snprintf(entry[count].name, sizeof entry[count].name, "%s",
+             dir_entry->d_name);
+    entry[count].size = (long long)file_info.st_size;
+    entry[count].used = (long long)(file_info.st_atime > file_info.st_mtime
+                                        ? file_info.st_atime
+                                        : file_info.st_mtime);
+    count++;
   }
-  if (n) {
-    qsort(e, n, sizeof *e, by_use);
+
+  if (count) {
+    qsort(entry, count, sizeof *entry, by_use);
   }
+
   int removed = 0;
-  for (size_t i = 0; i < n && total > cap; i++) {
-    if (unlinkat(fd, e[i].name, 0) == 0) {
-      total -= e[i].size;
+  for (size_t i = 0; i < count && total > cap; i++) {
+    if (unlinkat(fd, entry[i].name, 0) == 0) {
+      total -= entry[i].size;
       removed++;
     }
   }
-  closedir(d);
-  free(e);
+
+  closedir(folder);
+  free(entry);
   return removed;
 }
 
@@ -195,13 +232,16 @@ int ctui_wm_feeds_media_ours(const char *path) {
                                      "opus", "flac", "wav"};
   const char *dot = strrchr(path, '.');
   const char *slash = strrchr(path, '/');
+
   if (!dot || (slash && dot < slash)) {
     return 0;
   }
+
   for (size_t i = 0; i < sizeof exts / sizeof *exts; i++) {
     if (!strcasecmp(dot + 1, exts[i])) {
       return 1;
     }
   }
+
   return 0;
 }

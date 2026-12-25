@@ -40,13 +40,13 @@ struct CTUI_WM_TRAY {
   const char *desktop;  /* notifications' desktop-entry */
   /* a size x size ARGB32 icon, network byte order (NULL: the icon's name
    * only) */
-  void (*pixmap)(CTUI_WM_TRAY *t, unsigned char *argb, int size);
-  void (*activate)(CTUI_WM_TRAY *t);  /* the item clicked */
-  void (*secondary)(CTUI_WM_TRAY *t); /* its middle click */
-  void (*menu)(CTUI_WM_TRAY *t, int id);
+  void (*pixmap)(CTUI_WM_TRAY *tray, unsigned char *argb, int size);
+  void (*activate)(CTUI_WM_TRAY *tray);  /* the item clicked */
+  void (*secondary)(CTUI_WM_TRAY *tray); /* its middle click */
+  void (*menu)(CTUI_WM_TRAY *tray, int id);
   /* one of our notifications' default action ("Open"): its tag */
-  void (*opened)(CTUI_WM_TRAY *t, const char *tag);
-  void (*resumed)(CTUI_WM_TRAY *t); /* after a suspend */
+  void (*opened)(CTUI_WM_TRAY *tray, const char *tag);
+  void (*resumed)(CTUI_WM_TRAY *tray); /* after a suspend */
   void *ud;
 
   /* what it shows: the caller's, told with update() */
@@ -71,29 +71,30 @@ struct CTUI_WM_TRAY {
 /* on the buses: the name taken, the item and its menu exported and
  * registered with the tray (again whenever a tray starts). 0, or -1 with
  * why on stderr (no session bus, the name taken: already running) */
-int ctui_wm_tray_open(CTUI_WM_TRAY *t);
-void ctui_wm_tray_close(CTUI_WM_TRAY *t);
+int ctui_wm_tray_open(CTUI_WM_TRAY *tray);
+void ctui_wm_tray_close(CTUI_WM_TRAY *tray);
 
 /* the fields above changed: the tray told (status, icon, tooltip, menu) */
-void ctui_wm_tray_update(CTUI_WM_TRAY *t);
+void ctui_wm_tray_update(CTUI_WM_TRAY *tray);
 
 /* a notification: icon name, summary, body (plain text: escaped here),
  * category (NULL none); tag comes back through opened() when its "Open"
  * is clicked. Sent without waiting. */
-void ctui_wm_tray_notify(CTUI_WM_TRAY *t, const char *icon, const char *summary,
-                         const char *body, const char *category,
-                         const char *tag);
+void ctui_wm_tray_notify(CTUI_WM_TRAY *tray, const char *icon,
+                         const char *summary, const char *body,
+                         const char *category, const char *tag);
 
-/* for poll(): fills up to 2 entries of p (the buses), lowers *timeout_ms
- * (-1 = none) to what sd-bus wants; how many it filled */
-int ctui_wm_tray_prepare(CTUI_WM_TRAY *t, struct pollfd *p, long *timeout_ms);
+/* for poll(): fills up to 2 entries of `poll_fd` (the buses), lowers
+ * *timeout_ms (-1 = none) to what sd-bus wants; how many it filled */
+int ctui_wm_tray_prepare(CTUI_WM_TRAY *tray, struct pollfd *poll_fd,
+                         long *timeout_ms);
 /* after poll(): what came on the buses handled (the callbacks run) */
-void ctui_wm_tray_dispatch(CTUI_WM_TRAY *t);
+void ctui_wm_tray_dispatch(CTUI_WM_TRAY *tray);
 
 /* argv (argv[0] a program name or path) run as an app of the desktop's:
  * in a tab of the terminal zone through the hub, else in the first
  * terminal found (xdg-terminal-exec, kitty, foot, xterm). 0, or -1 */
-int ctui_wm_tray_launch(const CTUI_WM_APPSHELL *sh, char *const argv[]);
+int ctui_wm_tray_launch(const CTUI_WM_APPSHELL *shell, char *const argv[]);
 
 /* this program's own path (/proc/self/exe), else fallback */
 const char *ctui_wm_tray_self(char *buf, size_t cap, const char *fallback);

@@ -12,158 +12,197 @@
 #include <unistd.h>
 
 int ctui_wm_mail_remote_path(char *out, size_t cap) {
-  const char *st = getenv("XDG_STATE_HOME"), *home = getenv("HOME");
-  int n = st && st[0] == '/' ? snprintf(out, cap, "%s/ctui-mail/remote", st)
-          : home && home[0]
-              ? snprintf(out, cap, "%s/.local/state/ctui-mail/remote", home)
-              : -1;
-  return n > 0 && (size_t)n < cap ? 0 : -1;
+  const char *st = getenv("XDG_STATE_HOME");
+  const char *home = getenv("HOME");
+  int written =
+      st && st[0] == '/' ? snprintf(out, cap, "%s/ctui-mail/remote", st)
+      : home && home[0]
+          ? snprintf(out, cap, "%s/.local/state/ctui-mail/remote", home)
+          : -1;
+
+  return written > 0 && (size_t)written < cap ? 0 : -1;
 }
 
-static int push(CTUI_WM_MAIL_REMOTE *r, const char *addr) {
-  if (r->n == r->cap) {
-    int c = r->cap ? r->cap * 2 : 16;
-    char **g = realloc(r->a, (size_t)c * sizeof *g);
-    if (!g) {
+static int push(CTUI_WM_MAIL_REMOTE *remote, const char *addr) {
+  if (remote->n == remote->cap) {
+    int new_cap = remote->cap ? remote->cap * 2 : 16;
+    char **groups = realloc(remote->a, (size_t)new_cap * sizeof *groups);
+
+    if (!groups) {
       return -1;
     }
-    r->a = g;
-    r->cap = c;
+
+    remote->a = groups;
+    remote->cap = new_cap;
   }
-  if (!(r->a[r->n] = strdup(addr))) {
+
+  if (!(remote->a[remote->n] = strdup(addr))) {
     return -1;
   }
-  r->n++;
+
+  remote->n++;
   return 0;
 }
 
-static int has_addr(const CTUI_WM_MAIL_REMOTE *r, const char *addr) {
-  for (int i = 0; i < r->n; i++) {
-    if (!strcmp(r->a[i], addr)) {
+static int has_addr(const CTUI_WM_MAIL_REMOTE *remote, const char *addr) {
+  for (int i = 0; i < remote->n; i++) {
+    if (!strcmp(remote->a[i], addr)) {
       return 1;
     }
   }
+
   return 0;
 }
 
-int ctui_wm_mail_remote_load(CTUI_WM_MAIL_REMOTE *r, const char *path) {
-  memset(r, 0, sizeof *r);
+int ctui_wm_mail_remote_load(CTUI_WM_MAIL_REMOTE *remote, const char *path) {
+  memset(remote, 0, sizeof *remote);
   if (!path) {
     return 0;
   }
-  snprintf(r->path, sizeof r->path, "%s", path);
-  FILE *f = fopen(path, "re");
-  if (!f) {
+
+  snprintf(remote->path, sizeof remote->path, "%s", path);
+  FILE *file = fopen(path, "re");
+
+  if (!file) {
     return 0;
   }
+
   char line[512];
   int rc = 0;
-  while (rc == 0 && fgets(line, sizeof line, f)) {
+
+  while (rc == 0 && fgets(line, sizeof line, file)) {
     char addr[320];
     if (ctui_wm_mail_remote_addr(line, addr, sizeof addr) == 0 &&
-        !has_addr(r, addr)) {
-      rc = push(r, addr);
+        !has_addr(remote, addr)) {
+      rc = push(remote, addr);
     }
   }
-  fclose(f);
+
+  fclose(file);
   return rc;
 }
 
-void ctui_wm_mail_remote_free(CTUI_WM_MAIL_REMOTE *r) {
-  for (int i = 0; i < r->n; i++) {
-    free(r->a[i]);
+void ctui_wm_mail_remote_free(CTUI_WM_MAIL_REMOTE *remote) {
+  for (int i = 0; i < remote->n; i++) {
+    free(remote->a[i]);
   }
-  free(r->a);
-  memset(r, 0, sizeof *r);
+
+  free(remote->a);
+  memset(remote, 0, sizeof *remote);
 }
 
 int ctui_wm_mail_remote_addr(const char *from, char *out, size_t cap) {
   if (!from || cap < 2) {
     return -1;
   }
+
   /* a bare first address (up to a comma, no <> in it), else the first
    * one in <> -- a name's quotes are gone by now (msg.h's), so its
    * comma ("Doe, Jo <jo@x>") is no address's end */
-  const char *s = from, *e = from + strcspn(from, ",<");
-  if (*e == '<' || !memchr(s, '@', (size_t)(e - s))) {
-    const char *lt = strchr(from, '<'), *gt = lt ? strchr(lt, '>') : NULL;
-    if (!gt) {
+  const char *text = from;
+  const char *end = from + strcspn(from, ",<");
+
+  if (*end == '<' || !memchr(text, '@', (size_t)(end - text))) {
+    const char *less_at = strchr(from, '<');
+    const char *greater = less_at ? strchr(less_at, '>') : NULL;
+
+    if (!greater) {
       return -1;
     }
-    s = lt + 1;
-    e = gt;
+
+    text = less_at + 1;
+    end = greater;
   }
-  while (s < e && isspace((unsigned char)*s)) {
-    s++;
+
+  while (text < end && isspace((unsigned char)*text)) {
+    text++;
   }
-  while (e > s && isspace((unsigned char)e[-1])) {
-    e--;
+
+  while (end > text && isspace((unsigned char)end[-1])) {
+    end--;
   }
-  size_t n = (size_t)(e - s);
-  const char *at = memchr(s, '@', n);
-  if (!n || n >= cap || !at || at == s || at == e - 1) {
+
+  size_t len = (size_t)(end - text);
+  const char *at = memchr(text, '@', len);
+
+  if (!len || len >= cap || !at || at == text || at == end - 1) {
     return -1;
   }
-  for (size_t i = 0; i < n; i++) {
-    unsigned char c = (unsigned char)s[i];
-    if (c <= ' ' || c == 0x7f || c == '<' || c == '>') {
+
+  for (size_t i = 0; i < len; i++) {
+    unsigned char ch = (unsigned char)text[i];
+    if (ch <= ' ' || ch == 0x7f || ch == '<' || ch == '>') {
       return -1;
     }
-    out[i] = (char)tolower(c);
+
+    out[i] = (char)tolower(ch);
   }
-  out[n] = '\0';
+
+  out[len] = '\0';
   return 0;
 }
 
-int ctui_wm_mail_remote_has(const CTUI_WM_MAIL_REMOTE *r, const char *from) {
+int ctui_wm_mail_remote_has(const CTUI_WM_MAIL_REMOTE *remote,
+                            const char *from) {
   char addr[320];
   return ctui_wm_mail_remote_addr(from, addr, sizeof addr) == 0 &&
-         has_addr(r, addr);
+         has_addr(remote, addr);
 }
 
 /* the file written whole (a temporary one renamed over it) */
-static int save(const CTUI_WM_MAIL_REMOTE *r) {
-  if (!r->path[0]) {
+static int save(const CTUI_WM_MAIL_REMOTE *remote) {
+  if (!remote->path[0]) {
     return 0;
   }
+
   char dir[4096];
-  snprintf(dir, sizeof dir, "%s", r->path);
-  for (char *p = dir + 1; *p; p++) {
-    if (*p == '/') {
-      *p = '\0';
+  snprintf(dir, sizeof dir, "%s", remote->path);
+
+  for (char *cur = dir + 1; *cur; cur++) {
+    if (*cur == '/') {
+      *cur = '\0';
       mkdir(dir, 0700);
-      *p = '/';
+      *cur = '/';
     }
   }
+
   char tmp[4200];
-  snprintf(tmp, sizeof tmp, "%s.tmp", r->path);
+  snprintf(tmp, sizeof tmp, "%s.tmp", remote->path);
   int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
-  FILE *f = fd >= 0 ? fdopen(fd, "w") : NULL;
-  if (!f) {
+  FILE *file = fd >= 0 ? fdopen(fd, "w") : NULL;
+
+  if (!file) {
     if (fd >= 0) {
       close(fd);
     }
+
     return -1;
   }
-  for (int i = 0; i < r->n; i++) {
-    fprintf(f, "%s\n", r->a[i]);
+
+  for (int i = 0; i < remote->n; i++) {
+    fprintf(file, "%s\n", remote->a[i]);
   }
-  int bad = ferror(f);
-  bad |= fclose(f) != 0;
-  if (bad || rename(tmp, r->path) != 0) {
+
+  int bad = ferror(file);
+  bad |= fclose(file) != 0;
+
+  if (bad || rename(tmp, remote->path) != 0) {
     unlink(tmp);
     return -1;
   }
+
   return 0;
 }
 
-int ctui_wm_mail_remote_add(CTUI_WM_MAIL_REMOTE *r, const char *from) {
+int ctui_wm_mail_remote_add(CTUI_WM_MAIL_REMOTE *remote, const char *from) {
   char addr[320];
   if (ctui_wm_mail_remote_addr(from, addr, sizeof addr) != 0) {
     return -1;
   }
-  if (!has_addr(r, addr) && push(r, addr) != 0) {
+
+  if (!has_addr(remote, addr) && push(remote, addr) != 0) {
     return -1;
   }
-  return save(r);
+
+  return save(remote);
 }

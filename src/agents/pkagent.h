@@ -60,12 +60,12 @@ typedef enum {
 } CTUI_WM_PK_LINE;
 
 /* undoes g_strescape() in place (g_strcompress()) */
-void ctui_wm_pkagent_unescape(char *s);
+void ctui_wm_pkagent_unescape(char *text);
 CTUI_WM_PK_LINE ctui_wm_pkagent_line(char *line, const char **text);
 
 /* which of the identities polkitd offers (unix users' uids) to
  * authenticate as: self if it's there, else the first; -1 if none */
-int ctui_wm_pkagent_pick(const uint32_t *uids, int n, uint32_t self);
+int ctui_wm_pkagent_pick(const uint32_t *uids, int count, uint32_t self);
 
 /* a PAM question as a field label: "Password: " -> "Password" */
 void ctui_wm_pkagent_label(const char *question, char *out, size_t cap);
@@ -102,20 +102,21 @@ typedef struct {
  * once polkitd is there; its questions go to prompts. 0 on success. The
  * helper socket is $CTUI_WM_POLKIT_HELPER if set (tests), else
  * CTUI_WM_PKAGENT_HELPER. */
-int ctui_wm_pkagent_start(CTUI_WM_PKAGENT *a, sd_bus *bus,
+int ctui_wm_pkagent_start(CTUI_WM_PKAGENT *agent, sd_bus *bus,
                           CTUI_WM_PROMPTS *prompts);
 /* unregisters, cancels running authentications and drops their prompts */
-void ctui_wm_pkagent_stop(CTUI_WM_PKAGENT *a);
+void ctui_wm_pkagent_stop(CTUI_WM_PKAGENT *agent);
 
 /* the helper connections to poll (at most CTUI_WM_PKAGENT_MAX), and
  * reading them; pfds from an earlier prepare may be stale (a connection
  * closed since): they're matched by fd */
-int ctui_wm_pkagent_prepare(CTUI_WM_PKAGENT *a, struct pollfd *pfds, int cap);
-void ctui_wm_pkagent_dispatch(CTUI_WM_PKAGENT *a, const struct pollfd *pfds,
-                              int n);
+int ctui_wm_pkagent_prepare(CTUI_WM_PKAGENT *agent, struct pollfd *pfds,
+                            int cap);
+void ctui_wm_pkagent_dispatch(CTUI_WM_PKAGENT *agent, const struct pollfd *pfds,
+                              int count);
 
 /* the ms until a registration retry is due (-1: none), and doing it */
-long ctui_wm_pkagent_next_ms(const CTUI_WM_PKAGENT *a, long now);
-void ctui_wm_pkagent_tick(CTUI_WM_PKAGENT *a, long now);
+long ctui_wm_pkagent_next_ms(const CTUI_WM_PKAGENT *agent, long now);
+void ctui_wm_pkagent_tick(CTUI_WM_PKAGENT *agent, long now);
 
 #endif

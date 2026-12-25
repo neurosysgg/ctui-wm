@@ -2631,6 +2631,11 @@ A second round (agreed, user, session 189), in this order:
    wanted.
 
 Also:
+- **cppcheck's new findings** (a newer version; there before session 362
+  too, `make lint` fails on them): "null pointer" in
+  src/agents/pkagent.c, src/web/fetch.c, src/webview/scripts.c,
+  src/widgets/art.c and tools/vizbench.c. To be looked at one by one:
+  fixed, or into the baseline with the reason.
 - ruff and shellcheck installed (session 186, after the commit): `make
   lint` runs them, clean. Stricter levels looked at and left out:
   shellcheck's info/style notes are deliberate word splitting, ruff's
@@ -2642,6 +2647,8 @@ Also:
   host's vtable, flat key switches -- where a split only moves lines.
   Candidates if one grows: cascade.c's "why an element looks as it
   does" (~150 lines, cascade_why.c), scripts.c's network part (~440).
+  Session 362's layout alone (braces, blank lines) took the count from
+  29 to 58: the files hold what they did.
 
 ## Deferred and ideas (not scheduled; each its own decision)
 

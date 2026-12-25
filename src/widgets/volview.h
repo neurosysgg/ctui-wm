@@ -80,8 +80,8 @@ typedef struct {
 CTUI_WM_VOLVIEW ctui_wm_volview_make(void);
 
 /* replaces the state with a {"volume": {...}} snapshot; 1 if it was one */
-int ctui_wm_volview_load(CTUI_WM_VOLVIEW *vv, const CTUI_JSON *msg);
-void ctui_wm_volview_clear(CTUI_WM_VOLVIEW *vv);
+int ctui_wm_volview_load(CTUI_WM_VOLVIEW *view, const CTUI_JSON *msg);
+void ctui_wm_volview_clear(CTUI_WM_VOLVIEW *view);
 
 void ctui_wm_volview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 
@@ -89,14 +89,14 @@ void ctui_wm_volview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
  * written into out; 0 if it asks for none. Uses the last render's layout.
  * button: 0 left, 1 middle; wheel: +1 up, -1 down (then button is
  * ignored), 0 for a click. */
-int ctui_wm_volview_mouse(const CTUI_WM_VOLVIEW *vv, int row, int col,
+int ctui_wm_volview_mouse(const CTUI_WM_VOLVIEW *view, int row, int col,
                           int button, int wheel, char *out, size_t cap);
 
 /* a drag on a bar: CTUI_MOUSE_PRESS starts one if (row, col) is on a bar,
  * CTUI_MOUSE_MOTION (the left button held) sets the level under col,
  * clamped to the bar, whatever the row; CTUI_MOUSE_RELEASE ends it. 1 and
  * the hub command in out when the level changed, else 0. */
-int ctui_wm_volview_drag(CTUI_WM_VOLVIEW *vv, int action, int row, int col,
+int ctui_wm_volview_drag(CTUI_WM_VOLVIEW *view, int action, int row, int col,
                          char *out, size_t cap);
 
 /* registers the hub connection and mouse handling; run after

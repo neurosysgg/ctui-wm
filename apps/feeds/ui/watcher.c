@@ -79,539 +79,654 @@ static long long now_s(void) { return (long long)time(NULL); }
 
 /* --- what the item shows --- */
 
-static int total_unread(WATCH *w) {
-  int n = 0;
-  for (int i = 0; i < w->s.n; i++) {
-    n += w->s.feeds[i].unread;
+static int total_unread(WATCH *watch) {
+  int count = 0;
+  for (int i = 0; i < watch->s.n; i++) {
+    count += watch->s.feeds[i].unread;
   }
-  return n;
+
+  return count;
 }
 
-static int failing(WATCH *w) {
-  int n = 0;
-  for (int i = 0; i < w->s.n; i++) {
-    n += w->s.feeds[i].err[0] != '\0';
+static int failing(WATCH *watch) {
+  int count = 0;
+  for (int i = 0; i < watch->s.n; i++) {
+    count += watch->s.feeds[i].err[0] != '\0';
   }
-  return n;
+
+  return count;
 }
 
-static int folder_unread(WATCH *w, const char *folder) {
-  int n = 0;
-  for (int i = 0; i < w->s.n; i++) {
-    if (!strcmp(w->s.feeds[i].folder, folder)) {
-      n += w->s.feeds[i].unread;
+static int folder_unread(WATCH *watch, const char *folder) {
+  int count = 0;
+  for (int i = 0; i < watch->s.n; i++) {
+    if (!strcmp(watch->s.feeds[i].folder, folder)) {
+      count += watch->s.feeds[i].unread;
     }
   }
-  return n;
+
+  return count;
 }
 
 /* an orange rounded square, the feed sign on it in white: a dot, two
  * rings' quarters around the bottom-left corner */
-static void pixmap(CTUI_WM_TRAY *t, unsigned char *px, int size) {
-  WATCH *w = t->ud;
-  int unread = total_unread(w) > 0;
-  int m = size / 11, r = size / 5;
-  for (int y = m; y < size - m; y++) {
-    for (int x = m; x < size - m; x++) {
+static void pixmap(CTUI_WM_TRAY *tray, unsigned char *px, int size) {
+  WATCH *watch = tray->ud;
+  int unread = total_unread(watch) > 0;
+  int margin = size / 11;
+  int radius = size / 5;
+
+  for (int y = margin; y < size - margin; y++) {
+    for (int x = margin; x < size - margin; x++) {
       /* the corners rounded */
-      int cx = x < m + r ? m + r : x > size - m - 1 - r ? size - m - 1 - r : x;
-      int cy = y < m + r ? m + r : y > size - m - 1 - r ? size - m - 1 - r : y;
-      if ((x - cx) * (x - cx) + (y - cy) * (y - cy) > r * r) {
+      int cx = x < margin + radius              ? margin + radius
+               : x > size - margin - 1 - radius ? size - margin - 1 - radius
+                                                : x;
+      int cy = y < margin + radius              ? margin + radius
+               : y > size - margin - 1 - radius ? size - margin - 1 - radius
+                                                : y;
+
+      if ((x - cx) * (x - cx) + (y - cy) * (y - cy) > radius * radius) {
         continue;
       }
-      unsigned char *p = px + ((size_t)y * (size_t)size + (size_t)x) * 4;
+
+      unsigned char *bytes = px + ((size_t)y * (size_t)size + (size_t)x) * 4;
       /* the sign, from the bottom-left corner of the inner square */
-      int ox = m + size / 5, oy = size - m - 1 - size / 5;
-      int dx = x - ox, dy = oy - y;
-      int d2 = dx * dx + dy * dy, u = size / 11 + 1;
-      int s = size - 2 * m - 2 * (size / 5);
-      int dot = d2 <= u * u;
-      int ring =
-          dx >= 0 && dy >= 0 &&
-          ((d2 >= (s / 2) * (s / 2) && d2 <= (s / 2 + u) * (s / 2 + u)) ||
-           (d2 >= s * s && d2 <= (s + u) * (s + u)));
-      p[0] = 0xFF;
+      int ox = margin + size / 5;
+      int oy = size - margin - 1 - size / 5;
+      int dx = x - ox;
+      int dy = oy - y;
+      int dist_sq = dx * dx + dy * dy;
+      int unit = size / 11 + 1;
+      int span = size - 2 * margin - 2 * (size / 5);
+      int dot = dist_sq <= unit * unit;
+      int ring = dx >= 0 && dy >= 0 &&
+                 ((dist_sq >= (span / 2) * (span / 2) &&
+                   dist_sq <= (span / 2 + unit) * (span / 2 + unit)) ||
+                  (dist_sq >= span * span &&
+                   dist_sq <= (span + unit) * (span + unit)));
+
+      bytes[0] = 0xFF;
       if (dot || ring) {
-        p[1] = p[2] = p[3] = 0xFF;
-      } else if (unread) {
-        p[1] = 0xF0;
-        p[2] = 0x80;
-        p[3] = 0x20;
-      } else {
-        p[1] = p[2] = p[3] = 0x90;
+        bytes[1] = bytes[2] = bytes[3] = 0xFF;
+      }
+
+      else if (unread) {
+        bytes[1] = 0xF0;
+        bytes[2] = 0x80;
+        bytes[3] = 0x20;
+      }
+
+      else {
+        bytes[1] = bytes[2] = bytes[3] = 0x90;
       }
     }
   }
 }
 
-static void refresh_item(WATCH *w) {
-  CTUI_WM_TRAY *t = &w->tray;
-  int unread = total_unread(w), bad = failing(w);
-  snprintf(t->status, sizeof t->status, "%s",
-           w->attention ? "NeedsAttention"
-           : unread     ? "Active"
-                        : "Passive");
+static void refresh_item(WATCH *watch) {
+  CTUI_WM_TRAY *tray = &watch->tray;
+  int unread = total_unread(watch);
+  int bad = failing(watch);
+  snprintf(tray->status, sizeof tray->status, "%s",
+           watch->attention ? "NeedsAttention"
+           : unread         ? "Active"
+                            : "Passive");
   /* the tooltip */
   size_t at = 0;
-  t->tip[0] = '\0';
+
+  tray->tip[0] = '\0';
 #define TIP(...)                                                               \
   do {                                                                         \
-    int w_ = snprintf(t->tip + at, sizeof t->tip - at, __VA_ARGS__);           \
-    if (w_ > 0 && (size_t)w_ < sizeof t->tip - at) {                           \
-      at += (size_t)w_;                                                        \
+    int wrote_ = snprintf(tray->tip + at, sizeof tray->tip - at, __VA_ARGS__); \
+    if (wrote_ > 0 && (size_t)wrote_ < sizeof tray->tip - at) {                \
+      at += (size_t)wrote_;                                                    \
     }                                                                          \
   } while (0)
-  if (!w->s.n) {
+  if (!watch->s.n) {
     TIP("no feeds yet: ctui-feeds add URL");
-  } else {
-    TIP("%d unread in %d feed%s", unread, w->s.n, w->s.n == 1 ? "" : "s");
   }
+
+  else {
+    TIP("%d unread in %d feed%s", unread, watch->s.n,
+        watch->s.n == 1 ? "" : "s");
+  }
+
   if (bad) {
     TIP("\n%d failing", bad);
   }
-  if (w->fx) {
+
+  if (watch->fx) {
     TIP("\nchecking now");
-  } else if (w->s.n) {
-    long long soon = -1, now = now_s();
-    for (int i = 0; i < w->s.n; i++) {
-      long long in = ctui_wm_feeds_due_in(&w->s.feeds[i], now);
+  }
+
+  else if (watch->s.n) {
+    long long soon = -1;
+    long long now = now_s();
+
+    for (int i = 0; i < watch->s.n; i++) {
+      long long in = ctui_wm_feeds_due_in(&watch->s.feeds[i], now);
       if (soon < 0 || in < soon) {
         soon = in;
       }
     }
+
     char span[32];
     TIP("\nnext check in %s",
         ctui_wm_feeds_rd_span(soon > 0 ? soon : 0, span, sizeof span));
   }
 #undef TIP
   /* the menu */
-  int k = 0;
-  CTUI_WM_TRAY_ENTRY *e = &w->menu[k++];
-  *e = (CTUI_WM_TRAY_ENTRY){.id = ID_ALL, .icon = "application-rss+xml"};
-  snprintf(e->label, sizeof e->label, "All: %d unread", unread);
-  w->nfolders = 0;
-  for (int i = 0; i < w->s.n && w->nfolders < MAX_FOLDERS; i++) {
-    const char *fo = w->s.feeds[i].folder;
-    int seen = !fo[0];
-    for (int j = 0; j < w->nfolders && !seen; j++) {
-      seen = !strcmp(w->folders[j], fo);
+  int count = 0;
+  CTUI_WM_TRAY_ENTRY *entry = &watch->menu[count++];
+
+  *entry = (CTUI_WM_TRAY_ENTRY){.id = ID_ALL, .icon = "application-rss+xml"};
+  snprintf(entry->label, sizeof entry->label, "All: %d unread", unread);
+  watch->nfolders = 0;
+
+  for (int i = 0; i < watch->s.n && watch->nfolders < MAX_FOLDERS; i++) {
+    const char *folder = watch->s.feeds[i].folder;
+    int seen = !folder[0];
+
+    for (int j = 0; j < watch->nfolders && !seen; j++) {
+      seen = !strcmp(watch->folders[j], folder);
     }
+
     if (seen) {
       continue;
     }
-    w->folders[w->nfolders++] = fo;
-    e = &w->menu[k++];
-    *e = (CTUI_WM_TRAY_ENTRY){.id = w->nfolders, .icon = "folder"};
-    snprintf(e->label, sizeof e->label, "%s: %d unread", fo,
-             folder_unread(w, fo));
+
+    watch->folders[watch->nfolders++] = folder;
+    entry = &watch->menu[count++];
+    *entry = (CTUI_WM_TRAY_ENTRY){.id = watch->nfolders, .icon = "folder"};
+    snprintf(entry->label, sizeof entry->label, "%s: %d unread", folder,
+             folder_unread(watch, folder));
   }
+
   if (bad) {
-    e = &w->menu[k++];
-    *e = (CTUI_WM_TRAY_ENTRY){.id = ID_FAILING, .icon = "dialog-warning"};
-    snprintf(e->label, sizeof e->label, "%d feed%s failing", bad,
+    entry = &watch->menu[count++];
+    *entry = (CTUI_WM_TRAY_ENTRY){.id = ID_FAILING, .icon = "dialog-warning"};
+    snprintf(entry->label, sizeof entry->label, "%d feed%s failing", bad,
              bad == 1 ? "" : "s");
   }
-  w->menu[k++] = (CTUI_WM_TRAY_ENTRY){.id = CTUI_WM_TRAY_SEP};
-  w->menu[k++] = (CTUI_WM_TRAY_ENTRY){
+
+  watch->menu[count++] = (CTUI_WM_TRAY_ENTRY){.id = CTUI_WM_TRAY_SEP};
+  watch->menu[count++] = (CTUI_WM_TRAY_ENTRY){
       .id = ID_OPEN, .label = "Open ctui-feeds", .icon = "application-rss+xml"};
-  e = &w->menu[k++];
-  *e = (CTUI_WM_TRAY_ENTRY){
-      .id = ID_REFRESH, .icon = "view-refresh", .disabled = w->fx != NULL};
-  snprintf(e->label, sizeof e->label, "%s", w->fx ? "Checking…" : "Check now");
-  w->menu[k++] = (CTUI_WM_TRAY_ENTRY){
+  entry = &watch->menu[count++];
+  *entry = (CTUI_WM_TRAY_ENTRY){
+      .id = ID_REFRESH, .icon = "view-refresh", .disabled = watch->fx != NULL};
+  snprintf(entry->label, sizeof entry->label, "%s",
+           watch->fx ? "Checking…" : "Check now");
+  watch->menu[count++] = (CTUI_WM_TRAY_ENTRY){
       .id = ID_QUIT, .label = "Quit", .icon = "application-exit"};
-  t->entries = w->menu;
-  t->nentries = k;
-  ctui_wm_tray_update(t);
+  tray->entries = watch->menu;
+  tray->nentries = count;
+  ctui_wm_tray_update(tray);
 }
 
 /* the reader, on a folder or a feed (NULL, NULL: all) */
-static void open_reader(WATCH *w, const char *folder, const char *feed) {
-  char self[4096], arg[4200];
+static void open_reader(WATCH *watch, const char *folder, const char *feed) {
+  char self[4096];
+  char arg[4200];
   char *argv[3] = {(char *)ctui_wm_tray_self(self, sizeof self, "ctui-feeds"),
                    NULL, NULL};
+
   if (folder || feed) {
     snprintf(arg, sizeof arg, "--%s=%s", folder ? "folder" : "feed",
              folder ? folder : feed);
     argv[1] = arg;
   }
-  ctui_wm_tray_launch(w->sh, argv);
+
+  ctui_wm_tray_launch(watch->sh, argv);
 }
 
 /* --- a round of fetches --- */
 
-static void round_start(WATCH *w, int all);
+static void round_start(WATCH *watch, int all);
 
-static void on_activate(CTUI_WM_TRAY *t) {
-  WATCH *w = t->ud;
-  w->attention = 0;
-  refresh_item(w);
-  open_reader(w, NULL, NULL);
+static void on_activate(CTUI_WM_TRAY *tray) {
+  WATCH *watch = tray->ud;
+  watch->attention = 0;
+  refresh_item(watch);
+  open_reader(watch, NULL, NULL);
 }
 
-static void on_secondary(CTUI_WM_TRAY *t) {
-  WATCH *w = t->ud;
-  w->attention = 0;
-  round_start(w, 1);
-  refresh_item(w);
+static void on_secondary(CTUI_WM_TRAY *tray) {
+  WATCH *watch = tray->ud;
+  watch->attention = 0;
+  round_start(watch, 1);
+  refresh_item(watch);
 }
 
-static void on_menu(CTUI_WM_TRAY *t, int id) {
-  WATCH *w = t->ud;
-  if (id >= 1 && id <= w->nfolders) {
+static void on_menu(CTUI_WM_TRAY *tray, int id) {
+  WATCH *watch = tray->ud;
+  if (id >= 1 && id <= watch->nfolders) {
     char folder[256];
-    snprintf(folder, sizeof folder, "%s", w->folders[id - 1]);
-    open_reader(w, folder, NULL);
-  } else if (id == ID_ALL || id == ID_OPEN || id == ID_FAILING) {
-    w->attention = 0;
-    refresh_item(w);
-    open_reader(w, NULL, NULL);
-  } else if (id == ID_REFRESH) {
-    round_start(w, 1);
-    refresh_item(w);
-  } else if (id == ID_QUIT) {
-    w->quit = 1;
+    snprintf(folder, sizeof folder, "%s", watch->folders[id - 1]);
+    open_reader(watch, folder, NULL);
+  }
+
+  else if (id == ID_ALL || id == ID_OPEN || id == ID_FAILING) {
+    watch->attention = 0;
+    refresh_item(watch);
+    open_reader(watch, NULL, NULL);
+  }
+
+  else if (id == ID_REFRESH) {
+    round_start(watch, 1);
+    refresh_item(watch);
+  }
+
+  else if (id == ID_QUIT) {
+    watch->quit = 1;
   }
 }
 
-static void on_opened(CTUI_WM_TRAY *t, const char *tag) {
-  WATCH *w = t->ud;
-  w->attention = 0;
-  refresh_item(w);
-  open_reader(w, NULL, tag[0] ? tag : NULL);
+static void on_opened(CTUI_WM_TRAY *tray, const char *tag) {
+  WATCH *watch = tray->ud;
+  watch->attention = 0;
+  refresh_item(watch);
+  open_reader(watch, NULL, tag[0] ? tag : NULL);
 }
 
-static void on_resumed(CTUI_WM_TRAY *t) {
-  WATCH *w = t->ud;
-  w->check_at = now_s() + RESUMED_S;
+static void on_resumed(CTUI_WM_TRAY *tray) {
+  WATCH *watch = tray->ud;
+  watch->check_at = now_s() + RESUMED_S;
 }
 
-static int in_flight(WATCH *w, const char *url) {
-  for (int k = 0; k < w->njobs; k++) {
-    if (!strcmp(w->jobs[k].url, url)) {
+static int in_flight(WATCH *watch, const char *url) {
+  for (int k = 0; k < watch->njobs; k++) {
+    if (!strcmp(watch->jobs[k].url, url)) {
       return 1;
     }
   }
+
   return 0;
 }
 
 /* a list's key in jobs: "service kind account" */
-static void list_key(const CTUI_WM_FEEDS_LIST *l, char *out, size_t cap) {
-  snprintf(out, cap, "%s %s %s", l->service, l->kind, l->account);
+static void list_key(const CTUI_WM_FEEDS_LIST *list, char *out, size_t cap) {
+  snprintf(out, cap, "%s %s %s", list->service, list->kind, list->account);
 }
 
-static int list_by_key(WATCH *w, const char *key) {
-  char k[600];
-  for (int i = 0; i < w->s.nlists; i++) {
-    list_key(&w->s.lists[i], k, sizeof k);
-    if (!strcmp(k, key)) {
+static int list_by_key(WATCH *watch, const char *key) {
+  char key_text[600];
+  for (int i = 0; i < watch->s.nlists; i++) {
+    list_key(&watch->s.lists[i], key_text, sizeof key_text);
+    if (!strcmp(key_text, key)) {
       return i;
     }
   }
+
   return -1;
 }
 
-static int fx_ready(WATCH *w, long long now) {
-  if (!w->fx) {
-    w->fx = ctui_wm_feeds_fetcher(ctui_wm_feeds_net());
-    if (!w->fx) {
+static int fx_ready(WATCH *watch, long long now) {
+  if (!watch->fx) {
+    watch->fx = ctui_wm_feeds_fetcher(ctui_wm_feeds_net());
+    if (!watch->fx) {
       return 0;
     }
-    w->round_end = now + ROUND_S;
+
+    watch->round_end = now + ROUND_S;
   }
+
   return 1;
 }
 
-static JOB *job_add(WATCH *w, const char *url) {
-  JOB *j = realloc(w->jobs, (size_t)(w->njobs + 1) * sizeof *j);
-  if (!j) {
+static JOB *job_add(WATCH *watch, const char *url) {
+  JOB *job = realloc(watch->jobs, (size_t)(watch->njobs + 1) * sizeof *job);
+  if (!job) {
     return NULL;
   }
-  w->jobs = j;
-  j = &w->jobs[w->njobs];
-  memset(j, 0, sizeof *j);
-  j->url = strdup(url);
-  return j->url ? j : NULL;
+
+  watch->jobs = job;
+  job = &watch->jobs[watch->njobs];
+  memset(job, 0, sizeof *job);
+  job->url = strdup(url);
+
+  return job->url ? job : NULL;
 }
 
-static void list_done(WATCH *w, JOB *j, int rc);
+static void list_done(WATCH *watch, JOB *done, int rc);
 
 /* list i's sync begun: its first fetch asked for (or done at once) */
-static void list_start(WATCH *w, int i) {
+static void list_start(WATCH *watch, int i) {
   char key[600];
-  list_key(&w->s.lists[i], key, sizeof key);
-  const CTUI_WM_FEEDS_SVC *svc = ctui_wm_feeds_svc_find(w->s.lists[i].service);
-  JOB *j = job_add(w, key);
-  if (!j) {
+  list_key(&watch->s.lists[i], key, sizeof key);
+  const CTUI_WM_FEEDS_SVC *service =
+      ctui_wm_feeds_svc_find(watch->s.lists[i].service);
+  JOB *job = job_add(watch, key);
+
+  if (!job) {
     return;
   }
-  j->svc = calloc(1, sizeof *j->svc);
-  if (!j->svc) {
-    free(j->url);
+
+  job->svc = calloc(1, sizeof *job->svc);
+  if (!job->svc) {
+    free(job->url);
     return;
   }
-  w->njobs++;
+
+  watch->njobs++;
   int rc = CTUI_WM_FEEDS_SVC_FAIL;
-  if (!svc) {
-    snprintf(j->svc->err, sizeof j->svc->err, "no service \"%s\" here",
-             w->s.lists[i].service);
-  } else if (ctui_wm_feeds_svc_begin(j->svc, svc, w->s.lists[i].kind,
-                                     w->s.lists[i].account, &w->s.memo) == 0) {
-    rc = ctui_wm_feeds_svc_step(j->svc, NULL);
+
+  if (!service) {
+    snprintf(job->svc->err, sizeof job->svc->err, "no service \"%s\" here",
+             watch->s.lists[i].service);
   }
+
+  else if (ctui_wm_feeds_svc_begin(job->svc, service, watch->s.lists[i].kind,
+                                   watch->s.lists[i].account,
+                                   &watch->s.memo) == 0) {
+    rc = ctui_wm_feeds_svc_step(job->svc, NULL);
+  }
+
   if (rc == CTUI_WM_FEEDS_SVC_FETCH &&
-      (j->id = ctui_wm_feeds_svc_ask(w->fx, j->svc, NULL))) {
+      (job->id = ctui_wm_feeds_svc_ask(watch->fx, job->svc, NULL))) {
     return;
   }
-  list_done(w, j, rc);
+
+  list_done(watch, job, rc);
 }
 
 /* what's due (all: every feed and list) asked for; the fetcher made for
  * the round */
-static void round_start(WATCH *w, int all) {
+static void round_start(WATCH *watch, int all) {
   long long now = now_s();
-  for (int i = 0; i < w->s.nlists; i++) {
+  for (int i = 0; i < watch->s.nlists; i++) {
     char key[600];
-    list_key(&w->s.lists[i], key, sizeof key);
-    if ((!all && ctui_wm_feeds_list_due_in(&w->s.lists[i], now) > 0) ||
-        in_flight(w, key) || !fx_ready(w, now)) {
+    list_key(&watch->s.lists[i], key, sizeof key);
+
+    if ((!all && ctui_wm_feeds_list_due_in(&watch->s.lists[i], now) > 0) ||
+        in_flight(watch, key) || !fx_ready(watch, now)) {
       continue;
     }
-    list_start(w, i);
+
+    list_start(watch, i);
   }
-  for (int i = 0; i < w->s.n; i++) {
-    CTUI_WM_FEEDS_FEED *f = &w->s.feeds[i];
-    if ((!all && ctui_wm_feeds_due_in(f, now) > 0) || in_flight(w, f->url)) {
+
+  for (int i = 0; i < watch->s.n; i++) {
+    CTUI_WM_FEEDS_FEED *feed = &watch->s.feeds[i];
+    if ((!all && ctui_wm_feeds_due_in(feed, now) > 0) ||
+        in_flight(watch, feed->url)) {
       continue;
     }
-    if (!fx_ready(w, now)) {
+
+    if (!fx_ready(watch, now)) {
       return;
     }
-    JOB *j = job_add(w, f->url);
-    if (!j) {
+
+    JOB *job = job_add(watch, feed->url);
+    if (!job) {
       break;
     }
-    j->id = ctui_wm_feeds_ask(w->fx, f->url, NULL);
-    if (!j->id) {
-      free(j->url);
+
+    job->id = ctui_wm_feeds_ask(watch->fx, feed->url, NULL);
+    if (!job->id) {
+      free(job->url);
       break;
     }
-    w->njobs++;
+
+    watch->njobs++;
   }
-  if (w->njobs) {
+
+  if (watch->njobs) {
     int lists = 0;
-    for (int k = 0; k < w->njobs; k++) {
-      lists += w->jobs[k].svc != NULL;
+    for (int k = 0; k < watch->njobs; k++) {
+      lists += watch->jobs[k].svc != NULL;
     }
+
     ctui_logf(E_INF,
               "[CTUI_WM:FEEDS] - checking %d feed%s, syncing %d list%s\n",
-              w->njobs - lists, w->njobs - lists == 1 ? "" : "s", lists,
+              watch->njobs - lists, watch->njobs - lists == 1 ? "" : "s", lists,
               lists == 1 ? "" : "s");
   }
 }
 
-/* feed f's news this round noted: its new items' titles */
-static void note_news(WATCH *w, const CTUI_WM_FEEDS_FEED *f, int fresh,
+/* feed `feed`'s news this round noted: its new items' titles */
+static void note_news(WATCH *watch, const CTUI_WM_FEEDS_FEED *feed, int fresh,
                       long long now) {
-  NEWS *n = realloc(w->news, (size_t)(w->nnews + 1) * sizeof *n);
-  if (!n) {
+  NEWS *grown =
+      realloc(watch->news, (size_t)(watch->nnews + 1) * sizeof *grown);
+  if (!grown) {
     return;
   }
-  w->news = n;
-  n = &w->news[w->nnews];
-  memset(n, 0, sizeof *n);
-  n->url = strdup(f->url);
-  n->label = strdup(ctui_wm_feeds_label(f));
-  if (!n->url || !n->label) {
-    free(n->url);
-    free(n->label);
+
+  watch->news = grown;
+  grown = &watch->news[watch->nnews];
+  memset(grown, 0, sizeof *grown);
+  grown->url = strdup(feed->url);
+  grown->label = strdup(ctui_wm_feeds_label(feed));
+
+  if (!grown->url || !grown->label) {
+    free(grown->url);
+    free(grown->label);
     return;
   }
-  n->fresh = fresh;
-  for (int k = 0; k < f->nitems && n->ntitles < 3; k++) {
-    const CTUI_WM_FEEDS_ITEM *it = &f->items[k];
-    if (it->seen == now && !(it->flags & CTUI_WM_FEEDS_READ)) {
-      snprintf(n->titles[n->ntitles++], sizeof n->titles[0], "%s",
-               it->title && it->title[0] ? it->title : "(untitled)");
+
+  grown->fresh = fresh;
+  for (int k = 0; k < feed->nitems && grown->ntitles < 3; k++) {
+    const CTUI_WM_FEEDS_ITEM *item = &feed->items[k];
+    if (item->seen == now && !(item->flags & CTUI_WM_FEEDS_READ)) {
+      snprintf(grown->titles[grown->ntitles++], sizeof grown->titles[0], "%s",
+               item->title && item->title[0] ? item->title : "(untitled)");
     }
   }
-  w->nnews++;
+
+  watch->nnews++;
 }
 
 /* a list's sync over (rc: DONE or FAIL): applied, new follows subscribed
  * and told; the job gone */
-static void list_done(WATCH *w, JOB *j, int rc) {
-  JOB job = *j;
-  *j = w->jobs[--w->njobs];
-  int i = list_by_key(w, job.url);
+static void list_done(WATCH *watch, JOB *done, int rc) {
+  JOB job = *done;
+  *done = watch->jobs[--watch->njobs];
+  int i = list_by_key(watch, job.url);
+
   if (i >= 0) {
-    char label[512], err[512];
-    ctui_wm_feeds_list_label(&w->s.lists[i], label, sizeof label);
+    char label[512];
+    char err[512];
+    ctui_wm_feeds_list_label(&watch->s.lists[i], label, sizeof label);
     CTUI_BUF names = {0};
     int ok = rc == CTUI_WM_FEEDS_SVC_DONE;
     int added = ctui_wm_feeds_list_synced(
-        &w->s, i, job.svc->follows, job.svc->nfollows, ok ? NULL : job.svc->err,
-        now_s(), &names, err, sizeof err);
+        &watch->s, i, job.svc->follows, job.svc->nfollows,
+        ok ? NULL : job.svc->err, now_s(), &names, err, sizeof err);
+
     if (added < 0) {
       ctui_logf(E_INF, "[CTUI_WM:FEEDS] - %s: %s\n", label, err);
-    } else if (added > 0) {
+    }
+
+    else if (added > 0) {
       char summary[600];
       snprintf(summary, sizeof summary, "%d new follow%s: %s", added,
                added == 1 ? "" : "s", label);
-      ctui_wm_tray_notify(&w->tray, "application-rss+xml", summary, names.s,
+      ctui_wm_tray_notify(&watch->tray, "application-rss+xml", summary, names.s,
                           NULL, "");
       ctui_logf(E_INF, "[CTUI_WM:FEEDS] - %s: %d subscribed\n", label, added);
+
       /* their feeds: none of their items yet, due at once */
-      for (int f = 0; f < w->s.n; f++) {
-        ctui_wm_feeds_shed(&w->s.feeds[f]);
+      for (int feed_at = 0; feed_at < watch->s.n; feed_at++) {
+        ctui_wm_feeds_shed(&watch->s.feeds[feed_at]);
       }
-      round_start(w, 0);
+
+      round_start(watch, 0);
     }
+
     free(names.s);
   }
+
   ctui_wm_feeds_svc_job_free(job.svc);
   free(job.svc);
   free(job.url);
 }
 
-static void took(WATCH *w, const CTUI_WM_FETCHED *r) {
-  int k = 0;
-  while (k < w->njobs && w->jobs[k].id != r->id) {
-    k++;
+static void took(WATCH *watch, const CTUI_WM_FETCHED *fetched) {
+  int slot = 0;
+  while (slot < watch->njobs && watch->jobs[slot].id != fetched->id) {
+    slot++;
   }
-  if (k == w->njobs) {
+
+  if (slot == watch->njobs) {
     return;
   }
-  if (w->jobs[k].svc) {
-    JOB *j = &w->jobs[k];
-    int rc = ctui_wm_feeds_svc_step(j->svc, r);
+
+  if (watch->jobs[slot].svc) {
+    JOB *job = &watch->jobs[slot];
+    int rc = ctui_wm_feeds_svc_step(job->svc, fetched);
+
     if (rc == CTUI_WM_FEEDS_SVC_FETCH &&
-        (j->id = ctui_wm_feeds_svc_ask(w->fx, j->svc, NULL))) {
+        (job->id = ctui_wm_feeds_svc_ask(watch->fx, job->svc, NULL))) {
       return;
     }
-    list_done(w, j,
+
+    list_done(watch, job,
               rc == CTUI_WM_FEEDS_SVC_FETCH ? CTUI_WM_FEEDS_SVC_FAIL : rc);
     return;
   }
-  char *url = w->jobs[k].url;
-  w->jobs[k] = w->jobs[--w->njobs];
-  int i = ctui_wm_feeds_find(&w->s, url);
+
+  char *url = watch->jobs[slot].url;
+  watch->jobs[slot] = watch->jobs[--watch->njobs];
+  int i = ctui_wm_feeds_find(&watch->s, url);
+
   free(url);
   if (i < 0) {
     return; /* unsubscribed meanwhile */
   }
-  CTUI_WM_FEEDS_FEED *f = &w->s.feeds[i];
+
+  CTUI_WM_FEEDS_FEED *feed = &watch->s.feeds[i];
   /* its items back for the merge (what's new is what they don't have) */
-  ctui_wm_feeds_reload_items(&w->s, f);
-  int first = !f->checked;
+  ctui_wm_feeds_reload_items(&watch->s, feed);
+  int first = !feed->checked;
   long long now = now_s();
-  int fresh = ctui_wm_feeds_took(&w->s, f, r, now);
+  int fresh = ctui_wm_feeds_took(&watch->s, feed, fetched, now);
+
   if (fresh > 0 && !first) {
-    note_news(w, f, fresh, now);
+    note_news(watch, feed, fresh, now);
   }
+
   if (fresh < 0) {
     char span[32];
-    ctui_logf(
-        E_INF, "[CTUI_WM:FEEDS] - %s: %s (again in %s)\n",
-        ctui_wm_feeds_label(f), f->err,
-        ctui_wm_feeds_rd_span(ctui_wm_feeds_due_in(f, now), span, sizeof span));
+    ctui_logf(E_INF, "[CTUI_WM:FEEDS] - %s: %s (again in %s)\n",
+              ctui_wm_feeds_label(feed), feed->err,
+              ctui_wm_feeds_rd_span(ctui_wm_feeds_due_in(feed, now), span,
+                                    sizeof span));
   }
-  ctui_wm_feeds_shed(f);
+
+  ctui_wm_feeds_shed(feed);
 }
 
-static void tell_news(WATCH *w) {
-  if (!w->nnews) {
+static void tell_news(WATCH *watch) {
+  if (!watch->nnews) {
     return;
   }
-  w->attention = 1;
-  if (w->nnews <= TOLD_ONE) {
-    for (int i = 0; i < w->nnews; i++) {
-      const NEWS *n = &w->news[i];
+
+  watch->attention = 1;
+  if (watch->nnews <= TOLD_ONE) {
+    for (int i = 0; i < watch->nnews; i++) {
+      const NEWS *new = &watch->news[i];
       char summary[400];
-      snprintf(summary, sizeof summary, "%d new: %s", n->fresh, n->label);
+      snprintf(summary, sizeof summary, "%d new: %s", new->fresh, new->label);
       CTUI_BUF body = {0};
-      for (int k = 0; k < n->ntitles; k++) {
-        ctui_buf_printf(&body, "%s%s", k ? "\n" : "", n->titles[k]);
+
+      for (int k = 0; k < new->ntitles; k++) {
+        ctui_buf_printf(&body, "%s%s", k ? "\n" : "", new->titles[k]);
       }
-      if (n->fresh > n->ntitles) {
-        ctui_buf_printf(&body, "\n... and %d more", n->fresh - n->ntitles);
+
+      if (new->fresh > new->ntitles) {
+        ctui_buf_printf(&body, "\n... and %d more", new->fresh - new->ntitles);
       }
-      ctui_wm_tray_notify(&w->tray, "application-rss+xml", summary, body.s,
-                          NULL, n->url);
+
+      ctui_wm_tray_notify(&watch->tray, "application-rss+xml", summary, body.s,
+                          NULL, new->url);
       free(body.s);
     }
-  } else {
+  }
+
+  else {
     int total = 0;
     CTUI_BUF body = {0};
-    for (int i = 0; i < w->nnews; i++) {
-      total += w->news[i].fresh;
+
+    for (int i = 0; i < watch->nnews; i++) {
+      total += watch->news[i].fresh;
       if (i < 8) {
-        ctui_buf_printf(&body, "%s%s: %d", i ? "\n" : "", w->news[i].label,
-                        w->news[i].fresh);
+        ctui_buf_printf(&body, "%s%s: %d", i ? "\n" : "", watch->news[i].label,
+                        watch->news[i].fresh);
       }
     }
-    if (w->nnews > 8) {
-      ctui_buf_printf(&body, "\n... and %d more feeds", w->nnews - 8);
+
+    if (watch->nnews > 8) {
+      ctui_buf_printf(&body, "\n... and %d more feeds", watch->nnews - 8);
     }
+
     char summary[128];
     snprintf(summary, sizeof summary, "%d new items in %d feeds", total,
-             w->nnews);
-    ctui_wm_tray_notify(&w->tray, "application-rss+xml", summary, body.s, NULL,
-                        "");
+             watch->nnews);
+    ctui_wm_tray_notify(&watch->tray, "application-rss+xml", summary, body.s,
+                        NULL, "");
     free(body.s);
   }
-  for (int i = 0; i < w->nnews; i++) {
-    free(w->news[i].url);
-    free(w->news[i].label);
+
+  for (int i = 0; i < watch->nnews; i++) {
+    free(watch->news[i].url);
+    free(watch->news[i].label);
   }
-  free(w->news);
-  w->news = NULL;
-  w->nnews = 0;
+
+  free(watch->news);
+  watch->news = NULL;
+  watch->nnews = 0;
 }
 
 /* the round over (every result in, or its time up): told, the fetcher
  * and its threads gone */
-static void round_end(WATCH *w) {
+static void round_end(WATCH *watch) {
   long long now = now_s();
-  for (int k = 0; k < w->njobs; k++) {
-    if (w->jobs[k].svc) {
+  for (int k = 0; k < watch->njobs; k++) {
+    if (watch->jobs[k].svc) {
       /* a list without an answer in time: a failed sync, backed off */
-      snprintf(w->jobs[k].svc->err, sizeof w->jobs[k].svc->err,
+      snprintf(watch->jobs[k].svc->err, sizeof watch->jobs[k].svc->err,
                "no answer in %d s", ROUND_S);
-      list_done(w, &w->jobs[k], CTUI_WM_FEEDS_SVC_FAIL);
+      list_done(watch, &watch->jobs[k], CTUI_WM_FEEDS_SVC_FAIL);
       k--;
       continue;
     }
+
     /* no answer in time: not before the next interval */
-    int i = ctui_wm_feeds_find(&w->s, w->jobs[k].url);
+    int i = ctui_wm_feeds_find(&watch->s, watch->jobs[k].url);
     if (i >= 0) {
-      w->s.feeds[i].next = now + CTUI_WM_FEEDS_EVERY;
+      watch->s.feeds[i].next = now + CTUI_WM_FEEDS_EVERY;
     }
-    free(w->jobs[k].url);
+
+    free(watch->jobs[k].url);
   }
-  if (w->njobs) {
+
+  if (watch->njobs) {
     ctui_logf(E_WRN, "[CTUI_WM:FEEDS] - %d feed%s didn't answer in %d s\n",
-              w->njobs, w->njobs == 1 ? "" : "s", ROUND_S);
+              watch->njobs, watch->njobs == 1 ? "" : "s", ROUND_S);
   }
-  free(w->jobs);
-  w->jobs = NULL;
-  w->njobs = 0;
-  ctui_wm_fetch_free(w->fx);
-  w->fx = NULL;
-  w->round_end = 0;
-  tell_news(w);
-  refresh_item(w);
+
+  free(watch->jobs);
+  watch->jobs = NULL;
+  watch->njobs = 0;
+  ctui_wm_fetch_free(watch->fx);
+  watch->fx = NULL;
+  watch->round_end = 0;
+  tell_news(watch);
+  refresh_item(watch);
   ctui_wm_malloc_trim();
 }
 
-static void take_results(WATCH *w) {
-  CTUI_WM_FETCHED r;
-  while (w->fx && ctui_wm_fetch_take(w->fx, &r)) {
-    took(w, &r);
-    ctui_wm_fetched_free(&r);
+static void take_results(WATCH *watch) {
+  CTUI_WM_FETCHED fetched;
+  while (watch->fx && ctui_wm_fetch_take(watch->fx, &fetched)) {
+    took(watch, &fetched);
+    ctui_wm_fetched_free(&fetched);
   }
-  if (w->fx && !w->njobs) {
-    round_end(w);
+
+  if (watch->fx && !watch->njobs) {
+    round_end(watch);
   }
 }
 
@@ -622,54 +737,66 @@ typedef struct {
   int subs, any;
 } NOTICED;
 
-static void noticed(const char *name, int in_items, void *ud) {
-  WATCH *w = ((NOTICED *)ud)->w;
-  NOTICED *n = ud;
-  int i = ctui_wm_feeds_changed(&w->s, name, in_items);
+static void noticed(const char *name, int in_items, void *ctx) {
+  WATCH *watch = ((NOTICED *)ctx)->w;
+  NOTICED *notice = ctx;
+  int i = ctui_wm_feeds_changed(&watch->s, name, in_items);
+
   if (i == CTUI_WM_FEEDS_SUBS) {
-    n->subs = 1;
-  } else if (i == CTUI_WM_FEEDS_LISTS) {
+    notice->subs = 1;
+  }
+
+  else if (i == CTUI_WM_FEEDS_LISTS) {
     char err[512];
-    if (ctui_wm_feeds_lists_reload(&w->s, err, sizeof err) != 0) {
+    if (ctui_wm_feeds_lists_reload(&watch->s, err, sizeof err) != 0) {
       ctui_logf(E_WRN, "[CTUI_WM:FEEDS] - %s\n", err);
     }
-    n->any = 1;
-  } else if (i >= 0) {
+
+    notice->any = 1;
+  }
+
+  else if (i >= 0) {
     /* its count again */
-    ctui_wm_feeds_reload_items(&w->s, &w->s.feeds[i]);
-    ctui_wm_feeds_shed(&w->s.feeds[i]);
-    n->any = 1;
+    ctui_wm_feeds_reload_items(&watch->s, &watch->s.feeds[i]);
+    ctui_wm_feeds_shed(&watch->s.feeds[i]);
+    notice->any = 1;
   }
 }
 
-static void take_notices(WATCH *w) {
-  NOTICED n = {.w = w};
-  ctui_wm_feeds_notice_read(&w->notice, noticed, &n);
-  if (n.subs) {
+static void take_notices(WATCH *watch) {
+  NOTICED notice = {.w = watch};
+  ctui_wm_feeds_notice_read(&watch->notice, noticed, &notice);
+
+  if (notice.subs) {
     char err[512];
-    if (ctui_wm_feeds_reload_subs(&w->s, err, sizeof err) != 0) {
+    if (ctui_wm_feeds_reload_subs(&watch->s, err, sizeof err) != 0) {
       ctui_logf(E_WRN, "[CTUI_WM:FEEDS] - %s\n", err);
     }
-    for (int i = 0; i < w->s.n; i++) {
-      ctui_wm_feeds_shed(&w->s.feeds[i]);
+
+    for (int i = 0; i < watch->s.n; i++) {
+      ctui_wm_feeds_shed(&watch->s.feeds[i]);
     }
+
     ctui_wm_malloc_trim();
   }
-  if (n.subs || n.any) {
-    if (total_unread(w) == 0) {
-      w->attention = 0; /* all read in the reader */
+
+  if (notice.subs || notice.any) {
+    if (total_unread(watch) == 0) {
+      watch->attention = 0; /* all read in the reader */
     }
-    refresh_item(w);
+
+    refresh_item(watch);
   }
 }
 
 /* --- the loop --- */
 
-int ctui_wm_feeds_ui_watch(CTUI_WM_APPSHELL *sh) {
+int ctui_wm_feeds_ui_watch(CTUI_WM_APPSHELL *shell) {
   static WATCH state;
-  WATCH *w = &state;
-  w->sh = sh;
-  w->notice.fd = -1;
+  WATCH *watch = &state;
+
+  watch->sh = shell;
+  watch->notice.fd = -1;
   /* no terminal, so no ctui_init(): the log (the shell's path) opened here */
   /* warnings and errors: what each check found (a line every few minutes,
    * for weeks) is the tray's to show, not the disk's */
@@ -682,117 +809,148 @@ int ctui_wm_feeds_ui_watch(CTUI_WM_APPSHELL *sh) {
   /* before the fetcher's threads, so they inherit it */
   pthread_sigmask(SIG_BLOCK, &sigs, NULL);
   int sfd = signalfd(-1, &sigs, SFD_CLOEXEC | SFD_NONBLOCK);
+
   if (sfd < 0) {
     fprintf(stderr, "ctui-feeds: %s\n", strerror(errno));
     return 1;
   }
-  char dir[4096], err[512];
+
+  char dir[4096];
+  char err[512];
+
   if (ctui_wm_feeds_dir(dir, sizeof dir) != 0) {
     fprintf(stderr, "ctui-feeds: no $HOME for the state\n");
     return 1;
   }
-  CTUI_WM_TRAY *t = &w->tray;
-  t->name = WATCH_NAME;
-  t->id = "ctui-feeds";
-  t->title = "Feeds";
-  t->category = "ApplicationStatus";
-  t->ud = w;
-  t->pixmap = pixmap;
-  t->activate = on_activate;
-  t->secondary = on_secondary;
-  t->menu = on_menu;
-  t->opened = on_opened;
-  t->resumed = on_resumed;
-  snprintf(t->icon, sizeof t->icon, "application-rss+xml");
-  snprintf(t->tip_title, sizeof t->tip_title, "Feeds");
-  if (ctui_wm_tray_open(t) != 0) {
-    return 1;
-  }
-  if (ctui_wm_feeds_load(&w->s, dir, err, sizeof err) != 0) {
-    fprintf(stderr, "ctui-feeds: %s\n", err);
-    ctui_wm_tray_close(t);
-    return 1;
-  }
-  for (int i = 0; i < w->s.n; i++) {
-    ctui_wm_feeds_shed(&w->s.feeds[i]);
-  }
-  ctui_wm_malloc_trim();
-  ctui_wm_feeds_notice_open(&w->notice, dir);
-  ctui_logf(E_INF, "[CTUI_WM:FEEDS] - watching %d feed%s, %d list%s\n", w->s.n,
-            w->s.n == 1 ? "" : "s", w->s.nlists, w->s.nlists == 1 ? "" : "s");
-  round_start(w, 0);
-  refresh_item(w);
 
-  while (!w->quit) {
+  CTUI_WM_TRAY *tray = &watch->tray;
+  tray->name = WATCH_NAME;
+  tray->id = "ctui-feeds";
+  tray->title = "Feeds";
+  tray->category = "ApplicationStatus";
+  tray->ud = watch;
+  tray->pixmap = pixmap;
+  tray->activate = on_activate;
+  tray->secondary = on_secondary;
+  tray->menu = on_menu;
+  tray->opened = on_opened;
+  tray->resumed = on_resumed;
+  snprintf(tray->icon, sizeof tray->icon, "application-rss+xml");
+  snprintf(tray->tip_title, sizeof tray->tip_title, "Feeds");
+
+  if (ctui_wm_tray_open(tray) != 0) {
+    return 1;
+  }
+
+  if (ctui_wm_feeds_load(&watch->s, dir, err, sizeof err) != 0) {
+    fprintf(stderr, "ctui-feeds: %s\n", err);
+    ctui_wm_tray_close(tray);
+    return 1;
+  }
+
+  for (int i = 0; i < watch->s.n; i++) {
+    ctui_wm_feeds_shed(&watch->s.feeds[i]);
+  }
+
+  ctui_wm_malloc_trim();
+  ctui_wm_feeds_notice_open(&watch->notice, dir);
+  ctui_logf(E_INF, "[CTUI_WM:FEEDS] - watching %d feed%s, %d list%s\n",
+            watch->s.n, watch->s.n == 1 ? "" : "s", watch->s.nlists,
+            watch->s.nlists == 1 ? "" : "s");
+  round_start(watch, 0);
+  refresh_item(watch);
+
+  while (!watch->quit) {
     long long now = now_s();
-    if (w->check_at && now >= w->check_at) {
-      w->check_at = 0;
-      round_start(w, 0);
-      refresh_item(w);
+    if (watch->check_at && now >= watch->check_at) {
+      watch->check_at = 0;
+      round_start(watch, 0);
+      refresh_item(watch);
     }
-    if (w->fx && w->round_end && now >= w->round_end) {
-      round_end(w);
+
+    if (watch->fx && watch->round_end && now >= watch->round_end) {
+      round_end(watch);
     }
-    if (!w->fx) {
-      round_start(w, 0);
-      if (w->fx) {
-        refresh_item(w);
+
+    if (!watch->fx) {
+      round_start(watch, 0);
+      if (watch->fx) {
+        refresh_item(watch);
       }
     }
+
     /* the next thing to do, in seconds */
     long long in = TICK_MAX_S;
-    if (w->fx) {
-      in = w->round_end - now;
-    } else {
-      for (int i = 0; i < w->s.n; i++) {
-        long long d = ctui_wm_feeds_due_in(&w->s.feeds[i], now);
-        if (d < in) {
-          in = d;
+    if (watch->fx) {
+      in = watch->round_end - now;
+    }
+
+    else {
+      for (int i = 0; i < watch->s.n; i++) {
+        long long due_in = ctui_wm_feeds_due_in(&watch->s.feeds[i], now);
+        if (due_in < in) {
+          in = due_in;
         }
       }
-      for (int i = 0; i < w->s.nlists; i++) {
-        long long d = ctui_wm_feeds_list_due_in(&w->s.lists[i], now);
-        if (d < in) {
-          in = d;
+
+      for (int i = 0; i < watch->s.nlists; i++) {
+        long long due_in = ctui_wm_feeds_list_due_in(&watch->s.lists[i], now);
+        if (due_in < in) {
+          in = due_in;
         }
       }
     }
-    if (w->check_at && w->check_at - now < in) {
-      in = w->check_at - now;
+
+    if (watch->check_at && watch->check_at - now < in) {
+      in = watch->check_at - now;
     }
+
     long timeout = (long)(in < 1 ? 1 : in) * 1000;
-    struct pollfd p[5] = {{sfd, POLLIN, 0}, {w->notice.fd, POLLIN, 0}};
-    int np = 2, fx_at = -1;
-    if (w->fx) {
-      fx_at = np;
-      p[np++] = (struct pollfd){ctui_wm_fetch_fd(w->fx), POLLIN, 0};
+    struct pollfd polls[5] = {{sfd, POLLIN, 0}, {watch->notice.fd, POLLIN, 0}};
+    int piece_count = 2;
+    int fx_at = -1;
+
+    if (watch->fx) {
+      fx_at = piece_count;
+      polls[piece_count++] =
+          (struct pollfd){ctui_wm_fetch_fd(watch->fx), POLLIN, 0};
     }
-    np += ctui_wm_tray_prepare(t, &p[np], &timeout);
-    int r = poll(p, (nfds_t)np, timeout > INT32_MAX ? -1 : (int)timeout);
-    if (r < 0 && errno != EINTR) {
+
+    piece_count += ctui_wm_tray_prepare(tray, &polls[piece_count], &timeout);
+    int ready = poll(polls, (nfds_t)piece_count,
+                     timeout > INT32_MAX ? -1 : (int)timeout);
+
+    if (ready < 0 && errno != EINTR) {
       break;
     }
-    if (p[0].revents) {
-      struct signalfd_siginfo si;
-      while (read(sfd, &si, sizeof si) == sizeof si) {
-        w->quit = 1;
+
+    if (polls[0].revents) {
+      struct signalfd_siginfo info;
+      while (read(sfd, &info, sizeof info) == sizeof info) {
+        watch->quit = 1;
       }
     }
-    if (p[1].revents) {
-      take_notices(w);
+
+    if (polls[1].revents) {
+      take_notices(watch);
     }
-    if (fx_at >= 0 && p[fx_at].revents) {
-      take_results(w);
+
+    if (fx_at >= 0 && polls[fx_at].revents) {
+      take_results(watch);
     }
-    ctui_wm_tray_dispatch(t);
+
+    ctui_wm_tray_dispatch(tray);
   }
-  if (w->fx) {
-    round_end(w);
+
+  if (watch->fx) {
+    round_end(watch);
   }
-  ctui_wm_tray_close(t);
-  ctui_wm_feeds_notice_close(&w->notice);
-  ctui_wm_feeds_free(&w->s);
+
+  ctui_wm_tray_close(tray);
+  ctui_wm_feeds_notice_close(&watch->notice);
+  ctui_wm_feeds_free(&watch->s);
   close(sfd);
   ctui_logf(E_INF, "[CTUI_WM:FEEDS] - watch ended\n");
+
   return 0;
 }

@@ -26,15 +26,15 @@ typedef struct CTUI_WM_FILES_DND CTUI_WM_FILES_DND;
 struct CTUI_WM_FILES_DND {
   /* the folder a drop at cell (x, y) goes into, written into out: 0, or
    * -1 when nothing may be dropped there */
-  int (*target)(int x, int y, char *out, size_t cap, void *ud);
+  int (*target)(int x, int y, char *out, size_t cap, void *userdata);
   /* the files a drag from cell (x, y) carries: their absolute paths
    * (malloc'd array of malloc'd strings) and count, 0 for none */
-  int (*source)(int x, int y, char ***paths, void *ud);
+  int (*source)(int x, int y, char ***paths, void *userdata);
   /* a drop's files arrived (absolute local paths, the caller frees
    * nothing: they're freed after the call), for dir */
-  void (*dropped)(char **paths, int n, const char *dir, void *ud);
+  void (*dropped)(char **paths, int count, const char *dir, void *userdata);
   /* where our escape codes go (NULL: stdout) */
-  void (*write)(const char *s, size_t n, void *ud);
+  void (*write)(const char *text, size_t len, void *userdata);
   void *ud;
 
   int on;
@@ -51,12 +51,12 @@ struct CTUI_WM_FILES_DND {
 
 /* says we take drops and start drags (on), or no longer (off: before
  * exit, or before handing the terminal to another program) */
-void ctui_wm_files_dnd_enable(CTUI_WM_FILES_DND *d, int on);
+void ctui_wm_files_dnd_enable(CTUI_WM_FILES_DND *dnd, int on);
 /* an OSC 72 body (what follows "72;") from the terminal; 1 if it changed
  * anything the caller shows (a drop arrived), else 0 */
-int ctui_wm_files_dnd_osc(CTUI_WM_FILES_DND *d, const char *body);
+int ctui_wm_files_dnd_osc(CTUI_WM_FILES_DND *dnd, const char *body);
 /* drops whatever is in flight, silently */
-void ctui_wm_files_dnd_free(CTUI_WM_FILES_DND *d);
+void ctui_wm_files_dnd_free(CTUI_WM_FILES_DND *dnd);
 
 /* one key's integer from an OSC 72 metadata part ("t=m:x=3:y=1"): 0 with
  * *out set, -1 if absent. The t key is a letter: its code comes back. */

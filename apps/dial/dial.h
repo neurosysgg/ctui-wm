@@ -61,35 +61,36 @@ typedef struct {
 } CTUI_WM_DIAL;
 
 /* dirs is taken over (ranked, gone ones pruned by the caller) */
-void ctui_wm_dial_init(CTUI_WM_DIAL *d, const CTUI_WM_DIAL_CFG *cfg,
-                       CTUI_WM_LAUNCHER *l, CTUI_WM_DIRS *dirs,
+void ctui_wm_dial_init(CTUI_WM_DIAL *dial, const CTUI_WM_DIAL_CFG *cfg,
+                       CTUI_WM_LAUNCHER *launcher, CTUI_WM_DIRS *dirs,
                        const char *here, long now);
-void ctui_wm_dial_free(CTUI_WM_DIAL *d);
+void ctui_wm_dial_free(CTUI_WM_DIAL *dial);
 
 /* the rows for input: everything (the launcher's none) when it's empty,
  * else the tiles and directories it matches (case-insensitively, a
  * directory's last part first) and the launcher's candidates for it */
-void ctui_wm_dial_filter(CTUI_WM_DIAL *d, const char *input);
+void ctui_wm_dial_filter(CTUI_WM_DIAL *dial, const char *input);
 
 /* the programs' folders (progs.json's entries, gone ones pruned by the
  * caller), taken over */
-void ctui_wm_dial_set_progs(CTUI_WM_DIAL *d, CTUI_WM_DIRS *progs);
+void ctui_wm_dial_set_progs(CTUI_WM_DIAL *dial, CTUI_WM_DIRS *progs);
 /* tile i's program, for its folders: a "run" tile's first word (its last
  * part), a terminal app's argv[0]; only a tile without its own "dir". 1,
  * or 0 (none) */
-int ctui_wm_dial_tile_prog(const CTUI_WM_DIAL *d, int i, char *out, size_t cap);
+int ctui_wm_dial_tile_prog(const CTUI_WM_DIAL *dial, int i, char *out,
+                           size_t cap);
 /* how many folders tile i's program has */
-int ctui_wm_dial_tile_dirs(const CTUI_WM_DIAL *d, int i);
+int ctui_wm_dial_tile_dirs(const CTUI_WM_DIAL *dial, int i);
 /* whether picking tile i opens it on folders (its program's, or a
  * workspace's asked folder) rather than running it */
-int ctui_wm_dial_opens(const CTUI_WM_DIAL *d, int i);
+int ctui_wm_dial_opens(const CTUI_WM_DIAL *dial, int i);
 /* tile i opened on its folders (the next filter lists them), -1 closes;
  * 1 if that changed something (a tile without folders isn't opened) */
-int ctui_wm_dial_open(CTUI_WM_DIAL *d, int tile);
+int ctui_wm_dial_open(CTUI_WM_DIAL *dial, int tile);
 
 /* a tile's label: its "label", else its dir (~ for home), its app's
  * Name, its line */
-void ctui_wm_dial_tile_label(const CTUI_WM_DIAL *d, int i, char *out,
+void ctui_wm_dial_tile_label(const CTUI_WM_DIAL *dial, int i, char *out,
                              size_t cap);
 /* path with home as ~ */
 void ctui_wm_dial_tilde(const char *home, const char *path, char *out,
@@ -120,18 +121,18 @@ typedef struct {
 
 /* Enter on row (-1: the line as typed, or a plain shell for an empty
  * one), for input as filtered last. The kind. */
-CTUI_WM_DIAL_ACT_KIND ctui_wm_dial_accept(const CTUI_WM_DIAL *d,
+CTUI_WM_DIAL_ACT_KIND ctui_wm_dial_accept(const CTUI_WM_DIAL *dial,
                                           const char *input, int row,
-                                          CTUI_WM_DIAL_ACT *a);
+                                          CTUI_WM_DIAL_ACT *act);
 
-/* row's index in d->rows for a key: digit 0-9 for tile (alt 0) or
+/* row's index in dial->rows for a key: digit 0-9 for tile (alt 0) or
  * directory (alt 1); -1 if none */
-int ctui_wm_dial_key_row(const CTUI_WM_DIAL *d, int digit, int alt);
+int ctui_wm_dial_key_row(const CTUI_WM_DIAL *dial, int digit, int alt);
 
 /* the argv that execs a's shell part: shell itself, or shell -ic with the
  * line eval'd and the shell exec'd after it (fish: its own form). Points
  * into a and shell; argv has room for 6. */
-void ctui_wm_dial_argv(const char *shell, const CTUI_WM_DIAL_ACT *a,
+void ctui_wm_dial_argv(const char *shell, const CTUI_WM_DIAL_ACT *act,
                        char *argv[6]);
 
 #endif

@@ -49,29 +49,30 @@
 typedef struct CTUI_WM_SERVICE CTUI_WM_SERVICE;
 struct CTUI_WM_SERVICE {
   void *impl;
-  /* display objects for the "displays" array, each after a ',' when *n is
-   * non-zero (counted up) */
-  void (*displays)(CTUI_WM_SERVICE *s, CTUI_BUF *out, int *n);
+  /* display objects for the "displays" array, each after a ',' when
+   * *count_out is non-zero (counted up) */
+  void (*displays)(CTUI_WM_SERVICE *service, CTUI_BUF *out, int *count_out);
   /* a widget's hub command: 1 if it was the service's (and handled) */
-  int (*command)(CTUI_WM_SERVICE *s, const CTUI_JSON *msg);
+  int (*command)(CTUI_WM_SERVICE *service, const CTUI_JSON *msg);
   /* one pollfd for the main loop (0: none), and handling it */
-  int (*prepare)(CTUI_WM_SERVICE *s, struct pollfd *pfd);
-  void (*dispatch)(CTUI_WM_SERVICE *s, const struct pollfd *pfd, long now_ms);
+  int (*prepare)(CTUI_WM_SERVICE *service, struct pollfd *polls);
+  void (*dispatch)(CTUI_WM_SERVICE *service, const struct pollfd *polls,
+                   long now_ms);
   /* ms until tick wants to run (-1: never), and running it */
-  long (*next_ms)(CTUI_WM_SERVICE *s, long now_ms);
-  void (*tick)(CTUI_WM_SERVICE *s, long now_ms);
-  void (*free)(CTUI_WM_SERVICE *s); /* the service itself too */
+  long (*next_ms)(CTUI_WM_SERVICE *service, long now_ms);
+  void (*tick)(CTUI_WM_SERVICE *service, long now_ms);
+  void (*free)(CTUI_WM_SERVICE *service); /* the service itself too */
   /* the host's: called after something shown changed */
-  void (*changed)(CTUI_WM_SERVICE *s, void *userdata);
+  void (*changed)(CTUI_WM_SERVICE *service, void *userdata);
   void *userdata;
-  /* extras for the battery snapshot's "extras" array, each after a ','
-   * when *n is non-zero (counted up): {"serial", "note", "widget", "arg",
-   * ...}, what the battery widget shows by the UPower device with that
-   * Serial (plugins/hidpp's mice: "1600 dpi", its name opens "widget"
-   * with "arg" as a popup). Appended: a service built before it has
-   * none, so the host only reads it from services that set it (plugins
-   * are installed together, config_size catches the rest) */
-  void (*extras)(CTUI_WM_SERVICE *s, CTUI_BUF *out, int *n);
+  /* extras for the battery snapshot's "extras" array, each after a ',' when
+   * *count_out is non-zero (counted up): {"serial", "note", "widget", "arg",
+   * ...}, what the battery widget shows by the UPower device with that Serial
+   * (plugins/hidpp's mice: "1600 dpi", its name opens "widget" with "arg" as
+   * a popup). Appended: a service built before it has none, so the host only
+   * reads it from services that set it (plugins are installed together,
+   * config_size catches the rest) */
+  void (*extras)(CTUI_WM_SERVICE *service, CTUI_BUF *out, int *count_out);
 };
 
 /* reading archives (the `archive` slot, plugins/archive: libarchive), for
@@ -88,16 +89,16 @@ typedef struct {
 
 typedef struct {
   /* every entry of archive (a folder only implied by a path inside it is
-   * not listed), malloc'd into *out, count in *n: 0, or -1 with why in
+   * not listed), malloc'd into *out, count in *count_out: 0, or -1 with why in
    * err */
-  int (*list)(const char *archive, CTUI_WM_ARCHIVE_ENTRY **out, int *n,
+  int (*list)(const char *archive, CTUI_WM_ARCHIVE_ENTRY **out, int *count_out,
               char *err, size_t err_cap);
-  void (*list_free)(CTUI_WM_ARCHIVE_ENTRY *e, int n);
-  /* the n entries named (paths as list() gives them; a folder brings
+  void (*list_free)(CTUI_WM_ARCHIVE_ENTRY *entry, int count);
+  /* the `count` entries named (paths as list() gives them; a folder brings
    * everything below it) written below dest, their paths inside kept.
    * Nothing lands outside dest (".." and absolute paths refused, links
    * not followed). 0, or -1 with why in err */
-  int (*extract)(const char *archive, const char *const *members, int n,
+  int (*extract)(const char *archive, const char *const *members, int count,
                  const char *dest, char *err, size_t err_cap);
 } CTUI_WM_ARCHIVE_OPS;
 
@@ -117,25 +118,25 @@ typedef struct {
 #define CTUI_WM_HTTP_LANGUAGE "en-US,en;q=0.5"
 
 typedef struct {
-  /* req, following up to 5 redirects (a GET's; a POST's 301 / 302 /
-   * 303 as a GET without its body, as browsers do; others come back as
-   * they are). 0 when a reply came, whatever its status (rep filled), or
-   * -1 with why in err ("resolving X: ...", "timed out", "TLS: ...") */
-  int (*http)(const CSERVE_HTTP_REQ *req, CSERVE_HTTP_REPLY *rep, char *err,
-              size_t err_cap);
-  /* header name's value in rep (any case, the first; trimmed) copied into
-   * val: 1, or 0 if there is none (or it doesn't fit) */
-  int (*header)(const CSERVE_HTTP_REPLY *rep, const char *name, char *val,
-                size_t cap);
+  /* req, following up to 5 redirects (a GET's; a POST's 301 / 302 / 303 as a
+   * GET without its body, as browsers do; others come back as they are). 0
+   * when a reply came, whatever its status (`http_reply` filled), or -1 with
+   * why in err ("resolving X: ...", "timed out", "TLS: ...") */
+  int (*http)(const CSERVE_HTTP_REQ *req, CSERVE_HTTP_REPLY *http_reply,
+              char *err, size_t err_cap);
+  /* header name's value in `http_reply` (any case, the first; trimmed) copied
+   * into `value`: 1, or 0 if there is none (or it doesn't fit) */
+  int (*header)(const CSERVE_HTTP_REPLY *http_reply, const char *name,
+                char *value, size_t cap);
   /* req the same way, its body handed to sink as it arrives instead of
    * gathered: no size limit (req->max unused); req->timeout_ms covers
    * everything up to the headers, then each wait for more of the body
-   * (an endless one runs until the sink stops it). rep gets the status
+   * (an endless one runs until the sink stops it). `http_reply` gets the status
    * and headers (body ""; free() it). 0 when the body came to its end
    * or the sink stopped it, -1 with why in err (a body cut short too:
    * "the reply ended inside its body") */
   int (*http_stream)(const CSERVE_HTTP_REQ *req, const CSERVE_HTTP_SINK *sink,
-                     CSERVE_HTTP_REPLY *rep, char *err, size_t err_cap);
+                     CSERVE_HTTP_REPLY *http_reply, char *err, size_t err_cap);
 } CTUI_WM_NET_OPS;
 
 /* an animation's frame: w x h RGBA (straight alpha, malloc'd), shown
@@ -152,19 +153,22 @@ typedef struct {
   /* what data starts as: 'p' PNG, 'j' JPEG, 'g' GIF, 'w' WebP, 0 none
    * (NULL: a decoder of one kind, svg's) */
   int (*kind)(const void *data, size_t len);
-  /* data (len bytes) into a malloc'd *w x *h RGBA buffer (straight
-   * alpha) in *rgba, scaled down to fit max x max (0: as it is), its own
-   * size in *nw x *nh (NULL: not wanted): 0, or -1 with why in err */
+  /* data (len bytes) into a malloc'd *w x *h RGBA buffer (straight alpha) in
+   * *rgba, scaled down to fit max x max (0: as it is), its own size in
+   * *natural_w x *natural_h (NULL: not wanted): 0, or -1 with why in err */
   int (*decode)(const void *data, size_t len, int max, unsigned char **rgba,
-                int *w, int *h, int *nw, int *nh, char *err, size_t err_cap);
+                int *w, int *h, int *natural_w, int *natural_h, char *err,
+                size_t err_cap);
   /* an animated GIF / WebP's frames, each whole (composed as the format
-   * says), scaled as decode() does: at most max_frames, and no more once
-   * they hold budget bytes (the animation cut there); *n of them in a
-   * malloc'd *frames, *w x *h each, its own size in *nw x *nh. 0 (a still
-   * one: n 1), or -1 with why in err (NULL: none, decode() it) */
+   * says), scaled as decode() does: at most max_frames, and no more once they
+   * hold budget bytes (the animation cut there); *count_out of them in a
+   * malloc'd *frames, *w x *h each, its own size in *natural_w x *natural_h.
+   * 0 (a still one: `count_out` 1), or -1 with why in err (NULL: none,
+   * decode() it) */
   int (*frames)(const void *data, size_t len, int max, int max_frames,
-                size_t budget, CTUI_WM_IMAGE_FRAME **frames, int *n, int *w,
-                int *h, int *nw, int *nh, char *err, size_t err_cap);
+                size_t budget, CTUI_WM_IMAGE_FRAME **frames, int *count_out,
+                int *w, int *h, int *natural_w, int *natural_h, char *err,
+                size_t err_cap);
 } CTUI_WM_IMAGE_OPS;
 
 /* A page's scripts (the `script` slot, plugins/qjs: quickjs-ng; web v2
@@ -206,34 +210,35 @@ typedef struct {
    * root (into out, at most cap; how many, -1 for a bad selector), a
    * relative (CTUI_WM_SCRIPT_PARENT...) */
   CTUI_WM_SCRIPT_NODE (*document)(void *ctx);
-  int (*kind)(void *ctx, CTUI_WM_SCRIPT_NODE n);
-  char *(*name)(void *ctx, CTUI_WM_SCRIPT_NODE n);
+  int (*kind)(void *ctx, CTUI_WM_SCRIPT_NODE node);
+  char *(*name)(void *ctx, CTUI_WM_SCRIPT_NODE node);
   CTUI_WM_SCRIPT_NODE (*by_id)(void *ctx, const char *id);
   int (*query)(void *ctx, CTUI_WM_SCRIPT_NODE root, const char *sel,
                CTUI_WM_SCRIPT_NODE *out, int cap);
-  CTUI_WM_SCRIPT_NODE (*rel)(void *ctx, CTUI_WM_SCRIPT_NODE n, int which);
+  CTUI_WM_SCRIPT_NODE (*rel)(void *ctx, CTUI_WM_SCRIPT_NODE node, int which);
   /* an attribute (malloc'd; NULL none), set (value NULL: removed): 0 or
    * -1; the names it has, NUL after each, an empty one at the end */
-  char *(*attr)(void *ctx, CTUI_WM_SCRIPT_NODE n, const char *name);
-  int (*set_attr)(void *ctx, CTUI_WM_SCRIPT_NODE n, const char *name,
+  char *(*attr)(void *ctx, CTUI_WM_SCRIPT_NODE node, const char *name);
+  int (*set_attr)(void *ctx, CTUI_WM_SCRIPT_NODE node, const char *name,
                   const char *value);
-  char *(*attr_names)(void *ctx, CTUI_WM_SCRIPT_NODE n);
+  char *(*attr_names)(void *ctx, CTUI_WM_SCRIPT_NODE node);
   /* textContent and innerHTML, read (malloc'd) and written (0 or -1:
    * HTML parsed by the host's parser, as a fragment) */
-  char *(*text)(void *ctx, CTUI_WM_SCRIPT_NODE n);
-  int (*set_text)(void *ctx, CTUI_WM_SCRIPT_NODE n, const char *text);
-  char *(*html)(void *ctx, CTUI_WM_SCRIPT_NODE n);
-  int (*set_html)(void *ctx, CTUI_WM_SCRIPT_NODE n, const char *html);
+  char *(*text)(void *ctx, CTUI_WM_SCRIPT_NODE node);
+  int (*set_text)(void *ctx, CTUI_WM_SCRIPT_NODE node, const char *text);
+  char *(*html)(void *ctx, CTUI_WM_SCRIPT_NODE node);
+  int (*set_html)(void *ctx, CTUI_WM_SCRIPT_NODE node, const char *html);
   /* made (detached), put in (before 0: at the end), taken out */
   CTUI_WM_SCRIPT_NODE (*create)(void *ctx, const char *tag);
   CTUI_WM_SCRIPT_NODE (*create_text)(void *ctx, const char *text);
-  int (*insert)(void *ctx, CTUI_WM_SCRIPT_NODE n, CTUI_WM_SCRIPT_NODE parent,
+  int (*insert)(void *ctx, CTUI_WM_SCRIPT_NODE node, CTUI_WM_SCRIPT_NODE parent,
                 CTUI_WM_SCRIPT_NODE before);
-  int (*remove)(void *ctx, CTUI_WM_SCRIPT_NODE n);
-  /* events: type on n heard, the script's hear() called with cookie;
+  int (*remove)(void *ctx, CTUI_WM_SCRIPT_NODE node);
+  /* events: type on `node` heard, the script's hear() called with cookie;
    * unlisten() takes the same */
-  int (*listen)(void *ctx, CTUI_WM_SCRIPT_NODE n, const char *type, int cookie);
-  void (*unlisten)(void *ctx, CTUI_WM_SCRIPT_NODE n, const char *type,
+  int (*listen)(void *ctx, CTUI_WM_SCRIPT_NODE node, const char *type,
+                int cookie);
+  void (*unlisten)(void *ctx, CTUI_WM_SCRIPT_NODE node, const char *type,
                    int cookie);
   /* a timer: the script's timer() with cookie after ms (again every ms
    * when repeat); its id (> 0), or -1. clear_timer() stops one */
@@ -243,7 +248,7 @@ typedef struct {
    * confirm (1 OK), prompt (the text malloc'd; NULL: cancelled) */
   void (*alert)(void *ctx, const char *msg);
   int (*confirm)(void *ctx, const char *msg);
-  char *(*prompt)(void *ctx, const char *msg, const char *def);
+  char *(*prompt)(void *ctx, const char *msg, const char *default_text);
   /* localStorage (the host's to keep: the session, for now) */
   char *(*store_get)(void *ctx, const char *key);
   void (*store_set)(void *ctx, const char *key, const char *value);
@@ -259,12 +264,12 @@ typedef struct {
   CTUI_WM_SCRIPT_NODE (*current)(void *ctx);
   /* a request (XMLHttpRequest, fetch(); js-subset j1b): method (NULL
    * GET), url as written, headers as "Name: value" lines each ended by
-   * \n (NULL none), a body of n bytes (NULL none). Answered later by
+   * \n (NULL none), a body of `len` bytes (NULL none). Answered later by
    * the engine's answer() with cookie: 0. Refused at once (another
    * site's, an address that isn't one; why logged), answer() never
    * called: -1. abort() drops one: its answer never comes */
   int (*request)(void *ctx, const char *method, const char *url,
-                 const char *headers, const char *body, size_t n, int cookie);
+                 const char *headers, const char *body, size_t len, int cookie);
   void (*abort)(void *ctx, int cookie);
   /* document.cookie: read (malloc'd; NULL none) and written (one
    * cookie, Set-Cookie's syntax) */
@@ -280,7 +285,7 @@ typedef struct {
    * none) */
   void (*viewport)(void *ctx, int *w, int *h);
   int (*media)(void *ctx, const char *query);
-  char *(*computed)(void *ctx, CTUI_WM_SCRIPT_NODE n);
+  char *(*computed)(void *ctx, CTUI_WM_SCRIPT_NODE node);
   /* text onto the user's clipboard: 0, or -1 (not while the user's own
    * event is heard, as browsers ask; or the app has none) */
   int (*copy)(void *ctx, const char *text);
@@ -291,26 +296,26 @@ typedef struct {
    * time (it still runs: abort() it), -1: no such request */
   int (*wait)(void *ctx, int cookie, int ms);
   /* a form sent by POST from a script (form.submit()): url as written,
-   * the body's type and n bytes -- the host's to send, asked about as
+   * the body's type and `len` bytes -- the host's to send, asked about as
    * the user's own form is */
   void (*post)(void *ctx, const char *url, const char *type, const char *body,
-               size_t n);
+               size_t len);
   /* the entries the page pushed (history.pushState) that Back goes
    * through before it leaves the page: how many now (the host's Back
    * calls the engine's __historyBack() while there are) */
   void (*history)(void *ctx, int depth);
   /* a <script src> a script made and put into the document (js-subset
-   * j3a; a parsed one never comes here), n the element, src as written:
+   * j3a; a parsed one never comes here), `node` the element, src as written:
    * the host's to judge as it judges the page's linked ones, fetch and
-   * run (n its currentScript), then run the engine's __scriptDone(cookie,
+   * run (`node` its currentScript), then run the engine's __scriptDone(cookie,
    * ok) -- later, never inside this call. 0 on its way, -1 refused at
    * once (why logged; __scriptDone not called) */
-  int (*load)(void *ctx, CTUI_WM_SCRIPT_NODE n, const char *src, int cookie);
-  /* an element's focus(): the page's focus moves to n while a field is
+  int (*load)(void *ctx, CTUI_WM_SCRIPT_NODE node, const char *src, int cookie);
+  /* an element's focus(): the page's focus moves to `node` while a field is
    * typed into, its control selected once what the scripts changed shows
    * (Vue's search box made again, then focused); no "focus" events heard
    * for it */
-  void (*focus)(void *ctx, CTUI_WM_SCRIPT_NODE n);
+  void (*focus)(void *ctx, CTUI_WM_SCRIPT_NODE node);
   /* window.open(url): a page in a window of its own (the browser's new
    * tab), url as written -- the host's to open or refuse (a pop-up: not
    * while the user's own event is heard). NULL: go()'s */
@@ -359,28 +364,32 @@ typedef struct {
    * of its code at most budget_ms (then stopped, an error logged); NULL
    * without memory */
   CTUI_WM_SCRIPT *(*open)(const CTUI_WM_SCRIPT_HOST *host, int budget_ms);
-  /* src (n bytes) run as a classic script named name (errors' file):
+  /* src (`len` bytes) run as a classic script named name (errors' file):
    * 0, or -1 (its error logged through the host) */
-  int (*run)(CTUI_WM_SCRIPT *s, const char *src, size_t n, const char *name);
+  int (*run)(CTUI_WM_SCRIPT *script, const char *src, size_t len,
+             const char *name);
   /* an event its listener cookie (listen()) hears: type at target, now
    * at current; key a keydown's (else NULL). CTUI_WM_SCRIPT_* bits */
-  int (*hear)(CTUI_WM_SCRIPT *s, int cookie, const char *type,
+  int (*hear)(CTUI_WM_SCRIPT *script, int cookie, const char *type,
               CTUI_WM_SCRIPT_NODE target, CTUI_WM_SCRIPT_NODE current,
               const char *key);
   /* timer cookie (set_timer()) is due */
-  void (*timer)(CTUI_WM_SCRIPT *s, int cookie);
-  void (*close)(CTUI_WM_SCRIPT *s);
+  void (*timer)(CTUI_WM_SCRIPT *script, int cookie);
+  void (*close)(CTUI_WM_SCRIPT *script);
   /* the bytes the engine holds for this page now (its heap) */
-  size_t (*memory)(CTUI_WM_SCRIPT *s);
+  size_t (*memory)(CTUI_WM_SCRIPT *script);
   /* request cookie's answer (the host's request()): status (HTTP's; 0
-   * failed, err says why), its Content-Type, its body (n bytes), the
+   * failed, err says why), its Content-Type, its body (`len` bytes), the
    * address it came from (after redirects) */
-  void (*answer)(CTUI_WM_SCRIPT *s, int cookie, int status, const char *type,
-                 const char *body, size_t n, const char *url, const char *err);
+  void (*answer)(CTUI_WM_SCRIPT *script, int cookie, int status,
+                 const char *type, const char *body, size_t len,
+                 const char *url, const char *err);
   /* hear() with the event's details (NULL: hear() is used) */
-  int (*hear_ev)(CTUI_WM_SCRIPT *s, int cookie, const CTUI_WM_SCRIPT_EVENT *ev);
+  int (*hear_ev)(CTUI_WM_SCRIPT *script, int cookie,
+                 const CTUI_WM_SCRIPT_EVENT *event);
   /* answer() with the reply's headers too (NULL: answer() is used) */
-  void (*reply)(CTUI_WM_SCRIPT *s, int cookie, const CTUI_WM_SCRIPT_REPLY *r);
+  void (*reply)(CTUI_WM_SCRIPT *script, int cookie,
+                const CTUI_WM_SCRIPT_REPLY *reply);
 } CTUI_WM_SCRIPT_OPS;
 
 /* a Mozilla profile's secrets (the `moz` slot, plugins/moz: NSS), for
@@ -399,7 +408,7 @@ typedef struct {
   /* one of logins.json's encrypted values (base64) decrypted: a new
    * string -- explicit_bzero() a secret before free() -- or NULL with why
    * in err */
-  char *(*decrypt)(const char *enc, char *err, size_t err_cap);
+  char *(*decrypt)(const char *encrypted, char *err, size_t err_cap);
   void (*close)(void);
 } CTUI_WM_MOZ_OPS;
 
@@ -426,14 +435,14 @@ typedef struct {
    * may take, reading the store again if it changed: needs no primary
    * password, decrypts nothing. 0 when none or nothing is open */
   int (*count)(const char *origin);
-  /* the logins for a form at origin posting to action (its origin; NULL:
-   * not checked), the site's own before an http one's, then the most
-   * recently used first, their user names decrypted. *out malloc'd (free
-   * with logins_free), *n of them: 0; 1 when the primary password has to
+  /* the logins for a form at origin posting to action (its origin; NULL: not
+   * checked), the site's own before an http one's, then the most recently
+   * used first, their user names decrypted. *out malloc'd (free with
+   * logins_free), *count_out of them: 0; 1 when the primary password has to
    * be given first (unlock(), then again); -1 with why in err */
   int (*find)(const char *origin, const char *action, CTUI_WM_PASS_LOGIN **out,
-              int *n, char *err, size_t err_cap);
-  void (*logins_free)(CTUI_WM_PASS_LOGIN *l, int n);
+              int *count_out, char *err, size_t err_cap);
+  void (*logins_free)(CTUI_WM_PASS_LOGIN *login, int count);
   /* the primary password: 0, or -1 (a wrong one) with why in err */
   int (*unlock)(const char *password, char *err, size_t err_cap);
   /* login id's password: a new string -- explicit_bzero() it before
@@ -455,7 +464,8 @@ typedef struct {
    * embedded preview at least that big when there is one (EXIF, MPF, a
    * RAW's), else a scaled decode; as the image slot's decode() */
   int (*thumb)(const void *data, size_t len, int max, unsigned char **rgba,
-               int *w, int *h, int *nw, int *nh, char *err, size_t err_cap);
+               int *w, int *h, int *natural_w, int *natural_h, char *err,
+               size_t err_cap);
   /* w x h RGBA as a malloc'd PNG (*png_len bytes) with a tEXt chunk for
    * each pair of the NULL-ended key, value, ... list text (NULL: none): 0,
    * or -1 with why in err */
@@ -493,15 +503,16 @@ typedef struct {
   /* the profile at dir's bookmarks: its toolbar's, menu's, other and
    * mobile ones (those it has), each a folder at the top, links and
    * folders in their order (separators and queries left out). *out
-   * malloc'd (free with marks_free), *n of them: 0, or -1 with why */
-  int (*bookmarks)(const char *dir, CTUI_WM_PLACES_MARK **out, int *n,
+   * malloc'd (free with marks_free), *count_out of them: 0, or -1 with why */
+  int (*bookmarks)(const char *dir, CTUI_WM_PLACES_MARK **out, int *count_out,
                    char *err, size_t err_cap);
-  void (*marks_free)(CTUI_WM_PLACES_MARK *m, int n);
+  void (*marks_free)(CTUI_WM_PLACES_MARK *mark, int count);
   /* its pages visited since since (Unix seconds), newest first, at most
    * max (hidden ones -- a frame's, a redirect's -- left out): as above */
   int (*history)(const char *dir, long long since, int max,
-                 CTUI_WM_PLACES_VISIT **out, int *n, char *err, size_t err_cap);
-  void (*visits_free)(CTUI_WM_PLACES_VISIT *v, int n);
+                 CTUI_WM_PLACES_VISIT **out, int *count_out, char *err,
+                 size_t err_cap);
+  void (*visits_free)(CTUI_WM_PLACES_VISIT *visit, int count);
 } CTUI_WM_PLACES_OPS;
 
 /* a photo editor's engine (the `photo` slot, plugins/photo: ctui-rs's
@@ -540,34 +551,35 @@ typedef struct {
                                  char *err, size_t err_cap);
   CTUI_WM_PHOTO_DEV *(*dev_open_rgba)(const unsigned char *rgba, int w, int h,
                                       int max_edge, char *err, size_t err_cap);
-  int (*dev_size)(const CTUI_WM_PHOTO_DEV *d, int *w, int *h, int *nw, int *nh,
-                  int *raw);
-  int (*dev_get)(const CTUI_WM_PHOTO_DEV *d, const char *id, double *v);
-  int (*dev_set)(CTUI_WM_PHOTO_DEV *d, const char *id, double v);
-  char *(*dev_settings)(const CTUI_WM_PHOTO_DEV *d);
-  int (*dev_merge)(CTUI_WM_PHOTO_DEV *d, const char *json, char *err,
+  int (*dev_size)(const CTUI_WM_PHOTO_DEV *dev, int *w, int *h, int *natural_w,
+                  int *natural_h, int *is_raw);
+  int (*dev_get)(const CTUI_WM_PHOTO_DEV *dev, const char *id, double *value);
+  int (*dev_set)(CTUI_WM_PHOTO_DEV *dev, const char *id, double value);
+  char *(*dev_settings)(const CTUI_WM_PHOTO_DEV *dev);
+  int (*dev_merge)(CTUI_WM_PHOTO_DEV *dev, const char *json, char *err,
                    size_t err_cap);
-  int (*dev_reset)(CTUI_WM_PHOTO_DEV *d, int auto_tone);
-  int (*dev_render)(CTUI_WM_PHOTO_DEV *d, int max_w, int max_h, int draft,
+  int (*dev_reset)(CTUI_WM_PHOTO_DEV *dev, int auto_tone);
+  int (*dev_render)(CTUI_WM_PHOTO_DEV *dev, int max_w, int max_h, int draft,
                     unsigned char **rgba, int *w, int *h, unsigned int *hist,
                     char *err, size_t err_cap);
-  void (*dev_free)(CTUI_WM_PHOTO_DEV *d);
+  void (*dev_free)(CTUI_WM_PHOTO_DEV *dev);
   /* selections into out */
   int (*wand)(const unsigned char *rgba, int w, int h, int x, int y,
-              double tolerance, int contiguous, int aa, unsigned char *out);
-  int (*polygon)(const double *xy, int n, int w, int h, int aa,
+              double tolerance, int contiguous, int is_antialiased,
+              unsigned char *out);
+  int (*polygon)(const double *xy, int count, int w, int h, int is_antialiased,
                  unsigned char *out);
-  int (*modify)(unsigned char *mask, int w, int h, const char *op, double r,
-                char *err, size_t err_cap);
+  int (*modify)(unsigned char *mask, int w, int h, const char *op,
+                double radius, char *err, size_t err_cap);
   int (*select)(const unsigned char *rgba, int w, int h, const char *what,
                 unsigned char *out, char *err, size_t err_cap);
   /* painting */
   int (*stroke)(unsigned char *rgba, int w, int h,
-                const CTUI_WM_PHOTO_BRUSH *brush, const double *xy, int n,
+                const CTUI_WM_PHOTO_BRUSH *brush, const double *xy, int count,
                 const unsigned char *mask, int *box);
   int (*bucket)(unsigned char *rgba, int w, int h, int x, int y,
-                double tolerance, int contiguous, int aa, const float *color,
-                double opacity, const unsigned char *mask);
+                double tolerance, int contiguous, int is_antialiased,
+                const float *color, double opacity, const unsigned char *mask);
   int (*gradient)(unsigned char *rgba, int w, int h, const double *xy,
                   const char *shape, const float *fg, const float *bg,
                   double opacity, const unsigned char *mask);
@@ -576,7 +588,7 @@ typedef struct {
   /* dodge / burn / sponge along a stroke piece (appended) */
   int (*retouch)(unsigned char *rgba, int w, int h, const char *kind,
                  const char *range, double strength, double size,
-                 double hardness, const double *xy, int n,
+                 double hardness, const double *xy, int count,
                  const unsigned char *mask, int *box);
 } CTUI_WM_PHOTO_OPS;
 
@@ -613,7 +625,7 @@ typedef struct {
    * in err (it isn't what its name says, or a read failed) */
   int (*read)(int fd, const char *name, const char *mime, int flags,
               CTUI_WM_META_REC **out, char *err, size_t err_cap);
-  void (*free)(CTUI_WM_META_REC *r);
+  void (*free)(CTUI_WM_META_REC *record);
   /* bumped whenever a reader reads something differently: what a cache
    * kept of its records (with nfields) is stale */
   int version;
@@ -634,12 +646,12 @@ struct CTUI_WM_PLUGIN {
   const char *name;   /* its file's NAME */
 
   /* required: 0, or -1 (logged) if it can't run */
-  int (*init)(const CTUI_WM_CONFIG *cfg);
+  int (*init)(const CTUI_WM_CONFIG *config);
   /* before it's unloaded */
   void (*fini)(void);
 
   /* `ctui-wm lock` (plugins/lock/lock.h): the exit status */
-  int (*lock)(const CTUI_WM_CONFIG *cfg, int preview, int ready_fd);
+  int (*lock)(const CTUI_WM_CONFIG *config, int preview, int ready_fd);
 
   /* a widget: `"widget": "NAME"` in a zone's content, when no built-in
    * widget has that name. Like a zone.h builder: the widget built from
@@ -651,13 +663,13 @@ struct CTUI_WM_PLUGIN {
 
   /* `ctui-wm wm` (plugins/river/rwm.h): river's window manager, re-reading
    * config_path on SIGHUP; the exit status */
-  int (*wm)(const CTUI_WM_CONFIG *cfg, const char *config_path);
+  int (*wm)(const CTUI_WM_CONFIG *config, const char *config_path);
 
   /* the supervisor's service for this plugin's top-level config object
    * (plugins/wiz: "lights", plugins/hidpp: "mouse"), started now; NULL
    * with why in err */
-  CTUI_WM_SERVICE *(*service)(const CTUI_WM_CONFIG *cfg, long now_ms, char *err,
-                              size_t err_cap);
+  CTUI_WM_SERVICE *(*service)(const CTUI_WM_CONFIG *config, long now_ms,
+                              char *err, size_t err_cap);
   /* reading archives (ctui-files) */
   const CTUI_WM_ARCHIVE_OPS *archive;
   /* HTTP (the weather widget) */
@@ -692,17 +704,17 @@ struct CTUI_WM_PLUGIN {
   .abi = CTUI_WM_PLUGIN_ABI, .size = sizeof(CTUI_WM_PLUGIN),                   \
   .config_size = sizeof(CTUI_WM_CONFIG), .name = (NAME)
 
-/* whether p (size bytes of it) is a usable plugin called name: 0, or -1
+/* whether `plugin` (size bytes of it) is a usable plugin called name: 0, or -1
  * with why in err */
-int ctui_wm_plugin_validate(const CTUI_WM_PLUGIN *p, size_t size,
+int ctui_wm_plugin_validate(const CTUI_WM_PLUGIN *plugin, size_t size,
                             const char *name, char *err, size_t err_cap);
 
 /* finds, loads, validates and inits plugin name, the plugins it uses
  * first: its vtable (slots past what it was built with are NULL), or NULL
  * with why in err. What it used stays loaded when it fails itself */
 const CTUI_WM_PLUGIN *ctui_wm_plugin_load(const char *name,
-                                          const CTUI_WM_CONFIG *cfg, char *err,
-                                          size_t err_cap);
+                                          const CTUI_WM_CONFIG *config,
+                                          char *err, size_t err_cap);
 /* fini and dlclose every loaded plugin, a user before what it uses */
 void ctui_wm_plugin_unload_all(void);
 

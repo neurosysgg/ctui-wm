@@ -65,11 +65,11 @@ typedef struct {
 } FILTER_RULE;
 
 /* a rule's FILTER_MORE fields (NULL: none) */
-#define FILTER_RE(r) ((r)->more ? (r)->more->re : NULL)
-#define FILTER_DOMAINS(r) ((r)->more ? (r)->more->domains : NULL)
-#define FILTER_TO(r) ((r)->more ? (r)->more->to : NULL)
-#define FILTER_ARG(r) ((r)->more ? (r)->more->arg : NULL)
-#define FILTER_ARGRE(r) ((r)->more ? (r)->more->argre : NULL)
+#define FILTER_RE(rule) ((rule)->more ? (rule)->more->re : NULL)
+#define FILTER_DOMAINS(rule) ((rule)->more ? (rule)->more->domains : NULL)
+#define FILTER_TO(rule) ((rule)->more ? (rule)->more->to : NULL)
+#define FILTER_ARG(rule) ((rule)->more ? (rule)->more->arg : NULL)
+#define FILTER_ARGRE(rule) ((rule)->more ? (rule)->more->argre : NULL)
 
 /* a bucket's chain: a rule and the next link (-1 none) */
 typedef struct {
@@ -140,46 +140,48 @@ typedef struct {
   unsigned char live[16], parent[16];
   int depth;
 } FILTER_IFS;
-/* line s (n bytes, trimmed) one of them: 1 (taken into ifs), 0 not */
-int ctui_wm_filter_ifs_line(FILTER_IFS *ifs, const char *s, size_t n);
+/* line `text` (`len` bytes, trimmed) one of them: 1 (taken into ifs), 0 not */
+int ctui_wm_filter_ifs_line(FILTER_IFS *ifs, const char *text, size_t len);
 /* the lines here are read (no !#if around them is false) */
 int ctui_wm_filter_ifs_on(const FILTER_IFS *ifs);
 
-/* list (domain= / to=; NULL: any) holds host (lower case, hn bytes; its
+/* list (domain= / to=; NULL: any) holds host (lower case, `head_len` bytes; its
  * site for entities): one named and none excluded */
-int ctui_wm_filter_listed(const char *list, const char *host, size_t hn,
+int ctui_wm_filter_listed(const char *list, const char *host, size_t head_len,
                           const char *site);
-/* the keys a page (host, hn bytes, lower case; its site) is found by in a
- * by-domain map: its host and each above it, each as an entity too
+/* the keys a page (host, `head_len` bytes, lower case; its site) is found by
+ * in a by-domain map: its host and each above it, each as an entity too
  * (google.*) */
-void ctui_wm_filter_page_keys(const char *host, size_t hn, const char *site,
+void ctui_wm_filter_page_keys(const char *host, size_t head_len,
+                              const char *site,
                               void (*fn)(void *ctx, uint64_t key), void *ctx);
 /* the $generichide / $specifichide / $elemhide that hold on page (its
  * address): FILTER_HIDE_* */
-int ctui_wm_filter_hide_bits(const CTUI_WM_FILTER *f, const char *page);
+int ctui_wm_filter_hide_bits(const CTUI_WM_FILTER *filter, const char *page);
 
-/* n bytes of s kept with f's rules (NUL-ended; NULL without memory) */
-char *ctui_wm_filter_keep(CTUI_WM_FILTER *f, const char *s, size_t n);
-/* key's chain head in m, made if it wasn't there (-1 empty): NULL
- * without memory; key's head in m (-1 none) */
-int *ctui_wm_filter_slot(FILTER_MAP *m, uint64_t key);
-int ctui_wm_filter_get(const FILTER_MAP *m, uint64_t key);
-/* an element hiding line (n bytes, trimmed: DOMAINS##SEL, DOMAINS#@#SEL,
- * the rest of the # kinds) into f: 0 taken, 1 left out (procedural,
+/* `len` bytes of `text` kept with f's rules (NUL-ended; NULL without memory) */
+char *ctui_wm_filter_keep(CTUI_WM_FILTER *filter, const char *text, size_t len);
+/* key's chain head in `map`, made if it wasn't there (-1 empty): NULL
+ * without memory; key's head in `map` (-1 none) */
+int *ctui_wm_filter_slot(FILTER_MAP *map, uint64_t key);
+int ctui_wm_filter_get(const FILTER_MAP *map, uint64_t key);
+/* an element hiding line (`len` bytes, trimmed: DOMAINS##SEL, DOMAINS#@#SEL,
+ * the rest of the # kinds) into `filter`: 0 taken, 1 left out (procedural,
  * scriptlets, HTML filtering, a selector that could break out of its
  * rule), -1 without memory */
-int ctui_wm_filter_hide_add(CTUI_WM_FILTER *f, const char *s, size_t n);
-void ctui_wm_filter_hide_free(CTUI_WM_FILTER *f);
+int ctui_wm_filter_hide_add(CTUI_WM_FILTER *filter, const char *text,
+                            size_t len);
+void ctui_wm_filter_hide_free(CTUI_WM_FILTER *filter);
 
 /* a string's hash for the index (never 0) */
-uint64_t ctui_wm_filter_hash(const char *s, size_t n);
-/* rule i (in f->rules) put in its table's index: 0, or -1 without
+uint64_t ctui_wm_filter_hash(const char *text, size_t len);
+/* rule i (in filter->rules) put in its table's index: 0, or -1 without
  * memory (it stays out) */
-int ctui_wm_filter_index(CTUI_WM_FILTER *f, int i);
-void ctui_wm_filter_index_free(CTUI_WM_FILTER *f);
+int ctui_wm_filter_index(CTUI_WM_FILTER *filter, int i);
+void ctui_wm_filter_index_free(CTUI_WM_FILTER *filter);
 /* ctui_wm_filter_match by every rule in turn, no index: the tests' and
  * the fuzzer's measure of the index */
-int ctui_wm_filter_match_all(const CTUI_WM_FILTER *f, const char *url,
+int ctui_wm_filter_match_all(const CTUI_WM_FILTER *filter, const char *url,
                              const char *page, int type, char *why, size_t cap);
 
 #endif

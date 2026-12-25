@@ -25,30 +25,33 @@ static const char *const URLS[] = {
     "https://other.example.org/"};
 #define NURLS (sizeof URLS / sizeof *URLS)
 
-static void check_headers(CTUI_WM_COOKIES *c) {
+static void check_headers(CTUI_WM_COOKIES *cookies) {
   char h[512];
   for (size_t i = 0; i < NURLS; i++) {
-    size_t n = ctui_wm_cookies_header(c, URLS[i], NULL, NOW, h, sizeof h);
-    FUZZ_CHECK(n < sizeof h && strlen(h) == n, "header length %zu", n);
-    for (size_t k = 0; k < n; k++) {
+    size_t len =
+        ctui_wm_cookies_header(cookies, URLS[i], NULL, NOW, h, sizeof h);
+    FUZZ_CHECK(len < sizeof h && strlen(h) == len, "header length %zu", len);
+
+    for (size_t k = 0; k < len; k++) {
       unsigned char ch = (unsigned char)h[k];
       FUZZ_CHECK(ch >= 0x20 && ch != 0x7f, "a control character in '%s'", h);
     }
+
     char other[256];
     if (ctui_wm_cookies_url_site(URLS[i], other, sizeof other) == 0) {
       /* another party gets nothing */
-      FUZZ_CHECK(!ctui_wm_cookies_header(c, URLS[i], "not-this.example", NOW, h,
-                                         sizeof h),
+      FUZZ_CHECK(!ctui_wm_cookies_header(cookies, URLS[i], "not-this.example",
+                                         NOW, h, sizeof h),
                  "a third party's header");
     }
   }
 }
 
 static void write_file(const char *path, const uint8_t *data, size_t size) {
-  FILE *f = fopen(path, "w");
-  if (f) {
-    fwrite(data, 1, size, f);
-    fclose(f);
+  FILE *file = fopen(path, "w");
+  if (file) {
+    fwrite(data, 1, size, file);
+    fclose(file);
   }
 }
 
@@ -59,66 +62,91 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     snprintf(g_dir, sizeof g_dir, "/tmp/fuzz-cookies-%d", (int)getpid());
     mkdir(g_dir, 0700);
   }
+
   if (size < 1) {
     return 0;
   }
+
   int mode = data[0] % 3;
   data++;
   size--;
-  char sites[128], jar[128];
+  char sites[128];
+  char jar[128];
+
   snprintf(sites, sizeof sites, "%s/cookie-sites", g_dir);
   snprintf(jar, sizeof jar, "%s/cookies.txt", g_dir);
   const char keep[] = "keep example.com\nkeep bbc.co.uk\nallow 127.0.0.1\n"
                       "keep alice.github.io\n";
+
   if (mode == 2) {
     write_file(sites, data, size);
-  } else {
+  }
+
+  else {
     write_file(sites, (const uint8_t *)keep, sizeof keep - 1);
   }
+
   if (mode == 1) {
     write_file(jar, data, size);
-  } else {
+  }
+
+  else {
     unlink(jar);
   }
-  CTUI_WM_COOKIES *c = ctui_wm_cookies_new(sites, jar);
-  if (!c) {
+
+  CTUI_WM_COOKIES *cookies = ctui_wm_cookies_new(sites, jar);
+  if (!cookies) {
     return 0;
   }
+
   if (mode == 0) {
     for (size_t i = 0; i < NURLS; i++) {
-      ctui_wm_cookies_take(c, URLS[i], NULL, (const char *)data, size, NOW);
+      ctui_wm_cookies_take(cookies, URLS[i], NULL, (const char *)data, size,
+                           NOW);
     }
-    char *s = malloc(size + 1);
-    if (s) {
-      memcpy(s, data, size);
-      s[size] = '\0';
-      long long t = ctui_wm_cookies_date(s);
-      FUZZ_CHECK(t == -1 || t >= -11644473600LL, "date %lld before 1601", t);
-      ctui_wm_cookies_set(c, URLS[0], NULL, s, NOW);
-      free(s);
+
+    char *text = malloc(size + 1);
+    if (text) {
+      memcpy(text, data, size);
+      text[size] = '\0';
+      long long when = ctui_wm_cookies_date(text);
+
+      FUZZ_CHECK(when == -1 || when >= -11644473600LL, "date %lld before 1601",
+                 when);
+      ctui_wm_cookies_set(cookies, URLS[0], NULL, text, NOW);
+      free(text);
     }
   }
-  check_headers(c);
+
+  check_headers(cookies);
   /* saved and read back: the same headers */
-  char before[NURLS][512], after[512];
+  char before[NURLS][512];
+  char after[512];
+
   for (size_t i = 0; i < NURLS; i++) {
-    ctui_wm_cookies_header(c, URLS[i], NULL, NOW, before[i], sizeof before[i]);
+    ctui_wm_cookies_header(cookies, URLS[i], NULL, NOW, before[i],
+                           sizeof before[i]);
   }
-  ctui_wm_cookies_decide(c, "example.com", CTUI_WM_COOKIES_KEEP);
-  ctui_wm_cookies_save(c);
-  ctui_wm_cookies_free(c);
-  c = ctui_wm_cookies_new(sites, jar);
-  if (c) {
+
+  ctui_wm_cookies_decide(cookies, "example.com", CTUI_WM_COOKIES_KEEP);
+  ctui_wm_cookies_save(cookies);
+  ctui_wm_cookies_free(cookies);
+  cookies = ctui_wm_cookies_new(sites, jar);
+
+  if (cookies) {
     for (size_t i = 0; i < NURLS; i++) {
       char site[256];
-      ctui_wm_cookies_header(c, URLS[i], NULL, NOW, after, sizeof after);
+      ctui_wm_cookies_header(cookies, URLS[i], NULL, NOW, after, sizeof after);
+
       if (ctui_wm_cookies_url_site(URLS[i], site, sizeof site) == 0 &&
-          ctui_wm_cookies_policy(c, site) == CTUI_WM_COOKIES_KEEP) {
+          ctui_wm_cookies_policy(cookies, site) == CTUI_WM_COOKIES_KEEP) {
         FUZZ_CHECK(!strcmp(before[i], after), "%s: '%s' saved, '%s' read",
                    URLS[i], before[i], after);
       }
     }
-    ctui_wm_cookies_free(c);
+
+    ctui_wm_cookies_free(cookies);
   }
+
   return 0;
 }

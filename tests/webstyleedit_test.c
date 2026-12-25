@@ -18,23 +18,29 @@
 static const char *read_all(const char *path) {
   static char buf[1024];
   buf[0] = '\0';
-  FILE *f = fopen(path, "r");
-  if (f) {
-    size_t n = fread(buf, 1, sizeof buf - 1, f);
-    buf[n] = '\0';
-    fclose(f);
+  FILE *file = fopen(path, "r");
+
+  if (file) {
+    size_t got = fread(buf, 1, sizeof buf - 1, file);
+    buf[got] = '\0';
+    fclose(file);
   }
+
   return buf;
 }
 
 int main(void) {
   ctui_log_init(E_ERR);
   char tmp[] = "/tmp/ctui-styleedit-XXXXXX";
+
   if (!mkdtemp(tmp)) {
     CTUI_TEST_ASSERT(0, "a scratch folder");
     return ctui_test_summary();
   }
-  char dir[128], path[256];
+
+  char dir[128];
+  char path[256];
+
   snprintf(dir, sizeof dir, "%s/conf/ctui-web/styles", tmp);
   CTUI_TEST_ASSERT(
       ctui_wm_web_style_file(dir, "https://www.bbc.co.uk/news", path,
@@ -42,11 +48,13 @@ int main(void) {
           strstr(path, "/conf/ctui-web/styles/bbc.co.uk.css") &&
           strstr(read_all(path), "@-moz-document domain(\"bbc.co.uk\") {"),
       "the site's file made, the folders too, its block waiting (%s)", path);
-  FILE *f = fopen(path, "w");
-  if (f) {
-    fputs("mine", f);
-    fclose(f);
+  FILE *file = fopen(path, "w");
+
+  if (file) {
+    fputs("mine", file);
+    fclose(file);
   }
+
   CTUI_TEST_ASSERT(ctui_wm_web_style_file(dir, "http://bbc.co.uk/", path,
                                           sizeof path) == 0 &&
                        !strcmp(read_all(path), "mine"),
@@ -58,6 +66,7 @@ int main(void) {
                        strstr(read_all(local), "url-prefix(\"file://\")"),
                    "a local page: local.css");
   char none[256];
+
   CTUI_TEST_ASSERT(
       ctui_wm_web_style_file(dir, "about:home", none, sizeof none) == -1 &&
           ctui_wm_web_style_file(dir, "https://x.test/", none, 8) == -1,
@@ -70,5 +79,6 @@ int main(void) {
   snprintf(dir, sizeof dir, "%s/conf", tmp);
   rmdir(dir);
   rmdir(tmp);
+
   return ctui_test_summary();
 }

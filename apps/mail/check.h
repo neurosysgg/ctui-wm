@@ -24,23 +24,23 @@ typedef struct {
   char *access; /* NULL: none yet */
   long until;   /* cserve_net_now() time it runs out */
 } CTUI_WM_MAIL_TOKEN;
-void ctui_wm_mail_token_clear(CTUI_WM_MAIL_TOKEN *t);
+void ctui_wm_mail_token_clear(CTUI_WM_MAIL_TOKEN *token);
 
-/* a's incoming server, logged into with secret (as below) into c: with
+/* a's incoming server, logged into with secret (as below) into `imapc`: with
  * OAuth2, tok's access token while it has 5 minutes left, else a new one
  * (*refreshed, *rotated say so; either may be NULL). 0, or -1 with why in
  * err */
-int ctui_wm_mail_login(const CTUI_WM_MAIL_ACCOUNT *a, const char *secret,
-                       const char *scope, const CTUI_WM_MAIL_OAUTH *o,
+int ctui_wm_mail_login(const CTUI_WM_MAIL_ACCOUNT *account, const char *secret,
+                       const char *scope, const CTUI_WM_MAIL_OAUTH *oauth,
                        int timeout_ms, CTUI_WM_MAIL_TOKEN *tok,
-                       CTUI_WM_IMAPC *c, int *refreshed, int *rotated,
+                       CTUI_WM_IMAPC *imapc, int *refreshed, int *rotated,
                        char *err, size_t err_cap);
 
 /* a's incoming server with secret (its password, or with OAuth2 the
- * refresh token saved with scope, refreshed through o: NULL looks it up
+ * refresh token saved with scope, refreshed through `oauth`: NULL looks it up
  * by host) into out */
-void ctui_wm_mail_check(const CTUI_WM_MAIL_ACCOUNT *a, const char *secret,
-                        const char *scope, const CTUI_WM_MAIL_OAUTH *o,
+void ctui_wm_mail_check(const CTUI_WM_MAIL_ACCOUNT *account, const char *secret,
+                        const char *scope, const CTUI_WM_MAIL_OAUTH *oauth,
                         int timeout_ms, CTUI_WM_MAIL_CHECK *out);
 
 #endif

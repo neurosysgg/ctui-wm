@@ -7,42 +7,52 @@
 
 #include <string.h>
 
-static void check_tree(const CTUI_WM_FRAMES *f) {
-  FUZZ_CHECK(f->n <= CTUI_WM_FRAMES_MAX, "%d nodes", f->n);
+static void check_tree(const CTUI_WM_FRAMES *frames) {
+  FUZZ_CHECK(frames->n <= CTUI_WM_FRAMES_MAX, "%d nodes", frames->n);
   int panes = 0;
-  for (int i = 0; i < f->n; i++) {
-    const CTUI_WM_FRAME *e = &f->f[i];
-    FUZZ_CHECK((i == 0) == (e->parent < 0) && e->parent < i,
-               "node %d's parent %d", i, e->parent);
-    FUZZ_CHECK(e->first < 0 || (e->first > i && f->f[e->first].parent == i),
+
+  for (int i = 0; i < frames->n; i++) {
+    const CTUI_WM_FRAME *frame = &frames->f[i];
+    FUZZ_CHECK((i == 0) == (frame->parent < 0) && frame->parent < i,
+               "node %d's parent %d", i, frame->parent);
+    FUZZ_CHECK(frame->first < 0 ||
+                   (frame->first > i && frames->f[frame->first].parent == i),
                "node %d's first child", i);
-    FUZZ_CHECK(e->next < 0 ||
-                   (e->next > i && f->f[e->next].parent == e->parent),
-               "node %d's next", i);
-    FUZZ_CHECK(e->nsizes >= 0 && e->nsizes <= CTUI_WM_FRAMES_SIZES,
-               "node %d's %d lengths", i, e->nsizes);
-    FUZZ_CHECK(e->name < f->pool.len + 1 && e->src < f->pool.len + 1,
+    FUZZ_CHECK(
+        frame->next < 0 ||
+            (frame->next > i && frames->f[frame->next].parent == frame->parent),
+        "node %d's next", i);
+    FUZZ_CHECK(frame->nsizes >= 0 && frame->nsizes <= CTUI_WM_FRAMES_SIZES,
+               "node %d's %d lengths", i, frame->nsizes);
+    FUZZ_CHECK(frame->name < frames->pool.len + 1 &&
+                   frame->src < frames->pool.len + 1,
                "node %d's strings", i);
-    panes += e->kind == CTUI_WM_FRAME_PANE;
-    if (e->kind == CTUI_WM_FRAME_PANE) {
-      FUZZ_CHECK(ctui_wm_frames_named(f, ctui_wm_frames_str(f, e->name)) >= 0 ||
-                     !e->name,
+    panes += frame->kind == CTUI_WM_FRAME_PANE;
+
+    if (frame->kind == CTUI_WM_FRAME_PANE) {
+      FUZZ_CHECK(ctui_wm_frames_named(
+                     frames, ctui_wm_frames_str(frames, frame->name)) >= 0 ||
+                     !frame->name,
                  "frame %d not found by its name", i);
     }
   }
-  FUZZ_CHECK(panes == f->panes, "%d frames, %d counted", panes, f->panes);
+
+  FUZZ_CHECK(panes == frames->panes, "%d frames, %d counted", panes,
+             frames->panes);
 }
 
-static void check_place(const CTUI_WM_FRAMES *f, int w, int h) {
+static void check_place(const CTUI_WM_FRAMES *frames, int w, int h) {
   CTUI_WM_FRAME_PANE_AT at[CTUI_WM_FRAMES_MAX];
-  int n = ctui_wm_frames_place(f, w, h, at, CTUI_WM_FRAMES_MAX);
-  FUZZ_CHECK(n <= f->panes, "%d placed of %d", n, f->panes);
-  for (int i = 0; i < n; i++) {
+  int count = ctui_wm_frames_place(frames, w, h, at, CTUI_WM_FRAMES_MAX);
+
+  FUZZ_CHECK(count <= frames->panes, "%d placed of %d", count, frames->panes);
+  for (int i = 0; i < count; i++) {
     const CTUI_WM_FRAME_PANE_AT *a = &at[i];
     FUZZ_CHECK(a->w >= 0 && a->h >= 0 && a->x >= 0 && a->y >= 0 &&
                    a->x + a->w <= w && a->y + a->h <= h,
                "pane %d at %d,%d %dx%d outside %dx%d", i, a->x, a->y, a->w,
                a->h, w, h);
+
     for (int j = 0; j < i; j++) {
       const CTUI_WM_FRAME_PANE_AT *b = &at[j];
       FUZZ_CHECK(!a->w || !a->h || !b->w || !b->h || a->x >= b->x + b->w ||
@@ -54,14 +64,15 @@ static void check_place(const CTUI_WM_FRAMES *f, int w, int h) {
 }
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
-  CTUI_WM_FRAMES f;
-  if (ctui_wm_frames_parse((const char *)data, size, &f)) {
-    check_tree(&f);
-    check_place(&f, 120, 40);
-    check_place(&f, 7, 3);
-    check_place(&f, 1, 1);
-    check_place(&f, 0, 0);
+  CTUI_WM_FRAMES frames;
+  if (ctui_wm_frames_parse((const char *)data, size, &frames)) {
+    check_tree(&frames);
+    check_place(&frames, 120, 40);
+    check_place(&frames, 7, 3);
+    check_place(&frames, 1, 1);
+    check_place(&frames, 0, 0);
   }
-  ctui_wm_frames_free(&f);
+
+  ctui_wm_frames_free(&frames);
   return 0;
 }

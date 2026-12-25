@@ -27,381 +27,473 @@ static void buffer_release(void *data, struct wl_buffer *buffer) {
 static const struct wl_buffer_listener BUFFER_LISTENER = {.release =
                                                               buffer_release};
 
-void ctui_wm_rwm_frame_buf_free(BUF *b) {
-  if (b->buffer) {
-    wl_buffer_destroy(b->buffer);
+void ctui_wm_rwm_frame_buf_free(BUF *buf) {
+  if (buf->buffer) {
+    wl_buffer_destroy(buf->buffer);
   }
-  if (b->pixels) {
-    munmap(b->pixels, b->size);
+
+  if (buf->pixels) {
+    munmap(buf->pixels, buf->size);
   }
-  *b = (BUF){0};
+
+  *buf = (BUF){0};
 }
 
-static int buf_make(CTUI_WM_RWM_FRAMES *f, BUF *b, int width, int height) {
-  ctui_wm_rwm_frame_buf_free(b);
+static int buf_make(CTUI_WM_RWM_FRAMES *frames, BUF *buf, int width,
+                    int height) {
+  ctui_wm_rwm_frame_buf_free(buf);
   int stride = width * 4;
   size_t size = (size_t)stride * (size_t)height;
   int fd = memfd_create("ctui-wm-frame", MFD_CLOEXEC);
+
   if (fd < 0 || ftruncate(fd, (off_t)size) != 0) {
     ctui_logf(E_ERR, "[CTUI_WM:RIVER] - no frame buffer: %s\n",
               strerror(errno));
     if (fd >= 0) {
       close(fd);
     }
+
     return -1;
   }
-  b->pixels = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-  if (b->pixels == MAP_FAILED) {
-    b->pixels = NULL;
+
+  buf->pixels = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+  if (buf->pixels == MAP_FAILED) {
+    buf->pixels = NULL;
     close(fd);
     return -1;
   }
-  struct wl_shm_pool *pool = wl_shm_create_pool(f->shm, fd, (int32_t)size);
-  b->buffer = wl_shm_pool_create_buffer(pool, 0, width, height, stride,
-                                        WL_SHM_FORMAT_XRGB8888);
+
+  struct wl_shm_pool *pool = wl_shm_create_pool(frames->shm, fd, (int32_t)size);
+  buf->buffer = wl_shm_pool_create_buffer(pool, 0, width, height, stride,
+                                          WL_SHM_FORMAT_XRGB8888);
   wl_shm_pool_destroy(pool);
   close(fd);
-  wl_buffer_add_listener(b->buffer, &BUFFER_LISTENER, b);
-  b->size = size;
-  b->width = width;
-  b->height = height;
+  wl_buffer_add_listener(buf->buffer, &BUFFER_LISTENER, buf);
+  buf->size = size;
+  buf->width = width;
+  buf->height = height;
+
   return 0;
 }
 
 /* --- drawing --- */
 
-/* 0..1 of a pixel covered by a shape at signed distance d (inside < 0) */
-static double coverage(double d) {
-  return d <= -0.5 ? 1 : d >= 0.5 ? 0 : 0.5 - d;
+/* 0..1 of a pixel covered by a shape at signed `distance` (inside < 0) */
+static double coverage(double distance) {
+  return distance <= -0.5 ? 1 : distance >= 0.5 ? 0 : 0.5 - distance;
 }
 
-static uint32_t blend(uint32_t px, const uint8_t rgb[3], double a) {
+static uint32_t blend(uint32_t px, const uint8_t rgb[3], double alpha) {
   uint32_t out = 0;
   for (int k = 0; k < 3; k++) {
-    int sh = 16 - 8 * k;
-    double v = ((px >> sh) & 0xff) * (1 - a) + rgb[k] * a;
-    out |= (uint32_t)(v + 0.5) << sh;
+    int shown_h = 16 - 8 * k;
+    double value = ((px >> shown_h) & 0xff) * (1 - alpha) + rgb[k] * alpha;
+
+    out |= (uint32_t)(value + 0.5) << shown_h;
   }
+
   return out;
 }
 
 /* distance from (x, y) to the segment (ax, ay)-(bx, by) */
 static double seg_dist(double x, double y, double ax, double ay, double bx,
                        double by) {
-  double dx = bx - ax, dy = by - ay;
-  double t = ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy);
-  t = t < 0 ? 0 : t > 1 ? 1 : t;
-  double ex = x - ax - t * dx, ey = y - ay - t * dy;
+  double dx = bx - ax;
+  double dy = by - ay;
+  double frac = ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy);
+  frac = frac < 0 ? 0 : frac > 1 ? 1 : frac;
+  double ex = x - ax - frac * dx;
+  double ey = y - ay - frac * dy;
+
   return sqrt(ex * ex + ey * ey);
 }
 
-/* a traffic light: a filled circle of radius r at (cx, cy), antialiased,
+/* a traffic light: a filled circle of `radius` at (cx, cy), antialiased,
  * with its sign (x - +) drawn dark on it */
 static void paint_light(uint32_t *px, int stride, int w, int h, double cx,
-                        double cy, double r, const CTUI_WM_RWM_LIGHT *l) {
+                        double cy, double radius,
+                        const CTUI_WM_RWM_LIGHT *light) {
   static const uint8_t INK[3] = {0x4d, 0x10, 0x08};
-  double arm = r * 0.5, pen = r / 6 > 0.75 ? r / 6 : 0.75;
+  double arm = radius * 0.5;
+  double pen = radius / 6 > 0.75 ? radius / 6 : 0.75;
   double d45 = arm * 0.7071;
-  for (int y = (int)(cy - r - 1); y <= (int)(cy + r + 1); y++) {
-    for (int x = (int)(cx - r - 1); x <= (int)(cx + r + 1); x++) {
+
+  for (int y = (int)(cy - radius - 1); y <= (int)(cy + radius + 1); y++) {
+    for (int x = (int)(cx - radius - 1); x <= (int)(cx + radius + 1); x++) {
       if (x < 0 || y < 0 || x >= w || y >= h) {
         continue;
       }
-      double fx = x + 0.5, fy = y + 0.5;
-      double a = coverage(hypot(fx - cx, fy - cy) - r);
-      if (a <= 0) {
+
+      double px_x = x + 0.5;
+      double px_y = y + 0.5;
+      double alpha = coverage(hypot(px_x - cx, px_y - cy) - radius);
+
+      if (alpha <= 0) {
         continue;
       }
-      uint32_t *p = &px[y * stride + x];
-      *p = blend(*p, l->rgb, a);
-      double sd = 1e9;
-      if (l->sign == 'x') {
-        sd = fmin(seg_dist(fx, fy, cx - d45, cy - d45, cx + d45, cy + d45),
-                  seg_dist(fx, fy, cx - d45, cy + d45, cx + d45, cy - d45));
-      } else if (l->sign == '-' || l->sign == '+') {
-        sd = seg_dist(fx, fy, cx - arm, cy, cx + arm, cy);
-        if (l->sign == '+') {
-          sd = fmin(sd, seg_dist(fx, fy, cx, cy - arm, cx, cy + arm));
+
+      uint32_t *pixel = &px[y * stride + x];
+      *pixel = blend(*pixel, light->rgb, alpha);
+      double sign_dist = 1e9;
+
+      if (light->sign == 'x') {
+        sign_dist =
+            fmin(seg_dist(px_x, px_y, cx - d45, cy - d45, cx + d45, cy + d45),
+                 seg_dist(px_x, px_y, cx - d45, cy + d45, cx + d45, cy - d45));
+      }
+
+      else if (light->sign == '-' || light->sign == '+') {
+        sign_dist = seg_dist(px_x, px_y, cx - arm, cy, cx + arm, cy);
+        if (light->sign == '+') {
+          sign_dist =
+              fmin(sign_dist, seg_dist(px_x, px_y, cx, cy - arm, cx, cy + arm));
         }
       }
-      double ink = coverage(sd - pen / 2) * a * 0.8;
+
+      double ink = coverage(sign_dist - pen / 2) * alpha * 0.8;
       if (ink > 0) {
-        *p = blend(*p, INK, ink);
+        *pixel = blend(*pixel, INK, ink);
       }
     }
   }
 }
 
 /* the bar's height: the caption, and in a look the frame's top above it */
-int ctui_wm_rwm_frame_bar_h(const CTUI_WM_RWM_FRAME *fr) {
-  return fr->f->title_h + (fr->look.look ? fr->border : 0);
+int ctui_wm_rwm_frame_bar_h(const CTUI_WM_RWM_FRAME *frame) {
+  return frame->f->title_h + (frame->look.look ? frame->border : 0);
 }
 
 /* logical px at the frame's scale, whole device px */
-int ctui_wm_rwm_frame_dev(const CTUI_WM_RWM_FRAME *fr, int v) {
-  return (v * fr->scale120 + 60) / 120;
+int ctui_wm_rwm_frame_dev(const CTUI_WM_RWM_FRAME *frame, int value) {
+  return (value * frame->scale120 + 60) / 120;
 }
 
-/* 95's window frame: one raised box of the whole frame (fw x fh device
- * px) with the face inside, the part of it at (ox, oy) painted into px
- * (pw x ph). Paint clips to the canvas, so every side is the same call
- * and the corners meet. */
-static void paint_frame(uint32_t *px, int pw, int ph, int ox, int oy, int fw,
-                        int fh, const CTUI_LOOK *l) {
-  unsigned char *rgba = calloc((size_t)pw * (size_t)ph, 4);
+/* 95's window frame: one raised box of the whole frame (`frame_w` x `frame_h`
+ * device px) with the face inside, the part of it at (ox, oy) painted into px
+ * (`px_w` x `px_h`). Paint clips to the canvas, so every side is the same
+ * call and the corners meet. */
+static void paint_frame(uint32_t *px, int px_w, int px_h, int ox, int oy,
+                        int frame_w, int frame_h, const CTUI_LOOK *look) {
+  unsigned char *rgba = calloc((size_t)px_w * (size_t)px_h, 4);
   if (!rgba) {
     return;
   }
-  CTUI_LOOK_CANVAS cv = {rgba, pw, ph};
+
+  CTUI_LOOK_CANVAS canvas = {rgba, px_w, px_h};
   /* the look's bevel in device px at any scale: whole lines, 95's 2 */
-  ctui_look_paint_box(&cv, -ox, -oy, fw, fh, l, CTUI_LOOK_PAINT_RAISED,
-                      l->bevel, l->outline, l->color[CTUI_LOOK_FACE]);
-  for (int i = 0; i < pw * ph; i++) {
-    const unsigned char *q = rgba + (size_t)i * 4;
-    px[i] = (uint32_t)q[0] << 16 | (uint32_t)q[1] << 8 | q[2];
+  ctui_look_paint_box(&canvas, -ox, -oy, frame_w, frame_h, look,
+                      CTUI_LOOK_PAINT_RAISED, look->bevel, look->outline,
+                      look->color[CTUI_LOOK_FACE]);
+
+  for (int i = 0; i < px_w * px_h; i++) {
+    const unsigned char *cur = rgba + (size_t)i * 4;
+    px[i] = (uint32_t)cur[0] << 16 | (uint32_t)cur[1] << 8 | cur[2];
   }
+
   free(rgba);
 }
 
-void ctui_wm_rwm_frame_icon_load(CTUI_WM_RWM_FRAME *fr) {
-  if (fr->icon_scale == fr->scale120) {
+void ctui_wm_rwm_frame_icon_load(CTUI_WM_RWM_FRAME *frame) {
+  if (frame->icon_scale == frame->scale120) {
     return;
   }
-  free(fr->icon_px);
-  fr->icon_px = NULL;
-  fr->icon_w = fr->icon_h = 0;
-  fr->icon_scale = fr->scale120;
-  if (!fr->icon_path) {
+
+  free(frame->icon_px);
+  frame->icon_px = NULL;
+  frame->icon_w = frame->icon_h = 0;
+  frame->icon_scale = frame->scale120;
+
+  if (!frame->icon_path) {
     return;
   }
+
   /* 16 px, or the supervisor's sibling half again as big where 16 px
    * would come out at 24 device px or more */
   char big[4096 + 64];
-  int big_side = ctui_wm_icons_big_path(fr->icon_path, 16, big, sizeof big);
-  const char *path = big_side && ctui_wm_rwm_frame_dev(fr, 16) >= big_side
+  int big_side = ctui_wm_icons_big_path(frame->icon_path, 16, big, sizeof big);
+  const char *path = big_side && ctui_wm_rwm_frame_dev(frame, 16) >= big_side
                          ? big
-                         : fr->icon_path;
-  if (ctui_look_png_load(path, &fr->icon_px, &fr->icon_w, &fr->icon_h) != 0 &&
-      (path == fr->icon_path ||
-       ctui_look_png_load(fr->icon_path, &fr->icon_px, &fr->icon_w,
-                          &fr->icon_h) != 0)) {
-    fr->icon_px = NULL;
-    fr->icon_w = fr->icon_h = 0;
+                         : frame->icon_path;
+
+  if (ctui_look_png_load(path, &frame->icon_px, &frame->icon_w,
+                         &frame->icon_h) != 0 &&
+      (path == frame->icon_path ||
+       ctui_look_png_load(frame->icon_path, &frame->icon_px, &frame->icon_w,
+                          &frame->icon_h) != 0)) {
+    frame->icon_px = NULL;
+    frame->icon_w = frame->icon_h = 0;
   }
 }
 
-/* the icon's RGBA over the caption at r */
-static void paint_icon(const CTUI_WM_RWM_FRAME *fr, uint32_t *px, int pw,
-                       int ph, const CTUI_WM_RWM_RECT *r) {
-  if (!fr->icon_px) {
+/* the icon's RGBA over the caption at `rect` */
+static void paint_icon(const CTUI_WM_RWM_FRAME *frame, uint32_t *px, int px_w,
+                       int px_h, const CTUI_WM_RWM_RECT *rect) {
+  if (!frame->icon_px) {
     return;
   }
-  for (int y = 0; y < fr->icon_h && r->y + y < ph; y++) {
-    for (int x = 0; x < fr->icon_w && r->x + x < pw; x++) {
-      const unsigned char *q =
-          fr->icon_px + ((size_t)y * (size_t)fr->icon_w + (size_t)x) * 4;
-      if (q[3]) {
-        uint32_t *p = &px[(r->y + y) * pw + r->x + x];
-        *p = blend(*p, q, q[3] / 255.0);
+
+  for (int y = 0; y < frame->icon_h && rect->y + y < px_h; y++) {
+    for (int x = 0; x < frame->icon_w && rect->x + x < px_w; x++) {
+      const unsigned char *cur =
+          frame->icon_px + ((size_t)y * (size_t)frame->icon_w + (size_t)x) * 4;
+      if (cur[3]) {
+        uint32_t *pixel = &px[(rect->y + y) * px_w + rect->x + x];
+        *pixel = blend(*pixel, cur, cur[3] / 255.0);
       }
     }
   }
 }
 
-/* a caption button: the look's BUTTON control painted into r of the bar
- * (pw px a row), over the caption where it leaves pixels clear */
-static void paint_button(uint32_t *px, int pw, const CTUI_LOOK *l,
-                         const CTUI_WM_RWM_RECT *r, CTUI_LOOK_GLYPH glyph,
+/* a caption button: the look's BUTTON control painted into `rect` of the bar
+ * (`px_w` px a row), over the caption where it leaves pixels clear */
+static void paint_button(uint32_t *px, int px_w, const CTUI_LOOK *look,
+                         const CTUI_WM_RWM_RECT *rect, CTUI_LOOK_GLYPH glyph,
                          unsigned flags) {
-  unsigned char *rgba = malloc((size_t)r->w * (size_t)r->h * 4);
+  unsigned char *rgba = malloc((size_t)rect->w * (size_t)rect->h * 4);
   if (!rgba) {
     return;
   }
-  CTUI_LOOK_CONTROL c = {
+
+  CTUI_LOOK_CONTROL control = {
       .kind = CTUI_LOOK_CTL_BUTTON, .flags = flags, .glyph = glyph};
-  ctui_look_control_paint(&c, l, rgba, r->w, r->h);
-  for (int y = 0; y < r->h; y++) {
-    for (int x = 0; x < r->w; x++) {
-      const unsigned char *q = rgba + ((size_t)y * (size_t)r->w + x) * 4;
-      if (q[3]) {
-        uint32_t *p = &px[(r->y + y) * pw + r->x + x];
-        *p = blend(*p, q, q[3] / 255.0);
+  ctui_look_control_paint(&control, look, rgba, rect->w, rect->h);
+
+  for (int y = 0; y < rect->h; y++) {
+    for (int x = 0; x < rect->w; x++) {
+      const unsigned char *cur = rgba + ((size_t)y * (size_t)rect->w + x) * 4;
+      if (cur[3]) {
+        uint32_t *pixel = &px[(rect->y + y) * px_w + rect->x + x];
+        *pixel = blend(*pixel, cur, cur[3] / 255.0);
       }
     }
   }
+
   free(rgba);
 }
 
 /* the look's caption buttons, laid out in cap */
-static void paint_buttons(const CTUI_WM_RWM_FRAME *fr, uint32_t *px, int pw,
-                          const CTUI_WM_RWM_CAPTION *cap) {
-  const CTUI_WM_RWM_TITLEBAR *bar = &fr->look;
+static void paint_buttons(const CTUI_WM_RWM_FRAME *frame, uint32_t *px,
+                          int px_w, const CTUI_WM_RWM_CAPTION *cap) {
+  const CTUI_WM_RWM_TITLEBAR *bar = &frame->look;
   for (int i = 0; i < CTUI_WM_RWM_CAPTION_BUTTONS; i++) {
     if (cap->button[i].w <= 0) {
       continue;
     }
+
     CTUI_WM_RWM_PART part = ctui_wm_rwm_caption_part(i);
-    CTUI_LOOK_GLYPH g = part == CTUI_WM_RWM_PART_MINIMIZE
-                            ? CTUI_LOOK_GLYPH_MINIMIZE
-                        : part == CTUI_WM_RWM_PART_CLOSE ? CTUI_LOOK_GLYPH_CLOSE
-                        : bar->maximized ? CTUI_LOOK_GLYPH_RESTORE
-                                         : CTUI_LOOK_GLYPH_MAXIMIZE;
+    CTUI_LOOK_GLYPH glyph =
+        part == CTUI_WM_RWM_PART_MINIMIZE ? CTUI_LOOK_GLYPH_MINIMIZE
+        : part == CTUI_WM_RWM_PART_CLOSE  ? CTUI_LOOK_GLYPH_CLOSE
+        : bar->maximized                  ? CTUI_LOOK_GLYPH_RESTORE
+                                          : CTUI_LOOK_GLYPH_MAXIMIZE;
     unsigned flags = 0;
+
     if (!(bar->buttons & ctui_wm_rwm_caption_flag(i))) {
       flags |= CTUI_LOOK_CTL_OFF;
-    } else if (bar->pressed == part && bar->hover == part) {
+    }
+
+    else if (bar->pressed == part && bar->hover == part) {
       flags |= CTUI_LOOK_CTL_PRESSED;
     }
-    paint_button(px, pw, bar->look, &cap->button[i], g, flags);
+
+    paint_button(px, px_w, bar->look, &cap->button[i], glyph, flags);
   }
 }
 
 /* the lights, each centered on its cells, as big as they allow */
-static void paint_lights(const CTUI_WM_RWM_FRAME *fr, uint32_t *px, int pw,
-                         int ph, int cw, int ch) {
-  double span = CTUI_WM_RWM_LIGHT_CELLS * cw;
-  double r = (span < ch ? span : ch) * 0.4;
+static void paint_lights(const CTUI_WM_RWM_FRAME *frame, uint32_t *px, int px_w,
+                         int px_h, int cell_w, int cell_h) {
+  double span = CTUI_WM_RWM_LIGHT_CELLS * cell_w;
+  double radius = (span < cell_h ? span : cell_h) * 0.4;
+
   for (int i = 0; i < CTUI_WM_RWM_LIGHTS; i++) {
-    CTUI_WM_RWM_LIGHT l;
-    ctui_wm_rwm_titlebar_light(&fr->look, i, &l);
-    if ((l.col + CTUI_WM_RWM_LIGHT_CELLS) * cw <= pw) {
-      paint_light(px, pw, pw, ph, l.col * cw + span / 2, ph / 2.0, r, &l);
+    CTUI_WM_RWM_LIGHT light;
+    ctui_wm_rwm_titlebar_light(&frame->look, i, &light);
+
+    if ((light.col + CTUI_WM_RWM_LIGHT_CELLS) * cell_w <= px_w) {
+      paint_light(px, px_w, px_w, px_h, light.col * cell_w + span / 2,
+                  px_h / 2.0, radius, &light);
     }
   }
 }
 
 /* draws the bar at its size and scale and commits it (sync: as part of
  * the render sequence under way): 0, or -1 when it couldn't */
-int ctui_wm_rwm_frame_bar_draw(CTUI_WM_RWM_FRAME *fr, int sync) {
-  CTUI_WM_RWM_FRAMES *f = fr->f;
-  int lw = fr->bar_w, lh = ctui_wm_rwm_frame_bar_h(fr);
-  int pw = (lw * fr->scale120 + 60) / 120, ph = (lh * fr->scale120 + 60) / 120;
-  if (pw <= 0 || ph <= 0) {
+int ctui_wm_rwm_frame_bar_draw(CTUI_WM_RWM_FRAME *frame, int sync) {
+  CTUI_WM_RWM_FRAMES *frames = frame->f;
+  int line_w = frame->bar_w;
+  int line_h = ctui_wm_rwm_frame_bar_h(frame);
+  int px_w = (line_w * frame->scale120 + 60) / 120;
+  int px_h = (line_h * frame->scale120 + 60) / 120;
+
+  if (px_w <= 0 || px_h <= 0) {
     return -1;
   }
-  BUF *b = !fr->bufs[0].busy   ? &fr->bufs[0]
-           : !fr->bufs[1].busy ? &fr->bufs[1]
-                               : NULL;
-  if (!b) {
+
+  BUF *buf = !frame->bufs[0].busy   ? &frame->bufs[0]
+             : !frame->bufs[1].busy ? &frame->bufs[1]
+                                    : NULL;
+  if (!buf) {
     return -1;
   }
-  if ((b->width != pw || b->height != ph) && buf_make(f, b, pw, ph) != 0) {
+
+  if ((buf->width != px_w || buf->height != px_h) &&
+      buf_make(frames, buf, px_w, px_h) != 0) {
     return -1;
   }
-  if (!fr->raster || fr->raster_scale120 != fr->scale120) {
-    ctui_wm_raster_free(fr->raster);
-    fr->raster =
-        ctui_wm_raster_open(f->family[0] ? f->family : NULL,
-                            f->points * 96.0 / 72.0 * fr->scale120 / 120.0);
-    fr->raster_scale120 = fr->scale120;
-    if (!fr->raster) {
+
+  if (!frame->raster || frame->raster_scale120 != frame->scale120) {
+    ctui_wm_raster_free(frame->raster);
+    frame->raster = ctui_wm_raster_open(
+        frames->family[0] ? frames->family : NULL,
+        frames->points * 96.0 / 72.0 * frame->scale120 / 120.0);
+    frame->raster_scale120 = frame->scale120;
+
+    if (!frame->raster) {
       return -1;
     }
   }
-  int cw, ch;
-  ctui_wm_raster_cell(fr->raster, &cw, &ch);
+
+  int cell_w;
+  int cell_h;
+  ctui_wm_raster_cell(frame->raster, &cell_w, &cell_h);
+
   CTUI_WM_RWM_CAPTION cap;
   /* the caption's box: the whole bar, or inside the frame's top */
-  int bd = fr->look.look ? ctui_wm_rwm_frame_dev(fr, fr->border) : 0;
-  int cx = bd, cy = bd, cpw = pw - 2 * bd, cph = ph - bd;
-  int tx = 0, tw = pw;
-  if (fr->look.look) {
-    ctui_wm_rwm_frame_icon_load(fr);
-    ctui_wm_rwm_caption_layout(cpw, cph, fr->scale120,
-                               fr->icon_px ? fr->icon_w : 0, &cap);
+  int border_px =
+      frame->look.look ? ctui_wm_rwm_frame_dev(frame, frame->border) : 0;
+  int cx = border_px;
+  int cy = border_px;
+  int cpw = px_w - 2 * border_px;
+  int cph = px_h - border_px;
+  int tx = 0;
+  int text_w = px_w;
+
+  if (frame->look.look) {
+    ctui_wm_rwm_frame_icon_load(frame);
+    ctui_wm_rwm_caption_layout(cpw, cph, frame->scale120,
+                               frame->icon_px ? frame->icon_w : 0, &cap);
+
     for (int i = 0; i < CTUI_WM_RWM_CAPTION_BUTTONS; i++) {
-      cap.button[i].x += cx, cap.button[i].y += cy;
+      cap.button[i].x += cx;
+      cap.button[i].y += cy;
     }
-    cap.icon.x += cx, cap.icon.y += cy;
-    tx = cx + cap.title.x, tw = cap.title.w;
+
+    cap.icon.x += cx;
+    cap.icon.y += cy;
+    tx = cx + cap.title.x;
+    text_w = cap.title.w;
   }
-  int cols = tw / cw > 0 ? tw / cw : 1;
-  if (!fr->screen || fr->screen->cols != cols) {
+
+  int cols = text_w / cell_w > 0 ? text_w / cell_w : 1;
+  if (!frame->screen || frame->screen->cols != cols) {
     /* not ctui_screen_resize(): that one clears the terminal */
-    if (fr->screen) {
-      ctui_screen_free(fr->screen);
+    if (frame->screen) {
+      ctui_screen_free(frame->screen);
     }
-    fr->screen = ctui_screen_create(1, cols);
-    if (!fr->screen) {
+
+    frame->screen = ctui_screen_create(1, cols);
+    if (!frame->screen) {
       return -1;
     }
   }
-  ctui_wm_rwm_titlebar_render(fr->screen, &fr->look);
-  uint8_t bg[3], fg[3];
-  memcpy(bg, fr->look.bg, 3);
-  if (fr->look.look) {
-    ctui_wm_rwm_caption_colors(fr->look.look, fr->look.active, bg, fg);
+
+  ctui_wm_rwm_titlebar_render(frame->screen, &frame->look);
+  uint8_t bg[3];
+  uint8_t fg[3];
+
+  memcpy(bg, frame->look.bg, 3);
+  if (frame->look.look) {
+    ctui_wm_rwm_caption_colors(frame->look.look, frame->look.active, bg, fg);
   }
-  if (fr->look.look) {
-    int fh = ph + ctui_wm_rwm_frame_dev(fr, fr->h) + bd;
-    paint_frame(b->pixels, pw, ph, 0, 0, pw, fh, fr->look.look);
+
+  if (frame->look.look) {
+    int frame_h = px_h + ctui_wm_rwm_frame_dev(frame, frame->h) + border_px;
+    paint_frame(buf->pixels, px_w, px_h, 0, 0, px_w, frame_h, frame->look.look);
   }
-  ctui_wm_raster_fill(b->pixels, pw, pw, ph, cx, cy, cpw, cph,
+
+  ctui_wm_raster_fill(buf->pixels, px_w, px_w, px_h, cx, cy, cpw, cph,
                       (uint32_t)bg[0] << 16 | (uint32_t)bg[1] << 8 | bg[2]);
-  ctui_wm_raster_draw(fr->raster, fr->screen, NULL, &f->pal, b->pixels, pw, pw,
-                      ph, tx, cy + (cph - ch) / 2);
-  if (fr->look.look) {
-    paint_buttons(fr, b->pixels, pw, &cap);
+  ctui_wm_raster_draw(frame->raster, frame->screen, NULL, &frames->pal,
+                      buf->pixels, px_w, px_w, px_h, tx,
+                      cy + (cph - cell_h) / 2);
+
+  if (frame->look.look) {
+    paint_buttons(frame, buf->pixels, px_w, &cap);
     if (cap.icon.w > 0) {
-      paint_icon(fr, b->pixels, pw, ph, &cap.icon);
+      paint_icon(frame, buf->pixels, px_w, px_h, &cap.icon);
     }
-  } else {
-    paint_lights(fr, b->pixels, pw, ph, cw, ch);
   }
+
+  else {
+    paint_lights(frame, buf->pixels, px_w, px_h, cell_w, cell_h);
+  }
+
   if (sync) {
-    river_decoration_v1_sync_next_commit(fr->bar);
+    river_decoration_v1_sync_next_commit(frame->bar);
   }
-  wl_surface_attach(fr->bar_surface, b->buffer, 0, 0);
-  wl_surface_damage_buffer(fr->bar_surface, 0, 0, pw, ph);
-  if (fr->bar_viewport) {
-    wp_viewport_set_destination(fr->bar_viewport, lw, lh);
+
+  wl_surface_attach(frame->bar_surface, buf->buffer, 0, 0);
+  wl_surface_damage_buffer(frame->bar_surface, 0, 0, px_w, px_h);
+
+  if (frame->bar_viewport) {
+    wp_viewport_set_destination(frame->bar_viewport, line_w, line_h);
   }
-  wl_surface_commit(fr->bar_surface);
-  b->busy = 1;
-  fr->drawn = 1;
+
+  wl_surface_commit(frame->bar_surface);
+  buf->busy = 1;
+  frame->drawn = 1;
+
   return 0;
 }
 
-void ctui_wm_rwm_frame_ring_size(CTUI_WM_RWM_FRAME *fr, int sync) {
-  if (!fr->ring) {
+void ctui_wm_rwm_frame_ring_size(CTUI_WM_RWM_FRAME *frame, int sync) {
+  if (!frame->ring) {
     return;
   }
+
   if (sync) {
-    river_decoration_v1_sync_next_commit(fr->ring);
+    river_decoration_v1_sync_next_commit(frame->ring);
   }
-  wl_surface_attach(fr->ring_surface, fr->ring_buffer, 0, 0);
-  wl_surface_damage_buffer(fr->ring_surface, 0, 0, 1, 1);
-  wp_viewport_set_destination(fr->ring_viewport, fr->ring_w, fr->ring_h);
-  wl_surface_commit(fr->ring_surface);
+
+  wl_surface_attach(frame->ring_surface, frame->ring_buffer, 0, 0);
+  wl_surface_damage_buffer(frame->ring_surface, 0, 0, 1, 1);
+  wp_viewport_set_destination(frame->ring_viewport, frame->ring_w,
+                              frame->ring_h);
+  wl_surface_commit(frame->ring_surface);
 }
 
 /* --- the frame's sides, in a look --- */
 
-static int strips_make(CTUI_WM_RWM_FRAME *fr) {
-  CTUI_WM_RWM_FRAMES *f = fr->f;
-  if (fr->strips[0].surface) {
+static int strips_make(CTUI_WM_RWM_FRAME *frame) {
+  CTUI_WM_RWM_FRAMES *frames = frame->f;
+  if (frame->strips[0].surface) {
     return 0;
   }
-  if (!f->viewporter) {
+
+  if (!frames->viewporter) {
     return -1;
   }
+
   for (int i = 0; i < STRIPS; i++) {
-    STRIP *st = &fr->strips[i];
-    st->tag = (SURF_TAG){fr, 1, i};
-    st->surface = wl_compositor_create_surface(f->compositor);
+    STRIP *st = &frame->strips[i];
+    st->tag = (SURF_TAG){frame, 1, i};
+    st->surface = wl_compositor_create_surface(frames->compositor);
     wl_surface_set_user_data(st->surface, &st->tag);
-    st->deco = river_window_v1_get_decoration_above(fr->win, st->surface);
-    st->viewport = wp_viewporter_get_viewport(f->viewporter, st->surface);
+    st->deco = river_window_v1_get_decoration_above(frame->win, st->surface);
+    st->viewport = wp_viewporter_get_viewport(frames->viewporter, st->surface);
   }
+
   return 0;
 }
 
-void ctui_wm_rwm_frame_strips_free(CTUI_WM_RWM_FRAME *fr) {
+void ctui_wm_rwm_frame_strips_free(CTUI_WM_RWM_FRAME *frame) {
   for (int i = 0; i < STRIPS; i++) {
-    STRIP *st = &fr->strips[i];
+    STRIP *st = &frame->strips[i];
     if (!st->surface) {
       continue;
     }
+
     wp_viewport_destroy(st->viewport);
     river_decoration_v1_destroy(st->deco);
     wl_surface_destroy(st->surface);
@@ -411,65 +503,75 @@ void ctui_wm_rwm_frame_strips_free(CTUI_WM_RWM_FRAME *fr) {
   }
 }
 
-void ctui_wm_rwm_frame_strips_hide(CTUI_WM_RWM_FRAME *fr) {
+void ctui_wm_rwm_frame_strips_hide(CTUI_WM_RWM_FRAME *frame) {
   for (int i = 0; i < STRIPS; i++) {
-    STRIP *st = &fr->strips[i];
+    STRIP *st = &frame->strips[i];
     if (st->shown) {
       wl_surface_attach(st->surface, NULL, 0, 0);
       wl_surface_commit(st->surface);
       st->shown = 0;
     }
   }
-  fr->strips_drawn = 0;
+
+  frame->strips_drawn = 0;
 }
 
 /* side i of the frame round a w x h window, border px wide: placed (moved)
  * and drawn (drawn: its look and size changed) */
-static void strip_draw(CTUI_WM_RWM_FRAME *fr, int i, int sync, int moved,
+static void strip_draw(CTUI_WM_RWM_FRAME *frame, int i, int sync, int moved,
                        int draw) {
-  STRIP *st = &fr->strips[i];
-  CTUI_WM_RWM_SIDE sd;
-  ctui_wm_rwm_frame_side(i, fr->w, fr->h, fr->border, fr->f->title_h,
-                         fr->scale120, &sd);
-  if (sd.pw <= 0 || sd.ph <= 0 || sd.lh <= 0) {
+  STRIP *st = &frame->strips[i];
+  CTUI_WM_RWM_SIDE side;
+  ctui_wm_rwm_frame_side(i, frame->w, frame->h, frame->border,
+                         frame->f->title_h, frame->scale120, &side);
+
+  if (side.pw <= 0 || side.ph <= 0 || side.lh <= 0) {
     return;
   }
+
   if (sync) {
     river_decoration_v1_sync_next_commit(st->deco);
   }
+
   if (moved || !st->shown) {
-    river_decoration_v1_set_offset(st->deco, sd.x, sd.y);
+    river_decoration_v1_set_offset(st->deco, side.x, side.y);
   }
+
   if (draw || !st->shown) {
-    BUF *b = !st->bufs[0].busy   ? &st->bufs[0]
-             : !st->bufs[1].busy ? &st->bufs[1]
-                                 : NULL;
-    if (!b || ((b->width != sd.pw || b->height != sd.ph) &&
-               buf_make(fr->f, b, sd.pw, sd.ph))) {
+    BUF *buf = !st->bufs[0].busy   ? &st->bufs[0]
+               : !st->bufs[1].busy ? &st->bufs[1]
+                                   : NULL;
+    if (!buf || ((buf->width != side.pw || buf->height != side.ph) &&
+                 buf_make(frame->f, buf, side.pw, side.ph))) {
       return;
     }
-    paint_frame(b->pixels, sd.pw, sd.ph, sd.ox, sd.oy, sd.fw, sd.fh,
-                fr->look.look);
-    wl_surface_attach(st->surface, b->buffer, 0, 0);
-    wl_surface_damage_buffer(st->surface, 0, 0, sd.pw, sd.ph);
-    b->busy = 1;
+
+    paint_frame(buf->pixels, side.pw, side.ph, side.ox, side.oy, side.fw,
+                side.fh, frame->look.look);
+    wl_surface_attach(st->surface, buf->buffer, 0, 0);
+    wl_surface_damage_buffer(st->surface, 0, 0, side.pw, side.ph);
+    buf->busy = 1;
   }
-  wp_viewport_set_destination(st->viewport, sd.lw, sd.lh);
+
+  wp_viewport_set_destination(st->viewport, side.lw, side.lh);
   wl_surface_commit(st->surface);
   st->shown = 1;
 }
 
-void ctui_wm_rwm_frame_strips_render(CTUI_WM_RWM_FRAME *fr, int sync, int moved,
-                                     int sized) {
-  if (strips_make(fr) != 0) {
+void ctui_wm_rwm_frame_strips_render(CTUI_WM_RWM_FRAME *frame, int sync,
+                                     int moved, int sized) {
+  if (strips_make(frame) != 0) {
     return;
   }
-  int draw = sized || !fr->strips_drawn;
+
+  int draw = sized || !frame->strips_drawn;
   if (!moved && !draw) {
     return;
   }
+
   for (int i = 0; i < STRIPS; i++) {
-    strip_draw(fr, i, sync, moved || sized, draw);
+    strip_draw(frame, i, sync, moved || sized, draw);
   }
-  fr->strips_drawn = 1;
+
+  frame->strips_drawn = 1;
 }

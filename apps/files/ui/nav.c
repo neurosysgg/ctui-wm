@@ -19,38 +19,44 @@ typedef FILES_TAB FTAB;
 /* --- tabs --- */
 
 /* a tab's name: its folder's (or archive's), "~" for home */
-static void tab_label(FILES_UI *ui, const FTAB *t, char *out, size_t cap) {
-  const char *p = t->arc[0] ? t->arc : t->path;
-  if (!strcmp(p, ui->home)) {
+static void tab_label(FILES_UI *ui, const FTAB *tab, char *out, size_t cap) {
+  const char *cur = tab->arc[0] ? tab->arc : tab->path;
+  if (!strcmp(cur, ui->home)) {
     snprintf(out, cap, "~");
     return;
   }
-  const char *base = strrchr(p, '/');
+
+  const char *base = strrchr(cur, '/');
   snprintf(out, cap, "%s", base && base[1] ? base + 1 : "/");
 }
 
-/* the shown folder into t */
-static void tab_save(FILES_UI *ui, FTAB *t) {
-  snprintf(t->path, sizeof t->path, "%s", ui->dir.path);
-  snprintf(t->arc, sizeof t->arc, "%s", ui->arc.file);
-  snprintf(t->inner, sizeof t->inner, "%s", ui->arc.inner);
-  CTUI_WM_FILE *f = ctui_wm_files_ui_selected(ui);
-  snprintf(t->sel, sizeof t->sel, "%s", f ? f->name : "");
+/* the shown folder into `tab` */
+static void tab_save(FILES_UI *ui, FTAB *tab) {
+  snprintf(tab->path, sizeof tab->path, "%s", ui->dir.path);
+  snprintf(tab->arc, sizeof tab->arc, "%s", ui->arc.file);
+  snprintf(tab->inner, sizeof tab->inner, "%s", ui->arc.inner);
+  CTUI_WM_FILE *file = ctui_wm_files_ui_selected(ui);
+
+  snprintf(tab->sel, sizeof tab->sel, "%s", file ? file->name : "");
 }
 
-/* t shown (the nearest folder still there, if it went) */
-static void tab_show(FILES_UI *ui, const FTAB *t) {
+/* `tab` shown (the nearest folder still there, if it went) */
+static void tab_show(FILES_UI *ui, const FTAB *tab) {
   ui->dir.filter[0] = '\0';
-  if (t->arc[0] && ctui_wm_files_ui_arc_open(ui, t->arc) == 0) {
-    if (t->inner[0] &&
-        ctui_wm_files_ui_arc_go(ui, t->inner, t->sel[0] ? t->sel : NULL) != 0) {
+  if (tab->arc[0] && ctui_wm_files_ui_arc_open(ui, tab->arc) == 0) {
+    if (tab->inner[0] &&
+        ctui_wm_files_ui_arc_go(ui, tab->inner,
+                                tab->sel[0] ? tab->sel : NULL) != 0) {
       ctui_wm_files_ui_arc_go(ui, "", NULL);
     }
+
     return;
   }
+
   char path[PATH_MAX];
-  snprintf(path, sizeof path, "%s", t->path);
-  const char *sel = t->sel[0] ? t->sel : NULL;
+  snprintf(path, sizeof path, "%s", tab->path);
+  const char *sel = tab->sel[0] ? tab->sel : NULL;
+
   while (ctui_wm_files_ui_go(ui, path, sel) != 0 && strcmp(path, "/")) {
     char *slash = strrchr(path, '/');
     slash[slash == path ? 1 : 0] = '\0';
@@ -62,6 +68,7 @@ void ctui_wm_files_ui_tab_switch(FILES_UI *ui, int i) {
   if (i < 0 || i >= ui->tab_count || i == ui->tab_cur) {
     return;
   }
+
   tab_save(ui, &ui->tabs[ui->tab_cur]);
   ui->tab_cur = i;
   tab_show(ui, &ui->tabs[i]);
@@ -81,6 +88,7 @@ void ctui_wm_files_ui_tab_new(FILES_UI *ui) {
     ctui_wm_files_ui_status(ui, "%d tabs at most", TABS_MAX);
     return;
   }
+
   tab_save(ui, &ui->tabs[ui->tab_cur]);
   memmove(&ui->tabs[ui->tab_cur + 2], &ui->tabs[ui->tab_cur + 1],
           (size_t)(ui->tab_count - ui->tab_cur - 1) * sizeof *ui->tabs);
@@ -97,21 +105,28 @@ void ctui_wm_files_ui_tab_close(FILES_UI *ui, int i) {
     ctui_wm_files_ui_status(ui, "the last tab: q quits");
     return;
   }
+
   if (i < 0 || i >= ui->tab_count) {
     return;
   }
+
   int was = ui->tab_cur;
   if (i != was) {
     tab_save(ui, &ui->tabs[was]);
   }
+
   memmove(&ui->tabs[i], &ui->tabs[i + 1],
           (size_t)(ui->tab_count - i - 1) * sizeof *ui->tabs);
   ui->tab_count--;
   relayout(ui);
-  if (i == was) { /* the one on its left (or right) comes up */
+
+  if (i == was) {
+    /* the one on its left (or right) comes up */
     ui->tab_cur = i > 0 ? i - 1 : 0;
     tab_show(ui, &ui->tabs[ui->tab_cur]);
-  } else if (i < was) {
+  }
+
+  else if (i < was) {
     ui->tab_cur--;
   }
 }
@@ -120,39 +135,49 @@ void ctui_wm_files_ui_tab_close(FILES_UI *ui, int i) {
  * tabs on the face, + a button */
 void ctui_wm_files_ui_tabs_draw(FILES_UI *ui, CTUI_WIDGET *self,
                                 CTUI_COMPOSITOR *comp) {
-  const CTUI_STYLE *st = &ui->sh.style;
+  const CTUI_STYLE *style = &ui->sh.style;
   tab_save(ui, &ui->tabs[ui->tab_cur]); /* its folder may have changed */
   int look = ctui_wm_appshell_bar(self, 1, 0, self->w);
   int x = 1;
+
   for (int i = 0; i < ui->tab_count; i++) {
-    char label[NAME_MAX + 8], name[NAME_MAX + 1];
+    char label[NAME_MAX + 8];
+    char name[NAME_MAX + 1];
+
     tab_label(ui, &ui->tabs[i], name, sizeof name);
     snprintf(label, sizeof label, " %d %.24s ", i + 1, name);
     int w = ctui_utf8_width(label);
+
     if (x + w + 4 >= self->w) {
       break;
     }
+
     int cur = i == ui->tab_cur;
     if (look && ctui_wm_appshell_sheet_tab(self, 1, x, w + 1, cur,
                                            ui->tab_hover == i + 1)) {
-      ctui_widget_puts(self, comp, 1, x, label, st->fg, st->bg);
-    } else {
-      ctui_widget_puts(self, comp, 1, x, label, cur ? st->sel_fg : st->fg,
-                       cur ? st->sel_bg : st->bg);
+      ctui_widget_puts(self, comp, 1, x, label, style->fg, style->bg);
     }
+
+    else {
+      ctui_widget_puts(self, comp, 1, x, label, cur ? style->sel_fg : style->fg,
+                       cur ? style->sel_bg : style->bg);
+    }
+
     ui->tab_from[i] = x;
     ui->tab_to[i] = x + w;
     x += w;
-    ctui_widget_putc(self, comp, 1, x++, look ? ' ' : 0x2502, st->dim_fg,
-                     st->bg);
+    ctui_widget_putc(self, comp, 1, x++, look ? ' ' : 0x2502, style->dim_fg,
+                     style->bg);
   }
+
   ui->tab_from[ui->tab_count] = x;
   ui->tab_to[ui->tab_count] = x + 3;
   CTUI_CONTROL plus = {.kind = CTUI_CONTROL_BUTTON};
   int button = look && ctui_wm_appshell_control(&ui->sh, self, comp, 1, x, 3,
-                                                &plus, st->bg);
-  ctui_widget_puts(self, comp, 1, x, " + ", button ? st->fg : st->dim_fg,
-                   st->bg);
+                                                &plus, style->bg);
+
+  ctui_widget_puts(self, comp, 1, x, " + ", button ? style->fg : style->dim_fg,
+                   style->bg);
 }
 
 /* a click on the tab row: which tab (count = the +), -1 none */
@@ -162,6 +187,7 @@ int ctui_wm_files_ui_tab_at(FILES_UI *ui, int col) {
       return i;
     }
   }
+
   return -1;
 }
 
@@ -178,43 +204,53 @@ static void go_refresh(FILES_UI *ui) {
                           sizeof ui->go.line);
   int zsh = ui->go.watch && ui->go.z.ready;
   int have = zsh && ui->go.z.answered && !strcmp(ui->go.z.line, ui->go.line);
+
   if (zsh && !have && (!ui->go.z.busy || strcmp(ui->go.z.line, ui->go.line))) {
     ctui_wm_zcomp_ask(&ui->go.z, ui->go.line);
   }
+
   ui->go.l.zsh = have;
   ui->go.l.now = (long)time(NULL);
   ctui_wm_launcher_complete(&ui->go.l, ui->go.line);
+
   if (have) {
     ctui_wm_launcher_add_zsh(&ui->go.l, ui->go.line, ui->go.z.rows);
   }
+
   ui->go.n = 0;
   for (int i = 0; i < ui->go.l.cand_count && ui->go.n < CTUI_WM_LAUNCHER_MAX;
        i++) {
     /* a folder, or what zsh completes with a '/' after it (~user) */
-    const CTUI_WM_CAND *c = &ui->go.l.cands[i];
-    size_t il = c->insert ? strlen(c->insert) : 0;
-    if (c->is_dir || (il && c->insert[il - 1] == '/')) {
+    const CTUI_WM_CAND *cand = &ui->go.l.cands[i];
+    size_t len = cand->insert ? strlen(cand->insert) : 0;
+
+    if (cand->is_dir || (len && cand->insert[len - 1] == '/')) {
       ui->go.idx[ui->go.n++] = i;
     }
   }
+
   if (ui->go.sel >= ui->go.n) {
     ui->go.sel = ui->go.n - 1;
   }
 }
 
-static int on_go_zsh(CTUI_WIDGET *self, CTUI_EVENT *ev) {
+static int on_go_zsh(CTUI_WIDGET *self, CTUI_EVENT *event) {
   FILES_UI *ui = FILES_UI_OF(self, dlg_w);
-  (void)ev;
-  int r = ctui_wm_zcomp_read(&ui->go.z);
-  if (r < 0) { /* zsh is gone: the launcher's paths go on alone */
+  (void)event;
+  int rc = ctui_wm_zcomp_read(&ui->go.z);
+
+  if (rc < 0) {
+    /* zsh is gone: the launcher's paths go on alone */
     ctui_io_unwatch(ui->go.watch);
     ui->go.watch = NULL;
     ctui_wm_zcomp_stop(&ui->go.z);
   }
+
   if (ui->go.open) {
     go_refresh(ui); /* takes the answer, or (once it's ready) asks */
     return 1;
   }
+
   return 0;
 }
 
@@ -224,9 +260,12 @@ void ctui_wm_files_ui_go_open(FILES_UI *ui) {
     ui->go.l.home = ui->home;
     ui->go.l_ready = 1;
   }
-  if (!ui->go.zsh_tried) { /* one zsh for the app's life, in / */
+
+  if (!ui->go.zsh_tried) {
+    /* one zsh for the app's life, in / */
     ui->go.zsh_tried = 1;
     char dir[PATH_MAX];
+
     snprintf(dir, sizeof dir, "%.*s/files-zsh", PATH_MAX - 40,
              ctui_wm_runtime_dir()); /* its rc: the same for every one */
     if (ctui_wm_zcomp_start(&ui->go.z, dir, "/") == 0) {
@@ -234,19 +273,24 @@ void ctui_wm_files_ui_go_open(FILES_UI *ui) {
           ctui_io_watch(ui->go.z.fd, CTUI_IO_READ, &ui->dlg_w, on_go_zsh);
     }
   }
+
   ui->go.entry = (CTUI_ENTRY){.buf = ui->go.buf,
                               .cap = sizeof ui->go.buf,
                               .placeholder = "a folder",
                               .style = &ui->sh.style};
   char text[PATH_MAX];
-  size_t hl = strlen(ui->home);
+  size_t len = strlen(ui->home);
   const char *here = in_archive(ui) ? "" : ui->dir.path;
-  if (hl > 1 && !strncmp(here, ui->home, hl) &&
-      (here[hl] == '/' || !here[hl])) {
-    snprintf(text, sizeof text, "~%s/", here + hl);
-  } else {
+
+  if (len > 1 && !strncmp(here, ui->home, len) &&
+      (here[len] == '/' || !here[len])) {
+    snprintf(text, sizeof text, "~%s/", here + len);
+  }
+
+  else {
     snprintf(text, sizeof text, "%s%s", here, strcmp(here, "/") ? "/" : "");
   }
+
   ctui_entry_set(&ui->go.entry, text);
   ui->go.sel = -1;
   ui->go.scroll = 0;
@@ -259,32 +303,41 @@ static void go_text(FILES_UI *ui, char *out, size_t cap) {
   if (ui->go.sel >= 0 && ui->go.sel < ui->go.n) {
     ctui_wm_files_goto_text(ui->go.l.cands[ui->go.idx[ui->go.sel]].insert, out,
                             cap);
-  } else {
+  }
+
+  else {
     snprintf(out, cap, "%s", ui->go.buf);
   }
 }
 
 static void go_accept(FILES_UI *ui) {
-  char text[PATH_MAX], path[PATH_MAX];
+  char text[PATH_MAX];
+  char path[PATH_MAX];
+
   go_text(ui, text, sizeof text);
   ui->go.open = 0;
+
   if (ctui_wm_files_goto_resolve(text, in_archive(ui) ? ui->home : ui->dir.path,
                                  ui->home, path, sizeof path) != 0) {
     return;
   }
-  struct stat st;
-  if (stat(path, &st) != 0) {
+
+  struct stat file_info;
+  if (stat(path, &file_info) != 0) {
     ctui_wm_files_ui_status(ui, "%s: %s", text, strerror(errno));
     return;
   }
+
   ui->dir.filter[0] = '\0';
-  if (S_ISDIR(st.st_mode)) {
+  if (S_ISDIR(file_info.st_mode)) {
     ctui_wm_files_ui_go(ui, path, NULL);
     return;
   }
+
   /* a file: its folder, with it selected */
   char *slash = strrchr(path, '/');
   char name[NAME_MAX + 1];
+
   snprintf(name, sizeof name, "%s", slash + 1);
   slash[slash == path ? 1 : 0] = '\0';
   ctui_wm_files_ui_go(ui, path, name);
@@ -301,10 +354,13 @@ static void go_complete(FILES_UI *ui) {
       break;
     }
   }
+
   go_refresh(ui);
-  char out[PATH_MAX * 2], text[PATH_MAX];
+  char out[PATH_MAX * 2];
+  char text[PATH_MAX];
   int sel =
       ui->go.sel >= 0 && ui->go.sel < ui->go.n ? ui->go.idx[ui->go.sel] : -1;
+
   if (ctui_wm_launcher_tab(&ui->go.l, ui->go.line, sel, out, sizeof out)) {
     ctui_wm_files_goto_text(out, text, sizeof text);
     ctui_entry_set(&ui->go.entry, text);
@@ -313,8 +369,9 @@ static void go_complete(FILES_UI *ui) {
   }
 }
 
-int ctui_wm_files_ui_go_key(FILES_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp) {
-  switch (kp->type) {
+int ctui_wm_files_ui_go_key(FILES_UI *ui,
+                            const CTUI_KEYPRESS_EVENT_DATA *keypress) {
+  switch (keypress->type) {
   case CTUI_KEY_ESC:
     ui->go.open = 0;
     return 1;
@@ -331,10 +388,11 @@ int ctui_wm_files_ui_go_key(FILES_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp) {
     ui->go.sel = ui->go.sel + 1 < ui->go.n ? ui->go.sel + 1 : -1;
     return 1;
   default:
-    if (ctui_entry_key(&ui->go.entry, kp)) {
+    if (ctui_entry_key(&ui->go.entry, keypress)) {
       ui->go.sel = -1;
       go_refresh(ui);
     }
+
     return 1;
   }
 }
@@ -346,113 +404,143 @@ void ctui_wm_files_ui_go_render(FILES_UI *ui, CTUI_WIDGET *self,
   int w = self->w - 4 < 72 ? self->w - 4 : 72;
   int rows = ui->go.n < GO_ROWS ? ui->go.n : GO_ROWS;
   int h = 4 + (rows ? rows + 1 : 0);
+
   if (w < 20 || h + 2 > self->h) {
     return;
   }
-  int x = (self->w - w) / 2, y = 2;
+
+  int x = (self->w - w) / 2;
+  int y = 2;
+
   if (ui->go.sel >= 0 && ui->go.sel < ui->go.scroll) {
     ui->go.scroll = ui->go.sel;
-  } else if (ui->go.sel >= ui->go.scroll + rows) {
+  }
+
+  else if (ui->go.sel >= ui->go.scroll + rows) {
     ui->go.scroll = ui->go.sel - rows + 1;
   }
+
   if (ui->go.scroll > ui->go.n - rows) {
     ui->go.scroll = ui->go.n - rows > 0 ? ui->go.n - rows : 0;
   }
+
   ctui_wm_appshell_box(&ui->sh, self, comp, y, x, w, h, "Go to",
                        "tab complete \xc2\xb7 \xe2\x86\x91\xe2\x86\x93 "
                        "pick \xc2\xb7 enter go \xc2\xb7 esc cancel");
   ctui_entry_draw(self, comp, y + 1, x + 2, w - 4, &ui->go.entry,
                   ui->go.sel < 0);
   int boxed = rows && ctui_wm_appshell_listbox(self, y + 3, x + 1, w - 2, rows);
+
   for (int i = 0; i < rows; i++) {
-    int k = ui->go.scroll + i;
-    const CTUI_WM_CAND *c = &ui->go.l.cands[ui->go.idx[k]];
+    int slot = ui->go.scroll + i;
+    const CTUI_WM_CAND *cand = &ui->go.l.cands[ui->go.idx[slot]];
+
     ctui_wm_appshell_list_row(&ui->sh, self, comp, y + 3 + i, x + 1 + boxed,
-                              w - 2 - 2 * boxed, c->label, k == ui->go.sel);
+                              w - 2 - 2 * boxed, cand->label,
+                              slot == ui->go.sel);
   }
 }
 
 /* --- opening --- */
 
 void ctui_wm_files_ui_open_selected(FILES_UI *ui) {
-  CTUI_WM_FILE *f = ctui_wm_files_ui_selected(ui);
-  if (!f) {
+  CTUI_WM_FILE *file = ctui_wm_files_ui_selected(ui);
+  if (!file) {
     return;
   }
+
   char path[PATH_MAX];
-  if (ctui_wm_files_join(&ui->dir, f->name, path, sizeof path) != 0) {
+  if (ctui_wm_files_join(&ui->dir, file->name, path, sizeof path) != 0) {
     return;
   }
+
   if (in_archive(ui)) {
     char member[PATH_MAX];
-    ctui_wm_files_ui_arc_member(ui, f->name, member, sizeof member);
-    if (f->is_dir) {
+    ctui_wm_files_ui_arc_member(ui, file->name, member, sizeof member);
+
+    if (file->is_dir) {
       ui->dir.filter[0] = '\0';
       ctui_wm_files_ui_arc_go(ui, member, NULL);
       return;
     }
+
     char *one[] = {member};
     char **out = ctui_wm_files_ui_arc_extract(ui, one, 1);
+
     if (!out) {
       return;
     }
+
     snprintf(path, sizeof path, "%s", out[0]);
     free(out[0]);
     free(out);
-  } else if (f->is_dir) {
+  }
+
+  else if (file->is_dir) {
     ui->dir.filter[0] = '\0';
     ctui_wm_files_ui_go(ui, path, NULL);
     return;
-  } else if (!ui->choose && ctui_wm_files_arc_name(f->name) &&
-             ctui_wm_files_ui_arc_open(ui, path) == 0) {
+  }
+
+  else if (!ui->choose && ctui_wm_files_arc_name(file->name) &&
+           ctui_wm_files_ui_arc_open(ui, path) == 0) {
     return;
   }
+
   ctui_wm_files_dnd_enable(&ui->dnd, 0); /* a program may get the terminal */
   ctui_wm_files_ui_status(
       ui, "%s %s",
       ctui_wm_appshell_open(&ui->sh, path) == 0 ? "opened" : "can't open",
-      f->name);
+      file->name);
   ctui_wm_files_dnd_enable(&ui->dnd, ui->dnd_ok);
 }
 
 void ctui_wm_files_ui_edit_selected(FILES_UI *ui) {
-  CTUI_WM_FILE *f = ctui_wm_files_ui_selected(ui);
-  if (!f || f->is_dir) {
+  CTUI_WM_FILE *file = ctui_wm_files_ui_selected(ui);
+  if (!file || file->is_dir) {
     return;
   }
+
   char path[PATH_MAX];
-  if (ctui_wm_files_join(&ui->dir, f->name, path, sizeof path) != 0) {
+  if (ctui_wm_files_join(&ui->dir, file->name, path, sizeof path) != 0) {
     return;
   }
-  const char *ed = getenv("VISUAL");
-  if (!ed || !*ed) {
-    ed = getenv("EDITOR");
+
+  const char *value = getenv("VISUAL");
+  if (!value || !*value) {
+    value = getenv("EDITOR");
   }
-  char *const argv[] = {(char *)(ed && *ed ? ed : "vi"), path, NULL};
+
+  char *const argv[] = {(char *)(value && *value ? value : "vi"), path, NULL};
   ctui_wm_files_dnd_enable(&ui->dnd, 0);
   int rc = ctui_wm_appshell_terminal(&ui->sh, ui->dir.path, argv);
+
   ctui_wm_files_dnd_enable(&ui->dnd, ui->dnd_ok);
   ctui_wm_files_ui_status(ui, "%s%s %s", rc == 0 ? "" : "can't run ", argv[0],
-                          f->name);
+                          file->name);
 }
 
 /* dir or a directory above it has a .git (a repo's or a worktree's) */
 static int in_git_repo(const char *dir) {
-  char p[PATH_MAX];
-  snprintf(p, sizeof p, "%s", dir);
+  char path[PATH_MAX];
+  snprintf(path, sizeof path, "%s", dir);
+
   for (;;) {
-    char g[PATH_MAX + 8];
-    struct stat st;
-    int root = !strcmp(p, "/");
-    snprintf(g, sizeof g, "%s/.git", root ? "" : p);
-    if (lstat(g, &st) == 0) {
+    char file_path[PATH_MAX + 8];
+    struct stat file_info;
+    int root = !strcmp(path, "/");
+
+    snprintf(file_path, sizeof file_path, "%s/.git", root ? "" : path);
+    if (lstat(file_path, &file_info) == 0) {
       return 1;
     }
-    char *slash = strrchr(p, '/');
+
+    char *slash = strrchr(path, '/');
     if (root || !slash) {
       return 0;
     }
-    slash[slash == p ? 1 : 0] = '\0';
+
+    slash[slash == path ? 1 : 0] = '\0';
   }
 }
 
@@ -462,20 +550,25 @@ void ctui_wm_files_ui_git_here(FILES_UI *ui) {
     ctui_wm_files_ui_status(ui, "not a folder on disk");
     return;
   }
-  CTUI_WM_FILE *f = ctui_wm_files_ui_selected(ui);
+
+  CTUI_WM_FILE *file = ctui_wm_files_ui_selected(ui);
   char path[PATH_MAX];
-  if (!f || !f->is_dir ||
-      ctui_wm_files_join(&ui->dir, f->name, path, sizeof path) != 0 ||
+
+  if (!file || !file->is_dir ||
+      ctui_wm_files_join(&ui->dir, file->name, path, sizeof path) != 0 ||
       !in_git_repo(path)) {
     snprintf(path, sizeof path, "%s", ui->dir.path);
   }
+
   if (!in_git_repo(path)) {
     ctui_wm_files_ui_status(ui, "not in a git repo");
     return;
   }
+
   char *const argv[] = {"ctui-git", path, NULL};
   ctui_wm_files_dnd_enable(&ui->dnd, 0);
   int rc = ctui_wm_appshell_terminal(&ui->sh, path, argv);
+
   ctui_wm_files_dnd_enable(&ui->dnd, ui->dnd_ok);
   if (rc != 0) {
     ctui_wm_files_ui_status(ui, "can't run ctui-git");
@@ -487,6 +580,7 @@ void ctui_wm_files_ui_go_place(FILES_UI *ui, int i) {
     ctui_wm_files_ui_saved_run(ui, ui->places.items[i].search - 1);
     return;
   }
+
   if (i >= 0 && i < ui->places.count && ui->places.items[i].path[0]) {
     ui->dir.filter[0] = '\0';
     if (ctui_wm_files_ui_go(ui, ui->places.items[i].path, NULL) == 0) {

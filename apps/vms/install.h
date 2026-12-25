@@ -34,11 +34,11 @@ typedef struct {
   char buf[4096]; /* the argv's strings */
 } CTUI_WM_VMS_ARGV;
 
-/* what's wrong with n, said for the status line; NULL = nothing */
-const char *ctui_wm_vms_new_check(const CTUI_WM_VMS_NEW *n);
+/* what's wrong with `new`, said for the status line; NULL = nothing */
+const char *ctui_wm_vms_new_check(const CTUI_WM_VMS_NEW *new);
 
 /* n's virt-install argv into a. 0, or -1 if it didn't fit */
-int ctui_wm_vms_new_argv(const CTUI_WM_VMS_NEW *n, CTUI_WM_VMS_ARGV *a);
+int ctui_wm_vms_new_argv(const CTUI_WM_VMS_NEW *new, CTUI_WM_VMS_ARGV *a);
 
 /* argv as one shell line, a word quoted only when it needs it (the form
  * shows what it runs). 0, or -1 if cut */

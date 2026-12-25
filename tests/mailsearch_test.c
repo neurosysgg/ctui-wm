@@ -31,20 +31,24 @@ static long long g_now; /* 2026-09-30 12:00 local */
 /* text's criteria as one line, "" with the error in g_err */
 static const char *crit(const char *text) {
   static char out[1024];
-  CTUI_WM_QUERY q;
+  CTUI_WM_QUERY query;
+
   g_err[0] = '\0';
-  if (ctui_wm_mail_query_parse(text, g_now, &q, g_err, sizeof g_err) != 0) {
+  if (ctui_wm_mail_query_parse(text, g_now, &query, g_err, sizeof g_err) != 0) {
     return "";
   }
-  CTUI_BUF b = {0};
-  ctui_wm_mail_query_text(&q, &b);
-  snprintf(out, sizeof out, "%s", b.s ? b.s : "");
-  free(b.s);
-  ctui_wm_mail_query_free(&q);
+
+  CTUI_BUF buf = {0};
+  ctui_wm_mail_query_text(&query, &buf);
+  snprintf(out, sizeof out, "%s", buf.s ? buf.s : "");
+  free(buf.s);
+  ctui_wm_mail_query_free(&query);
+
   return out;
 }
 
-#define BARE(w) "OR OR OR FROM " w " TO " w " CC " w " SUBJECT " w
+#define BARE(word)                                                             \
+  "OR OR OR FROM " word " TO " word " CC " word " SUBJECT " word
 
 static void test_query(void) {
   struct tm tm = {.tm_year = 126,
@@ -86,24 +90,28 @@ static void test_query(void) {
       {"a or", BARE("a") " " BARE("or"), "a trailing or is a word"},
       {"FROM:Anna IS:Unread", "FROM Anna UNSEEN", "prefixes in any case"},
   };
+
   for (size_t i = 0; i < sizeof ok / sizeof *ok; i++) {
     const char *got = crit(ok[i].in);
     CTUI_TEST_ASSERT(!strcmp(got, ok[i].out), "query: %s (%s -> \"%s\" %s)",
                      ok[i].what, ok[i].in, got, g_err);
   }
-  CTUI_WM_QUERY q;
-  CTUI_TEST_ASSERT(ctui_wm_mail_query_parse("from:J\xc3\xbcrgen", g_now, &q,
+
+  CTUI_WM_QUERY query;
+  CTUI_TEST_ASSERT(ctui_wm_mail_query_parse("from:J\xc3\xbcrgen", g_now, &query,
                                             g_err, sizeof g_err) == 0 &&
-                       q.utf8 && q.n == 2,
+                       query.utf8 && query.n == 2,
                    "query: an 8-bit string noticed (CHARSET UTF-8)");
-  if (q.n) {
-    ctui_wm_mail_query_free(&q);
+
+  if (query.n) {
+    ctui_wm_mail_query_free(&query);
   }
-  CTUI_TEST_ASSERT(
-      ctui_wm_mail_query_parse("anna", g_now, &q, g_err, sizeof g_err) == 0 &&
-          !q.utf8,
-      "query: ASCII needs no CHARSET");
-  ctui_wm_mail_query_free(&q);
+
+  CTUI_TEST_ASSERT(ctui_wm_mail_query_parse("anna", g_now, &query, g_err,
+                                            sizeof g_err) == 0 &&
+                       !query.utf8,
+                   "query: ASCII needs no CHARSET");
+  ctui_wm_mail_query_free(&query);
   static const struct {
     const char *in, *err;
   } bad[] = {
@@ -117,6 +125,7 @@ static void test_query(void) {
       {"has:pictures", "attachment"},
       {"larger:99999999999", "a size"},
   };
+
   for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
     CTUI_TEST_ASSERT(!crit(bad[i].in)[0] && strstr(g_err, bad[i].err),
                      "query: \"%s\" refused (%s)", bad[i].in, g_err);
@@ -130,24 +139,29 @@ static void test_query(void) {
   "((\"Anna\" NIL \"anna\" \"x.de\")) NIL NIL ((NIL NIL \"b\" \"y.de\")) NIL " \
   "NIL NIL NIL)"
 
-static CTUI_WM_IMAPC *open_c(CTUI_WM_IMAPC *c, int port) {
-  if (ctui_wm_imapc_open(c, "127.0.0.1", port, CTUI_WM_MAIL_TLS_NONE, 5000,
+static CTUI_WM_IMAPC *open_c(CTUI_WM_IMAPC *imapc, int port) {
+  if (ctui_wm_imapc_open(imapc, "127.0.0.1", port, CTUI_WM_MAIL_TLS_NONE, 5000,
                          g_err, sizeof g_err) != 0) {
     CTUI_TEST_ASSERT(0, "open (%s)", g_err);
     return NULL;
   }
-  return c;
+
+  return imapc;
 }
 
-static int search(CTUI_WM_IMAPC *c, const char *text, unsigned **u, int *n) {
-  *u = NULL;
-  *n = 0;
-  CTUI_WM_QUERY q;
-  if (ctui_wm_mail_query_parse(text, g_now, &q, g_err, sizeof g_err) != 0) {
+static int search(CTUI_WM_IMAPC *imapc, const char *text, unsigned **uids_out,
+                  int *count) {
+  *uids_out = NULL;
+  *count = 0;
+  CTUI_WM_QUERY query;
+
+  if (ctui_wm_mail_query_parse(text, g_now, &query, g_err, sizeof g_err) != 0) {
     return -1;
   }
-  int rc = ctui_wm_imapc_search_q(c, &q, u, n, g_err, sizeof g_err);
-  ctui_wm_mail_query_free(&q);
+
+  int rc = ctui_wm_imapc_search_q(imapc, &query, uids_out, count, g_err,
+                                  sizeof g_err);
+  ctui_wm_mail_query_free(&query);
   return rc;
 }
 
@@ -170,40 +184,46 @@ static void test_imapc(void) {
   pid_t pid =
       imap_server("* OK [CAPABILITY IMAP4rev1 LITERAL+ MOVE UIDPLUS] hi", steps,
                   (int)(sizeof steps / sizeof *steps), &port);
-  CTUI_WM_IMAPC c;
-  if (!open_c(&c, port)) {
+  CTUI_WM_IMAPC imapc;
+
+  if (!open_c(&imapc, port)) {
     server_status(pid);
     return;
   }
-  unsigned *u;
-  int n;
-  CTUI_TEST_ASSERT(search(&c, "from:J\xc3\xbcrgen", &u, &n) == 0 && n == 2 &&
-                       u[0] == 3 && u[1] == 5,
+
+  unsigned *number;
+  int count;
+  CTUI_TEST_ASSERT(search(&imapc, "from:J\xc3\xbcrgen", &number, &count) == 0 &&
+                       count == 2 && number[0] == 3 && number[1] == 5,
                    "search: an 8-bit string as a literal (LITERAL+), the UIDs "
                    "ascending (%s)",
                    g_err);
-  free(u);
-  CTUI_TEST_ASSERT(search(&c, "anna is:flagged", &u, &n) == 0 && n == 0 && !u,
+  free(number);
+  CTUI_TEST_ASSERT(search(&imapc, "anna is:flagged", &number, &count) == 0 &&
+                       count == 0 && !number,
                    "search: ASCII quoted in the line, nothing found");
-  CTUI_TEST_ASSERT(ctui_wm_imapc_store_set(&c, "3,5", 1, "\\Flagged", g_err,
+  CTUI_TEST_ASSERT(ctui_wm_imapc_store_set(&imapc, "3,5", 1, "\\Flagged", g_err,
                                            sizeof g_err) == 0 &&
-                       ctui_wm_imapc_store_set(&c, "3 5", 1, "\\Flagged", g_err,
-                                               sizeof g_err) == -1,
+                       ctui_wm_imapc_store_set(&imapc, "3 5", 1, "\\Flagged",
+                                               g_err, sizeof g_err) == -1,
                    "STORE on a set; a set that isn't one refused");
-  CTUI_WM_IMAPC_COPYUID cu;
-  int rc = ctui_wm_imapc_move(&c, "3:5", "Trash", &cu, g_err, sizeof g_err);
-  CTUI_TEST_ASSERT(
-      rc == 0 && cu.n == 3 && cu.validity == 77 && cu.src[0] == 3 &&
-          cu.src[2] == 5 && cu.dst[0] == 10 && cu.dst[2] == 12,
-      "MOVE: where they went, from the untagged COPYUID (%s)", g_err);
-  ctui_wm_imapc_copyuid_free(&cu);
-  CTUI_TEST_ASSERT(
-      ctui_wm_imapc_move(&c, "1", "No such", &cu, g_err, sizeof g_err) == -1 &&
-          strstr(g_err, "no such folder") && !cu.n,
-      "MOVE: refused -> the server's words, no COPYUID");
-  CTUI_TEST_ASSERT(ctui_wm_imapc_expunge(&c, "7", g_err, sizeof g_err) == 0,
+  CTUI_WM_IMAPC_COPYUID copyuid;
+  int rc =
+      ctui_wm_imapc_move(&imapc, "3:5", "Trash", &copyuid, g_err, sizeof g_err);
+
+  CTUI_TEST_ASSERT(rc == 0 && copyuid.n == 3 && copyuid.validity == 77 &&
+                       copyuid.src[0] == 3 && copyuid.src[2] == 5 &&
+                       copyuid.dst[0] == 10 && copyuid.dst[2] == 12,
+                   "MOVE: where they went, from the untagged COPYUID (%s)",
+                   g_err);
+  ctui_wm_imapc_copyuid_free(&copyuid);
+  CTUI_TEST_ASSERT(ctui_wm_imapc_move(&imapc, "1", "No such", &copyuid, g_err,
+                                      sizeof g_err) == -1 &&
+                       strstr(g_err, "no such folder") && !copyuid.n,
+                   "MOVE: refused -> the server's words, no COPYUID");
+  CTUI_TEST_ASSERT(ctui_wm_imapc_expunge(&imapc, "7", g_err, sizeof g_err) == 0,
                    "expunge: \\Deleted, then UID EXPUNGE of just those");
-  ctui_wm_imapc_close(&c);
+  ctui_wm_imapc_close(&imapc);
   CTUI_TEST_ASSERT(server_status(pid) == 0,
                    "the server got every command as expected");
 
@@ -218,21 +238,26 @@ static void test_imapc(void) {
   };
   pid = imap_server("* OK [CAPABILITY IMAP4rev1] hi", plain,
                     (int)(sizeof plain / sizeof *plain), &port);
-  if (!open_c(&c, port)) {
+
+  if (!open_c(&imapc, port)) {
     server_status(pid);
     return;
   }
-  CTUI_TEST_ASSERT(
-      search(&c, "from:J\xc3\xbcrgen", &u, &n) == 0 && n == 1 && u[0] == 2,
-      "search: a literal waits for the server's \"+\" (%s)", g_err);
-  free(u);
-  rc = ctui_wm_imapc_move(&c, "2", "Archiv/2025", &cu, g_err, sizeof g_err);
-  CTUI_TEST_ASSERT(rc == 0 && cu.n == 1 && cu.dst[0] == 9 && cu.validity == 5,
+
+  CTUI_TEST_ASSERT(search(&imapc, "from:J\xc3\xbcrgen", &number, &count) == 0 &&
+                       count == 1 && number[0] == 2,
+                   "search: a literal waits for the server's \"+\" (%s)",
+                   g_err);
+  free(number);
+  rc = ctui_wm_imapc_move(&imapc, "2", "Archiv/2025", &copyuid, g_err,
+                          sizeof g_err);
+  CTUI_TEST_ASSERT(rc == 0 && copyuid.n == 1 && copyuid.dst[0] == 9 &&
+                       copyuid.validity == 5,
                    "move without MOVE: COPY (its tagged COPYUID), \\Deleted, "
                    "EXPUNGE (%s)",
                    g_err);
-  ctui_wm_imapc_copyuid_free(&cu);
-  ctui_wm_imapc_close(&c);
+  ctui_wm_imapc_copyuid_free(&copyuid);
+  ctui_wm_imapc_close(&imapc);
   CTUI_TEST_ASSERT(server_status(pid) == 0,
                    "the server got every fallback command as expected");
 }
@@ -253,31 +278,34 @@ typedef struct {
   CTUI_WM_MAIL_SESSION *s;
 } GOT;
 
-static void on_ev(CTUI_WM_MAIL_EV *e, void *ud) {
-  GOT *g = ud;
-  pthread_mutex_lock(&g->lock);
-  if (g->n < 16) {
-    SEEN *v = &g->ev[g->n++];
-    v->kind = e->kind;
-    v->id = e->id;
-    v->req = e->req;
-    v->done = e->done;
-    v->reopened = e->reopened;
-    v->expunged = e->expunged;
-    v->n = e->n;
-    v->nuids = e->nuids;
-    v->messages = e->messages;
-    v->dst0 = e->dst && e->nuids ? e->dst[0] : 0;
-    v->uid0 = e->sums && e->n ? e->sums[0].uid : 0;
-    snprintf(v->mailbox, sizeof v->mailbox, "%s", e->mailbox);
-    snprintf(v->err, sizeof v->err, "%s", e->err);
+static void on_ev(CTUI_WM_MAIL_EV *event, void *ctx) {
+  GOT *reply = ctx;
+  pthread_mutex_lock(&reply->lock);
+
+  if (reply->n < 16) {
+    SEEN *seen = &reply->ev[reply->n++];
+    seen->kind = event->kind;
+    seen->id = event->id;
+    seen->req = event->req;
+    seen->done = event->done;
+    seen->reopened = event->reopened;
+    seen->expunged = event->expunged;
+    seen->n = event->n;
+    seen->nuids = event->nuids;
+    seen->messages = event->messages;
+    seen->dst0 = event->dst && event->nuids ? event->dst[0] : 0;
+    seen->uid0 = event->sums && event->n ? event->sums[0].uid : 0;
+    snprintf(seen->mailbox, sizeof seen->mailbox, "%s", event->mailbox);
+    snprintf(seen->err, sizeof seen->err, "%s", event->err);
   }
-  pthread_mutex_unlock(&g->lock);
-  if (e->kind == CTUI_WM_MAIL_EV_OPENED && e->reopened) {
-    ctui_wm_mail_session_stop(g->s);
+
+  pthread_mutex_unlock(&reply->lock);
+  if (event->kind == CTUI_WM_MAIL_EV_OPENED && event->reopened) {
+    ctui_wm_mail_session_stop(reply->s);
   }
-  ctui_wm_mail_ev_free(e);
-  free(e);
+
+  ctui_wm_mail_ev_free(event);
+  free(event);
 }
 
 static void test_session(void) {
@@ -304,40 +332,45 @@ static void test_session(void) {
   };
   pid_t pid = imap_server("* OK [CAPABILITY IMAP4rev1 IDLE MOVE UIDPLUS] hi",
                           steps, (int)(sizeof steps / sizeof *steps), &port);
-  CTUI_WM_MAIL_ACCOUNT a = {0};
-  snprintf(a.id, sizeof a.id, "account1");
-  snprintf(a.in.type, sizeof a.in.type, "imap");
-  snprintf(a.in.host, sizeof a.in.host, "127.0.0.1");
-  snprintf(a.in.user, sizeof a.in.user, "a@example.de");
-  a.in.port = port;
-  a.in.tls = CTUI_WM_MAIL_TLS_NONE;
-  a.in.auth = CTUI_WM_MAIL_AUTH_PASSWORD;
-  CTUI_WM_MAIL_SESSION s = {
-      .a = &a, .index = 0, .secret = "secret", .timeout_ms = 5000};
-  GOT g = {.lock = PTHREAD_MUTEX_INITIALIZER, .s = &s};
-  s.report = on_ev;
-  s.ud = &g;
-  ctui_wm_mail_session_init(&s);
-  CTUI_WM_MAIL_REQ q = {.kind = CTUI_WM_MAIL_REQ_OPEN, .id = 1, .validity = -1};
-  snprintf(q.mailbox, sizeof q.mailbox, "INBOX");
-  ctui_wm_mail_session_ask(&s, &q);
+  CTUI_WM_MAIL_ACCOUNT account = {0};
+
+  snprintf(account.id, sizeof account.id, "account1");
+  snprintf(account.in.type, sizeof account.in.type, "imap");
+  snprintf(account.in.host, sizeof account.in.host, "127.0.0.1");
+  snprintf(account.in.user, sizeof account.in.user, "a@example.de");
+  account.in.port = port;
+  account.in.tls = CTUI_WM_MAIL_TLS_NONE;
+  account.in.auth = CTUI_WM_MAIL_AUTH_PASSWORD;
+  CTUI_WM_MAIL_SESSION session = {
+      .a = &account, .index = 0, .secret = "secret", .timeout_ms = 5000};
+  GOT reply = {.lock = PTHREAD_MUTEX_INITIALIZER, .s = &session};
+
+  session.report = on_ev;
+  session.ud = &reply;
+  ctui_wm_mail_session_init(&session);
+  CTUI_WM_MAIL_REQ request = {
+      .kind = CTUI_WM_MAIL_REQ_OPEN, .id = 1, .validity = -1};
+
+  snprintf(request.mailbox, sizeof request.mailbox, "INBOX");
+  ctui_wm_mail_session_ask(&session, &request);
   static const char boxes[] = "INBOX\0Archive";
-  q = (CTUI_WM_MAIL_REQ){.kind = CTUI_WM_MAIL_REQ_SEARCH,
-                         .id = 2,
-                         .max = 1,
-                         .set = strdup("anna"),
-                         .data = malloc(sizeof boxes),
-                         .len = sizeof boxes};
-  memcpy(q.data, boxes, sizeof boxes);
-  ctui_wm_mail_session_ask(&s, &q);
-  q = (CTUI_WM_MAIL_REQ){
+
+  request = (CTUI_WM_MAIL_REQ){.kind = CTUI_WM_MAIL_REQ_SEARCH,
+                               .id = 2,
+                               .max = 1,
+                               .set = strdup("anna"),
+                               .data = malloc(sizeof boxes),
+                               .len = sizeof boxes};
+  memcpy(request.data, boxes, sizeof boxes);
+  ctui_wm_mail_session_ask(&session, &request);
+  request = (CTUI_WM_MAIL_REQ){
       .kind = CTUI_WM_MAIL_REQ_MOVE, .id = 3, .set = strdup("1")};
-  snprintf(q.mailbox, sizeof q.mailbox, "Archive");
-  snprintf(q.dest, sizeof q.dest, "INBOX");
-  ctui_wm_mail_session_ask(&s, &q);
-  pthread_t th;
-  pthread_create(&th, NULL, ctui_wm_mail_session_run, &s);
-  pthread_join(th, NULL);
+  snprintf(request.mailbox, sizeof request.mailbox, "Archive");
+  snprintf(request.dest, sizeof request.dest, "INBOX");
+  ctui_wm_mail_session_ask(&session, &request);
+  pthread_t thread;
+  pthread_create(&thread, NULL, ctui_wm_mail_session_run, &session);
+  pthread_join(thread, NULL);
   CTUI_TEST_ASSERT(server_status(pid) == 0,
                    "session: open, the move between the search's folders, "
                    "each folder searched, back to INBOX");
@@ -346,36 +379,44 @@ static void test_session(void) {
       CTUI_WM_MAIL_EV_MOVED,    CTUI_WM_MAIL_EV_CHANGED,
       CTUI_WM_MAIL_EV_SEARCHED, CTUI_WM_MAIL_EV_SEARCHED,
       CTUI_WM_MAIL_EV_SEARCHED, CTUI_WM_MAIL_EV_OPENED};
-  int nk = (int)(sizeof kinds / sizeof *kinds);
-  int ok = g.n == nk;
-  for (int i = 0; ok && i < nk; i++) {
-    ok = g.ev[i].kind == kinds[i];
+  int kind_count = (int)(sizeof kinds / sizeof *kinds);
+  int ok = reply.n == kind_count;
+
+  for (int i = 0; ok && i < kind_count; i++) {
+    ok = reply.ev[i].kind == kinds[i];
   }
+
   CTUI_TEST_ASSERT(ok,
                    "session: online, opened, moved, the change there, two "
                    "folders searched, done, reopened (%d events)",
-                   g.n);
+                   reply.n);
   if (!ok) {
-    ctui_wm_mail_session_free(&s);
+    ctui_wm_mail_session_free(&session);
     return;
   }
-  CTUI_TEST_ASSERT(g.ev[2].id == 3 && g.ev[2].nuids == 1 && g.ev[2].dst0 == 4,
+
+  CTUI_TEST_ASSERT(reply.ev[2].id == 3 && reply.ev[2].nuids == 1 &&
+                       reply.ev[2].dst0 == 4,
                    "session: MOVED with where it went");
-  CTUI_TEST_ASSERT(!strcmp(g.ev[3].mailbox, "Archive") && g.ev[3].expunged == 1,
+  CTUI_TEST_ASSERT(!strcmp(reply.ev[3].mailbox, "Archive") &&
+                       reply.ev[3].expunged == 1,
                    "session: the move's EXPUNGE told as Archive's change");
-  CTUI_TEST_ASSERT(g.ev[4].id == 2 && !strcmp(g.ev[4].mailbox, "INBOX") &&
-                       g.ev[4].messages == 2 && g.ev[4].n == 1 &&
-                       g.ev[4].uid0 == 3 && !g.ev[4].err[0] && !g.ev[4].done,
-                   "session: INBOX: 2 hits, the newest one's line (max 1)");
-  CTUI_TEST_ASSERT(!strcmp(g.ev[5].mailbox, "Archive") &&
-                       strstr(g.ev[5].err, "too hard") && !g.ev[5].done,
+  CTUI_TEST_ASSERT(
+      reply.ev[4].id == 2 && !strcmp(reply.ev[4].mailbox, "INBOX") &&
+          reply.ev[4].messages == 2 && reply.ev[4].n == 1 &&
+          reply.ev[4].uid0 == 3 && !reply.ev[4].err[0] && !reply.ev[4].done,
+      "session: INBOX: 2 hits, the newest one's line (max 1)");
+  CTUI_TEST_ASSERT(!strcmp(reply.ev[5].mailbox, "Archive") &&
+                       strstr(reply.ev[5].err, "too hard") && !reply.ev[5].done,
                    "session: Archive refused: said in its event, the search "
                    "goes on");
-  CTUI_TEST_ASSERT(g.ev[6].done && g.ev[6].id == 2 && !g.ev[6].mailbox[0],
+  CTUI_TEST_ASSERT(reply.ev[6].done && reply.ev[6].id == 2 &&
+                       !reply.ev[6].mailbox[0],
                    "session: the search's last event");
-  CTUI_TEST_ASSERT(g.ev[7].reopened && !strcmp(g.ev[7].mailbox, "INBOX"),
+  CTUI_TEST_ASSERT(reply.ev[7].reopened &&
+                       !strcmp(reply.ev[7].mailbox, "INBOX"),
                    "session: back on INBOX, the reader told (reopened)");
-  ctui_wm_mail_session_free(&s);
+  ctui_wm_mail_session_free(&session);
 }
 
 int main(void) {
@@ -383,5 +424,6 @@ int main(void) {
   test_query();
   test_imapc();
   test_session();
+
   return ctui_test_summary();
 }

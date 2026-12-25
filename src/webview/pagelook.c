@@ -2,17 +2,20 @@
 
 #include <stdlib.h>
 
-uint32_t ctui_wm_pagelook_rgb(const CTUI_LOOK *l, int r) {
-  const unsigned char *c = l->color[r];
-  return (uint32_t)c[0] << 16 | (uint32_t)c[1] << 8 | c[2];
+uint32_t ctui_wm_pagelook_rgb(const CTUI_LOOK *look, int role) {
+  const unsigned char *bytes = look->color[role];
+  return (uint32_t)bytes[0] << 16 | (uint32_t)bytes[1] << 8 | bytes[2];
 }
 
 uint32_t ctui_wm_pagelook_mix(uint32_t a, uint32_t b, int pct) {
   uint32_t out = 0;
-  for (int s = 16; s >= 0; s -= 8) {
-    int x = (int)(a >> s & 0xff), y = (int)(b >> s & 0xff);
-    out |= (uint32_t)(x + (y - x) * pct / 100) << s;
+  for (int shift = 16; shift >= 0; shift -= 8) {
+    int x = (int)(a >> shift & 0xff);
+    int y = (int)(b >> shift & 0xff);
+
+    out |= (uint32_t)(x + (y - x) * pct / 100) << shift;
   }
+
   return out;
 }
 
@@ -29,46 +32,53 @@ CTUI_CELL ctui_wm_pagelook_cell(uint32_t fg, uint32_t bg, int attr) {
 
 /* how light a colour is, 0-255 (Rec. 601 weights: enough to tell a dark
  * look from a light one) */
-static int luma(uint32_t c) {
-  return (int)((c >> 16 & 0xff) * 299 + (c >> 8 & 0xff) * 587 +
-               (c & 0xff) * 114) /
+static int luma(uint32_t rgb) {
+  return (int)((rgb >> 16 & 0xff) * 299 + (rgb >> 8 & 0xff) * 587 +
+               (rgb & 0xff) * 114) /
          1000;
 }
 
-void ctui_wm_pagelook_roles(const CTUI_LOOK *l,
+void ctui_wm_pagelook_roles(const CTUI_LOOK *look,
                             CTUI_CELL roles[CMARKUP_ROLES]) {
-  uint32_t paper = ctui_wm_pagelook_rgb(l, CTUI_LOOK_GROOVE);
-  uint32_t text = ctui_wm_pagelook_rgb(l, CTUI_LOOK_TEXT);
-  uint32_t accent = ctui_wm_pagelook_rgb(l, CTUI_LOOK_ACCENT);
-  uint32_t face = ctui_wm_pagelook_rgb(l, CTUI_LOOK_FACE);
+  uint32_t paper = ctui_wm_pagelook_rgb(look, CTUI_LOOK_GROOVE);
+  uint32_t text = ctui_wm_pagelook_rgb(look, CTUI_LOOK_TEXT);
+  uint32_t accent = ctui_wm_pagelook_rgb(look, CTUI_LOOK_ACCENT);
+  uint32_t face = ctui_wm_pagelook_rgb(look, CTUI_LOOK_FACE);
   int dark = luma(paper) < 128;
   /* the accent moved toward the text until it reads on the paper (a
    * purple on near-black is too dim as text) */
   uint32_t ink = accent;
+
   for (int pct = 10; pct <= 60 && abs(luma(ink) - luma(paper)) < 110;
        pct += 10) {
     ink = ctui_wm_pagelook_mix(accent, dark ? 0xffffff : 0x000000, pct);
   }
+
   uint32_t dim = ctui_wm_pagelook_mix(text, paper, 45);
   uint32_t code_bg = dark ? ctui_wm_pagelook_mix(paper, face, 70)
                           : ctui_wm_pagelook_mix(paper, face, 40);
   /* the alerts and quote levels keep their meaning, toned to the paper */
-  uint32_t note = dark ? 0x7aa7e0 : 0x1f5fa8, tip = dark ? 0x7cc47c : 0x2e7d32,
-           warn = dark ? 0xe0c060 : 0x8a6d00,
-           caution = dark ? 0xe07a7a : 0xb03030;
+  uint32_t note = dark ? 0x7aa7e0 : 0x1f5fa8;
+  uint32_t tip = dark ? 0x7cc47c : 0x2e7d32;
+  uint32_t warn = dark ? 0xe0c060 : 0x8a6d00;
+  uint32_t caution = dark ? 0xe07a7a : 0xb03030;
+
   for (int r = 0; r < CMARKUP_ROLES; r++) {
     roles[r] = ctui_wm_pagelook_cell(text, paper, 0);
   }
+
   roles[CMARKUP_HEADING] = ctui_wm_pagelook_cell(ink, paper, 0);
   roles[CMARKUP_HEADING3] = ctui_wm_pagelook_cell(text, paper, 0);
   roles[CMARKUP_CODE] = ctui_wm_pagelook_cell(text, code_bg, 0);
   /* links as Netscape's pair: blue, purple once followed -- the accent's
    * ink where it is a purple (red and blue over green), else Netscape's */
-  int ar = (int)(accent >> 16 & 0xff), ag = (int)(accent >> 8 & 0xff),
-      ab = (int)(accent & 0xff);
-  uint32_t purple = ar > ag + 30 && ab > ag + 30 ? ink
-                    : dark                       ? 0xc090f0
-                                                 : 0x551a8b;
+  int accent_r = (int)(accent >> 16 & 0xff);
+  int accent_g = (int)(accent >> 8 & 0xff);
+  int accent_b = (int)(accent & 0xff);
+  uint32_t purple = accent_r > accent_g + 30 && accent_b > accent_g + 30 ? ink
+                    : dark ? 0xc090f0
+                           : 0x551a8b;
+
   roles[CMARKUP_LINK] = ctui_wm_pagelook_cell(dark ? 0x80a8ff : 0x0000ee, paper,
                                               CTUI_ATTR_UNDERLINE);
   roles[CMARKUP_VISITED] =
@@ -95,5 +105,5 @@ void ctui_wm_pagelook_roles(const CTUI_LOOK *l,
   /* a control's label: on the face, in the field (pagectl.h) */
   roles[CMARKUP_CONTROL] = ctui_wm_pagelook_cell(text, paper, 0);
   roles[CMARKUP_SEL] = ctui_wm_pagelook_cell(
-      ctui_wm_pagelook_rgb(l, CTUI_LOOK_ACCENT_TEXT), accent, 0);
+      ctui_wm_pagelook_rgb(look, CTUI_LOOK_ACCENT_TEXT), accent, 0);
 }

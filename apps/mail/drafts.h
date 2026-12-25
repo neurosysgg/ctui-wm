@@ -29,11 +29,12 @@ typedef struct {
 int ctui_wm_mail_drafts_dir(char *out, size_t cap);
 /* a new draft's file name in dir into out ("dir/TIME-PID-N.json") */
 void ctui_wm_mail_draft_path(const char *dir, char *out, size_t cap);
-/* d written to path (a temporary file renamed over it): 0, or -1 */
-int ctui_wm_mail_draft_save(const char *path, const CTUI_WM_MAIL_UNSENT *d);
-/* path read into d (zeroed first): 0, or -1 */
-int ctui_wm_mail_draft_load(const char *path, CTUI_WM_MAIL_UNSENT *d);
-void ctui_wm_mail_draft_free(CTUI_WM_MAIL_UNSENT *d);
+/* `unsent` written to path (a temporary file renamed over it): 0, or -1 */
+int ctui_wm_mail_draft_save(const char *path,
+                            const CTUI_WM_MAIL_UNSENT *unsent);
+/* path read into `unsent` (zeroed first): 0, or -1 */
+int ctui_wm_mail_draft_load(const char *path, CTUI_WM_MAIL_UNSENT *unsent);
+void ctui_wm_mail_draft_free(CTUI_WM_MAIL_UNSENT *unsent);
 /* the drafts in dir: how many, the newest one's path into out ("" none) */
 int ctui_wm_mail_drafts_newest(const char *dir, char *out, size_t cap);
 

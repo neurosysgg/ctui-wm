@@ -46,10 +46,11 @@ typedef struct {
   int n;
 } CTUI_WM_MAIL_PARTS;
 
-/* bs (a BODYSTRUCTURE value) into out: 0, or -1 if it isn't one (out
+/* `structure` (a BODYSTRUCTURE value) into out: 0, or -1 if it isn't one (out
  * empty) */
-int ctui_wm_mail_parts(const CTUI_WM_IMAP_VAL *bs, CTUI_WM_MAIL_PARTS *out);
-void ctui_wm_mail_parts_free(CTUI_WM_MAIL_PARTS *ps);
+int ctui_wm_mail_parts(const CTUI_WM_IMAP_VAL *structure,
+                       CTUI_WM_MAIL_PARTS *out);
+void ctui_wm_mail_parts_free(CTUI_WM_MAIL_PARTS *parts);
 
 /* a parameter from an IMAP parameter list ("name" "value" ...) as UTF-8
  * into out: name, else RFC 2231's name* or its pieces name*0, name*1*,

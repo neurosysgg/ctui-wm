@@ -49,17 +49,17 @@ void ctui_wm_files_thumb_argv_free(char **argv);
 char **ctui_wm_files_thumb_argv_self(const char *self, const char *path,
                                      time_t mtime, const char *target);
 
-/* path's thumbnail made at target through pix (plugin.h's `pix` slot,
+/* path's thumbnail made at target through `ops` (plugin.h's `ops` slot,
  * plugins/pix: ctui-rs's Rust codecs), tagged as the spec says
  * (Thumb::URI, Thumb::MTime), written to a temp file next to target and
  * renamed in: 0, or -1 with why in err (the caller falls back to the
  * command) */
-int ctui_wm_files_thumb_make(const CTUI_WM_PIX_OPS *pix, const char *path,
+int ctui_wm_files_thumb_make(const CTUI_WM_PIX_OPS *ops, const char *path,
                              time_t mtime, const char *target, char *err,
                              size_t err_cap);
 /* the same from a picture's bytes (data, len) standing for path: a song's
  * cover */
-int ctui_wm_files_thumb_make_data(const CTUI_WM_PIX_OPS *pix, const void *data,
+int ctui_wm_files_thumb_make_data(const CTUI_WM_PIX_OPS *ops, const void *data,
                                   size_t len, const char *path, time_t mtime,
                                   const char *target, char *err,
                                   size_t err_cap);
@@ -70,8 +70,8 @@ int ctui_wm_files_thumb_make_data(const CTUI_WM_PIX_OPS *pix, const void *data,
  * when it says none of them */
 int ctui_wm_files_photo_line(const char *meta_json, char *out, size_t cap);
 
-/* path's camera line (above) through pix: 0, or -1 */
-int ctui_wm_files_photo_info(const CTUI_WM_PIX_OPS *pix, const char *path,
+/* path's camera line (above) through `ops`: 0, or -1 */
+int ctui_wm_files_photo_info(const CTUI_WM_PIX_OPS *ops, const char *path,
                              char *out, size_t cap);
 
 #endif

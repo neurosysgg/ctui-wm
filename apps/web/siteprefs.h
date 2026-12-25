@@ -40,23 +40,25 @@ typedef struct {
 } CTUI_WM_WEB_SITEPREFS;
 
 /* the rows read (the old ones freed; the filter kept) from jar (NULL:
- * none), the scripts' decisions sc (scripts.h; NULL: none) and the user's
+ * none), the scripts' decisions `sites` (scripts.h; NULL: none) and the user's
  * filters file at filters_path (NULL: none; a subscribed list's trust
  * asked of lists, the app's filters, NULL none), at now: 0, or -1 without
  * memory (empty) */
-int ctui_wm_web_siteprefs_load(CTUI_WM_WEB_SITEPREFS *s, CTUI_WM_COOKIES *jar,
-                               const CTUI_WM_SCRIPT_SITES *sc,
+int ctui_wm_web_siteprefs_load(CTUI_WM_WEB_SITEPREFS *siteprefs,
+                               CTUI_WM_COOKIES *jar,
+                               const CTUI_WM_SCRIPT_SITES *sites,
                                const CTUI_WM_FILTER *lists,
                                const char *filters_path, long long now);
-void ctui_wm_web_siteprefs_free(CTUI_WM_WEB_SITEPREFS *s);
+void ctui_wm_web_siteprefs_free(CTUI_WM_WEB_SITEPREFS *siteprefs);
 /* the rows shown: those whose site holds text (no case; "" all) */
-void ctui_wm_web_siteprefs_filter(CTUI_WM_WEB_SITEPREFS *s, const char *text);
+void ctui_wm_web_siteprefs_filter(CTUI_WM_WEB_SITEPREFS *siteprefs,
+                                  const char *text);
 /* the shown row of site, -1 none */
-int ctui_wm_web_siteprefs_find(const CTUI_WM_WEB_SITEPREFS *s,
+int ctui_wm_web_siteprefs_find(const CTUI_WM_WEB_SITEPREFS *siteprefs,
                                const char *site);
 /* shown row i, NULL past them */
 const CTUI_WM_WEB_SITEPREF *
-ctui_wm_web_siteprefs_row(const CTUI_WM_WEB_SITEPREFS *s, int i);
+ctui_wm_web_siteprefs_row(const CTUI_WM_WEB_SITEPREFS *siteprefs, int i);
 
 /* the words a row's columns say */
 const char *ctui_wm_web_siteprefs_cookies_word(int policy);

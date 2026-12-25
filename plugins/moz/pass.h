@@ -16,21 +16,21 @@
 int ctui_wm_moz_pass_open(const char *source, char *err, size_t err_cap);
 int ctui_wm_moz_pass_count(const char *origin);
 int ctui_wm_moz_pass_find(const char *origin, const char *action,
-                          CTUI_WM_PASS_LOGIN **out, int *n, char *err,
+                          CTUI_WM_PASS_LOGIN **out, int *count, char *err,
                           size_t err_cap);
-void ctui_wm_moz_pass_logins_free(CTUI_WM_PASS_LOGIN *l, int n);
+void ctui_wm_moz_pass_logins_free(CTUI_WM_PASS_LOGIN *login, int count);
 int ctui_wm_moz_pass_unlock(const char *password, char *err, size_t err_cap);
 char *ctui_wm_moz_pass_secret(const char *id, char *err, size_t err_cap);
 void ctui_wm_moz_pass_close(void);
 
-/* how login l fits a form on a page at origin posting to action (an
+/* how `login` fits a form on a page at origin posting to action (an
  * origin; NULL: not checked): 2 its own site's, 1 an http login on the
  * same host's https page (Firefox's scheme upgrade, never the other
  * way), 0 not at all (another site or port, the action's origin not the
  * saved one's, an HTTP auth login). Origins compare without case and
  * default ports; a saved action that isn't an origin ("",
  * "javascript:") takes any. */
-int ctui_wm_moz_pass_match(const CTUI_WM_MOZ_LOGIN *l, const char *origin,
+int ctui_wm_moz_pass_match(const CTUI_WM_MOZ_LOGIN *login, const char *origin,
                            const char *action);
 
 #endif

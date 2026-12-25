@@ -17,19 +17,21 @@
 static char g_root[256];
 
 static int exists(const char *rel) {
-  char p[512];
-  struct stat st;
-  snprintf(p, sizeof p, "%s/%s", g_root, rel);
-  return lstat(p, &st) == 0;
+  char path[512];
+  struct stat file_info;
+
+  snprintf(path, sizeof path, "%s/%s", g_root, rel);
+  return lstat(path, &file_info) == 0;
 }
 
-static const CTUI_WM_ARCHIVE_ENTRY *find(const CTUI_WM_ARCHIVE_ENTRY *e, int n,
-                                         const char *path) {
-  for (int i = 0; i < n; i++) {
-    if (!strcmp(e[i].path, path)) {
-      return &e[i];
+static const CTUI_WM_ARCHIVE_ENTRY *find(const CTUI_WM_ARCHIVE_ENTRY *entry,
+                                         int count, const char *path) {
+  for (int i = 0; i < count; i++) {
+    if (!strcmp(entry[i].path, path)) {
+      return &entry[i];
     }
   }
+
   return NULL;
 }
 
@@ -38,6 +40,7 @@ int main(void) {
   snprintf(g_root, sizeof g_root, "/tmp/ctui-wm-archive-test-XXXXXX");
   CTUI_TEST_ASSERT(mkdtemp(g_root) != NULL, "scratch dir");
   char cmd[2048];
+
   snprintf(
       cmd, sizeof cmd,
       "cd '%s' && python3 - <<'EOF'\n"
@@ -58,23 +61,28 @@ int main(void) {
       g_root);
   CTUI_TEST_ASSERT(system(cmd) == 0, "the archive made");
 
-  char arc[512], err[256] = "";
+  char arc[512];
+  char err[256] = "";
   snprintf(arc, sizeof arc, "%s/a.tar.gz", g_root);
-  CTUI_WM_ARCHIVE_ENTRY *e;
-  int n;
-  CTUI_TEST_ASSERT(ctui_wm_archive_list(arc, &e, &n, err, sizeof err) == 0,
+  CTUI_WM_ARCHIVE_ENTRY *entry;
+  int count;
+  CTUI_TEST_ASSERT(ctui_wm_archive_list(arc, &entry, &count, err, sizeof err) ==
+                       0,
                    "listed (%s)", err);
-  const CTUI_WM_ARCHIVE_ENTRY *docs = find(e, n, "docs");
-  const CTUI_WM_ARCHIVE_ENTRY *readme = find(e, n, "docs/readme.txt");
-  const CTUI_WM_ARCHIVE_ENTRY *main_c = find(e, n, "src/deep/main.c");
-  const CTUI_WM_ARCHIVE_ENTRY *link = find(e, n, "link");
-  CTUI_TEST_ASSERT(n == 4 && docs && docs->is_dir && readme &&
+
+  const CTUI_WM_ARCHIVE_ENTRY *docs = find(entry, count, "docs");
+  const CTUI_WM_ARCHIVE_ENTRY *readme = find(entry, count, "docs/readme.txt");
+  const CTUI_WM_ARCHIVE_ENTRY *main_c = find(entry, count, "src/deep/main.c");
+  const CTUI_WM_ARCHIVE_ENTRY *link = find(entry, count, "link");
+
+  CTUI_TEST_ASSERT(count == 4 && docs && docs->is_dir && readme &&
                        readme->size == 14 && readme->mtime == 1700000000 &&
-                       main_c && !find(e, n, "src") && link && link->is_link,
+                       main_c && !find(entry, count, "src") && link &&
+                       link->is_link,
                    "paths tidied, sizes, times, folders and links; an implied "
                    "folder isn't an entry; the ../ one left out (%d)",
-                   n);
-  ctui_wm_archive_list_free(e, n);
+                   count);
+  ctui_wm_archive_list_free(entry, count);
 
   char dest[512];
   snprintf(dest, sizeof dest, "%s/out", g_root);
@@ -94,32 +102,39 @@ int main(void) {
       "lands (%s)",
       err);
   const char *none[] = {"nothing/here"};
+
   CTUI_TEST_ASSERT(
       ctui_wm_archive_extract(arc, none, 1, dest, err, sizeof err) == -1 &&
           strstr(err, "not in the archive"),
       "asking for what isn't there: an error");
   snprintf(cmd, sizeof cmd, "%s/plain.txt", g_root);
-  FILE *f = fopen(cmd, "w");
-  if (f) {
-    fputs("just text\n", f);
-    fclose(f);
-  } else {
+  FILE *file = fopen(cmd, "w");
+
+  if (file) {
+    fputs("just text\n", file);
+    fclose(file);
+  }
+
+  else {
     CTUI_TEST_ASSERT(0, "can't write %s", cmd);
   }
-  CTUI_TEST_ASSERT(ctui_wm_archive_list(cmd, &e, &n, err, sizeof err) == -1 &&
+
+  CTUI_TEST_ASSERT(ctui_wm_archive_list(cmd, &entry, &count, err, sizeof err) ==
+                           -1 &&
                        err[0],
                    "not an archive: -1 and why (%s)", err);
 
-  char t[64];
+  char text[64];
   CTUI_TEST_ASSERT(
-      !strcmp(ctui_wm_archive_tidy("./a//b/", t, sizeof t), "a/b") &&
-          !ctui_wm_archive_tidy("./", t, sizeof t) &&
-          !ctui_wm_archive_tidy("a/../b", t, sizeof t) &&
-          !strcmp(ctui_wm_archive_tidy("/abs/x", t, sizeof t), "abs/x"),
+      !strcmp(ctui_wm_archive_tidy("./a//b/", text, sizeof text), "a/b") &&
+          !ctui_wm_archive_tidy("./", text, sizeof text) &&
+          !ctui_wm_archive_tidy("a/../b", text, sizeof text) &&
+          !strcmp(ctui_wm_archive_tidy("/abs/x", text, sizeof text), "abs/x"),
       "tidy: dots and slashes, nothing, climbing, absolute");
 
   snprintf(cmd, sizeof cmd, "rm -rf '%s'", g_root);
   CTUI_TEST_ASSERT(system(cmd) == 0, "cleaned up");
   ctui_log_shutdown();
+
   return ctui_test_summary();
 }

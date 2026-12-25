@@ -271,7 +271,7 @@ void ctui_wm_web_br_title(WEB_UI *ui);
 void ctui_wm_web_br_addr_follow(WEB_UI *ui);
 void ctui_wm_web_br_go(WEB_UI *ui, const char *in);
 void ctui_wm_web_br_open_outside(WEB_UI *ui, const char *url);
-void ctui_wm_web_br_copy(WEB_UI *ui, const char *s);
+void ctui_wm_web_br_copy(WEB_UI *ui, const char *text);
 CTUI_WM_PAGE *ctui_wm_web_br_pg(WEB_UI *ui);
 void ctui_wm_web_br_open_file(WEB_UI *ui);
 CTUI_WIDGET *ctui_wm_web_br_pg_w(WEB_UI *ui);
@@ -285,7 +285,7 @@ void ctui_wm_web_br_edit(WEB_UI *ui, int on);
 void ctui_wm_web_br_hover(WEB_UI *ui, int link);
 void ctui_wm_web_br_go_home(WEB_UI *ui);
 /* a new tab's page set up like the first's (its hooks, @media) */
-void ctui_wm_web_br_tab_setup(WEB_UI *ui, CTUI_WM_WEB_TAB *t);
+void ctui_wm_web_br_tab_setup(WEB_UI *ui, CTUI_WM_WEB_TAB *tab);
 
 /* --- br_tabs.c --- */
 /* the first tab: 0, or -1 (no memory) */
@@ -301,9 +301,9 @@ int ctui_wm_web_br_tab_open(WEB_UI *ui, const char *url, int show,
                             const char *name);
 /* the tabs open at the last run's end (opentabs.h) opened again after
  * the first (which takes the first of them), each loading once it's
- * shown; the one shown then shown again -- and loading if wake. 1 if
+ * shown; the one shown then shown again -- and loading if woken. 1 if
  * there were any */
-int ctui_wm_web_br_tabs_restore(WEB_UI *ui, int wake);
+int ctui_wm_web_br_tabs_restore(WEB_UI *ui, int woken);
 /* the open tabs written for the next start when they changed since the
  * last time (now: whenever; else once in a while, from the tick) */
 void ctui_wm_web_br_tabs_keep(WEB_UI *ui, int now);
@@ -323,29 +323,29 @@ int ctui_wm_web_br_tab_index(WEB_UI *ui);
 const char *ctui_wm_web_br_tab_label(WEB_UI *ui, int i);
 /* the tab whose window name is name, -1 none */
 int ctui_wm_web_br_tab_named(WEB_UI *ui, const char *name);
-/* a fetch result for a tab not shown: 1 if one took it (r freed) */
-int ctui_wm_web_br_tabs_take(WEB_UI *ui, CTUI_WM_FETCHED *r);
+/* a fetch result for a tab not shown: 1 if one took it (`fetched` freed) */
+int ctui_wm_web_br_tabs_take(WEB_UI *ui, CTUI_WM_FETCHED *fetched);
 void ctui_wm_web_br_tabs_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_web_br_tabs_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 /* tab from moved to to (the others between moved over by one) */
 void ctui_wm_web_br_tab_move(WEB_UI *ui, int from, int to);
 /* a click on the row (a tab held and dragged along it moves): 1 if
  * taken */
-int ctui_wm_web_br_tabs_mouse(WEB_UI *ui, const CTUI_MOUSE_EVENT_DATA *m);
+int ctui_wm_web_br_tabs_mouse(WEB_UI *ui, const CTUI_MOUSE_EVENT_DATA *mouse);
 /* the rows the row takes (0 with one tab) */
 int ctui_wm_web_br_tabs_rows(WEB_UI *ui);
 
 /* --- br_draw.c --- */
 void ctui_wm_web_br_fill(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
-                         int col, int n, const CTUI_CELL *c);
+                         int col, int count, const CTUI_CELL *cell);
 void ctui_wm_web_br_bare(WEB_UI *ui, CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
-                         int row, int col, int n, uint32_t fg, int sel_fg,
+                         int row, int col, int count, uint32_t fg, int sel_fg,
                          int sel_bg);
 int ctui_wm_web_br_chrome(int cols);
 /* the menu bar's and the toolbar's rows (the tabs' row under them) */
 int ctui_wm_web_br_top_rows(int cols);
 int ctui_wm_web_br_throb_cols(void);
-int ctui_wm_web_br_tb_enabled(WEB_UI *ui, int b);
+int ctui_wm_web_br_tb_enabled(WEB_UI *ui, int button);
 void ctui_wm_web_br_bar_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_web_br_page_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_web_br_status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
@@ -363,21 +363,22 @@ void ctui_wm_web_br_menu_bar_text(WEB_UI *ui, CTUI_WIDGET *self,
                                   CTUI_COMPOSITOR *comp);
 void ctui_wm_web_br_menu_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 int ctui_wm_web_br_page_menu(WEB_UI *ui, int link);
-/* labels (n) as a menu under link (the logins'; -1: the page's top): 1,
+/* labels (`count`) as a menu under link (the logins'; -1: the page's top): 1,
  * or 0 if it can't show */
 int ctui_wm_web_br_logins_menu(WEB_UI *ui, int link, const char *const *labels,
-                               int n);
+                               int count);
 /* the menu a right click opens at the screen cell (row, col) of the page
  * with the keys: link's (selected; one that opens), else the page's */
 void ctui_wm_web_br_context_menu(WEB_UI *ui, int link, int row, int col);
 void ctui_wm_web_br_menu_act(WEB_UI *ui, int act, int arg);
-int ctui_wm_web_br_menu_key(WEB_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp);
-int ctui_wm_web_br_menu_mouse(WEB_UI *ui, const CTUI_MOUSE_EVENT_DATA *m);
+int ctui_wm_web_br_menu_key(WEB_UI *ui,
+                            const CTUI_KEYPRESS_EVENT_DATA *keypress);
+int ctui_wm_web_br_menu_mouse(WEB_UI *ui, const CTUI_MOUSE_EVENT_DATA *mouse);
 
 /* --- br_input.c --- */
-/* link of p (on its page) in a new tab, shown or behind: 1, or 0 if it
+/* link of `page` (on its page) in a new tab, shown or behind: 1, or 0 if it
  * isn't one that opens (a form control, "#name", javascript:) */
-int ctui_wm_web_br_link_tab(WEB_UI *ui, CTUI_WM_PAGE *p, int link, int show);
+int ctui_wm_web_br_link_tab(WEB_UI *ui, CTUI_WM_PAGE *page, int link, int show);
 void ctui_wm_web_br_field_edit(WEB_UI *ui,
                                const CTUI_KEYPRESS_EVENT_DATA *first);
 /* the field typed into in place gone or another since the page's scripts
@@ -385,11 +386,11 @@ void ctui_wm_web_br_field_edit(WEB_UI *ui,
  * the typing moves to the text field selected now, else stops; 1 if it
  * did */
 int ctui_wm_web_br_field_follow(WEB_UI *ui);
-int ctui_wm_web_br_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev);
-int ctui_wm_web_br_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev);
+int ctui_wm_web_br_on_key(CTUI_WIDGET *self, CTUI_EVENT *event);
+int ctui_wm_web_br_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *event);
 
 /* --- br_privacy.c --- */
-void ctui_wm_web_br_post_ask(WEB_UI *ui, CTUI_WM_PAGE *p);
+void ctui_wm_web_br_post_ask(WEB_UI *ui, CTUI_WM_PAGE *page);
 void ctui_wm_web_br_site_ask(WEB_UI *ui);
 void ctui_wm_web_br_dlg_done(WEB_UI *ui, int button);
 void ctui_wm_web_br_dlg_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
@@ -409,8 +410,9 @@ void ctui_wm_web_br_siteprefs_show(WEB_UI *ui);
 int ctui_wm_web_br_siteprefs_open(WEB_UI *ui);
 /* a key / the mouse while it's open: 1 taken (all of them are) */
 int ctui_wm_web_br_siteprefs_key(WEB_UI *ui,
-                                 const CTUI_KEYPRESS_EVENT_DATA *kp);
-int ctui_wm_web_br_siteprefs_mouse(WEB_UI *ui, const CTUI_MOUSE_EVENT_DATA *m);
+                                 const CTUI_KEYPRESS_EVENT_DATA *keypress);
+int ctui_wm_web_br_siteprefs_mouse(WEB_UI *ui,
+                                   const CTUI_MOUSE_EVENT_DATA *mouse);
 void ctui_wm_web_br_siteprefs_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_web_br_siteprefs_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_web_br_cookie_hint(WEB_UI *ui);
@@ -433,11 +435,11 @@ void ctui_wm_web_br_logins_free(WEB_UI *ui);
 /* the scripts' boxes and acts set up (the state's start) */
 void ctui_wm_web_br_scripts_ui(WEB_UI *ui);
 /* the sites' script decisions read (script-sites in ctui-web's state) */
-void ctui_wm_web_br_scripts_init(WEB_UI *ui, CTUI_WM_FETCH *fx);
+void ctui_wm_web_br_scripts_init(WEB_UI *ui, CTUI_WM_FETCH *fetch);
 /* a fetch result for the subscribed filter lists' update (started by
  * scripts_init with those due): 1 taken; once all came, the filters are
  * read again */
-int ctui_wm_web_br_filters_take(WEB_UI *ui, CTUI_WM_FETCHED *r);
+int ctui_wm_web_br_filters_take(WEB_UI *ui, CTUI_WM_FETCHED *fetched);
 /* the shown page's site trusted by the filter lists (@@||site^$document:
  * they do nothing on it) */
 int ctui_wm_web_br_filters_off(WEB_UI *ui);
@@ -446,9 +448,9 @@ int ctui_wm_web_br_filters_off(WEB_UI *ui);
 void ctui_wm_web_br_filters_toggle(WEB_UI *ui);
 /* the pages' trust hook (the blocked page's "Trust this site") */
 int ctui_wm_web_br_trust_url(void *ctx, const char *url);
-/* reader mode toggled on p (its scripts stopped / let run again when
+/* reader mode toggled on `page` (its scripts stopped / let run again when
  * it's the top page's and they're the reason it's shown whole) */
-void ctui_wm_web_br_reader(WEB_UI *ui, CTUI_WM_PAGE *p);
+void ctui_wm_web_br_reader(WEB_UI *ui, CTUI_WM_PAGE *page);
 /* the question asked, scripts' timers fired, a page they opened shown:
  * 1 if something changed (draw) */
 int ctui_wm_web_br_scripts_tick(WEB_UI *ui);

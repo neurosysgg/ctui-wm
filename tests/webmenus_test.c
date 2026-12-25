@@ -18,9 +18,9 @@
 #include <string.h>
 #include <unistd.h>
 
-static CTUI_KEYPRESS_EVENT_DATA key(CTUI_KEYTYPE t, unsigned mods,
+static CTUI_KEYPRESS_EVENT_DATA key(CTUI_KEYTYPE key_type, unsigned mods,
                                     uint32_t ch) {
-  return (CTUI_KEYPRESS_EVENT_DATA){.type = t, .mods = mods, .ch = ch};
+  return (CTUI_KEYPRESS_EVENT_DATA){.type = key_type, .mods = mods, .ch = ch};
 }
 
 static void test_bar(void) {
@@ -45,33 +45,41 @@ static void test_bar(void) {
 static void test_window(void) {
   const char *tabs[] = {"Kitty", "A & B", "Loading…"};
   CTUI_WM_WEB_STATE st = {.tabs = tabs, .ntabs = 3, .tab = 1};
-  CTUI_WM_WEB_MENUBAR mb;
-  ctui_wm_web_menus_init(&mb);
-  int act, arg;
-  CTUI_KEYPRESS_EVENT_DATA k = key(CTUI_KEY_CHAR, CTUI_MOD_ALT, 'w');
-  CTUI_TEST_ASSERT(ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg) == 1 &&
-                       mb.open == CTUI_WM_WEB_MENU_WINDOW,
+  CTUI_WM_WEB_MENUBAR menubar;
+  ctui_wm_web_menus_init(&menubar);
+
+  int act;
+  int arg;
+  CTUI_KEYPRESS_EVENT_DATA data = key(CTUI_KEY_CHAR, CTUI_MOD_ALT, 'w');
+
+  CTUI_TEST_ASSERT(ctui_wm_web_menus_key(&menubar, &data, &st, &act, &arg) ==
+                           1 &&
+                       menubar.open == CTUI_WM_WEB_MENU_WINDOW,
                    "Alt+W opens Window");
   /* New, Close, Next, Previous, ---, the three tabs */
   CTUI_TEST_ASSERT(
-      mb.n == 8 && !(mb.items[1].flags & CTUI_WM_WEB_ITEM_OFF) &&
-          mb.items[2].act == CTUI_WM_WEB_ACT_NEXT_TAB && mb.items[2].arg == 1 &&
-          mb.items[3].arg == -1 && (mb.items[4].flags & CTUI_WM_WEB_ITEM_SEP) &&
-          !strcmp(mb.items[5].label, "&1 Kitty") &&
-          !strcmp(mb.items[6].label, "&2 A && B") &&
-          (mb.items[6].flags & CTUI_WM_WEB_ITEM_CHECKED) &&
-          !(mb.items[5].flags & CTUI_WM_WEB_ITEM_CHECKED),
-      "the tabs in order, numbered, the shown one marked (%d)", mb.n);
-  k = key(CTUI_KEY_CHAR, 0, '3');
-  CTUI_TEST_ASSERT(ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg) == 2 &&
+      menubar.n == 8 && !(menubar.items[1].flags & CTUI_WM_WEB_ITEM_OFF) &&
+          menubar.items[2].act == CTUI_WM_WEB_ACT_NEXT_TAB &&
+          menubar.items[2].arg == 1 && menubar.items[3].arg == -1 &&
+          (menubar.items[4].flags & CTUI_WM_WEB_ITEM_SEP) &&
+          !strcmp(menubar.items[5].label, "&1 Kitty") &&
+          !strcmp(menubar.items[6].label, "&2 A && B") &&
+          (menubar.items[6].flags & CTUI_WM_WEB_ITEM_CHECKED) &&
+          !(menubar.items[5].flags & CTUI_WM_WEB_ITEM_CHECKED),
+      "the tabs in order, numbered, the shown one marked (%d)", menubar.n);
+  data = key(CTUI_KEY_CHAR, 0, '3');
+  CTUI_TEST_ASSERT(ctui_wm_web_menus_key(&menubar, &data, &st, &act, &arg) ==
+                           2 &&
                        act == CTUI_WM_WEB_ACT_TAB && arg == 2,
                    "a tab's number shows it");
-  ctui_wm_web_menus_open(&mb, CTUI_WM_WEB_MENU_FILE, &st);
+  ctui_wm_web_menus_open(&menubar, CTUI_WM_WEB_MENU_FILE, &st);
   int newtab = -1;
-  for (int i = 0; i < mb.n; i++) {
-    newtab = mb.items[i].act == CTUI_WM_WEB_ACT_NEW_TAB ? i : newtab;
+
+  for (int i = 0; i < menubar.n; i++) {
+    newtab = menubar.items[i].act == CTUI_WM_WEB_ACT_NEW_TAB ? i : newtab;
   }
-  CTUI_TEST_ASSERT(newtab >= 0 && !strcmp(mb.items[newtab].keys, "Ctrl+T"),
+
+  CTUI_TEST_ASSERT(newtab >= 0 && !strcmp(menubar.items[newtab].keys, "Ctrl+T"),
                    "File: New Tab, Ctrl+T");
 }
 
@@ -88,125 +96,140 @@ static void test_menus(void) {
                           .here = 2,
                           .bookmarks = marks,
                           .nbookmarks = 2};
-  CTUI_WM_WEB_MENUBAR mb;
-  ctui_wm_web_menus_init(&mb);
-  int act, arg;
-  CTUI_KEYPRESS_EVENT_DATA k = key(CTUI_KEY_CHAR, 0, 'x');
-  CTUI_TEST_ASSERT(ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg) == 0 &&
-                       mb.open == -1,
+  CTUI_WM_WEB_MENUBAR menubar;
+  ctui_wm_web_menus_init(&menubar);
+
+  int act;
+  int arg;
+  CTUI_KEYPRESS_EVENT_DATA data = key(CTUI_KEY_CHAR, 0, 'x');
+
+  CTUI_TEST_ASSERT(ctui_wm_web_menus_key(&menubar, &data, &st, &act, &arg) ==
+                           0 &&
+                       menubar.open == -1,
                    "closed: a plain key isn't theirs");
-  k = key(CTUI_KEY_CHAR, CTUI_MOD_ALT, 'g');
-  CTUI_TEST_ASSERT(ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg) == 1 &&
-                       mb.open == CTUI_WM_WEB_MENU_GO && mb.sel == 0,
+  data = key(CTUI_KEY_CHAR, CTUI_MOD_ALT, 'g');
+  CTUI_TEST_ASSERT(ctui_wm_web_menus_key(&menubar, &data, &st, &act, &arg) ==
+                           1 &&
+                       menubar.open == CTUI_WM_WEB_MENU_GO && menubar.sel == 0,
                    "Alt+G opens Go, the cursor on Back");
   /* Back, Forward, Home, ---, Ahead, Here (marked), Second, First */
-  CTUI_TEST_ASSERT(mb.n == 8 && (mb.items[3].flags & CTUI_WM_WEB_ITEM_SEP) &&
-                       !strcmp(mb.items[4].label, "&1 Ahead") &&
-                       mb.items[4].arg == 1 &&
-                       !strcmp(mb.items[5].label, "&2 Here") &&
-                       (mb.items[5].flags & CTUI_WM_WEB_ITEM_CHECKED) &&
-                       mb.items[5].arg == 0 && mb.items[7].arg == -2 &&
-                       mb.items[7].act == CTUI_WM_WEB_ACT_HISTORY,
-                   "Go's pages newest first, numbered, the shown one marked, "
-                   "each a step back or forward (%d)",
-                   mb.n);
-  k = key(CTUI_KEY_UP, 0, 0);
-  ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
-  CTUI_TEST_ASSERT(mb.sel == 7, "Up from the first wraps to the last");
-  k = key(CTUI_KEY_CHAR, 0, '4');
-  CTUI_TEST_ASSERT(ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg) == 2 &&
-                       act == CTUI_WM_WEB_ACT_HISTORY && arg == -2 &&
-                       mb.open == -1,
-                   "an item's letter chooses it: two pages back, closed");
-  k = key(CTUI_KEY_F10, 0, 0);
-  ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
-  k = key(CTUI_KEY_LEFT, 0, 0);
-  ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
-  CTUI_TEST_ASSERT(mb.open == CTUI_WM_WEB_MENU_HELP,
+  CTUI_TEST_ASSERT(
+      menubar.n == 8 && (menubar.items[3].flags & CTUI_WM_WEB_ITEM_SEP) &&
+          !strcmp(menubar.items[4].label, "&1 Ahead") &&
+          menubar.items[4].arg == 1 &&
+          !strcmp(menubar.items[5].label, "&2 Here") &&
+          (menubar.items[5].flags & CTUI_WM_WEB_ITEM_CHECKED) &&
+          menubar.items[5].arg == 0 && menubar.items[7].arg == -2 &&
+          menubar.items[7].act == CTUI_WM_WEB_ACT_HISTORY,
+      "Go's pages newest first, numbered, the shown one marked, "
+      "each a step back or forward (%d)",
+      menubar.n);
+  data = key(CTUI_KEY_UP, 0, 0);
+  ctui_wm_web_menus_key(&menubar, &data, &st, &act, &arg);
+  CTUI_TEST_ASSERT(menubar.sel == 7, "Up from the first wraps to the last");
+  data = key(CTUI_KEY_CHAR, 0, '4');
+  CTUI_TEST_ASSERT(
+      ctui_wm_web_menus_key(&menubar, &data, &st, &act, &arg) == 2 &&
+          act == CTUI_WM_WEB_ACT_HISTORY && arg == -2 && menubar.open == -1,
+      "an item's letter chooses it: two pages back, closed");
+  data = key(CTUI_KEY_F10, 0, 0);
+  ctui_wm_web_menus_key(&menubar, &data, &st, &act, &arg);
+  data = key(CTUI_KEY_LEFT, 0, 0);
+  ctui_wm_web_menus_key(&menubar, &data, &st, &act, &arg);
+  CTUI_TEST_ASSERT(menubar.open == CTUI_WM_WEB_MENU_HELP,
                    "F10 opens File, Left wraps round to Help");
-  k = key(CTUI_KEY_LEFT, 0, 0);
-  ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
-  CTUI_TEST_ASSERT(mb.open == CTUI_WM_WEB_MENU_WINDOW &&
-                       (mb.items[1].flags & CTUI_WM_WEB_ITEM_OFF) && mb.n == 4,
-                   "Left: Window, Close Tab greyed with no tabs listed (%d)",
-                   mb.n);
-  ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
-  ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
-  CTUI_TEST_ASSERT(mb.open == CTUI_WM_WEB_MENU_GO, "Left again: Bookmarks, Go");
-  k = key(CTUI_KEY_LEFT, 0, 0);
-  ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
+  data = key(CTUI_KEY_LEFT, 0, 0);
+  ctui_wm_web_menus_key(&menubar, &data, &st, &act, &arg);
+  CTUI_TEST_ASSERT(
+      menubar.open == CTUI_WM_WEB_MENU_WINDOW &&
+          (menubar.items[1].flags & CTUI_WM_WEB_ITEM_OFF) && menubar.n == 4,
+      "Left: Window, Close Tab greyed with no tabs listed (%d)", menubar.n);
+  ctui_wm_web_menus_key(&menubar, &data, &st, &act, &arg);
+  ctui_wm_web_menus_key(&menubar, &data, &st, &act, &arg);
+  CTUI_TEST_ASSERT(menubar.open == CTUI_WM_WEB_MENU_GO,
+                   "Left again: Bookmarks, Go");
+  data = key(CTUI_KEY_LEFT, 0, 0);
+  ctui_wm_web_menus_key(&menubar, &data, &st, &act, &arg);
   /* View: Reload, Stop (off: nothing loading), ---, Reader (checked),
    * Source, Tree */
-  CTUI_TEST_ASSERT(mb.open == CTUI_WM_WEB_MENU_VIEW &&
-                       (mb.items[1].flags & CTUI_WM_WEB_ITEM_OFF) &&
-                       (mb.items[3].flags & CTUI_WM_WEB_ITEM_CHECKED) &&
-                       !(mb.items[4].flags & CTUI_WM_WEB_ITEM_CHECKED),
+  CTUI_TEST_ASSERT(menubar.open == CTUI_WM_WEB_MENU_VIEW &&
+                       (menubar.items[1].flags & CTUI_WM_WEB_ITEM_OFF) &&
+                       (menubar.items[3].flags & CTUI_WM_WEB_ITEM_CHECKED) &&
+                       !(menubar.items[4].flags & CTUI_WM_WEB_ITEM_CHECKED),
                    "View: Stop greyed, Reader Mode checked");
-  k = key(CTUI_KEY_DOWN, 0, 0);
-  ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
-  CTUI_TEST_ASSERT(mb.sel == 3, "Down skips the greyed item and the line (%d)",
-                   mb.sel);
-  k = key(CTUI_KEY_CHAR, 0, 's');
-  CTUI_TEST_ASSERT(ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg) == 2 &&
+  data = key(CTUI_KEY_DOWN, 0, 0);
+  ctui_wm_web_menus_key(&menubar, &data, &st, &act, &arg);
+  CTUI_TEST_ASSERT(menubar.sel == 3,
+                   "Down skips the greyed item and the line (%d)", menubar.sel);
+  data = key(CTUI_KEY_CHAR, 0, 's');
+  CTUI_TEST_ASSERT(ctui_wm_web_menus_key(&menubar, &data, &st, &act, &arg) ==
+                           2 &&
                        act == CTUI_WM_WEB_ACT_SOURCE,
                    "S: Document Source");
-  k = key(CTUI_KEY_CHAR, CTUI_MOD_ALT, 'b');
-  ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
-  CTUI_TEST_ASSERT(mb.n == 4 && !strcmp(mb.items[3].label, "&2 A && B") &&
-                       mb.items[3].act == CTUI_WM_WEB_ACT_BOOKMARK &&
-                       mb.items[3].arg == 1 &&
-                       ctui_wm_web_menus_cols(mb.items, mb.n) >= 2 + 2 + 2 + 12,
-                   "Bookmarks: Add, a line, each title ('&' doubled)");
-  CTUI_TEST_ASSERT(ctui_wm_web_menus_item_at(mb.items, mb.n, 1) == -1 &&
-                       ctui_wm_web_menus_item_at(mb.items, mb.n, 2) == 2 &&
-                       ctui_wm_web_menus_item_at(mb.items, mb.n, 9) == -1,
-                   "the item at a row: none on the line or past the end");
-  k = key(CTUI_KEY_ESC, 0, 0);
-  CTUI_TEST_ASSERT(ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg) == 1 &&
-                       mb.open == -1,
+  data = key(CTUI_KEY_CHAR, CTUI_MOD_ALT, 'b');
+  ctui_wm_web_menus_key(&menubar, &data, &st, &act, &arg);
+  CTUI_TEST_ASSERT(
+      menubar.n == 4 && !strcmp(menubar.items[3].label, "&2 A && B") &&
+          menubar.items[3].act == CTUI_WM_WEB_ACT_BOOKMARK &&
+          menubar.items[3].arg == 1 &&
+          ctui_wm_web_menus_cols(menubar.items, menubar.n) >= 2 + 2 + 2 + 12,
+      "Bookmarks: Add, a line, each title ('&' doubled)");
+  CTUI_TEST_ASSERT(
+      ctui_wm_web_menus_item_at(menubar.items, menubar.n, 1) == -1 &&
+          ctui_wm_web_menus_item_at(menubar.items, menubar.n, 2) == 2 &&
+          ctui_wm_web_menus_item_at(menubar.items, menubar.n, 9) == -1,
+      "the item at a row: none on the line or past the end");
+  data = key(CTUI_KEY_ESC, 0, 0);
+  CTUI_TEST_ASSERT(ctui_wm_web_menus_key(&menubar, &data, &st, &act, &arg) ==
+                           1 &&
+                       menubar.open == -1,
                    "Esc closes");
   st.shown = 0;
   st.npages = 0;
-  ctui_wm_web_menus_open(&mb, CTUI_WM_WEB_MENU_EDIT, &st);
-  CTUI_TEST_ASSERT(mb.n == 8 && mb.sel == 6 &&
-                       mb.items[2].act == CTUI_WM_WEB_ACT_COOKIES &&
-                       (mb.items[2].flags & CTUI_WM_WEB_ITEM_OFF) &&
-                       mb.items[3].act == CTUI_WM_WEB_ACT_LOGINS &&
-                       (mb.items[3].flags & CTUI_WM_WEB_ITEM_OFF) &&
-                       mb.items[4].act == CTUI_WM_WEB_ACT_TRUST &&
-                       (mb.items[4].flags & CTUI_WM_WEB_ITEM_OFF) &&
-                       mb.items[6].act == CTUI_WM_WEB_ACT_SITES &&
-                       !(mb.items[6].flags & CTUI_WM_WEB_ITEM_OFF) &&
-                       mb.items[7].act == CTUI_WM_WEB_ACT_EDIT_STYLE &&
-                       (mb.items[7].flags & CTUI_WM_WEB_ITEM_OFF),
+  ctui_wm_web_menus_open(&menubar, CTUI_WM_WEB_MENU_EDIT, &st);
+  CTUI_TEST_ASSERT(menubar.n == 8 && menubar.sel == 6 &&
+                       menubar.items[2].act == CTUI_WM_WEB_ACT_COOKIES &&
+                       (menubar.items[2].flags & CTUI_WM_WEB_ITEM_OFF) &&
+                       menubar.items[3].act == CTUI_WM_WEB_ACT_LOGINS &&
+                       (menubar.items[3].flags & CTUI_WM_WEB_ITEM_OFF) &&
+                       menubar.items[4].act == CTUI_WM_WEB_ACT_TRUST &&
+                       (menubar.items[4].flags & CTUI_WM_WEB_ITEM_OFF) &&
+                       menubar.items[6].act == CTUI_WM_WEB_ACT_SITES &&
+                       !(menubar.items[6].flags & CTUI_WM_WEB_ITEM_OFF) &&
+                       menubar.items[7].act == CTUI_WM_WEB_ACT_EDIT_STYLE &&
+                       (menubar.items[7].flags & CTUI_WM_WEB_ITEM_OFF),
                    "nothing shown: Edit's Copy, Cookies, Fill Saved Login and "
                    "Filters Off and Style for This Site greyed, the cursor on "
                    "Sites... (still there)");
   st.styles = 1;
-  ctui_wm_web_menus_open(&mb, CTUI_WM_WEB_MENU_VIEW, &st);
+  ctui_wm_web_menus_open(&menubar, CTUI_WM_WEB_MENU_VIEW, &st);
   int at = -1;
-  for (int i = 0; i < mb.n; i++) {
-    at = mb.items[i].act == CTUI_WM_WEB_ACT_STYLES ? i : at;
+
+  for (int i = 0; i < menubar.n; i++) {
+    at = menubar.items[i].act == CTUI_WM_WEB_ACT_STYLES ? i : at;
   }
-  CTUI_TEST_ASSERT(at >= 0 && (mb.items[at].flags & CTUI_WM_WEB_ITEM_CHECKED) &&
-                       !(mb.items[at].flags & CTUI_WM_WEB_ITEM_OFF),
+
+  CTUI_TEST_ASSERT(at >= 0 &&
+                       (menubar.items[at].flags & CTUI_WM_WEB_ITEM_CHECKED) &&
+                       !(menubar.items[at].flags & CTUI_WM_WEB_ITEM_OFF),
                    "View's Your Styles: checked while on, there with nothing "
                    "shown");
   st.styles = 0;
   st.logins = 2;
-  ctui_wm_web_menus_open(&mb, CTUI_WM_WEB_MENU_EDIT, &st);
-  CTUI_TEST_ASSERT(!(mb.items[3].flags & CTUI_WM_WEB_ITEM_OFF),
+  ctui_wm_web_menus_open(&menubar, CTUI_WM_WEB_MENU_EDIT, &st);
+  CTUI_TEST_ASSERT(!(menubar.items[3].flags & CTUI_WM_WEB_ITEM_OFF),
                    "a login form with saved logins: Fill Saved Login");
   st.logins = 0;
-  ctui_wm_web_menus_open(&mb, CTUI_WM_WEB_MENU_EDIT, &st);
-  k = key(CTUI_KEY_ENTER, 0, 0);
-  CTUI_TEST_ASSERT(ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg) == 2 &&
+  ctui_wm_web_menus_open(&menubar, CTUI_WM_WEB_MENU_EDIT, &st);
+  data = key(CTUI_KEY_ENTER, 0, 0);
+  CTUI_TEST_ASSERT(ctui_wm_web_menus_key(&menubar, &data, &st, &act, &arg) ==
+                           2 &&
                        act == CTUI_WM_WEB_ACT_SITES,
                    "Enter: the one item on, Sites...");
 }
 
 static void test_bookmarks(void) {
-  const char *ff =
+  const char *firefox_html =
       "<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<TITLE>Bookmarks</TITLE>\n"
       "<DL><p>\n<DT><H3 ADD_DATE=\"1\">Toolbar</H3>\n<DL><p>\n"
       "<DT><A HREF=\"https://kitty.org/\" ADD_DATE=\"2\" ICON=\"data:x\">"
@@ -214,22 +237,26 @@ static void test_bookmarks(void) {
       "<DT><a href='https://a.test/?x=1&amp;y=2'>A &amp; B</a>\n"
       "<DT><A ICON=x HREF=https://bare.test/>bare</A>\n"
       "<DT><A>no href</A>\n</DL>\n";
-  CTUI_WM_BOOKMARKS bm = {0};
-  int n = ctui_wm_bookmarks_parse(&bm, ff, strlen(ff));
+  CTUI_WM_BOOKMARKS bookmarks = {0};
+  int count =
+      ctui_wm_bookmarks_parse(&bookmarks, firefox_html, strlen(firefox_html));
   CTUI_TEST_ASSERT(
-      n == 4 && !bm.b[0].url && !strcmp(bm.b[0].title, "Toolbar") &&
-          !bm.b[0].depth && !strcmp(bm.b[1].url, "https://kitty.org/") &&
-          !strcmp(bm.b[1].title, "kitty terminal") && bm.b[1].depth == 1 &&
-          !strcmp(bm.b[2].url, "https://a.test/?x=1&y=2") &&
-          !strcmp(bm.b[2].title, "A & B") && !bm.b[2].depth &&
-          !strcmp(bm.b[3].url, "https://bare.test/"),
+      count == 4 && !bookmarks.b[0].url &&
+          !strcmp(bookmarks.b[0].title, "Toolbar") && !bookmarks.b[0].depth &&
+          !strcmp(bookmarks.b[1].url, "https://kitty.org/") &&
+          !strcmp(bookmarks.b[1].title, "kitty terminal") &&
+          bookmarks.b[1].depth == 1 &&
+          !strcmp(bookmarks.b[2].url, "https://a.test/?x=1&y=2") &&
+          !strcmp(bookmarks.b[2].title, "A & B") && !bookmarks.b[2].depth &&
+          !strcmp(bookmarks.b[3].url, "https://bare.test/"),
       "a Firefox export: its folders and links in order, a "
       "folder's one deeper, entities decoded, blanks collapsed "
       "(%d)",
-      n);
+      count);
   size_t len;
-  char *again = ctui_wm_bookmarks_format(&bm, &len);
+  char *again = ctui_wm_bookmarks_format(&bookmarks, &len);
   CTUI_WM_BOOKMARKS back = {0};
+
   ctui_wm_bookmarks_parse(&back, again ? again : "", again ? len : 0);
   CTUI_TEST_ASSERT(back.n == 4 && !back.b[0].url && back.b[1].depth == 1 &&
                        !back.b[2].depth && again &&
@@ -242,36 +269,40 @@ static void test_bookmarks(void) {
    * one that is only blanks */
   const char *odd = "<A HREF=\"https://x/\n\ta b \">t\x01it\nle</A>"
                     "<A HREF=\" \n\">gone</A>";
-  n = ctui_wm_bookmarks_parse(&bm, odd, strlen(odd));
-  CTUI_TEST_ASSERT(n == 1 && !strcmp(bm.b[0].url, "https://x/ab") &&
-                       !strcmp(bm.b[0].title, "t it le"),
+
+  count = ctui_wm_bookmarks_parse(&bookmarks, odd, strlen(odd));
+  CTUI_TEST_ASSERT(count == 1 && !strcmp(bookmarks.b[0].url, "https://x/ab") &&
+                       !strcmp(bookmarks.b[0].title, "t it le"),
                    "a URL's blanks dropped, a title's control characters "
                    "blanks; one of only blanks left out (%d '%s')",
-                   n, n ? bm.b[0].url : "");
-  ctui_wm_bookmarks_free(&bm);
+                   count, count ? bookmarks.b[0].url : "");
+  ctui_wm_bookmarks_free(&bookmarks);
   char dir[] = "/tmp/ctui-bm-XXXXXX";
+
   if (!mkdtemp(dir)) {
     CTUI_TEST_ASSERT(0, "a scratch dir");
     return;
   }
+
   char path[128];
   snprintf(path, sizeof path, "%s/sub/bookmarks.html", dir);
-  ctui_wm_bookmarks_load(&bm, path);
+  ctui_wm_bookmarks_load(&bookmarks, path);
   CTUI_TEST_ASSERT(
-      bm.n == 0 &&
-          ctui_wm_bookmarks_add(&bm, "https://x.test/?a<b", "X \"quoted\"") ==
-              1 &&
-          ctui_wm_bookmarks_add(&bm, "https://y.test/", "") == 1 &&
-          ctui_wm_bookmarks_add(&bm, "https://x.test/?a<b", "z") == 0 &&
-          bm.n == 2,
+      bookmarks.n == 0 &&
+          ctui_wm_bookmarks_add(&bookmarks, "https://x.test/?a<b",
+                                "X \"quoted\"") == 1 &&
+          ctui_wm_bookmarks_add(&bookmarks, "https://y.test/", "") == 1 &&
+          ctui_wm_bookmarks_add(&bookmarks, "https://x.test/?a<b", "z") == 0 &&
+          bookmarks.n == 2,
       "added, the folder made; one already there isn't");
-  ctui_wm_bookmarks_free(&bm);
-  ctui_wm_bookmarks_load(&bm, path);
-  CTUI_TEST_ASSERT(bm.n == 2 && !strcmp(bm.b[0].url, "https://x.test/?a<b") &&
-                       !strcmp(bm.b[0].title, "X \"quoted\"") &&
-                       !strcmp(bm.b[1].title, "https://y.test/"),
-                   "read back from the file written (%d)", bm.n);
-  ctui_wm_bookmarks_free(&bm);
+  ctui_wm_bookmarks_free(&bookmarks);
+  ctui_wm_bookmarks_load(&bookmarks, path);
+  CTUI_TEST_ASSERT(bookmarks.n == 2 &&
+                       !strcmp(bookmarks.b[0].url, "https://x.test/?a<b") &&
+                       !strcmp(bookmarks.b[0].title, "X \"quoted\"") &&
+                       !strcmp(bookmarks.b[1].title, "https://y.test/"),
+                   "read back from the file written (%d)", bookmarks.n);
+  ctui_wm_bookmarks_free(&bookmarks);
   unlink(path);
   snprintf(path, sizeof path, "%s/sub", dir);
   rmdir(path);
@@ -281,71 +312,79 @@ static void test_bookmarks(void) {
 /* a page's own menu: its labels as they are, Enter its item, Left / Right
  * close it */
 static void test_page_menu(void) {
-  CTUI_WM_WEB_MENUBAR mb;
-  ctui_wm_web_menus_init(&mb);
+  CTUI_WM_WEB_MENUBAR menubar;
+  ctui_wm_web_menus_init(&menubar);
+
   const char *labels[] = {"Weekly & more", NULL, "Archives"};
-  ctui_wm_web_menus_open_page(&mb, labels, 3);
+  ctui_wm_web_menus_open_page(&menubar, labels, 3);
   char out[64];
   int letter;
-  ctui_wm_web_menus_label(mb.items[0].label, out, sizeof out, &letter);
-  CTUI_TEST_ASSERT(mb.open == CTUI_WM_WEB_MENU_PAGE && mb.n == 3 &&
-                       mb.sel == 0 && !strcmp(out, "Weekly & more") &&
+  ctui_wm_web_menus_label(menubar.items[0].label, out, sizeof out, &letter);
+  CTUI_TEST_ASSERT(menubar.open == CTUI_WM_WEB_MENU_PAGE && menubar.n == 3 &&
+                       menubar.sel == 0 && !strcmp(out, "Weekly & more") &&
                        letter == -1 &&
-                       (mb.items[1].flags & CTUI_WM_WEB_ITEM_SEP),
+                       (menubar.items[1].flags & CTUI_WM_WEB_ITEM_SEP),
                    "open: '&' kept, no letter, a line ('%s')", out);
   CTUI_WM_WEB_STATE st = {0};
-  int act, arg;
-  CTUI_KEYPRESS_EVENT_DATA k = key(CTUI_KEY_DOWN, 0, 0);
-  ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
-  k = key(CTUI_KEY_ENTER, 0, 0);
-  int rc = ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
+  int act;
+  int arg;
+  CTUI_KEYPRESS_EVENT_DATA data = key(CTUI_KEY_DOWN, 0, 0);
+
+  ctui_wm_web_menus_key(&menubar, &data, &st, &act, &arg);
+  data = key(CTUI_KEY_ENTER, 0, 0);
+  int rc = ctui_wm_web_menus_key(&menubar, &data, &st, &act, &arg);
+
   CTUI_TEST_ASSERT(rc == 2 && act == CTUI_WM_WEB_ACT_PAGE_ITEM && arg == 2 &&
-                       mb.open < 0,
+                       menubar.open < 0,
                    "Down skips the line, Enter chooses item 2");
-  ctui_wm_web_menus_open_page(&mb, labels, 3);
-  k = key(CTUI_KEY_RIGHT, 0, 0);
-  ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
-  CTUI_TEST_ASSERT(mb.open < 0, "Right closes it (no menu beside it)");
+  ctui_wm_web_menus_open_page(&menubar, labels, 3);
+  data = key(CTUI_KEY_RIGHT, 0, 0);
+  ctui_wm_web_menus_key(&menubar, &data, &st, &act, &arg);
+  CTUI_TEST_ASSERT(menubar.open < 0, "Right closes it (no menu beside it)");
   const char *lone[] = {"x"};
-  ctui_wm_web_menus_open_page(&mb, lone, 0);
-  CTUI_TEST_ASSERT(mb.open < 0, "no items: nothing opens");
+
+  ctui_wm_web_menus_open_page(&menubar, lone, 0);
+  CTUI_TEST_ASSERT(menubar.open < 0, "no items: nothing opens");
 }
 
 /* a right click's menu: a link's (open it here or in a tab, copy, bookmark;
  * chosen by its letter), else the page's (back greyed with nothing before,
  * its source checked); Left closes it as a page's menu */
 static void test_context(void) {
-  CTUI_WM_WEB_MENUBAR mb;
-  ctui_wm_web_menus_init(&mb);
+  CTUI_WM_WEB_MENUBAR menubar;
+  ctui_wm_web_menus_init(&menubar);
+
   CTUI_WM_WEB_STATE st = {.shown = 1, .fwd = 1, .source = 1};
-  ctui_wm_web_menus_open_context(&mb, 1, &st);
-  CTUI_TEST_ASSERT(mb.open == CTUI_WM_WEB_MENU_PAGE && mb.n == 6 &&
-                       mb.sel == 0 &&
-                       mb.items[0].act == CTUI_WM_WEB_ACT_LINK_OPEN &&
-                       mb.items[4].act == CTUI_WM_WEB_ACT_COPY &&
-                       mb.items[5].act == CTUI_WM_WEB_ACT_LINK_BOOKMARK,
-                   "a link's menu (%d items)", mb.n);
-  int act, arg;
-  CTUI_KEYPRESS_EVENT_DATA k = key(CTUI_KEY_CHAR, 0, 'k');
-  int rc = ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
+  ctui_wm_web_menus_open_context(&menubar, 1, &st);
+  CTUI_TEST_ASSERT(menubar.open == CTUI_WM_WEB_MENU_PAGE && menubar.n == 6 &&
+                       menubar.sel == 0 &&
+                       menubar.items[0].act == CTUI_WM_WEB_ACT_LINK_OPEN &&
+                       menubar.items[4].act == CTUI_WM_WEB_ACT_COPY &&
+                       menubar.items[5].act == CTUI_WM_WEB_ACT_LINK_BOOKMARK,
+                   "a link's menu (%d items)", menubar.n);
+  int act;
+  int arg;
+  CTUI_KEYPRESS_EVENT_DATA data = key(CTUI_KEY_CHAR, 0, 'k');
+  int rc = ctui_wm_web_menus_key(&menubar, &data, &st, &act, &arg);
+
   CTUI_TEST_ASSERT(rc == 2 && act == CTUI_WM_WEB_ACT_LINK_TAB && arg == 0 &&
-                       mb.open < 0,
+                       menubar.open < 0,
                    "k: in a background tab");
-  ctui_wm_web_menus_open_context(&mb, 1, &st);
-  k = key(CTUI_KEY_CHAR, 0, 't');
-  rc = ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
+  ctui_wm_web_menus_open_context(&menubar, 1, &st);
+  data = key(CTUI_KEY_CHAR, 0, 't');
+  rc = ctui_wm_web_menus_key(&menubar, &data, &st, &act, &arg);
   CTUI_TEST_ASSERT(rc == 2 && act == CTUI_WM_WEB_ACT_LINK_TAB && arg == 1,
                    "t: in a new tab, shown");
-  ctui_wm_web_menus_open_context(&mb, 0, &st);
-  CTUI_TEST_ASSERT(mb.n == 5 && mb.items[0].act == CTUI_WM_WEB_ACT_BACK &&
-                       (mb.items[0].flags & CTUI_WM_WEB_ITEM_OFF) &&
-                       mb.sel == 1 &&
-                       (mb.items[4].flags & CTUI_WM_WEB_ITEM_CHECKED),
-                   "the page's: back greyed, the cursor on forward, the "
-                   "source checked");
-  k = key(CTUI_KEY_LEFT, 0, 0);
-  ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
-  CTUI_TEST_ASSERT(mb.open < 0, "Left closes it");
+  ctui_wm_web_menus_open_context(&menubar, 0, &st);
+  CTUI_TEST_ASSERT(
+      menubar.n == 5 && menubar.items[0].act == CTUI_WM_WEB_ACT_BACK &&
+          (menubar.items[0].flags & CTUI_WM_WEB_ITEM_OFF) && menubar.sel == 1 &&
+          (menubar.items[4].flags & CTUI_WM_WEB_ITEM_CHECKED),
+      "the page's: back greyed, the cursor on forward, the "
+      "source checked");
+  data = key(CTUI_KEY_LEFT, 0, 0);
+  ctui_wm_web_menus_key(&menubar, &data, &st, &act, &arg);
+  CTUI_TEST_ASSERT(menubar.open < 0, "Left closes it");
 }
 
 /* Bookmarks' folders cascaded: Right / Enter / a letter on one opens
@@ -358,69 +397,79 @@ static void test_folders(void) {
       {"https://t/", "t", 1}, {"https://a/", "after", 0},
       {NULL, "Empty", 0}};
   CTUI_WM_WEB_STATE st = {.shown = 1, .bookmarks = marks, .nbookmarks = 7};
-  CTUI_WM_WEB_MENUBAR mb;
-  ctui_wm_web_menus_init(&mb);
-  ctui_wm_web_menus_open(&mb, CTUI_WM_WEB_MENU_BOOKMARKS, &st);
-  CTUI_TEST_ASSERT(mb.n == 5 && strstr(mb.items[2].label, "Toolbar") &&
-                       !strcmp(mb.items[2].keys, "\xe2\x96\xb8") &&
-                       mb.items[2].act == CTUI_WM_WEB_ACT_FOLDER &&
-                       mb.items[3].act == CTUI_WM_WEB_ACT_BOOKMARK &&
-                       mb.items[3].arg == 5 && mb.nsub == 0,
+  CTUI_WM_WEB_MENUBAR menubar;
+  ctui_wm_web_menus_init(&menubar);
+  ctui_wm_web_menus_open(&menubar, CTUI_WM_WEB_MENU_BOOKMARKS, &st);
+  CTUI_TEST_ASSERT(menubar.n == 5 &&
+                       strstr(menubar.items[2].label, "Toolbar") &&
+                       !strcmp(menubar.items[2].keys, "\xe2\x96\xb8") &&
+                       menubar.items[2].act == CTUI_WM_WEB_ACT_FOLDER &&
+                       menubar.items[3].act == CTUI_WM_WEB_ACT_BOOKMARK &&
+                       menubar.items[3].arg == 5 && menubar.nsub == 0,
                    "the top: Add, a line, the folder (▸ at its right), the "
                    "link, the empty folder (%d items)",
-                   mb.n);
-  int act, arg;
-  CTUI_KEYPRESS_EVENT_DATA k = key(CTUI_KEY_DOWN, 0, 0);
-  ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
-  k = key(CTUI_KEY_RIGHT, 0, 0);
-  ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
-  const CTUI_WM_WEB_SUBMENU *u = &mb.sub[0];
-  CTUI_TEST_ASSERT(mb.nsub == 1 && u->folder == 0 && u->row == 2 && u->n == 3 &&
-                       u->items[0].arg == 1 && u->items[1].arg == 2 &&
-                       u->items[2].arg == 4 && u->sel == 0 && mb.n == 5 &&
-                       mb.sel == 2,
-                   "Right on it: its submenu beside its row (kitty, Deeper, "
-                   "t), the cursor in it, the drop-down as it was (%d items)",
-                   u->n);
-  k = key(CTUI_KEY_DOWN, 0, 0);
-  ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
-  k = key(CTUI_KEY_ENTER, 0, 0);
-  int rc = ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
-  CTUI_TEST_ASSERT(rc == 1 && mb.nsub == 2 && mb.sub[1].folder == 2 &&
-                       mb.sub[1].row == 1 && mb.sub[1].n == 1 &&
-                       mb.sub[1].items[0].arg == 3,
+                   menubar.n);
+  int act;
+  int arg;
+  CTUI_KEYPRESS_EVENT_DATA data = key(CTUI_KEY_DOWN, 0, 0);
+
+  ctui_wm_web_menus_key(&menubar, &data, &st, &act, &arg);
+  data = key(CTUI_KEY_RIGHT, 0, 0);
+  ctui_wm_web_menus_key(&menubar, &data, &st, &act, &arg);
+  const CTUI_WM_WEB_SUBMENU *submenu = &menubar.sub[0];
+
+  CTUI_TEST_ASSERT(
+      menubar.nsub == 1 && submenu->folder == 0 && submenu->row == 2 &&
+          submenu->n == 3 && submenu->items[0].arg == 1 &&
+          submenu->items[1].arg == 2 && submenu->items[2].arg == 4 &&
+          submenu->sel == 0 && menubar.n == 5 && menubar.sel == 2,
+      "Right on it: its submenu beside its row (kitty, Deeper, "
+      "t), the cursor in it, the drop-down as it was (%d items)",
+      submenu->n);
+  data = key(CTUI_KEY_DOWN, 0, 0);
+  ctui_wm_web_menus_key(&menubar, &data, &st, &act, &arg);
+  data = key(CTUI_KEY_ENTER, 0, 0);
+  int rc = ctui_wm_web_menus_key(&menubar, &data, &st, &act, &arg);
+
+  CTUI_TEST_ASSERT(rc == 1 && menubar.nsub == 2 && menubar.sub[1].folder == 2 &&
+                       menubar.sub[1].row == 1 && menubar.sub[1].n == 1 &&
+                       menubar.sub[1].items[0].arg == 3,
                    "Enter on Deeper: a third level (deep)");
-  rc = ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
+  rc = ctui_wm_web_menus_key(&menubar, &data, &st, &act, &arg);
   CTUI_TEST_ASSERT(rc == 2 && act == CTUI_WM_WEB_ACT_BOOKMARK && arg == 3 &&
-                       mb.open < 0 && mb.nsub == 0,
+                       menubar.open < 0 && menubar.nsub == 0,
                    "Enter on deep: chosen, every menu closed");
-  ctui_wm_web_menus_open(&mb, CTUI_WM_WEB_MENU_BOOKMARKS, &st);
-  ctui_wm_web_menus_sub(&mb, 0, 2, 0, &st);
-  ctui_wm_web_menus_sub(&mb, 1, 1, 2, &st);
-  k = key(CTUI_KEY_LEFT, 0, 0);
-  ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
-  CTUI_TEST_ASSERT(mb.nsub == 1, "Left: one level closed (%d)", mb.nsub);
-  k = key(CTUI_KEY_ESC, 0, 0);
-  ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
-  CTUI_TEST_ASSERT(mb.nsub == 0 && mb.open == CTUI_WM_WEB_MENU_BOOKMARKS,
+  ctui_wm_web_menus_open(&menubar, CTUI_WM_WEB_MENU_BOOKMARKS, &st);
+  ctui_wm_web_menus_sub(&menubar, 0, 2, 0, &st);
+  ctui_wm_web_menus_sub(&menubar, 1, 1, 2, &st);
+  data = key(CTUI_KEY_LEFT, 0, 0);
+  ctui_wm_web_menus_key(&menubar, &data, &st, &act, &arg);
+  CTUI_TEST_ASSERT(menubar.nsub == 1, "Left: one level closed (%d)",
+                   menubar.nsub);
+  data = key(CTUI_KEY_ESC, 0, 0);
+  ctui_wm_web_menus_key(&menubar, &data, &st, &act, &arg);
+  CTUI_TEST_ASSERT(menubar.nsub == 0 &&
+                       menubar.open == CTUI_WM_WEB_MENU_BOOKMARKS,
                    "Esc: the next, the drop-down still open");
-  k = key(CTUI_KEY_LEFT, 0, 0);
-  ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
-  CTUI_TEST_ASSERT(mb.open == CTUI_WM_WEB_MENU_GO,
+  data = key(CTUI_KEY_LEFT, 0, 0);
+  ctui_wm_web_menus_key(&menubar, &data, &st, &act, &arg);
+  CTUI_TEST_ASSERT(menubar.open == CTUI_WM_WEB_MENU_GO,
                    "at the drop-down Left goes to the menu before");
-  ctui_wm_web_menus_open(&mb, CTUI_WM_WEB_MENU_BOOKMARKS, &st);
-  CTUI_TEST_ASSERT(ctui_wm_web_menus_sub(&mb, 0, 4, 6, &st) == 0 &&
-                       mb.sub[0].n == 1 &&
-                       (mb.sub[0].items[0].flags & CTUI_WM_WEB_ITEM_OFF) &&
-                       mb.sub[0].sel == -1,
+  ctui_wm_web_menus_open(&menubar, CTUI_WM_WEB_MENU_BOOKMARKS, &st);
+  CTUI_TEST_ASSERT(ctui_wm_web_menus_sub(&menubar, 0, 4, 6, &st) == 0 &&
+                       menubar.sub[0].n == 1 &&
+                       (menubar.sub[0].items[0].flags & CTUI_WM_WEB_ITEM_OFF) &&
+                       menubar.sub[0].sel == -1,
                    "an empty folder: (Empty), greyed, no cursor");
-  CTUI_TEST_ASSERT(ctui_wm_web_menus_sub(&mb, 0, 3, 5, &st) == -1 &&
-                       ctui_wm_web_menus_sub(&mb, 3, 0, 0, &st) == -1,
+  CTUI_TEST_ASSERT(ctui_wm_web_menus_sub(&menubar, 0, 3, 5, &st) == -1 &&
+                       ctui_wm_web_menus_sub(&menubar, 3, 0, 0, &st) == -1,
                    "a link, a level not open: no submenu");
-  int n, *sel;
-  CTUI_TEST_ASSERT(ctui_wm_web_menus_level(&mb, 1, &n, &sel) ==
-                           mb.sub[0].items &&
-                       n == 1 && !ctui_wm_web_menus_level(&mb, 2, &n, &sel),
+  int count;
+  int *sel;
+  CTUI_TEST_ASSERT(ctui_wm_web_menus_level(&menubar, 1, &count, &sel) ==
+                           menubar.sub[0].items &&
+                       count == 1 &&
+                       !ctui_wm_web_menus_level(&menubar, 2, &count, &sel),
                    "the levels: the drop-down, then each submenu open");
 }
 
@@ -433,5 +482,6 @@ int main(void) {
   test_menus();
   test_window();
   test_bookmarks();
+
   return ctui_test_summary();
 }

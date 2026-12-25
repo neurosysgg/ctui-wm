@@ -72,65 +72,67 @@ struct CTUI_WM_FEEDS_SVC {
   int gap_ms;
   /* typed (trimmed) is this service's to resolve: 1 */
   int (*match)(const char *typed);
-  /* one step: r = the last fetch's result (NULL at the start) */
-  int (*step)(CTUI_WM_FEEDS_SVC_JOB *j, const CTUI_WM_FETCHED *r);
+  /* one step: fetched = the last fetch's result (NULL at the start) */
+  int (*step)(CTUI_WM_FEEDS_SVC_JOB *job, const CTUI_WM_FETCHED *fetched);
 };
 
-/* the services, *n of them */
-const CTUI_WM_FEEDS_SVC *const *ctui_wm_feeds_svcs(int *n);
+/* the services, *count of them */
+const CTUI_WM_FEEDS_SVC *const *ctui_wm_feeds_svcs(int *count);
 /* by name ("github"), NULL */
 const CTUI_WM_FEEDS_SVC *ctui_wm_feeds_svc_find(const char *name);
 /* svc's kind by name, NULL */
 const CTUI_WM_FEEDS_SVC_KIND *
-ctui_wm_feeds_svc_kind(const CTUI_WM_FEEDS_SVC *svc, const char *kind);
+ctui_wm_feeds_svc_kind(const CTUI_WM_FEEDS_SVC *service, const char *kind);
 /* the service typed is for, NULL: none (a plain feed or page) */
 const CTUI_WM_FEEDS_SVC *ctui_wm_feeds_svc_match(const char *typed);
 
-/* j set up to resolve in (kind NULL, or one of svc's singles: in is
- * what that one asks for) or to list account in's kind (a kind svc has),
- * with memo (the store's, NULL none). 0, or -1 with why in j->err */
-int ctui_wm_feeds_svc_begin(CTUI_WM_FEEDS_SVC_JOB *j,
-                            const CTUI_WM_FEEDS_SVC *svc, const char *kind,
+/* `job` set up to resolve in (kind NULL, or one of `service`'s singles: in is
+ * what that one asks for) or to list account in's kind (a kind `service` has),
+ * with memo (the store's, NULL none). 0, or -1 with why in job->err */
+int ctui_wm_feeds_svc_begin(CTUI_WM_FEEDS_SVC_JOB *job,
+                            const CTUI_WM_FEEDS_SVC *service, const char *kind,
                             const char *in, CTUI_WM_FEEDS_MEMO *memo);
-/* the next step: r the last fetch's result (NULL the first time). A job
+/* the next step: `fetched` the last fetch's result (NULL the first time). A job
  * past 60 fetches fails. */
-int ctui_wm_feeds_svc_step(CTUI_WM_FEEDS_SVC_JOB *j, const CTUI_WM_FETCHED *r);
-/* j's next fetch queued on fx (through the cache) with ctx: its id, 0 */
-unsigned ctui_wm_feeds_svc_ask(CTUI_WM_FETCH *fx,
-                               const CTUI_WM_FEEDS_SVC_JOB *j, void *ctx);
-/* j stepped to its end on fx, blocking (the command line): DONE or FAIL */
-int ctui_wm_feeds_svc_run(CTUI_WM_FEEDS_SVC_JOB *j, CTUI_WM_FETCH *fx);
-/* every service's API pacing set on fx */
-void ctui_wm_feeds_svc_pace(CTUI_WM_FETCH *fx);
-void ctui_wm_feeds_svc_job_free(CTUI_WM_FEEDS_SVC_JOB *j);
+int ctui_wm_feeds_svc_step(CTUI_WM_FEEDS_SVC_JOB *job,
+                           const CTUI_WM_FETCHED *fetched);
+/* j's next fetch queued on `fetch` (through the cache) with ctx: its id, 0 */
+unsigned ctui_wm_feeds_svc_ask(CTUI_WM_FETCH *fetch,
+                               const CTUI_WM_FEEDS_SVC_JOB *job, void *ctx);
+/* `job` stepped to its end on `fetch`, blocking (the command line): DONE or
+ * FAIL */
+int ctui_wm_feeds_svc_run(CTUI_WM_FEEDS_SVC_JOB *job, CTUI_WM_FETCH *fetch);
+/* every service's API pacing set on `fetch` */
+void ctui_wm_feeds_svc_pace(CTUI_WM_FETCH *fetch);
+void ctui_wm_feeds_svc_job_free(CTUI_WM_FEEDS_SVC_JOB *job);
 
 /* for the services: a follow appended (copied; one already there is
  * skipped). 0, or -1 without memory (err set) */
-int ctui_wm_feeds_svc_follow(CTUI_WM_FEEDS_SVC_JOB *j, const char *url,
+int ctui_wm_feeds_svc_follow(CTUI_WM_FEEDS_SVC_JOB *job, const char *url,
                              const char *title);
 /* r's failure (the net's why, "HTTP 404") into err: FAIL */
-int ctui_wm_feeds_svc_failed(CTUI_WM_FEEDS_SVC_JOB *j,
-                             const CTUI_WM_FETCHED *r);
+int ctui_wm_feeds_svc_failed(CTUI_WM_FEEDS_SVC_JOB *job,
+                             const CTUI_WM_FETCHED *fetched);
 
 /* for the services: a page's first <tag> (meta, link: anywhere in it)
  * whose attribute key is val (any case) -- its attribute want's value,
  * entities decoded, into out: 1, or 0 */
-int ctui_wm_feeds_svc_tag(const char *html, size_t n, const char *tag,
+int ctui_wm_feeds_svc_tag(const char *html, size_t text_len, const char *tag,
                           const char *key, const char *val, const char *want,
                           char *out, size_t cap);
 
 /* What a service learned and keeps between runs (SoundCloud's client id)
- * in m: services.json in the state folder, once memo_at() named it (the
+ * in `memo`: services.json in the state folder, once memo_at() named it (the
  * store's load does), else in memory only. The value of key
- * ("soundcloud.id"), or NULL (m NULL: always) */
-const char *ctui_wm_feeds_svc_memo(const CTUI_WM_FEEDS_MEMO *m,
+ * ("soundcloud.id"), or NULL (`memo` NULL: always) */
+const char *ctui_wm_feeds_svc_memo(const CTUI_WM_FEEDS_MEMO *memo,
                                    const char *key);
 /* key set to val (NULL: forgotten), written through if there's a file */
-void ctui_wm_feeds_svc_memo_set(CTUI_WM_FEEDS_MEMO *m, const char *key,
+void ctui_wm_feeds_svc_memo_set(CTUI_WM_FEEDS_MEMO *memo, const char *key,
                                 const char *val);
-/* m emptied, the state folder dir's services.json read into it, and
+/* `memo` emptied, the state folder dir's services.json read into it, and
  * written from now on */
-void ctui_wm_feeds_svc_memo_at(CTUI_WM_FEEDS_MEMO *m, const char *dir);
+void ctui_wm_feeds_svc_memo_at(CTUI_WM_FEEDS_MEMO *memo, const char *dir);
 
 /* svc_NAME.c */
 extern const CTUI_WM_FEEDS_SVC ctui_wm_feeds_svc_github;

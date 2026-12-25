@@ -21,219 +21,255 @@
 #define MAX_UIDS (4 << 20) /* imapc.h's CTUI_WM_IMAPC_MAX_UIDS */
 #define MAX_FILE (256ll << 20)
 
-void ctui_wm_mail_box_free(CTUI_WM_MAIL_BOX *b) {
-  free(b->uids);
-  free(b->sums);
-  *b = (CTUI_WM_MAIL_BOX){-1, -1, -1, NULL, 0, NULL, 0};
+void ctui_wm_mail_box_free(CTUI_WM_MAIL_BOX *box) {
+  free(box->uids);
+  free(box->sums);
+  *box = (CTUI_WM_MAIL_BOX){-1, -1, -1, NULL, 0, NULL, 0};
 }
 
 /* --- where --- */
 
-int ctui_wm_mail_hcache_dir(const CTUI_WM_MAIL_ACCOUNT *a, char *out,
+int ctui_wm_mail_hcache_dir(const CTUI_WM_MAIL_ACCOUNT *account, char *out,
                             size_t cap) {
-  const char *xdg = getenv("XDG_CACHE_HOME"), *home = getenv("HOME");
-  int n = xdg && xdg[0] == '/' ? snprintf(out, cap, "%s/ctui-mail/", xdg)
-          : home && home[0] ? snprintf(out, cap, "%s/.cache/ctui-mail/", home)
-                            : -1;
-  if (n <= 0 || (size_t)n >= cap) {
+  const char *xdg = getenv("XDG_CACHE_HOME");
+  const char *home = getenv("HOME");
+  int written = xdg && xdg[0] == '/' ? snprintf(out, cap, "%s/ctui-mail/", xdg)
+                : home && home[0]
+                    ? snprintf(out, cap, "%s/.cache/ctui-mail/", home)
+                    : -1;
+
+  if (written <= 0 || (size_t)written >= cap) {
     return -1;
   }
+
   char who[600];
-  snprintf(who, sizeof who, "%s@%s", a->in.user, a->in.host);
+  snprintf(who, sizeof who, "%s@%s", account->in.user, account->in.host);
+
   for (char *c = who; *c; c++) {
     if (*c == '/' || (unsigned char)*c < ' ' || *c == 0x7f) {
       *c = '_';
     }
   }
+
   if (!strcmp(who, ".") || !strcmp(who, "..")) {
     who[0] = '_';
   }
-  int m = snprintf(out + n, cap - (size_t)n, "%s", who);
-  return m > 0 && (size_t)m < cap - (size_t)n ? 0 : -1;
+
+  int more = snprintf(out + written, cap - (size_t)written, "%s", who);
+  return more > 0 && (size_t)more < cap - (size_t)written ? 0 : -1;
 }
 
 /* dir and its parents made (0700) */
 static int mkdirs(const char *dir) {
-  char p[4096];
-  size_t n = strlen(dir);
-  if (n >= sizeof p) {
+  char path[4096];
+  size_t len = strlen(dir);
+
+  if (len >= sizeof path) {
     return -1;
   }
-  memcpy(p, dir, n + 1);
-  for (size_t i = 1; i <= n; i++) {
-    if (p[i] == '/' || p[i] == '\0') {
-      char c = p[i];
-      p[i] = '\0';
-      if (mkdir(p, 0700) != 0 && errno != EEXIST) {
+
+  memcpy(path, dir, len + 1);
+  for (size_t i = 1; i <= len; i++) {
+    if (path[i] == '/' || path[i] == '\0') {
+      char ch = path[i];
+      path[i] = '\0';
+
+      if (mkdir(path, 0700) != 0 && errno != EEXIST) {
         return -1;
       }
-      p[i] = c;
+
+      path[i] = ch;
     }
   }
+
   return 0;
 }
 
-static uint64_t hash(const char *s) {
+static uint64_t hash(const char *text) {
   uint64_t h = 0xcbf29ce484222325ULL;
-  for (const unsigned char *c = (const unsigned char *)s; *c; c++) {
+  for (const unsigned char *c = (const unsigned char *)text; *c; c++) {
     h = (h ^ *c) * 0x100000001b3ULL;
   }
+
   return h;
 }
 
 static int box_path(const char *dir, const char *mailbox, char *out,
                     size_t cap) {
-  int n = snprintf(out, cap, "%s/box-%016llx", dir,
-                   (unsigned long long)hash(mailbox));
-  return n > 0 && (size_t)n < cap ? 0 : -1;
+  int written = snprintf(out, cap, "%s/box-%016llx", dir,
+                         (unsigned long long)hash(mailbox));
+  return written > 0 && (size_t)written < cap ? 0 : -1;
 }
 
 /* --- writing --- */
 
-/* s with tabs, line breaks and other control bytes as spaces appended */
-static void add_clean(CTUI_BUF *b, const char *s) {
-  for (const char *p = s; *p; p++) {
-    char c = (unsigned char)*p < ' ' || *p == 0x7f ? ' ' : *p;
-    ctui_buf_add(b, &c, 1);
+/* `text` with tabs, line breaks and other control bytes as spaces appended */
+static void add_clean(CTUI_BUF *buf, const char *text) {
+  for (const char *cur = text; *cur; cur++) {
+    char ch = (unsigned char)*cur < ' ' || *cur == 0x7f ? ' ' : *cur;
+    ctui_buf_add(buf, &ch, 1);
   }
 }
 
 void ctui_wm_mail_hcache_box_format(const char *mailbox,
-                                    const CTUI_WM_MAIL_BOX *b, CTUI_BUF *out) {
+                                    const CTUI_WM_MAIL_BOX *box,
+                                    CTUI_BUF *out) {
   ctui_buf_add(out, BOX_MAGIC, strlen(BOX_MAGIC));
   ctui_buf_add(out, "mailbox ", 8);
   add_clean(out, mailbox);
   ctui_buf_printf(out, "\nvalidity %lld\nmodseq %lld\nuidnext %lld\nuids ",
-                  b->validity, b->modseq, b->uidnext);
+                  box->validity, box->modseq, box->uidnext);
   CTUI_BUF set = {0};
-  ctui_wm_imap_set_of(&set, b->uids, b->n);
+
+  ctui_wm_imap_set_of(&set, box->uids, box->n);
   if (set.s) {
     ctui_buf_add(out, set.s, set.len);
   }
+
   free(set.s);
   ctui_buf_add(out, "\n", 1);
-  for (int i = 0; i < b->nsums; i++) {
-    const CTUI_WM_MAIL_SUMMARY *m = &b->sums[i];
-    ctui_buf_printf(out, "m %u %u %lld %lld\t", m->uid, m->flags, m->date,
-                    m->size);
-    add_clean(out, m->from);
+
+  for (int i = 0; i < box->nsums; i++) {
+    const CTUI_WM_MAIL_SUMMARY *sum = &box->sums[i];
+    ctui_buf_printf(out, "m %u %u %lld %lld\t", sum->uid, sum->flags, sum->date,
+                    sum->size);
+    add_clean(out, sum->from);
     ctui_buf_add(out, "\t", 1);
-    add_clean(out, m->to);
+    add_clean(out, sum->to);
     ctui_buf_add(out, "\t", 1);
-    add_clean(out, m->subject);
+    add_clean(out, sum->subject);
     ctui_buf_add(out, "\n", 1);
   }
 }
 
-void ctui_wm_mail_hcache_folders_format(const CTUI_WM_MAIL_FOLDER *f, int n,
-                                        CTUI_BUF *out) {
+void ctui_wm_mail_hcache_folders_format(const CTUI_WM_MAIL_FOLDER *folder,
+                                        int count, CTUI_BUF *out) {
   ctui_buf_add(out, FOLDERS_MAGIC, strlen(FOLDERS_MAGIC));
-  for (int i = 0; i < n; i++) {
-    if (strpbrk(f[i].name, "\t\r\n")) {
+  for (int i = 0; i < count; i++) {
+    if (strpbrk(folder[i].name, "\t\r\n")) {
       continue; /* a name we couldn't read back */
     }
-    ctui_buf_printf(out, "f %d %d %d %d %lld %lld\t", (unsigned char)f[i].delim,
-                    f[i].depth, f[i].special, f[i].noselect, f[i].messages,
-                    f[i].unseen);
-    ctui_buf_add(out, f[i].name, strlen(f[i].name));
+
+    ctui_buf_printf(out, "f %d %d %d %d %lld %lld\t",
+                    (unsigned char)folder[i].delim, folder[i].depth,
+                    folder[i].special, folder[i].noselect, folder[i].messages,
+                    folder[i].unseen);
+    ctui_buf_add(out, folder[i].name, strlen(folder[i].name));
     ctui_buf_add(out, "\t", 1);
-    add_clean(out, f[i].label);
+    add_clean(out, folder[i].label);
     ctui_buf_add(out, "\n", 1);
   }
 }
 
 /* text written to path through a temporary file renamed in: 0, or -1 */
-static int write_file(const char *dir, const char *path, const CTUI_BUF *b) {
+static int write_file(const char *dir, const char *path, const CTUI_BUF *buf) {
   if (mkdirs(dir) != 0) {
     ctui_logf(E_WRN, "[CTUI_WM:MAIL] - can't make %s: %s\n", dir,
               strerror(errno));
     return -1;
   }
+
   char tmp[4200];
   if (snprintf(tmp, sizeof tmp, "%s.XXXXXX", path) >= (int)sizeof tmp) {
     return -1;
   }
+
   int fd = mkstemp(tmp);
   if (fd < 0) {
     ctui_logf(E_WRN, "[CTUI_WM:MAIL] - can't write %s: %s\n", path,
               strerror(errno));
     return -1;
   }
+
   (void)fchmod(fd, 0600);
   size_t off = 0;
-  while (off < b->len) {
-    ssize_t w = write(fd, b->s + off, b->len - off);
+
+  while (off < buf->len) {
+    ssize_t w = write(fd, buf->s + off, buf->len - off);
     if (w <= 0 && errno != EINTR) {
       break;
     }
+
     off += w > 0 ? (size_t)w : 0;
   }
-  int ok = off == b->len;
+
+  int ok = off == buf->len;
   if (close(fd) != 0) {
     ok = 0;
   }
+
   if (!ok || rename(tmp, path) != 0) {
     ctui_logf(E_WRN, "[CTUI_WM:MAIL] - can't write %s: %s\n", path,
               strerror(errno));
     unlink(tmp);
     return -1;
   }
+
   return 0;
 }
 
 int ctui_wm_mail_hcache_box_save(const char *dir, const char *mailbox,
-                                 const CTUI_WM_MAIL_BOX *b) {
+                                 const CTUI_WM_MAIL_BOX *box) {
   char path[4200];
   if (box_path(dir, mailbox, path, sizeof path) != 0) {
     return -1;
   }
-  CTUI_BUF t = {0};
-  ctui_wm_mail_hcache_box_format(mailbox, b, &t);
-  int rc = t.s ? write_file(dir, path, &t) : -1;
-  free(t.s);
+
+  CTUI_BUF buf = {0};
+  ctui_wm_mail_hcache_box_format(mailbox, box, &buf);
+  int rc = buf.s ? write_file(dir, path, &buf) : -1;
+
+  free(buf.s);
   return rc;
 }
 
 int ctui_wm_mail_hcache_folders_save(const char *dir,
-                                     const CTUI_WM_MAIL_FOLDER *f, int n) {
+                                     const CTUI_WM_MAIL_FOLDER *folder,
+                                     int count) {
   char path[4200];
   if (snprintf(path, sizeof path, "%s/folders", dir) >= (int)sizeof path) {
     return -1;
   }
-  CTUI_BUF t = {0};
-  ctui_wm_mail_hcache_folders_format(f, n, &t);
-  int rc = t.s ? write_file(dir, path, &t) : -1;
-  free(t.s);
+
+  CTUI_BUF buf = {0};
+  ctui_wm_mail_hcache_folders_format(folder, count, &buf);
+  int rc = buf.s ? write_file(dir, path, &buf) : -1;
+
+  free(buf.s);
   return rc;
 }
 
 /* --- reading --- */
 
-/* the next line of [*p, end) (without its '\n') in *s, *len: 0, or -1 at
- * the end */
-static int next_line(const char **p, const char *end, const char **s,
+/* the next line of [*cur_at, end) (without its '\n') in *text_at, *len: 0, or
+ * -1 at the end */
+static int next_line(const char **cur_at, const char *end, const char **text_at,
                      size_t *len) {
-  if (*p >= end) {
+  if (*cur_at >= end) {
     return -1;
   }
-  const char *nl = memchr(*p, '\n', (size_t)(end - *p));
-  *s = *p;
-  *len = nl ? (size_t)(nl - *p) : (size_t)(end - *p);
-  *p = nl ? nl + 1 : end;
+
+  const char *newline = memchr(*cur_at, '\n', (size_t)(end - *cur_at));
+  *text_at = *cur_at;
+  *len = newline ? (size_t)(newline - *cur_at) : (size_t)(end - *cur_at);
+  *cur_at = newline ? newline + 1 : end;
+
   return 0;
 }
 
-/* s (n bytes) into out (cap), cut at a character's start */
-static void copy_cut(char *out, size_t cap, const char *s, size_t n) {
-  if (n >= cap) {
-    n = cap - 1;
-    while (n > 0 && ((unsigned char)s[n] & 0xC0) == 0x80) {
-      n--;
+/* `text` (`len` bytes) into out (cap), cut at a character's start */
+static void copy_cut(char *out, size_t cap, const char *text, size_t len) {
+  if (len >= cap) {
+    len = cap - 1;
+    while (len > 0 && ((unsigned char)text[len] & 0xC0) == 0x80) {
+      len--;
     }
   }
-  memcpy(out, s, n);
-  out[n] = '\0';
-  for (size_t i = 0; i < n; i++) {
+
+  memcpy(out, text, len);
+  out[len] = '\0';
+
+  for (size_t i = 0; i < len; i++) {
     if (out[i] == '\0') {
       out[i] = ' ';
     }
@@ -241,282 +277,373 @@ static void copy_cut(char *out, size_t cap, const char *s, size_t n) {
 }
 
 /* "key " at the line's start: its value's start, else NULL */
-static const char *keyed(const char *s, size_t len, const char *key,
+static const char *keyed(const char *text, size_t len, const char *key,
                          size_t *vlen) {
-  size_t k = strlen(key);
-  if (len <= k || memcmp(s, key, k) != 0 || s[k] != ' ') {
+  size_t text_len = strlen(key);
+  if (len <= text_len || memcmp(text, key, text_len) != 0 ||
+      text[text_len] != ' ') {
     return NULL;
   }
-  *vlen = len - k - 1;
-  return s + k + 1;
+
+  *vlen = len - text_len - 1;
+  return text + text_len + 1;
 }
 
-/* a whole number in s (n bytes): 0, or -1 */
-static int number(const char *s, size_t n, long long *v) {
-  char t[32];
-  if (n == 0 || n >= sizeof t) {
+/* a whole number in `text` (`len` bytes): 0, or -1 */
+static int number(const char *text, size_t len, long long *values) {
+  char title[32];
+  if (len == 0 || len >= sizeof title) {
     return -1;
   }
-  memcpy(t, s, n);
-  t[n] = '\0';
-  char *e;
+
+  memcpy(title, text, len);
+  title[len] = '\0';
+  char *end;
+
   errno = 0;
-  *v = strtoll(t, &e, 10);
-  return *e || errno ? -1 : 0;
+  *values = strtoll(title, &end, 10);
+  return *end || errno ? -1 : 0;
 }
 
-/* "m UID FLAGS DATE SIZE\tfrom\tto\tsubject" into m: 0, or -1 */
-static int sum_line(const char *s, size_t len, CTUI_WM_MAIL_SUMMARY *m) {
-  const char *t1 = memchr(s, '\t', len);
-  if (!t1 || len < 2 || s[0] != 'm' || s[1] != ' ') {
+/* "m UID FLAGS DATE SIZE\tfrom\tto\tsubject" into `summary`: 0, or -1 */
+static int sum_line(const char *text, size_t len,
+                    CTUI_WM_MAIL_SUMMARY *summary) {
+  const char *found = memchr(text, '\t', len);
+  if (!found || len < 2 || text[0] != 'm' || text[1] != ' ') {
     return -1;
   }
+
   char head[128];
-  size_t hl = (size_t)(t1 - s);
-  if (hl >= sizeof head) {
+  size_t head_len = (size_t)(found - text);
+
+  if (head_len >= sizeof head) {
     return -1;
   }
-  memcpy(head, s, hl);
-  head[hl] = '\0';
-  unsigned long long uid, flags;
-  long long date, size;
+
+  memcpy(head, text, head_len);
+  head[head_len] = '\0';
+  unsigned long long uid;
+  unsigned long long flags;
+  long long date;
+  long long size;
   char extra;
+
   if (sscanf(head, "m %llu %llu %lld %lld %c", &uid, &flags, &date, &size,
              &extra) != 4 ||
       uid == 0 || uid > 0xFFFFFFFFull || flags > 0xFFFFu) {
     return -1;
   }
-  const char *end = s + len, *f = t1 + 1;
-  const char *t2 = memchr(f, '\t', (size_t)(end - f));
-  const char *t3 = t2 ? memchr(t2 + 1, '\t', (size_t)(end - t2 - 1)) : NULL;
-  if (!t3) {
+
+  const char *end = text + len;
+  const char *field = found + 1;
+  const char *at = memchr(field, '\t', (size_t)(end - field));
+  const char *third_tab =
+      at ? memchr(at + 1, '\t', (size_t)(end - at - 1)) : NULL;
+
+  if (!third_tab) {
     return -1;
   }
-  memset(m, 0, sizeof *m);
-  m->uid = (unsigned)uid;
-  m->flags = (unsigned)flags;
-  m->date = date < -1 ? -1 : date;
-  m->size = size < -1 ? -1 : size;
-  copy_cut(m->from, sizeof m->from, f, (size_t)(t2 - f));
-  copy_cut(m->to, sizeof m->to, t2 + 1, (size_t)(t3 - t2 - 1));
-  copy_cut(m->subject, sizeof m->subject, t3 + 1, (size_t)(end - t3 - 1));
+
+  memset(summary, 0, sizeof *summary);
+  summary->uid = (unsigned)uid;
+  summary->flags = (unsigned)flags;
+  summary->date = date < -1 ? -1 : date;
+  summary->size = size < -1 ? -1 : size;
+  copy_cut(summary->from, sizeof summary->from, field, (size_t)(at - field));
+  copy_cut(summary->to, sizeof summary->to, at + 1,
+           (size_t)(third_tab - at - 1));
+  copy_cut(summary->subject, sizeof summary->subject, third_tab + 1,
+           (size_t)(end - third_tab - 1));
+
   return 0;
 }
 
 static int cmp_sum(const void *a, const void *b) {
-  unsigned x = ((const CTUI_WM_MAIL_SUMMARY *)a)->uid,
-           y = ((const CTUI_WM_MAIL_SUMMARY *)b)->uid;
+  unsigned x = ((const CTUI_WM_MAIL_SUMMARY *)a)->uid;
+  unsigned y = ((const CTUI_WM_MAIL_SUMMARY *)b)->uid;
   return x < y ? -1 : x > y;
 }
 
-int ctui_wm_mail_hcache_box_parse(const char *text, size_t n,
-                                  const char *mailbox, CTUI_WM_MAIL_BOX *b) {
-  *b = (CTUI_WM_MAIL_BOX){-1, -1, -1, NULL, 0, NULL, 0};
-  const char *p = text, *end = text + n, *s;
-  size_t len, vl;
-  const char *v;
-  size_t ml = strlen(BOX_MAGIC);
-  if (n < ml || memcmp(text, BOX_MAGIC, ml) != 0) {
+int ctui_wm_mail_hcache_box_parse(const char *text, size_t text_len,
+                                  const char *mailbox, CTUI_WM_MAIL_BOX *box) {
+  *box = (CTUI_WM_MAIL_BOX){-1, -1, -1, NULL, 0, NULL, 0};
+  const char *cur = text;
+  const char *end = text + text_len;
+  const char *str;
+  size_t len;
+  size_t value_len;
+  const char *value;
+  size_t match_len = strlen(BOX_MAGIC);
+
+  if (text_len < match_len || memcmp(text, BOX_MAGIC, match_len) != 0) {
     return -1;
   }
-  p += ml;
+
+  cur += match_len;
   /* the name as written (cleaned) must be mailbox's */
   CTUI_BUF want = {0};
   add_clean(&want, mailbox);
-  int same = next_line(&p, end, &s, &len) == 0 &&
-             (v = keyed(s, len, "mailbox", &vl)) != NULL && vl == want.len &&
-             (!vl || !memcmp(v, want.s, vl));
+  int same = next_line(&cur, end, &str, &len) == 0 &&
+             (value = keyed(str, len, "mailbox", &value_len)) != NULL &&
+             value_len == want.len &&
+             (!value_len || !memcmp(value, want.s, value_len));
+
   free(want.s);
   if (!same) {
     return -1;
   }
+
   int cap = 0;
-  while (next_line(&p, end, &s, &len) == 0) {
+  while (next_line(&cur, end, &str, &len) == 0) {
     long long x;
-    if ((v = keyed(s, len, "validity", &vl)) && number(v, vl, &x) == 0) {
-      b->validity = x < -1 ? -1 : x;
-    } else if ((v = keyed(s, len, "modseq", &vl)) && number(v, vl, &x) == 0) {
-      b->modseq = x < -1 ? -1 : x;
-    } else if ((v = keyed(s, len, "uidnext", &vl)) && number(v, vl, &x) == 0) {
-      b->uidnext = x < -1 ? -1 : x;
-    } else if ((v = keyed(s, len, "uids", &vl)) && !b->uids) {
-      char *set = malloc(vl + 1);
+    if ((value = keyed(str, len, "validity", &value_len)) &&
+        number(value, value_len, &x) == 0) {
+      box->validity = x < -1 ? -1 : x;
+    }
+
+    else if ((value = keyed(str, len, "modseq", &value_len)) &&
+             number(value, value_len, &x) == 0) {
+      box->modseq = x < -1 ? -1 : x;
+    }
+
+    else if ((value = keyed(str, len, "uidnext", &value_len)) &&
+             number(value, value_len, &x) == 0) {
+      box->uidnext = x < -1 ? -1 : x;
+    }
+
+    else if ((value = keyed(str, len, "uids", &value_len)) && !box->uids) {
+      char *set = malloc(value_len + 1);
       if (!set) {
         break;
       }
-      memcpy(set, v, vl);
-      set[vl] = '\0';
-      if (ctui_wm_imap_set_parse(set, MAX_UIDS, &b->uids, &b->n) != 0) {
-        b->uids = NULL;
-        b->n = 0;
+
+      memcpy(set, value, value_len);
+      set[value_len] = '\0';
+
+      if (ctui_wm_imap_set_parse(set, MAX_UIDS, &box->uids, &box->n) != 0) {
+        box->uids = NULL;
+        box->n = 0;
       }
+
       free(set);
-    } else if (len && s[0] == 'm') {
-      CTUI_WM_MAIL_SUMMARY m;
-      if (sum_line(s, len, &m) != 0 || b->nsums >= MAX_UIDS) {
+    }
+
+    else if (len && str[0] == 'm') {
+      CTUI_WM_MAIL_SUMMARY summary;
+      if (sum_line(str, len, &summary) != 0 || box->nsums >= MAX_UIDS) {
         continue;
       }
-      if (b->nsums == cap) {
-        int nc = cap ? cap * 2 : 64;
-        CTUI_WM_MAIL_SUMMARY *g = realloc(b->sums, (size_t)nc * sizeof *g);
-        if (!g) {
+
+      if (box->nsums == cap) {
+        int col_count = cap ? cap * 2 : 64;
+        CTUI_WM_MAIL_SUMMARY *mail_summary =
+            realloc(box->sums, (size_t)col_count * sizeof *mail_summary);
+
+        if (!mail_summary) {
           break;
         }
-        b->sums = g;
-        cap = nc;
+
+        box->sums = mail_summary;
+        cap = col_count;
       }
-      b->sums[b->nsums++] = m;
+
+      box->sums[box->nsums++] = summary;
     }
   }
-  if (b->nsums > 1) {
-    qsort(b->sums, (size_t)b->nsums, sizeof *b->sums, cmp_sum);
-    int k = 1;
-    for (int i = 1; i < b->nsums; i++) {
-      if (b->sums[i].uid != b->sums[k - 1].uid) {
-        b->sums[k++] = b->sums[i];
+
+  if (box->nsums > 1) {
+    qsort(box->sums, (size_t)box->nsums, sizeof *box->sums, cmp_sum);
+    int line_no = 1;
+
+    for (int i = 1; i < box->nsums; i++) {
+      if (box->sums[i].uid != box->sums[line_no - 1].uid) {
+        box->sums[line_no++] = box->sums[i];
       }
     }
-    b->nsums = k;
+
+    box->nsums = line_no;
   }
+
   return 0;
 }
 
-int ctui_wm_mail_hcache_folders_parse(const char *text, size_t n,
-                                      CTUI_WM_MAIL_FOLDER **f, int *nf) {
-  *f = NULL;
-  *nf = 0;
-  size_t ml = strlen(FOLDERS_MAGIC);
-  if (n < ml || memcmp(text, FOLDERS_MAGIC, ml) != 0) {
+int ctui_wm_mail_hcache_folders_parse(const char *text, size_t text_len,
+                                      CTUI_WM_MAIL_FOLDER **folder,
+                                      int *field_count) {
+  *folder = NULL;
+  *field_count = 0;
+  size_t match_len = strlen(FOLDERS_MAGIC);
+
+  if (text_len < match_len || memcmp(text, FOLDERS_MAGIC, match_len) != 0) {
     return -1;
   }
-  const char *p = text + ml, *end = text + n, *s;
+
+  const char *cur = text + match_len;
+  const char *end = text + text_len;
+  const char *str;
   size_t len;
   int cap = 0;
-  while (next_line(&p, end, &s, &len) == 0) {
-    const char *t1 = memchr(s, '\t', len);
-    const char *t2 =
-        t1 ? memchr(t1 + 1, '\t', (size_t)(s + len - t1 - 1)) : NULL;
+
+  while (next_line(&cur, end, &str, &len) == 0) {
+    const char *found = memchr(str, '\t', len);
+    const char *at =
+        found ? memchr(found + 1, '\t', (size_t)(str + len - found - 1)) : NULL;
     char head[160];
-    if (!t2 || (size_t)(t1 - s) >= sizeof head || t2 == t1 + 1 ||
-        (size_t)(t2 - t1 - 1) >= sizeof(*f)->name || *nf >= 100000) {
+
+    if (!at || (size_t)(found - str) >= sizeof head || at == found + 1 ||
+        (size_t)(at - found - 1) >= sizeof(*folder)->name ||
+        *field_count >= 100000) {
       continue;
     }
-    memcpy(head, s, (size_t)(t1 - s));
-    head[t1 - s] = '\0';
-    int delim, depth, special, noselect;
-    long long messages, unseen;
+
+    memcpy(head, str, (size_t)(found - str));
+    head[found - str] = '\0';
+    int delim;
+    int depth;
+    int special;
+    int noselect;
+    long long messages;
+    long long unseen;
     char extra;
+
     if (sscanf(head, "f %d %d %d %d %lld %lld %c", &delim, &depth, &special,
                &noselect, &messages, &unseen, &extra) != 6 ||
         delim < 0 || delim > 127 || depth < 0 || depth > 64 || special < 0 ||
         special > CTUI_WM_MAIL_F_OTHER) {
       continue;
     }
-    if (*nf == cap) {
-      int nc = cap ? cap * 2 : 16;
-      CTUI_WM_MAIL_FOLDER *g = realloc(*f, (size_t)nc * sizeof *g);
-      if (!g) {
+
+    if (*field_count == cap) {
+      int col_count = cap ? cap * 2 : 16;
+      CTUI_WM_MAIL_FOLDER *mail_folder =
+          realloc(*folder, (size_t)col_count * sizeof *mail_folder);
+
+      if (!mail_folder) {
         break;
       }
-      *f = g;
-      cap = nc;
+
+      *folder = mail_folder;
+      cap = col_count;
     }
-    CTUI_WM_MAIL_FOLDER *o = &(*f)[(*nf)++];
-    memset(o, 0, sizeof *o);
-    copy_cut(o->name, sizeof o->name, t1 + 1, (size_t)(t2 - t1 - 1));
-    copy_cut(o->label, sizeof o->label, t2 + 1, (size_t)(s + len - t2 - 1));
-    o->delim = (char)delim;
-    o->depth = depth;
-    o->special = special;
-    o->noselect = noselect != 0;
-    o->messages = messages < -1 ? -1 : messages;
-    o->unseen = unseen < -1 ? -1 : unseen;
+
+    CTUI_WM_MAIL_FOLDER *folder_out = &(*folder)[(*field_count)++];
+    memset(folder_out, 0, sizeof *folder_out);
+    copy_cut(folder_out->name, sizeof folder_out->name, found + 1,
+             (size_t)(at - found - 1));
+    copy_cut(folder_out->label, sizeof folder_out->label, at + 1,
+             (size_t)(str + len - at - 1));
+    folder_out->delim = (char)delim;
+    folder_out->depth = depth;
+    folder_out->special = special;
+    folder_out->noselect = noselect != 0;
+    folder_out->messages = messages < -1 ? -1 : messages;
+    folder_out->unseen = unseen < -1 ? -1 : unseen;
   }
+
   return 0;
 }
 
 /* path's whole content (NUL-terminated) into *out: its length, or -1 */
 static long long read_file(const char *path, char **out) {
   *out = NULL;
-  FILE *fp = fopen(path, "rb");
-  if (!fp) {
+  FILE *file = fopen(path, "rb");
+
+  if (!file) {
     return -1;
   }
-  CTUI_BUF b = {0};
+
+  CTUI_BUF buf = {0};
   char chunk[65536];
+
   for (;;) {
-    size_t got = fread(chunk, 1, sizeof chunk, fp);
-    ctui_buf_add(&b, chunk, got);
-    if (got < sizeof chunk || (long long)b.len >= MAX_FILE) {
+    size_t got = fread(chunk, 1, sizeof chunk, file);
+    ctui_buf_add(&buf, chunk, got);
+
+    if (got < sizeof chunk || (long long)buf.len >= MAX_FILE) {
       break;
     }
   }
-  fclose(fp);
-  if (!b.s) {
+
+  fclose(file);
+  if (!buf.s) {
     return -1;
   }
-  *out = b.s;
-  return (long long)b.len;
+
+  *out = buf.s;
+  return (long long)buf.len;
 }
 
 int ctui_wm_mail_hcache_box_load(const char *dir, const char *mailbox,
-                                 CTUI_WM_MAIL_BOX *b) {
-  *b = (CTUI_WM_MAIL_BOX){-1, -1, -1, NULL, 0, NULL, 0};
+                                 CTUI_WM_MAIL_BOX *box) {
+  *box = (CTUI_WM_MAIL_BOX){-1, -1, -1, NULL, 0, NULL, 0};
   char path[4200];
   char *text;
-  long long n;
+  long long text_len;
+
   if (box_path(dir, mailbox, path, sizeof path) != 0 ||
-      (n = read_file(path, &text)) < 0) {
+      (text_len = read_file(path, &text)) < 0) {
     return 0;
   }
-  int rc = ctui_wm_mail_hcache_box_parse(text, (size_t)n, mailbox, b);
+
+  int rc = ctui_wm_mail_hcache_box_parse(text, (size_t)text_len, mailbox, box);
   free(text);
   return rc == 0;
 }
 
-int ctui_wm_mail_hcache_folders_load(const char *dir, CTUI_WM_MAIL_FOLDER **f,
-                                     int *nf) {
-  *f = NULL;
-  *nf = 0;
+int ctui_wm_mail_hcache_folders_load(const char *dir,
+                                     CTUI_WM_MAIL_FOLDER **folder,
+                                     int *field_count) {
+  *folder = NULL;
+  *field_count = 0;
   char path[4200];
   char *text;
-  long long n;
+  long long text_len;
+
   if (snprintf(path, sizeof path, "%s/folders", dir) >= (int)sizeof path ||
-      (n = read_file(path, &text)) < 0) {
+      (text_len = read_file(path, &text)) < 0) {
     return 0;
   }
-  int rc = ctui_wm_mail_hcache_folders_parse(text, (size_t)n, f, nf);
+
+  int rc = ctui_wm_mail_hcache_folders_parse(text, (size_t)text_len, folder,
+                                             field_count);
   free(text);
   return rc == 0;
 }
 
-int ctui_wm_mail_hcache_prune(const char *dir, const CTUI_WM_MAIL_FOLDER *f,
-                              int n) {
-  DIR *d = opendir(dir);
-  if (!d) {
+int ctui_wm_mail_hcache_prune(const char *dir,
+                              const CTUI_WM_MAIL_FOLDER *mail_folder,
+                              int count) {
+  DIR *folder = opendir(dir);
+  if (!folder) {
     return 0;
   }
+
   int gone = 0;
-  struct dirent *e;
-  while ((e = readdir(d))) {
+  struct dirent *entry;
+
+  while ((entry = readdir(folder))) {
     unsigned long long h;
     char extra;
-    if (strncmp(e->d_name, "box-", 4) != 0 ||
-        sscanf(e->d_name + 4, "%16llx%c", &h, &extra) != 1) {
+
+    if (strncmp(entry->d_name, "box-", 4) != 0 ||
+        sscanf(entry->d_name + 4, "%16llx%c", &h, &extra) != 1) {
       continue; /* not a mailbox's (a temporary one included) */
     }
+
     int keep = 0;
-    for (int i = 0; i < n && !keep; i++) {
-      keep = hash(f[i].name) == h;
+    for (int i = 0; i < count && !keep; i++) {
+      keep = hash(mail_folder[i].name) == h;
     }
+
     char path[4200];
     if (!keep &&
-        snprintf(path, sizeof path, "%s/%s", dir, e->d_name) <
+        snprintf(path, sizeof path, "%s/%s", dir, entry->d_name) <
             (int)sizeof path &&
         unlink(path) == 0) {
       gone++;
     }
   }
-  closedir(d);
+
+  closedir(folder);
   return gone;
 }

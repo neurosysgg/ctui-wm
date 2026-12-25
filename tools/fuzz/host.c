@@ -36,46 +36,53 @@ typedef struct {
 
 static int g_open;
 
-static void *fake_make(void *ctx, const char *name, const CTUI_WM_HOSTSET *s,
-                       int fd) {
+static void *fake_make(void *ctx, const char *name,
+                       const CTUI_WM_HOSTSET *hosts, int fd) {
   (void)ctx;
   FUZZ_CHECK(fd >= 0 && name[0], "make: a link and a name");
+
   if (fcntl(fd, F_GETFD) == -1) {
     FUZZ_CHECK(0, "make: an fd that's open");
   }
+
   /* every third one refused: the backend closes the fd itself */
   if (strlen(name) % 3 == 0) {
     close(fd);
     return NULL;
   }
-  FAKE_SURF *f = malloc(sizeof *f);
-  if (!f) {
+
+  FAKE_SURF *surf = malloc(sizeof *surf);
+  if (!surf) {
     close(fd);
     return NULL;
   }
-  f->fd = fd;
-  f->set = *s;
+
+  surf->fd = fd;
+  surf->set = *hosts;
   g_open++;
-  return f;
+
+  return surf;
 }
 
-static int fake_set(void *ctx, void *surf, const CTUI_WM_HOSTSET *s) {
+static int fake_set(void *ctx, void *surf, const CTUI_WM_HOSTSET *hosts) {
   (void)ctx;
-  FAKE_SURF *f = surf;
-  f->set = *s;
-  return s->layer == 3 && s->edge == 0 ? -1 : 0;
+  FAKE_SURF *fake_surf = surf;
+
+  fake_surf->set = *hosts;
+  return hosts->layer == 3 && hosts->edge == 0 ? -1 : 0;
 }
 
 static void fake_close(void *ctx, void *surf) {
   (void)ctx;
-  FAKE_SURF *f = surf;
-  close(f->fd);
-  free(f);
+  FAKE_SURF *fake_surf = surf;
+
+  close(fake_surf->fd);
+  free(fake_surf);
   g_open--;
 }
 
-static int fake_attach(void *ctx, void *surf, const CTUI_WM_HOSTSET *s) {
-  return fake_set(ctx, surf, s);
+static int fake_attach(void *ctx, void *surf, const CTUI_WM_HOSTSET *hosts) {
+  return fake_set(ctx, surf, hosts);
 }
 
 static void fake_park(void *ctx, void *surf) {
@@ -102,20 +109,24 @@ static int same_set(const CTUI_WM_HOSTSET *a, const CTUI_WM_HOSTSET *b) {
 }
 
 /* a surface's settings as lines parse back to the same (a handoff's) */
-static void round_trip(const CTUI_WM_HOSTSET *s) {
-  char lines[CTUI_WM_HOSTMSG_MAX], msg[CTUI_WM_HOSTMSG_MAX + 200], err[160];
-  int n = ctui_wm_hostset_lines(s, lines, sizeof lines);
-  FUZZ_CHECK(n >= 0, "a surface's settings write as lines");
-  int m = snprintf(msg, sizeof msg, "%s\n%s",
-                   s->window ? "window app/x" : "surface x", lines);
-  CTUI_WM_HOSTSET t;
-  ctui_wm_hostset_init(&t);
+static void round_trip(const CTUI_WM_HOSTSET *hosts) {
+  char lines[CTUI_WM_HOSTMSG_MAX];
+  char msg[CTUI_WM_HOSTMSG_MAX + 200];
+  char err[160];
+  int count = ctui_wm_hostset_lines(hosts, lines, sizeof lines);
+  FUZZ_CHECK(count >= 0, "a surface's settings write as lines");
+  int written = snprintf(msg, sizeof msg, "%s\n%s",
+                         hosts->window ? "window app/x" : "surface x", lines);
+  CTUI_WM_HOSTSET hostset;
+  ctui_wm_hostset_init(&hostset);
+
   CTUI_WM_HOSTMSG_OP op;
   char name[CTUI_WM_HOSTMSG_NAME];
-  FUZZ_CHECK(m > 0 && (size_t)m < sizeof msg &&
-                 ctui_wm_hostmsg_parse(msg, (size_t)m, &op, name, &t, err,
-                                       sizeof err) == 0 &&
-                 same_set(&t, s),
+
+  FUZZ_CHECK(written > 0 && (size_t)written < sizeof msg &&
+                 ctui_wm_hostmsg_parse(msg, (size_t)written, &op, name,
+                                       &hostset, err, sizeof err) == 0 &&
+                 same_set(&hostset, hosts),
              "its lines parse back to the same settings");
 }
 
@@ -126,40 +137,50 @@ static void control(const uint8_t *data, size_t size) {
                                           .attach = fake_attach,
                                           .park = fake_park,
                                           .exec = fake_exec};
-  CTUI_WM_HOSTCTL *c = ctui_wm_hostctl_new(&ops, NULL);
+  CTUI_WM_HOSTCTL *ctl = ctui_wm_hostctl_new(&ops, NULL);
   g_open = 0;
   size_t at = 0;
+
   while (at < size) {
     const uint8_t *end = memchr(data + at, '\0', size - at);
-    size_t n = end ? (size_t)(end - (data + at)) : size - at;
+    size_t len = end ? (size_t)(end - (data + at)) : size - at;
     int fd = -1;
-    if (n & 1) {
-      int p[2];
-      if (pipe2(p, O_CLOEXEC) == 0) {
-        close(p[1]);
-        fd = p[0];
+
+    if (len & 1) {
+      int pipe_fds[2];
+      if (pipe2(pipe_fds, O_CLOEXEC) == 0) {
+        close(pipe_fds[1]);
+        fd = pipe_fds[0];
       }
     }
-    ctui_wm_hostctl_msg(c, (const char *)data + at, n, fd);
-    FUZZ_CHECK(g_open == ctui_wm_hostctl_count(c),
+
+    ctui_wm_hostctl_msg(ctl, (const char *)data + at, len, fd);
+    FUZZ_CHECK(g_open == ctui_wm_hostctl_count(ctl),
                "the table holds what the backend has open");
-    at += n + 1;
+    at += len + 1;
   }
+
   void *surfs[64];
-  int k = ctui_wm_hostctl_surfaces(c, surfs, 64);
-  for (int i = 0; i < k; i++) {
-    CTUI_WM_HOSTLAYER l;
-    ctui_wm_hostset_layer(&((FAKE_SURF *)surfs[i])->set, 9, 18, 120, &l);
-    FUZZ_CHECK(l.anchor && l.anchor < 16 && l.exclusive >= -1,
+  int surf_count = ctui_wm_hostctl_surfaces(ctl, surfs, 64);
+
+  for (int i = 0; i < surf_count; i++) {
+    CTUI_WM_HOSTLAYER hostlayer;
+    ctui_wm_hostset_layer(&((FAKE_SURF *)surfs[i])->set, 9, 18, 120,
+                          &hostlayer);
+    FUZZ_CHECK(hostlayer.anchor && hostlayer.anchor < 16 &&
+                   hostlayer.exclusive >= -1,
                "a surface's layer: anchored, a sane exclusive zone");
   }
+
   const char *name;
   const CTUI_WM_HOSTSET *set;
   void *surf;
-  for (int i = 0; ctui_wm_hostctl_entry(c, i, &name, &set, &surf) == 0; i++) {
+
+  for (int i = 0; ctui_wm_hostctl_entry(ctl, i, &name, &set, &surf) == 0; i++) {
     round_trip(set);
   }
-  ctui_wm_hostctl_free(c);
+
+  ctui_wm_hostctl_free(ctl);
   FUZZ_CHECK(g_open == 0, "every surface closed with the table");
 }
 
@@ -167,11 +188,12 @@ static void control(const uint8_t *data, size_t size) {
 
 static volatile unsigned g_sum; /* what the sinks touched: kept */
 
-static int sink_frame(void *ctx, const CTUI_SCREEN *s) {
+static int sink_frame(void *ctx, const CTUI_SCREEN *screen) {
   (void)ctx;
-  for (int i = 0; i < s->rows * s->cols; i++) {
-    g_sum += s->cells[i].ch;
+  for (int i = 0; i < screen->rows * screen->cols; i++) {
+    g_sum += screen->cells[i].ch;
   }
+
   return 0;
 }
 
@@ -180,57 +202,60 @@ static void touch(const unsigned char *px, int w, int h) {
     for (size_t i = 0; i < (size_t)w * (size_t)h * 4; i += 61) {
       g_sum += px[i];
     }
+
     g_sum += px[(size_t)w * (size_t)h * 4 - 1];
   }
 }
 
-static void g_display(void *c, int row, int col, int cc, int cr,
+static void g_display(void *ctx, int row, int col, int cc, int corner,
                       const unsigned char *rgba, int w, int h, unsigned id,
                       int z) {
-  (void)c, (void)row, (void)col, (void)cc, (void)cr, (void)id, (void)z;
+  (void)ctx, (void)row, (void)col, (void)cc, (void)corner, (void)id, (void)z;
   touch(rgba, w, h);
 }
 static unsigned char g_scratch[64 * 64 * 4];
-static unsigned char *g_begin(void *c, unsigned id, int w, int h, int keep) {
-  (void)c, (void)id, (void)keep;
+static unsigned char *g_begin(void *ctx, unsigned id, int w, int h, int keep) {
+  (void)ctx, (void)id, (void)keep;
   return w > 0 && h > 0 && (size_t)w * (size_t)h * 4 <= sizeof g_scratch
              ? g_scratch
              : NULL;
 }
-static void g_commit(void *c, unsigned id, int row, int col, int cc, int cr,
-                     int z) {
-  (void)c, (void)id, (void)row, (void)col, (void)cc, (void)cr, (void)z;
+static void g_commit(void *ctx, unsigned id, int row, int col, int cc,
+                     int corner, int z) {
+  (void)ctx, (void)id, (void)row, (void)col, (void)cc, (void)corner, (void)z;
 }
-static void g_id(void *c, unsigned id) { (void)c, (void)id; }
-static void g_file(void *c, unsigned id, const char *path, int cols, int rows) {
-  (void)c, (void)id, (void)cols, (void)rows;
+static void g_id(void *ctx, unsigned id) { (void)ctx, (void)id; }
+static void g_file(void *ctx, unsigned id, const char *path, int cols,
+                   int rows) {
+  (void)ctx, (void)id, (void)cols, (void)rows;
   g_sum += (unsigned)strlen(path);
 }
-static void g_rgba(void *c, unsigned id, const unsigned char *rgba, int w,
+static void g_rgba(void *ctx, unsigned id, const unsigned char *rgba, int w,
                    int h, int cols, int rows) {
-  (void)c, (void)id, (void)cols, (void)rows;
+  (void)ctx, (void)id, (void)cols, (void)rows;
   touch(rgba, w, h);
 }
-static void g_px(void *c, int row, int col, int cc, int cr, int x, int y, int w,
-                 int h, const unsigned char *rgba, int width, int height,
+static void g_px(void *ctx, int row, int col, int cc, int corner, int x, int y,
+                 int w, int h, const unsigned char *rgba, int width, int height,
                  unsigned id, int z) {
-  (void)c, (void)row, (void)col, (void)cc, (void)cr, (void)x, (void)y, (void)w,
-      (void)h, (void)id, (void)z;
+  (void)ctx, (void)row, (void)col, (void)cc, (void)corner, (void)x, (void)y,
+      (void)w, (void)h, (void)id, (void)z;
   touch(rgba, width, height);
 }
-static void g_wipe(void *c, unsigned id, unsigned left, unsigned marker,
-                   double x, double v, double end) {
-  (void)c, (void)id, (void)left, (void)marker, (void)x, (void)v, (void)end;
+static void g_wipe(void *ctx, unsigned id, unsigned left, unsigned marker,
+                   double x, double value, double end) {
+  (void)ctx, (void)id, (void)left, (void)marker, (void)x, (void)value,
+      (void)end;
 }
-static void g_put(void *c, unsigned id, unsigned pid, int row, int col,
+static void g_put(void *ctx, unsigned id, unsigned pid, int row, int col,
                   int cols, int rows, int z) {
-  (void)c, (void)id, (void)pid, (void)row, (void)col, (void)cols, (void)rows,
+  (void)ctx, (void)id, (void)pid, (void)row, (void)col, (void)cols, (void)rows,
       (void)z;
 }
-static void g_unput(void *c, unsigned id, unsigned pid) {
-  (void)c, (void)id, (void)pid;
+static void g_unput(void *ctx, unsigned id, unsigned pid) {
+  (void)ctx, (void)id, (void)pid;
 }
-static void g_flush(void *c) { (void)c; }
+static void g_flush(void *ctx) { (void)ctx; }
 
 static const CTUI_GFX_SINK GFX = {g_display, g_begin, g_commit, g_id,   g_id,
                                   g_file,    g_rgba,  g_px,     g_wipe, g_put,
@@ -247,86 +272,101 @@ static void sink_pointer(void *ctx, const char *name) {
   g_sum += strlen(name);
 }
 
-static void sink_app(void *ctx, const void *msg, size_t n) {
+static void sink_app(void *ctx, const void *msg, size_t len) {
   (void)ctx;
-  if (n) {
-    g_sum += ((const unsigned char *)msg)[n - 1];
+  if (len) {
+    g_sum += ((const unsigned char *)msg)[len - 1];
   }
 }
 
 static void link_msgs(const uint8_t *data, size_t size) {
-  int sp[2];
+  int pair[2];
   if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC | SOCK_NONBLOCK, 0,
-                 sp) != 0) {
+                 pair) != 0) {
     return;
   }
+
   CTUI_LINK_HOST_SINKS sinks = {.screen =
                                     &(CTUI_SCREEN_SINK){.frame = sink_frame},
                                 .gfx = &GFX,
                                 .set_default = sink_default,
                                 .app = sink_app,
                                 .pointer = sink_pointer};
-  CTUI_LINK_HOST *h = ctui_link_host_new(sp[0], &sinks);
+  CTUI_LINK_HOST *h = ctui_link_host_new(pair[0], &sinks);
+
   if (!h || ctui_link_host_grid(h, 3, 7, 9, 20) != 0) {
     ctui_link_host_free(h);
-    close(sp[1]);
+    close(pair[1]);
     return;
   }
+
   size_t at = 0;
   int alive = 1;
+
   for (int k = 0; alive && at + 2 <= size && k < 64; k++) {
-    size_t n = (size_t)data[at] | (size_t)data[at + 1] << 8;
+    size_t len = (size_t)data[at] | (size_t)data[at + 1] << 8;
     at += 2;
-    n = n < size - at ? n : size - at;
+    len = len < size - at ? len : size - at;
     /* an image call's pixels: what follows it, in a memfd */
     uint32_t type = 0;
-    if (n >= 4) {
+
+    if (len >= 4) {
       memcpy(&type, data + at, 4);
     }
+
     int fd = -1;
     if (type >= 4 && type <= 10 && type != 6 && type != 7 && type != 8) {
       fd = memfd_create("fuzz-px", MFD_CLOEXEC);
-      if (fd >= 0 &&
-          (size - at - n == 0 || write(fd, data + at + n, size - at - n) < 0)) {
+      if (fd >= 0 && (size - at - len == 0 ||
+                      write(fd, data + at + len, size - at - len) < 0)) {
         /* an empty memfd: a size the message claims it can't have */
       }
     }
+
     union {
       char b[CMSG_SPACE(sizeof(int))];
       struct cmsghdr align;
-    } u;
-    memset(&u, 0, sizeof u);
+    } control_buf;
+    memset(&control_buf, 0, sizeof control_buf);
     /* a HELLO's version the build's own: a link version bump mustn't
      * turn the corpus into inputs refused at their first message */
     static char msg[CTUI_LINK_MAX];
     size_t vat = sizeof(CTUI_LINK_HDR) + offsetof(CTUI_LINK_M_HELLO, version);
     const void *body = data + at;
-    if (type == CTUI_LINK_HELLO && n >= vat + 4 && n <= sizeof msg) {
-      memcpy(msg, data + at, n);
-      uint32_t v = CTUI_LINK_VERSION;
-      memcpy(msg + vat, &v, 4);
+
+    if (type == CTUI_LINK_HELLO && len >= vat + 4 && len <= sizeof msg) {
+      memcpy(msg, data + at, len);
+      uint32_t value = CTUI_LINK_VERSION;
+
+      memcpy(msg + vat, &value, 4);
       body = msg;
     }
-    struct iovec iov = {.iov_base = (void *)body, .iov_len = n};
-    struct msghdr mh = {.msg_iov = &iov, .msg_iovlen = 1};
+
+    struct iovec iov = {.iov_base = (void *)body, .iov_len = len};
+    struct msghdr msg_head = {.msg_iov = &iov, .msg_iovlen = 1};
+
     if (fd >= 0) {
-      mh.msg_control = u.b;
-      mh.msg_controllen = sizeof u.b;
-      struct cmsghdr *cm = CMSG_FIRSTHDR(&mh);
-      cm->cmsg_level = SOL_SOCKET;
-      cm->cmsg_type = SCM_RIGHTS;
-      cm->cmsg_len = CMSG_LEN(sizeof(int));
-      memcpy(CMSG_DATA(cm), &fd, sizeof fd);
+      msg_head.msg_control = control_buf.b;
+      msg_head.msg_controllen = sizeof control_buf.b;
+      struct cmsghdr *control_msg = CMSG_FIRSTHDR(&msg_head);
+
+      control_msg->cmsg_level = SOL_SOCKET;
+      control_msg->cmsg_type = SCM_RIGHTS;
+      control_msg->cmsg_len = CMSG_LEN(sizeof(int));
+      memcpy(CMSG_DATA(control_msg), &fd, sizeof fd);
     }
-    (void)!sendmsg(sp[1], &mh, MSG_NOSIGNAL);
+
+    (void)!sendmsg(pair[1], &msg_head, MSG_NOSIGNAL);
     if (fd >= 0) {
       close(fd);
     }
-    at += n;
+
+    at += len;
     alive = ctui_link_host_read(h) == 0;
   }
+
   ctui_link_host_free(h);
-  close(sp[1]);
+  close(pair[1]);
 }
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
@@ -335,13 +375,18 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     ctui_log_init(0);
     once = 1;
   }
+
   if (size < 1) {
     return 0;
   }
+
   if (data[0] % 2 == 0) {
     control(data + 1, size - 1);
-  } else {
+  }
+
+  else {
     link_msgs(data + 1, size - 1);
   }
+
   return 0;
 }

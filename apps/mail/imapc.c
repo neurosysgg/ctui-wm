@@ -21,334 +21,416 @@
 #define LINE_MAX_BYTES (16u << 20)
 #define LITERAL_MAX ((long long)64 << 20)
 
-static void deadline(CTUI_WM_IMAPC *s) {
-  cserve_conn_deadline(s->conn, cserve_net_now() + s->timeout_ms);
+static void deadline(CTUI_WM_IMAPC *imap) {
+  cserve_conn_deadline(imap->conn, cserve_net_now() + imap->timeout_ms);
 }
 
-int ctui_wm_imapc_read(CTUI_WM_IMAPC *s, char *err, size_t err_cap) {
-  s->in.len = 0;
+int ctui_wm_imapc_read(CTUI_WM_IMAPC *imap, char *err, size_t err_cap) {
+  imap->in.len = 0;
   for (;;) {
     const char *line;
-    ssize_t n = cserve_conn_line(s->conn, &line, LINE_MAX_BYTES, err, err_cap);
-    if (n < 0) {
+    ssize_t got =
+        cserve_conn_line(imap->conn, &line, LINE_MAX_BYTES, err, err_cap);
+
+    if (got < 0) {
       return -1;
     }
-    long long lit = ctui_wm_imap_literal(line, (size_t)n);
-    ctui_buf_add(&s->in, line, (size_t)n);
+
+    long long lit = ctui_wm_imap_literal(line, (size_t)got);
+    ctui_buf_add(&imap->in, line, (size_t)got);
+
     if (lit < 0) {
       return 0;
     }
+
     if (lit > LITERAL_MAX) {
       snprintf(err, err_cap, "a literal of %lld bytes", lit);
       return -1;
     }
-    ctui_buf_add(&s->in, "\r\n", 2);
-    size_t at = s->in.len;
-    if (s->in.cap - at <= (size_t)lit) {
-      char *grown = realloc(s->in.s, at + (size_t)lit + 1);
+
+    ctui_buf_add(&imap->in, "\r\n", 2);
+    size_t at = imap->in.len;
+
+    if (imap->in.cap - at <= (size_t)lit) {
+      char *grown = realloc(imap->in.s, at + (size_t)lit + 1);
       if (!grown) {
         snprintf(err, err_cap, "out of memory");
         return -1;
       }
-      s->in.s = grown;
-      s->in.cap = at + (size_t)lit + 1;
+
+      imap->in.s = grown;
+      imap->in.cap = at + (size_t)lit + 1;
     }
-    if (cserve_conn_bytes(s->conn, s->in.s + at, (size_t)lit, err, err_cap) !=
-        0) {
+
+    if (cserve_conn_bytes(imap->conn, imap->in.s + at, (size_t)lit, err,
+                          err_cap) != 0) {
       return -1;
     }
-    s->in.len += (size_t)lit;
-    s->in.s[s->in.len] = '\0';
+
+    imap->in.len += (size_t)lit;
+    imap->in.s[imap->in.len] = '\0';
   }
 }
 
-/* the capabilities in a list of atoms (from index `from`) as s->caps */
-static void set_caps(CTUI_WM_IMAPC *s, const CTUI_WM_IMAP_VAL *v, int from) {
-  size_t o = 0;
-  s->caps[o++] = ' ';
-  for (int i = from; i < v->n; i++) {
-    const char *c = ctui_wm_imap_str(&v->items[i]);
-    size_t len = c ? strlen(c) : 0;
-    if (!len || o + len + 2 > sizeof s->caps) {
+/* the capabilities in a list of atoms (from index `from`) as imap->caps */
+static void set_caps(CTUI_WM_IMAPC *imap, const CTUI_WM_IMAP_VAL *val,
+                     int from) {
+  size_t off = 0;
+  imap->caps[off++] = ' ';
+
+  for (int i = from; i < val->n; i++) {
+    const char *cur = ctui_wm_imap_str(&val->items[i]);
+    size_t len = cur ? strlen(cur) : 0;
+
+    if (!len || off + len + 2 > sizeof imap->caps) {
       continue;
     }
+
     for (size_t k = 0; k < len; k++) {
-      s->caps[o++] = (char)toupper((unsigned char)c[k]);
+      imap->caps[off++] = (char)toupper((unsigned char)cur[k]);
     }
-    s->caps[o++] = ' ';
+
+    imap->caps[off++] = ' ';
   }
-  s->caps[o] = '\0';
+
+  imap->caps[off] = '\0';
 }
 
 /* what every response may bring: capabilities, a COPYUID */
-static void note(CTUI_WM_IMAPC *s, const CTUI_WM_IMAP_RESP *r) {
-  if (r->code.n > 0 && ctui_wm_imap_is(&r->code.items[0], "CAPABILITY")) {
-    set_caps(s, &r->code, 1);
-  } else if (r->code.n == 4 && ctui_wm_imap_is(&r->code.items[0], "COPYUID")) {
-    const char *src = ctui_wm_imap_str(&r->code.items[2]);
-    const char *dst = ctui_wm_imap_str(&r->code.items[3]);
-    long long v = ctui_wm_imap_num(&r->code.items[1]);
-    if (src && dst && v > 0) {
-      s->copy_validity = v;
-      s->copy_src.len = s->copy_dst.len = 0;
-      ctui_buf_add(&s->copy_src, src, strlen(src));
-      ctui_buf_add(&s->copy_dst, dst, strlen(dst));
+static void note(CTUI_WM_IMAPC *imap, const CTUI_WM_IMAP_RESP *resp) {
+  if (resp->code.n > 0 && ctui_wm_imap_is(&resp->code.items[0], "CAPABILITY")) {
+    set_caps(imap, &resp->code, 1);
+  }
+
+  else if (resp->code.n == 4 &&
+           ctui_wm_imap_is(&resp->code.items[0], "COPYUID")) {
+    const char *src = ctui_wm_imap_str(&resp->code.items[2]);
+    const char *dst = ctui_wm_imap_str(&resp->code.items[3]);
+    long long value = ctui_wm_imap_num(&resp->code.items[1]);
+
+    if (src && dst && value > 0) {
+      imap->copy_validity = value;
+      imap->copy_src.len = imap->copy_dst.len = 0;
+      ctui_buf_add(&imap->copy_src, src, strlen(src));
+      ctui_buf_add(&imap->copy_dst, dst, strlen(dst));
     }
-  } else if (!r->status[0] && r->data.n > 0 &&
-             ctui_wm_imap_is(&r->data.items[0], "CAPABILITY")) {
-    set_caps(s, &r->data, 1);
+  }
+
+  else if (!resp->status[0] && resp->data.n > 0 &&
+           ctui_wm_imap_is(&resp->data.items[0], "CAPABILITY")) {
+    set_caps(imap, &resp->data, 1);
   }
 }
 
-int ctui_wm_imapc_has(const CTUI_WM_IMAPC *s, const char *cap) {
+int ctui_wm_imapc_has(const CTUI_WM_IMAPC *imap, const char *cap) {
   char want[128];
-  size_t n = strlen(cap);
-  if (n + 3 > sizeof want) {
+  size_t len = strlen(cap);
+
+  if (len + 3 > sizeof want) {
     return 0;
   }
+
   want[0] = ' ';
-  for (size_t i = 0; i < n; i++) {
+  for (size_t i = 0; i < len; i++) {
     want[i + 1] = (char)toupper((unsigned char)cap[i]);
   }
-  want[n + 1] = ' ';
-  want[n + 2] = '\0';
-  return strstr(s->caps, want) != NULL;
+
+  want[len + 1] = ' ';
+  want[len + 2] = '\0';
+  return strstr(imap->caps, want) != NULL;
 }
 
-static int send_all(CTUI_WM_IMAPC *s, const char *buf, size_t n, char *err,
+static int send_all(CTUI_WM_IMAPC *imap, const char *buf, size_t len, char *err,
                     size_t err_cap) {
-  deadline(s);
-  return cserve_conn_write(s->conn, buf, n, err, err_cap);
+  deadline(imap);
+  return cserve_conn_write(imap->conn, buf, len, err, err_cap);
 }
 
 /* responses read up to tag's: 0 for OK, -1 with why in err. A "+" gets
  * cont (NULL: an empty line, which cancels a SASL exchange) */
-static int finish(CTUI_WM_IMAPC *s, const char *tag, const char *cont,
+static int finish(CTUI_WM_IMAPC *imap, const char *tag, const char *cont,
                   char *err, size_t err_cap) {
   for (;;) {
-    deadline(s);
-    if (ctui_wm_imapc_read(s, err, err_cap) != 0) {
+    deadline(imap);
+    if (ctui_wm_imapc_read(imap, err, err_cap) != 0) {
       return -1;
     }
-    CTUI_WM_IMAP_RESP r;
-    if (ctui_wm_imap_parse(s->in.s, s->in.len, &r, err, err_cap) != 0) {
+
+    CTUI_WM_IMAP_RESP resp;
+    if (ctui_wm_imap_parse(imap->in.s, imap->in.len, &resp, err, err_cap) !=
+        0) {
       ctui_logf(E_WRN,
                 "[CTUI_WM:MAIL] - %s: a response that doesn't parse: %s\n",
-                s->host, err);
+                imap->host, err);
       return -1;
     }
-    note(s, &r);
-    if (!strcmp(r.tag, "+")) {
-      ctui_wm_imap_free(&r);
+
+    note(imap, &resp);
+    if (!strcmp(resp.tag, "+")) {
+      ctui_wm_imap_free(&resp);
       const char *line = cont ? cont : "";
-      if (send_all(s, line, strlen(line), err, err_cap) != 0 ||
-          send_all(s, "\r\n", 2, err, err_cap) != 0) {
+
+      if (send_all(imap, line, strlen(line), err, err_cap) != 0 ||
+          send_all(imap, "\r\n", 2, err, err_cap) != 0) {
         return -1;
       }
+
       cont = NULL;
       continue;
     }
-    if (!strcmp(r.tag, tag)) {
-      int ok = !strcmp(r.status, "OK");
+
+    if (!strcmp(resp.tag, tag)) {
+      int ok = !strcmp(resp.status, "OK");
       if (!ok) {
-        snprintf(err, err_cap, "%s %s", r.status[0] ? r.status : "?", r.text);
+        snprintf(err, err_cap, "%s %s", resp.status[0] ? resp.status : "?",
+                 resp.text);
       }
-      ctui_wm_imap_free(&r);
+
+      ctui_wm_imap_free(&resp);
       return ok ? 0 : -1;
     }
-    if (!strcmp(r.tag, "*") && !strcmp(r.status, "BYE")) {
-      snprintf(err, err_cap, "the server hung up: %s", r.text);
-      ctui_wm_imap_free(&r);
+
+    if (!strcmp(resp.tag, "*") && !strcmp(resp.status, "BYE")) {
+      snprintf(err, err_cap, "the server hung up: %s", resp.text);
+      ctui_wm_imap_free(&resp);
       return -1;
     }
-    if (s->untagged) {
-      s->untagged(s, &r, s->ud);
+
+    if (imap->untagged) {
+      imap->untagged(imap, &resp, imap->ud);
     }
-    ctui_wm_imap_free(&r);
+
+    ctui_wm_imap_free(&resp);
   }
 }
 
 /* "aN VERB ..." sent (logged by its verb only); tag filled */
-static int start(CTUI_WM_IMAPC *s, char *tag, size_t tag_cap, const char *cmd,
-                 size_t n, char *err, size_t err_cap) {
-  snprintf(tag, tag_cap, "a%u", ++s->tag);
+static int start(CTUI_WM_IMAPC *imap, char *tag, size_t tag_cap,
+                 const char *cmd, size_t len, char *err, size_t err_cap) {
+  snprintf(tag, tag_cap, "a%u", ++imap->tag);
   size_t verb = strcspn(cmd, " \r\n");
-  ctui_logf(E_DBG, "[CTUI_WM:MAIL] - %s: %s %.*s\n", s->host, tag, (int)verb,
+  ctui_logf(E_DBG, "[CTUI_WM:MAIL] - %s: %s %.*s\n", imap->host, tag, (int)verb,
             cmd);
   char head[80];
-  int hl = snprintf(head, sizeof head, "%s ", tag);
-  return send_all(s, head, (size_t)hl, err, err_cap) != 0 ||
-                 send_all(s, cmd, n, err, err_cap) != 0 ||
-                 send_all(s, "\r\n", 2, err, err_cap) != 0
+  int written = snprintf(head, sizeof head, "%s ", tag);
+
+  return send_all(imap, head, (size_t)written, err, err_cap) != 0 ||
+                 send_all(imap, cmd, len, err, err_cap) != 0 ||
+                 send_all(imap, "\r\n", 2, err, err_cap) != 0
              ? -1
              : 0;
 }
 
-int ctui_wm_imapc_cmd(CTUI_WM_IMAPC *s, char *err, size_t err_cap,
+int ctui_wm_imapc_cmd(CTUI_WM_IMAPC *imap, char *err, size_t err_cap,
                       const char *fmt, ...) {
-  CTUI_BUF b = {0};
+  CTUI_BUF buf = {0};
   va_list ap;
   va_start(ap, fmt);
   char small[1024];
-  int n = vsnprintf(small, sizeof small, fmt, ap);
+  int written = vsnprintf(small, sizeof small, fmt, ap);
+
   va_end(ap);
-  if (n < 0) {
+  if (written < 0) {
     snprintf(err, err_cap, "a bad command");
     return -1;
   }
-  if ((size_t)n >= sizeof small) {
-    b.s = malloc((size_t)n + 1);
-    if (!b.s) {
+
+  if ((size_t)written >= sizeof small) {
+    buf.s = malloc((size_t)written + 1);
+    if (!buf.s) {
       snprintf(err, err_cap, "out of memory");
       return -1;
     }
+
     va_start(ap, fmt);
-    vsnprintf(b.s, (size_t)n + 1, fmt, ap);
+    vsnprintf(buf.s, (size_t)written + 1, fmt, ap);
     va_end(ap);
   }
-  const char *cmd = b.s ? b.s : small;
+
+  const char *cmd = buf.s ? buf.s : small;
   if (strpbrk(cmd, "\r\n")) {
-    free(b.s);
+    free(buf.s);
     snprintf(err, err_cap, "a line break in a command");
     return -1;
   }
+
   char tag[16];
-  int rc = start(s, tag, sizeof tag, cmd, (size_t)n, err, err_cap) == 0
-               ? finish(s, tag, NULL, err, err_cap)
+  int rc = start(imap, tag, sizeof tag, cmd, (size_t)written, err, err_cap) == 0
+               ? finish(imap, tag, NULL, err, err_cap)
                : -1;
-  free(b.s);
+
+  free(buf.s);
   return rc;
 }
 
-int ctui_wm_imapc_open(CTUI_WM_IMAPC *s, const char *host, int port,
+int ctui_wm_imapc_open(CTUI_WM_IMAPC *imap, const char *host, int port,
                        CTUI_WM_MAIL_TLS tls, int timeout_ms, char *err,
                        size_t err_cap) {
-  memset(s, 0, sizeof *s);
-  snprintf(s->host, sizeof s->host, "%s", host);
-  s->timeout_ms = timeout_ms;
-  CSERVE_URL u = {.tls = tls == CTUI_WM_MAIL_TLS_ON, .path = "/"};
-  if (snprintf(u.host, sizeof u.host, "%s", host) >= (int)sizeof u.host) {
+  memset(imap, 0, sizeof *imap);
+  snprintf(imap->host, sizeof imap->host, "%s", host);
+  imap->timeout_ms = timeout_ms;
+  CSERVE_URL url = {.tls = tls == CTUI_WM_MAIL_TLS_ON, .path = "/"};
+
+  if (snprintf(url.host, sizeof url.host, "%s", host) >= (int)sizeof url.host) {
     snprintf(err, err_cap, "%s: the host name is too long", host);
     return -1;
   }
-  snprintf(u.port, sizeof u.port, "%d", port);
-  s->conn = cserve_conn_open(&u, cserve_net_now() + timeout_ms, err, err_cap);
-  if (!s->conn) {
+
+  snprintf(url.port, sizeof url.port, "%d", port);
+  imap->conn =
+      cserve_conn_open(&url, cserve_net_now() + timeout_ms, err, err_cap);
+
+  if (!imap->conn) {
     return -1;
   }
-  deadline(s);
-  CTUI_WM_IMAP_RESP r;
-  if (ctui_wm_imapc_read(s, err, err_cap) != 0 ||
-      ctui_wm_imap_parse(s->in.s, s->in.len, &r, err, err_cap) != 0) {
-    ctui_wm_imapc_close(s);
+
+  deadline(imap);
+  CTUI_WM_IMAP_RESP resp;
+
+  if (ctui_wm_imapc_read(imap, err, err_cap) != 0 ||
+      ctui_wm_imap_parse(imap->in.s, imap->in.len, &resp, err, err_cap) != 0) {
+    ctui_wm_imapc_close(imap);
     return -1;
   }
-  int ok = !strcmp(r.tag, "*") && !strcmp(r.status, "OK");
+
+  int ok = !strcmp(resp.tag, "*") && !strcmp(resp.status, "OK");
   if (!ok) {
     snprintf(err, err_cap, "%s: greeted with %s %s", host,
-             r.status[0] ? r.status : r.tag, r.text);
+             resp.status[0] ? resp.status : resp.tag, resp.text);
   }
-  note(s, &r);
-  ctui_wm_imap_free(&r);
+
+  note(imap, &resp);
+  ctui_wm_imap_free(&resp);
+
   if (!ok) {
-    ctui_wm_imapc_close(s);
+    ctui_wm_imapc_close(imap);
     return -1;
   }
+
   if (tls == CTUI_WM_MAIL_TLS_STARTTLS) {
-    if (ctui_wm_imapc_cmd(s, err, err_cap, "STARTTLS") != 0 ||
-        cserve_conn_starttls(s->conn, host, err, err_cap) != 0) {
-      ctui_wm_imapc_close(s);
+    if (ctui_wm_imapc_cmd(imap, err, err_cap, "STARTTLS") != 0 ||
+        cserve_conn_starttls(imap->conn, host, err, err_cap) != 0) {
+      ctui_wm_imapc_close(imap);
       return -1;
     }
-    s->caps[0] = '\0'; /* what came before TLS isn't to be trusted */
+
+    imap->caps[0] = '\0'; /* what came before TLS isn't to be trusted */
   }
-  if (!s->caps[0] && ctui_wm_imapc_cmd(s, err, err_cap, "CAPABILITY") != 0) {
-    ctui_wm_imapc_close(s);
+
+  if (!imap->caps[0] &&
+      ctui_wm_imapc_cmd(imap, err, err_cap, "CAPABILITY") != 0) {
+    ctui_wm_imapc_close(imap);
     return -1;
   }
+
   return 0;
 }
 
 /* AUTHENTICATE mech with its one message (b64): 0, or -1 */
-static int sasl(CTUI_WM_IMAPC *s, const char *mech, const char *b64, char *err,
-                size_t err_cap) {
+static int sasl(CTUI_WM_IMAPC *imap, const char *mech, const char *b64,
+                char *err, size_t err_cap) {
   char tag[16];
   CTUI_BUF cmd = {0};
-  int ir = ctui_wm_imapc_has(s, "SASL-IR");
-  ctui_buf_printf(&cmd, "AUTHENTICATE %s%s%s", mech, ir ? " " : "",
-                  ir ? b64 : "");
-  int rc = cmd.s ? start(s, tag, sizeof tag, cmd.s, cmd.len, err, err_cap) : -1;
+  int has_initial = ctui_wm_imapc_has(imap, "SASL-IR");
+  ctui_buf_printf(&cmd, "AUTHENTICATE %s%s%s", mech, has_initial ? " " : "",
+                  has_initial ? b64 : "");
+  int rc =
+      cmd.s ? start(imap, tag, sizeof tag, cmd.s, cmd.len, err, err_cap) : -1;
+
   if (cmd.s) {
     explicit_bzero(cmd.s, cmd.len);
     free(cmd.s);
   }
+
   /* with SASL-IR a "+" is the server's error (XOAUTH2's JSON): an empty
    * line gets the tagged NO */
-  return rc == 0 ? finish(s, tag, ir ? NULL : b64, err, err_cap) : -1;
+  return rc == 0 ? finish(imap, tag, has_initial ? NULL : b64, err, err_cap)
+                 : -1;
 }
 
-int ctui_wm_imapc_login(CTUI_WM_IMAPC *s, CTUI_WM_MAIL_AUTH auth,
+int ctui_wm_imapc_login(CTUI_WM_IMAPC *imap, CTUI_WM_MAIL_AUTH auth,
                         const char *user, const char *secret, char *err,
                         size_t err_cap) {
   CTUI_BUF raw = {0};
   const char *mech = NULL;
+
   if (auth == CTUI_WM_MAIL_AUTH_OAUTH2) {
-    if (!ctui_wm_imapc_has(s, "AUTH=XOAUTH2")) {
-      snprintf(err, err_cap, "%s: no XOAUTH2", s->host);
+    if (!ctui_wm_imapc_has(imap, "AUTH=XOAUTH2")) {
+      snprintf(err, err_cap, "%s: no XOAUTH2", imap->host);
       return -1;
     }
+
     mech = "XOAUTH2";
     ctui_buf_printf(&raw, "user=%s\001auth=Bearer %s\001\001", user, secret);
-  } else if (auth == CTUI_WM_MAIL_AUTH_PASSWORD &&
-             ctui_wm_imapc_has(s, "AUTH=PLAIN")) {
+  }
+
+  else if (auth == CTUI_WM_MAIL_AUTH_PASSWORD &&
+           ctui_wm_imapc_has(imap, "AUTH=PLAIN")) {
     mech = "PLAIN";
     ctui_buf_add(&raw, "\0", 1);
     ctui_buf_add(&raw, user, strlen(user));
     ctui_buf_add(&raw, "\0", 1);
     ctui_buf_add(&raw, secret, strlen(secret));
   }
+
   int rc;
   if (mech) {
     char *b64 = raw.s ? ctui_wm_mail_b64_encode(raw.s, raw.len) : NULL;
-    rc = b64 ? sasl(s, mech, b64, err, err_cap) : -1;
+    rc = b64 ? sasl(imap, mech, b64, err, err_cap) : -1;
+
     if (!b64) {
       snprintf(err, err_cap, "out of memory");
-    } else {
+    }
+
+    else {
       explicit_bzero(b64, strlen(b64));
       free(b64);
     }
-  } else if (auth != CTUI_WM_MAIL_AUTH_PASSWORD) {
-    snprintf(err, err_cap, "%s: an unsupported way to log in", s->host);
+  }
+
+  else if (auth != CTUI_WM_MAIL_AUTH_PASSWORD) {
+    snprintf(err, err_cap, "%s: an unsupported way to log in", imap->host);
     rc = -1;
-  } else if (ctui_wm_imapc_has(s, "LOGINDISABLED")) {
-    snprintf(err, err_cap, "%s: LOGIN disabled and no AUTH=PLAIN", s->host);
+  }
+
+  else if (ctui_wm_imapc_has(imap, "LOGINDISABLED")) {
+    snprintf(err, err_cap, "%s: LOGIN disabled and no AUTH=PLAIN", imap->host);
     rc = -1;
-  } else {
+  }
+
+  else {
     ctui_buf_add(&raw, "LOGIN ", 6);
     char tag[16];
     int quoted = ctui_wm_imap_quote(&raw, user) == 0;
+
     ctui_buf_add(&raw, " ", 1);
     if (!quoted || ctui_wm_imap_quote(&raw, secret) != 0) {
       snprintf(err, err_cap, "LOGIN can't send the user or password (8-bit)");
       rc = -1;
-    } else {
-      rc = start(s, tag, sizeof tag, raw.s, raw.len, err, err_cap) == 0
-               ? finish(s, tag, NULL, err, err_cap)
+    }
+
+    else {
+      rc = start(imap, tag, sizeof tag, raw.s, raw.len, err, err_cap) == 0
+               ? finish(imap, tag, NULL, err, err_cap)
                : -1;
     }
   }
+
   if (raw.s) {
     explicit_bzero(raw.s, raw.len);
     free(raw.s);
   }
+
   if (rc != 0) {
     return -1;
   }
+
   /* servers may offer more once logged in (and not say so in the OK) */
-  if (!ctui_wm_imapc_has(s, "IMAP4REV1") &&
-      !ctui_wm_imapc_has(s, "IMAP4REV2")) {
-    return ctui_wm_imapc_cmd(s, err, err_cap, "CAPABILITY");
+  if (!ctui_wm_imapc_has(imap, "IMAP4REV1") &&
+      !ctui_wm_imapc_has(imap, "IMAP4REV2")) {
+    return ctui_wm_imapc_cmd(imap, err, err_cap, "CAPABILITY");
   }
+
   return 0;
 }
 
@@ -358,37 +440,47 @@ typedef struct {
   void *prev_ud;
 } STATUS_CB;
 
-static void on_status(CTUI_WM_IMAPC *s, const CTUI_WM_IMAP_RESP *r, void *ud) {
-  STATUS_CB *cb = ud;
-  if (r->data.n >= 3 && ctui_wm_imap_is(&r->data.items[0], "STATUS")) {
-    const CTUI_WM_IMAP_VAL *l = &r->data.items[2];
-    cb->st->messages = ctui_wm_imap_num(ctui_wm_imap_item(l, "MESSAGES"));
-    cb->st->unseen = ctui_wm_imap_num(ctui_wm_imap_item(l, "UNSEEN"));
-    cb->st->uidnext = ctui_wm_imap_num(ctui_wm_imap_item(l, "UIDNEXT"));
-    cb->st->uidvalidity = ctui_wm_imap_num(ctui_wm_imap_item(l, "UIDVALIDITY"));
-  } else if (cb->prev) {
-    cb->prev(s, r, cb->prev_ud);
+static void on_status(CTUI_WM_IMAPC *imap, const CTUI_WM_IMAP_RESP *resp,
+                      void *ctx) {
+  STATUS_CB *status_cb = ctx;
+  if (resp->data.n >= 3 && ctui_wm_imap_is(&resp->data.items[0], "STATUS")) {
+    const CTUI_WM_IMAP_VAL *item = &resp->data.items[2];
+    status_cb->st->messages =
+        ctui_wm_imap_num(ctui_wm_imap_item(item, "MESSAGES"));
+    status_cb->st->unseen = ctui_wm_imap_num(ctui_wm_imap_item(item, "UNSEEN"));
+    status_cb->st->uidnext =
+        ctui_wm_imap_num(ctui_wm_imap_item(item, "UIDNEXT"));
+    status_cb->st->uidvalidity =
+        ctui_wm_imap_num(ctui_wm_imap_item(item, "UIDVALIDITY"));
+  }
+
+  else if (status_cb->prev) {
+    status_cb->prev(imap, resp, status_cb->prev_ud);
   }
 }
 
-int ctui_wm_imapc_status(CTUI_WM_IMAPC *s, const char *mailbox,
+int ctui_wm_imapc_status(CTUI_WM_IMAPC *imap, const char *mailbox,
                          CTUI_WM_IMAPC_STATUS *st, char *err, size_t err_cap) {
   *st = (CTUI_WM_IMAPC_STATUS){-1, -1, -1, -1, -1};
   CTUI_BUF name = {0};
+
   if (ctui_wm_imap_quote(&name, mailbox) != 0) {
     free(name.s);
     snprintf(err, err_cap, "%s: a mailbox name to encode", mailbox);
     return -1;
   }
-  STATUS_CB cb = {st, s->untagged, s->ud};
-  s->untagged = on_status;
-  s->ud = &cb;
-  int rc = ctui_wm_imapc_cmd(s, err, err_cap,
+
+  STATUS_CB status_cb = {st, imap->untagged, imap->ud};
+  imap->untagged = on_status;
+  imap->ud = &status_cb;
+  int rc = ctui_wm_imapc_cmd(imap, err, err_cap,
                              "STATUS %s (MESSAGES UNSEEN UIDNEXT UIDVALIDITY)",
                              name.s);
-  s->untagged = cb.prev;
-  s->ud = cb.prev_ud;
+
+  imap->untagged = status_cb.prev;
+  imap->ud = status_cb.prev_ud;
   free(name.s);
+
   return rc;
 }
 
@@ -401,79 +493,99 @@ typedef struct {
   void *out;
 } CHAIN;
 
-static int chained(CTUI_WM_IMAPC *s, CTUI_WM_IMAPC_UNTAGGED fn, CHAIN *c,
+static int chained(CTUI_WM_IMAPC *imap, CTUI_WM_IMAPC_UNTAGGED fn, CHAIN *chain,
                    char *err, size_t err_cap, const char *cmd) {
-  c->prev = s->untagged;
-  c->prev_ud = s->ud;
-  s->untagged = fn;
-  s->ud = c;
-  int rc = ctui_wm_imapc_cmd(s, err, err_cap, "%s", cmd);
-  s->untagged = c->prev;
-  s->ud = c->prev_ud;
+  chain->prev = imap->untagged;
+  chain->prev_ud = imap->ud;
+  imap->untagged = fn;
+  imap->ud = chain;
+  int rc = ctui_wm_imapc_cmd(imap, err, err_cap, "%s", cmd);
+
+  imap->untagged = chain->prev;
+  imap->ud = chain->prev_ud;
   return rc;
 }
 
-static void pass(CTUI_WM_IMAPC *s, const CTUI_WM_IMAP_RESP *r, CHAIN *c) {
-  if (c->prev) {
-    c->prev(s, r, c->prev_ud);
+static void pass(CTUI_WM_IMAPC *imap, const CTUI_WM_IMAP_RESP *resp,
+                 CHAIN *chain) {
+  if (chain->prev) {
+    chain->prev(imap, resp, chain->prev_ud);
   }
 }
 
-static void on_examine(CTUI_WM_IMAPC *s, const CTUI_WM_IMAP_RESP *r, void *ud) {
-  CHAIN *c = ud;
-  CTUI_WM_IMAPC_STATUS *st = c->out;
-  if (r->code.n >= 2) {
-    if (ctui_wm_imap_is(&r->code.items[0], "UIDNEXT")) {
-      st->uidnext = ctui_wm_imap_num(&r->code.items[1]);
-    } else if (ctui_wm_imap_is(&r->code.items[0], "UIDVALIDITY")) {
-      st->uidvalidity = ctui_wm_imap_num(&r->code.items[1]);
-    } else if (ctui_wm_imap_is(&r->code.items[0], "HIGHESTMODSEQ")) {
-      st->modseq = ctui_wm_imap_num(&r->code.items[1]);
+static void on_examine(CTUI_WM_IMAPC *imap, const CTUI_WM_IMAP_RESP *resp,
+                       void *ctx) {
+  CHAIN *chain = ctx;
+  CTUI_WM_IMAPC_STATUS *st = chain->out;
+
+  if (resp->code.n >= 2) {
+    if (ctui_wm_imap_is(&resp->code.items[0], "UIDNEXT")) {
+      st->uidnext = ctui_wm_imap_num(&resp->code.items[1]);
     }
-  } else if (r->code.n == 1 && ctui_wm_imap_is(&r->code.items[0], "NOMODSEQ")) {
-    st->modseq = 0;
-  } else if (r->data.n >= 2 && ctui_wm_imap_is(&r->data.items[1], "EXISTS")) {
-    st->messages = ctui_wm_imap_num(&r->data.items[0]);
+
+    else if (ctui_wm_imap_is(&resp->code.items[0], "UIDVALIDITY")) {
+      st->uidvalidity = ctui_wm_imap_num(&resp->code.items[1]);
+    }
+
+    else if (ctui_wm_imap_is(&resp->code.items[0], "HIGHESTMODSEQ")) {
+      st->modseq = ctui_wm_imap_num(&resp->code.items[1]);
+    }
   }
-  pass(s, r, c);
+
+  else if (resp->code.n == 1 &&
+           ctui_wm_imap_is(&resp->code.items[0], "NOMODSEQ")) {
+    st->modseq = 0;
+  }
+
+  else if (resp->data.n >= 2 &&
+           ctui_wm_imap_is(&resp->data.items[1], "EXISTS")) {
+    st->messages = ctui_wm_imap_num(&resp->data.items[0]);
+  }
+
+  pass(imap, resp, chain);
 }
 
 /* a mailbox name quoted into a command after verb: a new string, or NULL
  * (why in err) */
 static char *with_mailbox(const char *verb, const char *mailbox, char *err,
                           size_t err_cap) {
-  CTUI_BUF b = {0};
-  ctui_buf_add(&b, verb, strlen(verb));
-  ctui_buf_add(&b, " ", 1);
-  if (ctui_wm_imap_quote(&b, mailbox) != 0) {
-    free(b.s);
+  CTUI_BUF buf = {0};
+  ctui_buf_add(&buf, verb, strlen(verb));
+  ctui_buf_add(&buf, " ", 1);
+
+  if (ctui_wm_imap_quote(&buf, mailbox) != 0) {
+    free(buf.s);
     snprintf(err, err_cap, "%s: a mailbox name to encode", mailbox);
     return NULL;
   }
-  return b.s;
+
+  return buf.s;
 }
 
-static int open_box(CTUI_WM_IMAPC *s, const char *verb, const char *mailbox,
+static int open_box(CTUI_WM_IMAPC *imap, const char *verb, const char *mailbox,
                     CTUI_WM_IMAPC_STATUS *st, char *err, size_t err_cap) {
   *st = (CTUI_WM_IMAPC_STATUS){-1, -1, -1, -1, -1};
   char *cmd = with_mailbox(verb, mailbox, err, err_cap);
+
   if (!cmd) {
     return -1;
   }
-  CHAIN c = {.out = st};
-  int rc = chained(s, on_examine, &c, err, err_cap, cmd);
+
+  CHAIN chain = {.out = st};
+  int rc = chained(imap, on_examine, &chain, err, err_cap, cmd);
+
   free(cmd);
   return rc;
 }
 
-int ctui_wm_imapc_examine(CTUI_WM_IMAPC *s, const char *mailbox,
+int ctui_wm_imapc_examine(CTUI_WM_IMAPC *imap, const char *mailbox,
                           CTUI_WM_IMAPC_STATUS *st, char *err, size_t err_cap) {
-  return open_box(s, "EXAMINE", mailbox, st, err, err_cap);
+  return open_box(imap, "EXAMINE", mailbox, st, err, err_cap);
 }
 
-int ctui_wm_imapc_select(CTUI_WM_IMAPC *s, const char *mailbox,
+int ctui_wm_imapc_select(CTUI_WM_IMAPC *imap, const char *mailbox,
                          CTUI_WM_IMAPC_STATUS *st, char *err, size_t err_cap) {
-  return open_box(s, "SELECT", mailbox, st, err, err_cap);
+  return open_box(imap, "SELECT", mailbox, st, err, err_cap);
 }
 
 typedef struct {
@@ -482,81 +594,99 @@ typedef struct {
 } UIDS;
 
 /* ESEARCH's answer (RFC 4731): * ESEARCH (TAG "a3") UID ALL 4:9,12 */
-static void on_esearch(const CTUI_WM_IMAP_RESP *r, UIDS *u) {
-  for (int i = 1; i + 1 < r->data.n; i++) {
-    if (ctui_wm_imap_is(&r->data.items[i], "ALL")) {
-      const char *set = ctui_wm_imap_str(&r->data.items[i + 1]);
+static void on_esearch(const CTUI_WM_IMAP_RESP *resp, UIDS *uids) {
+  for (int i = 1; i + 1 < resp->data.n; i++) {
+    if (ctui_wm_imap_is(&resp->data.items[i], "ALL")) {
+      const char *set = ctui_wm_imap_str(&resp->data.items[i + 1]);
       unsigned *all;
-      int n;
-      if (!set ||
-          ctui_wm_imap_set_parse(set, CTUI_WM_IMAPC_MAX_UIDS, &all, &n) != 0) {
-        u->oom = 1; /* a set that isn't one, or too big: failed */
+      int count;
+
+      if (!set || ctui_wm_imap_set_parse(set, CTUI_WM_IMAPC_MAX_UIDS, &all,
+                                         &count) != 0) {
+        uids->oom = 1; /* a set that isn't one, or too big: failed */
         return;
       }
-      free(u->uids);
-      u->uids = all;
-      u->n = u->cap = n;
+
+      free(uids->uids);
+      uids->uids = all;
+      uids->n = uids->cap = count;
+
       return;
     }
   }
 }
 
-static void on_search(CTUI_WM_IMAPC *s, const CTUI_WM_IMAP_RESP *r, void *ud) {
-  CHAIN *c = ud;
-  UIDS *u = c->out;
-  if (r->data.n >= 1 && ctui_wm_imap_is(&r->data.items[0], "ESEARCH")) {
-    on_esearch(r, u);
+static void on_search(CTUI_WM_IMAPC *imap, const CTUI_WM_IMAP_RESP *resp,
+                      void *ctx) {
+  CHAIN *chain = ctx;
+  UIDS *uids = chain->out;
+
+  if (resp->data.n >= 1 && ctui_wm_imap_is(&resp->data.items[0], "ESEARCH")) {
+    on_esearch(resp, uids);
     return;
   }
-  if (r->data.n < 1 || !ctui_wm_imap_is(&r->data.items[0], "SEARCH")) {
-    pass(s, r, c);
+
+  if (resp->data.n < 1 || !ctui_wm_imap_is(&resp->data.items[0], "SEARCH")) {
+    pass(imap, resp, chain);
     return;
   }
-  for (int i = 1; i < r->data.n; i++) {
-    long long v = ctui_wm_imap_num(&r->data.items[i]);
-    if (v <= 0 || v > 0xFFFFFFFFll) {
+
+  for (int i = 1; i < resp->data.n; i++) {
+    long long value = ctui_wm_imap_num(&resp->data.items[i]);
+    if (value <= 0 || value > 0xFFFFFFFFll) {
       continue;
     }
-    if (u->n == u->cap) {
-      int cap = u->cap ? u->cap * 2 : 64;
-      unsigned *g = realloc(u->uids, (size_t)cap * sizeof *g);
-      if (!g) {
-        u->oom = 1;
+
+    if (uids->n == uids->cap) {
+      int cap = uids->cap ? uids->cap * 2 : 64;
+      unsigned *grown = realloc(uids->uids, (size_t)cap * sizeof *grown);
+
+      if (!grown) {
+        uids->oom = 1;
         return;
       }
-      u->uids = g;
-      u->cap = cap;
+
+      uids->uids = grown;
+      uids->cap = cap;
     }
-    u->uids[u->n++] = (unsigned)v;
+
+    uids->uids[uids->n++] = (unsigned)value;
   }
 }
 
 static int cmp_uid(const void *a, const void *b) {
-  unsigned x = *(const unsigned *)a, y = *(const unsigned *)b;
+  unsigned x = *(const unsigned *)a;
+  unsigned y = *(const unsigned *)b;
   return x < y ? -1 : x > y;
 }
 
-int ctui_wm_imapc_search(CTUI_WM_IMAPC *s, const char *criteria,
-                         unsigned **uids, int *n, char *err, size_t err_cap) {
+int ctui_wm_imapc_search(CTUI_WM_IMAPC *imap, const char *criteria,
+                         unsigned **uids, int *count, char *err,
+                         size_t err_cap) {
   *uids = NULL;
-  *n = 0;
+  *count = 0;
   char cmd[512];
   snprintf(cmd, sizeof cmd, "UID SEARCH %s%s",
-           ctui_wm_imapc_has(s, "ESEARCH") ? "RETURN (ALL) " : "", criteria);
-  UIDS u = {0};
-  CHAIN c = {.out = &u};
-  if (chained(s, on_search, &c, err, err_cap, cmd) != 0 || u.oom) {
-    if (u.oom) {
+           ctui_wm_imapc_has(imap, "ESEARCH") ? "RETURN (ALL) " : "", criteria);
+  UIDS uid_list = {0};
+  CHAIN chain = {.out = &uid_list};
+
+  if (chained(imap, on_search, &chain, err, err_cap, cmd) != 0 ||
+      uid_list.oom) {
+    if (uid_list.oom) {
       snprintf(err, err_cap, "a search answer too big or broken");
     }
-    free(u.uids);
+
+    free(uid_list.uids);
     return -1;
   }
-  if (u.n) {
-    qsort(u.uids, (size_t)u.n, sizeof *u.uids, cmp_uid);
+
+  if (uid_list.n) {
+    qsort(uid_list.uids, (size_t)uid_list.n, sizeof *uid_list.uids, cmp_uid);
   }
-  *uids = u.uids;
-  *n = u.n;
+
+  *uids = uid_list.uids;
+  *count = uid_list.n;
   return 0;
 }
 
@@ -570,141 +700,178 @@ typedef struct {
   int literal;
 } SEG;
 
-static int wait_cont(CTUI_WM_IMAPC *s, const char *tag, char *err,
+static int wait_cont(CTUI_WM_IMAPC *imap, const char *tag, char *err,
                      size_t err_cap) {
   for (;;) {
-    deadline(s);
-    CTUI_WM_IMAP_RESP r;
-    if (ctui_wm_imapc_read(s, err, err_cap) != 0 ||
-        ctui_wm_imap_parse(s->in.s, s->in.len, &r, err, err_cap) != 0) {
+    deadline(imap);
+    CTUI_WM_IMAP_RESP resp;
+
+    if (ctui_wm_imapc_read(imap, err, err_cap) != 0 ||
+        ctui_wm_imap_parse(imap->in.s, imap->in.len, &resp, err, err_cap) !=
+            0) {
       return -1;
     }
-    note(s, &r);
+
+    note(imap, &resp);
     int rc = 1;
-    if (!strcmp(r.tag, "+")) {
+
+    if (!strcmp(resp.tag, "+")) {
       rc = 0;
-    } else if (!strcmp(r.tag, tag) ||
-               (!strcmp(r.tag, "*") && !strcmp(r.status, "BYE"))) {
-      snprintf(err, err_cap, "%s %s", r.status[0] ? r.status : "?", r.text);
-      rc = -1;
-    } else if (s->untagged) {
-      s->untagged(s, &r, s->ud);
     }
-    ctui_wm_imap_free(&r);
+
+    else if (!strcmp(resp.tag, tag) ||
+             (!strcmp(resp.tag, "*") && !strcmp(resp.status, "BYE"))) {
+      snprintf(err, err_cap, "%s %s", resp.status[0] ? resp.status : "?",
+               resp.text);
+      rc = -1;
+    }
+
+    else if (imap->untagged) {
+      imap->untagged(imap, &resp, imap->ud);
+    }
+
+    ctui_wm_imap_free(&resp);
     if (rc <= 0) {
       return rc;
     }
   }
 }
 
-static int send_segs(CTUI_WM_IMAPC *s, const SEG *seg, int n, char *tag,
+static int send_segs(CTUI_WM_IMAPC *imap, const SEG *seg, int count, char *tag,
                      size_t tag_cap, char *err, size_t err_cap) {
-  snprintf(tag, tag_cap, "a%u", ++s->tag);
+  snprintf(tag, tag_cap, "a%u", ++imap->tag);
   size_t verb = strcspn(seg[0].s, " ");
-  ctui_logf(E_DBG, "[CTUI_WM:MAIL] - %s: %s %.*s\n", s->host, tag, (int)verb,
+  ctui_logf(E_DBG, "[CTUI_WM:MAIL] - %s: %s %.*s\n", imap->host, tag, (int)verb,
             seg[0].s);
   char head[80];
-  int hl = snprintf(head, sizeof head, "%s ", tag);
-  if (send_all(s, head, (size_t)hl, err, err_cap) != 0) {
+  int written = snprintf(head, sizeof head, "%s ", tag);
+
+  if (send_all(imap, head, (size_t)written, err, err_cap) != 0) {
     return -1;
   }
-  int plus = ctui_wm_imapc_has(s, "LITERAL+");
-  int minus = ctui_wm_imapc_has(s, "LITERAL-");
-  for (int i = 0; i < n; i++) {
+
+  int plus = ctui_wm_imapc_has(imap, "LITERAL+");
+  int minus = ctui_wm_imapc_has(imap, "LITERAL-");
+
+  for (int i = 0; i < count; i++) {
     if (seg[i].literal) {
       int nonsync = plus || (minus && seg[i].n <= 4096);
       char lit[40];
-      int ll = snprintf(lit, sizeof lit, "{%zu%s}\r\n", seg[i].n,
-                        nonsync ? "+" : "");
-      if (send_all(s, lit, (size_t)ll, err, err_cap) != 0 ||
-          (!nonsync && wait_cont(s, tag, err, err_cap) != 0)) {
+      int lit_len = snprintf(lit, sizeof lit, "{%zu%s}\r\n", seg[i].n,
+                             nonsync ? "+" : "");
+
+      if (send_all(imap, lit, (size_t)lit_len, err, err_cap) != 0 ||
+          (!nonsync && wait_cont(imap, tag, err, err_cap) != 0)) {
         return -1;
       }
     }
-    if (send_all(s, seg[i].s, seg[i].n, err, err_cap) != 0) {
+
+    if (send_all(imap, seg[i].s, seg[i].n, err, err_cap) != 0) {
       return -1;
     }
   }
-  return send_all(s, "\r\n", 2, err, err_cap);
+
+  return send_all(imap, "\r\n", 2, err, err_cap);
 }
 
-int ctui_wm_imapc_search_q(CTUI_WM_IMAPC *s, const CTUI_WM_QUERY *q,
-                           unsigned **uids, int *n, char *err, size_t err_cap) {
+int ctui_wm_imapc_search_q(CTUI_WM_IMAPC *imap, const CTUI_WM_QUERY *query,
+                           unsigned **uids, int *count, char *err,
+                           size_t err_cap) {
   *uids = NULL;
-  *n = 0;
-  if (!q->n) {
+  *count = 0;
+
+  if (!query->n) {
     snprintf(err, err_cap, "nothing to search for");
     return -1;
   }
+
   /* the words between literals as plain text, each literal a piece */
   CTUI_BUF text = {0};
-  size_t *cut = calloc((size_t)q->n * 2 + 2, sizeof *cut);
-  SEG *seg = calloc((size_t)q->n * 2 + 2, sizeof *seg);
+  size_t *cut = calloc((size_t)query->n * 2 + 2, sizeof *cut);
+  SEG *seg = calloc((size_t)query->n * 2 + 2, sizeof *seg);
+
   if (!cut || !seg) {
     free(cut);
     free(seg);
     snprintf(err, err_cap, "out of memory");
+
     return -1;
   }
+
   int ns = 0;
   ctui_buf_printf(&text, "UID SEARCH %s%s",
-                  ctui_wm_imapc_has(s, "ESEARCH") ? "RETURN (ALL) " : "",
-                  q->utf8 ? "CHARSET UTF-8 " : "");
+                  ctui_wm_imapc_has(imap, "ESEARCH") ? "RETURN (ALL) " : "",
+                  query->utf8 ? "CHARSET UTF-8 " : "");
   size_t from = 0;
-  for (int i = 0; i < q->n; i++) {
-    const char *t = q->t[i].s;
+
+  for (int i = 0; i < query->n; i++) {
+    const char *str = query->t[i].s;
     if (i) {
       ctui_buf_add(&text, " ", 1);
     }
-    if (q->t[i].kind == CTUI_WM_QUERY_ATOM) {
-      ctui_buf_add(&text, t, strlen(t));
-    } else if (ctui_wm_imap_quote(&text, t) != 0) {
+
+    if (query->t[i].kind == CTUI_WM_QUERY_ATOM) {
+      ctui_buf_add(&text, str, strlen(str));
+    }
+
+    else if (ctui_wm_imap_quote(&text, str) != 0) {
       /* the text so far a piece, then the literal */
       cut[ns] = from;
       seg[ns++] = (SEG){NULL, text.len - from, 0};
-      seg[ns++] = (SEG){t, strlen(t), 1};
+      seg[ns++] = (SEG){str, strlen(str), 1};
       from = text.len;
     }
   }
+
   cut[ns] = from;
   seg[ns++] = (SEG){NULL, text.len - from, 0};
   int rc = -1;
+
   if (!text.s) {
     snprintf(err, err_cap, "out of memory");
     goto out;
   }
+
   for (int i = 0; i < ns; i++) {
     if (!seg[i].literal) {
       seg[i].s = text.s + cut[i];
     }
   }
-  UIDS u = {0};
-  CHAIN c = {.out = &u, .prev = s->untagged, .prev_ud = s->ud};
-  s->untagged = on_search;
-  s->ud = &c;
+
+  UIDS uid_list = {0};
+  CHAIN chain = {.out = &uid_list, .prev = imap->untagged, .prev_ud = imap->ud};
+
+  imap->untagged = on_search;
+  imap->ud = &chain;
   char tag[16];
-  rc = send_segs(s, seg, ns, tag, sizeof tag, err, err_cap) == 0
-           ? finish(s, tag, NULL, err, err_cap)
+
+  rc = send_segs(imap, seg, ns, tag, sizeof tag, err, err_cap) == 0
+           ? finish(imap, tag, NULL, err, err_cap)
            : -1;
-  s->untagged = c.prev;
-  s->ud = c.prev_ud;
-  if (rc == 0 && u.oom) {
+  imap->untagged = chain.prev;
+  imap->ud = chain.prev_ud;
+
+  if (rc == 0 && uid_list.oom) {
     snprintf(err, err_cap, "a search answer too big or broken");
     rc = -1;
   }
+
   if (rc != 0) {
-    free(u.uids);
+    free(uid_list.uids);
     goto out;
   }
-  if (u.n) {
-    qsort(u.uids, (size_t)u.n, sizeof *u.uids, cmp_uid);
+
+  if (uid_list.n) {
+    qsort(uid_list.uids, (size_t)uid_list.n, sizeof *uid_list.uids, cmp_uid);
   }
-  *uids = u.uids;
-  *n = u.n;
+
+  *uids = uid_list.uids;
+  *count = uid_list.n;
 out:
   free(text.s);
   free(cut);
   free(seg);
+
   return rc;
 }
 
@@ -713,82 +880,101 @@ typedef struct {
   int room, got;
 } ENVS;
 
-static void header_into(const CTUI_WM_IMAP_VAL *v, char *out, size_t cap) {
-  const char *t = v ? ctui_wm_imap_str(v) : NULL;
-  CTUI_BUF b = {0};
-  if (t) {
-    ctui_wm_mail_header_text(t, strlen(t), &b);
+static void header_into(const CTUI_WM_IMAP_VAL *val, char *out, size_t cap) {
+  const char *text = val ? ctui_wm_imap_str(val) : NULL;
+  CTUI_BUF buf = {0};
+
+  if (text) {
+    ctui_wm_mail_header_text(text, strlen(text), &buf);
   }
+
   /* cut at a character's start */
-  size_t n = b.len < cap - 1 ? b.len : cap - 1;
-  while (n > 0 && n < b.len && ((unsigned char)b.s[n] & 0xC0) == 0x80) {
-    n--;
+  size_t size = buf.len < cap - 1 ? buf.len : cap - 1;
+  while (size > 0 && size < buf.len &&
+         ((unsigned char)buf.s[size] & 0xC0) == 0x80) {
+    size--;
   }
-  if (n) {
-    memcpy(out, b.s, n);
+
+  if (size) {
+    memcpy(out, buf.s, size);
   }
-  out[n] = '\0';
-  free(b.s);
+
+  out[size] = '\0';
+  free(buf.s);
 }
 
-static void on_fetch(CTUI_WM_IMAPC *s, const CTUI_WM_IMAP_RESP *r, void *ud) {
-  CHAIN *c = ud;
-  ENVS *e = c->out;
-  if (r->data.n < 3 || !ctui_wm_imap_is(&r->data.items[1], "FETCH") ||
-      r->data.items[2].kind != CTUI_WM_IMAP_LIST) {
-    pass(s, r, c);
+static void on_fetch(CTUI_WM_IMAPC *imap, const CTUI_WM_IMAP_RESP *resp,
+                     void *ctx) {
+  CHAIN *chain = ctx;
+  ENVS *envs = chain->out;
+
+  if (resp->data.n < 3 || !ctui_wm_imap_is(&resp->data.items[1], "FETCH") ||
+      resp->data.items[2].kind != CTUI_WM_IMAP_LIST) {
+    pass(imap, resp, chain);
     return;
   }
-  const CTUI_WM_IMAP_VAL *l = &r->data.items[2];
-  long long uid = ctui_wm_imap_num(ctui_wm_imap_item(l, "UID"));
-  const CTUI_WM_IMAP_VAL *env = ctui_wm_imap_item(l, "ENVELOPE");
+
+  const CTUI_WM_IMAP_VAL *item = &resp->data.items[2];
+  long long uid = ctui_wm_imap_num(ctui_wm_imap_item(item, "UID"));
+  const CTUI_WM_IMAP_VAL *env = ctui_wm_imap_item(item, "ENVELOPE");
+
   if (uid <= 0 || uid > 0xFFFFFFFFll || !env ||
-      env->kind != CTUI_WM_IMAP_LIST || env->n < 3 || e->got >= e->room) {
+      env->kind != CTUI_WM_IMAP_LIST || env->n < 3 || envs->got >= envs->room) {
     return;
   }
-  CTUI_WM_IMAPC_ENVELOPE *o = &e->out[e->got++];
-  memset(o, 0, sizeof *o);
-  o->uid = (unsigned)uid;
-  header_into(&env->items[1], o->subject, sizeof o->subject);
+
+  CTUI_WM_IMAPC_ENVELOPE *envelope = &envs->out[envs->got++];
+  memset(envelope, 0, sizeof *envelope);
+  envelope->uid = (unsigned)uid;
+  header_into(&env->items[1], envelope->subject, sizeof envelope->subject);
   /* from: ((name adl mailbox host) ...), the first one */
   const CTUI_WM_IMAP_VAL *from = &env->items[2];
+
   if (from->kind == CTUI_WM_IMAP_LIST && from->n > 0 &&
       from->items[0].kind == CTUI_WM_IMAP_LIST && from->items[0].n >= 4) {
-    const CTUI_WM_IMAP_VAL *a = from->items[0].items;
-    header_into(&a[0], o->from, sizeof o->from);
-    if (!o->from[0]) {
-      const char *mb = ctui_wm_imap_str(&a[2]), *host = ctui_wm_imap_str(&a[3]);
+    const CTUI_WM_IMAP_VAL *val = from->items[0].items;
+    header_into(&val[0], envelope->from, sizeof envelope->from);
+
+    if (!envelope->from[0]) {
+      const char *mb = ctui_wm_imap_str(&val[2]);
+      const char *host = ctui_wm_imap_str(&val[3]);
       char addr[512];
+
       snprintf(addr, sizeof addr, "%s%s%s", mb ? mb : "",
                host && *host ? "@" : "", host ? host : "");
       header_into(&(CTUI_WM_IMAP_VAL){.kind = CTUI_WM_IMAP_STRING,
                                       .s = addr,
                                       .len = strlen(addr)},
-                  o->from, sizeof o->from);
+                  envelope->from, sizeof envelope->from);
     }
   }
 }
 
-int ctui_wm_imapc_envelopes(CTUI_WM_IMAPC *s, const unsigned *uids, int n,
-                            CTUI_WM_IMAPC_ENVELOPE *out, int *got, char *err,
-                            size_t err_cap) {
+int ctui_wm_imapc_envelopes(CTUI_WM_IMAPC *imap, const unsigned *uids,
+                            int count, CTUI_WM_IMAPC_ENVELOPE *out, int *got,
+                            char *err, size_t err_cap) {
   *got = 0;
-  if (n <= 0) {
+  if (count <= 0) {
     return 0;
   }
+
   CTUI_BUF cmd = {0};
   ctui_buf_add(&cmd, "UID FETCH ", 10);
-  for (int i = 0; i < n; i++) {
+
+  for (int i = 0; i < count; i++) {
     char num[16];
-    int k = snprintf(num, sizeof num, "%s%u", i ? "," : "", uids[i]);
-    ctui_buf_add(&cmd, num, (size_t)k);
+    int written = snprintf(num, sizeof num, "%s%u", i ? "," : "", uids[i]);
+
+    ctui_buf_add(&cmd, num, (size_t)written);
   }
+
   ctui_buf_add(&cmd, " (UID ENVELOPE)", 15);
-  ENVS e = {out, n, 0};
-  CHAIN c = {.out = &e};
-  int rc = chained(s, on_fetch, &c, err, err_cap, cmd.s);
+  ENVS envs = {out, count, 0};
+  CHAIN chain = {.out = &envs};
+  int rc = chained(imap, on_fetch, &chain, err, err_cap, cmd.s);
+
   free(cmd.s);
-  *got = e.got;
+  *got = envs.got;
   return rc;
 }
 
@@ -799,51 +985,63 @@ typedef struct {
   int n, cap, oom;
 } FOLDERS;
 
-static void on_list(CTUI_WM_IMAPC *s, const CTUI_WM_IMAP_RESP *r, void *ud) {
-  CHAIN *c = ud;
-  FOLDERS *fs = c->out;
-  CTUI_WM_MAIL_FOLDER f;
-  if (!ctui_wm_mail_folder_from(r, &f)) {
-    pass(s, r, c);
+static void on_list(CTUI_WM_IMAPC *imap, const CTUI_WM_IMAP_RESP *resp,
+                    void *ctx) {
+  CHAIN *chain = ctx;
+  FOLDERS *folders = chain->out;
+  CTUI_WM_MAIL_FOLDER folder;
+
+  if (!ctui_wm_mail_folder_from(resp, &folder)) {
+    pass(imap, resp, chain);
     return;
   }
-  for (int i = 0; i < fs->n; i++) {
-    if (!strcmp(fs->f[i].name, f.name)) {
+
+  for (int i = 0; i < folders->n; i++) {
+    if (!strcmp(folders->f[i].name, folder.name)) {
       return; /* listed twice */
     }
   }
-  if (fs->n == fs->cap) {
-    int cap = fs->cap ? fs->cap * 2 : 32;
-    CTUI_WM_MAIL_FOLDER *g = realloc(fs->f, (size_t)cap * sizeof *g);
-    if (!g) {
-      fs->oom = 1;
+
+  if (folders->n == folders->cap) {
+    int cap = folders->cap ? folders->cap * 2 : 32;
+    CTUI_WM_MAIL_FOLDER *mail_folder =
+        realloc(folders->f, (size_t)cap * sizeof *mail_folder);
+
+    if (!mail_folder) {
+      folders->oom = 1;
       return;
     }
-    fs->f = g;
-    fs->cap = cap;
+
+    folders->f = mail_folder;
+    folders->cap = cap;
   }
-  fs->f[fs->n++] = f;
+
+  folders->f[folders->n++] = folder;
 }
 
-int ctui_wm_imapc_list(CTUI_WM_IMAPC *s, CTUI_WM_MAIL_FOLDER **out, int *n,
-                       char *err, size_t err_cap) {
+int ctui_wm_imapc_list(CTUI_WM_IMAPC *imap, CTUI_WM_MAIL_FOLDER **out,
+                       int *count, char *err, size_t err_cap) {
   *out = NULL;
-  *n = 0;
-  FOLDERS fs = {0};
-  CHAIN c = {.out = &fs};
-  const char *cmd = ctui_wm_imapc_has(s, "SPECIAL-USE")
+  *count = 0;
+  FOLDERS folders = {0};
+  CHAIN chain = {.out = &folders};
+  const char *cmd = ctui_wm_imapc_has(imap, "SPECIAL-USE")
                         ? "LIST \"\" \"*\" RETURN (SPECIAL-USE)"
                         : "LIST \"\" \"*\"";
-  if (chained(s, on_list, &c, err, err_cap, cmd) != 0 || fs.oom) {
-    if (fs.oom) {
+
+  if (chained(imap, on_list, &chain, err, err_cap, cmd) != 0 || folders.oom) {
+    if (folders.oom) {
       snprintf(err, err_cap, "out of memory");
     }
-    free(fs.f);
+
+    free(folders.f);
     return -1;
   }
-  ctui_wm_mail_folders_sort(fs.f, fs.n);
-  *out = fs.f;
-  *n = fs.n;
+
+  ctui_wm_mail_folders_sort(folders.f, folders.n);
+  *out = folders.f;
+  *count = folders.n;
+
   return 0;
 }
 
@@ -853,27 +1051,32 @@ typedef struct {
 } SUMS;
 
 /* "* N FETCH (...)": N and the list, else NULL */
-static const CTUI_WM_IMAP_VAL *fetch_of(const CTUI_WM_IMAP_RESP *r,
+static const CTUI_WM_IMAP_VAL *fetch_of(const CTUI_WM_IMAP_RESP *resp,
                                         long long *seq) {
-  if (strcmp(r->tag, "*") != 0 || r->data.n < 3 ||
-      !ctui_wm_imap_is(&r->data.items[1], "FETCH") ||
-      r->data.items[2].kind != CTUI_WM_IMAP_LIST) {
+  if (strcmp(resp->tag, "*") != 0 || resp->data.n < 3 ||
+      !ctui_wm_imap_is(&resp->data.items[1], "FETCH") ||
+      resp->data.items[2].kind != CTUI_WM_IMAP_LIST) {
     return NULL;
   }
-  *seq = ctui_wm_imap_num(&r->data.items[0]);
-  return &r->data.items[2];
+
+  *seq = ctui_wm_imap_num(&resp->data.items[0]);
+  return &resp->data.items[2];
 }
 
-static void on_summary(CTUI_WM_IMAPC *s, const CTUI_WM_IMAP_RESP *r, void *ud) {
-  CHAIN *c = ud;
-  SUMS *sm = c->out;
+static void on_summary(CTUI_WM_IMAPC *imap, const CTUI_WM_IMAP_RESP *resp,
+                       void *ctx) {
+  CHAIN *chain = ctx;
+  SUMS *sums = chain->out;
   long long seq;
-  const CTUI_WM_IMAP_VAL *l = fetch_of(r, &seq);
-  CTUI_WM_MAIL_SUMMARY m;
-  if (l && ctui_wm_mail_summary(seq, l, &m)) {
-    sm->fn(&m, sm->ud);
-  } else {
-    pass(s, r, c); /* a flag change pushed meanwhile */
+  const CTUI_WM_IMAP_VAL *val = fetch_of(resp, &seq);
+  CTUI_WM_MAIL_SUMMARY summary;
+
+  if (val && ctui_wm_mail_summary(seq, val, &summary)) {
+    sums->fn(&summary, sums->ud);
+  }
+
+  else {
+    pass(imap, resp, chain); /* a flag change pushed meanwhile */
   }
 }
 
@@ -883,38 +1086,45 @@ static int set_ok(const char *set, char *err, size_t err_cap) {
     snprintf(err, err_cap, "no messages \"%.40s\"", set);
     return 0;
   }
+
   return 1;
 }
 
-int ctui_wm_imapc_summaries(CTUI_WM_IMAPC *s, const char *set,
-                            CTUI_WM_IMAPC_SUMMARY_FN fn, void *ud, char *err,
+int ctui_wm_imapc_summaries(CTUI_WM_IMAPC *imap, const char *set,
+                            CTUI_WM_IMAPC_SUMMARY_FN fn, void *ctx, char *err,
                             size_t err_cap) {
   if (!set_ok(set, err, err_cap)) {
     return -1;
   }
+
   CTUI_BUF cmd = {0};
   ctui_buf_printf(
       &cmd, "UID FETCH %s (UID FLAGS ENVELOPE INTERNALDATE RFC822.SIZE)", set);
-  SUMS sm = {fn, ud};
-  CHAIN c = {.out = &sm};
-  int rc = cmd.s ? chained(s, on_summary, &c, err, err_cap, cmd.s) : -1;
+  SUMS sums = {fn, ctx};
+  CHAIN chain = {.out = &sums};
+  int rc = cmd.s ? chained(imap, on_summary, &chain, err, err_cap, cmd.s) : -1;
+
   if (!cmd.s) {
     snprintf(err, err_cap, "out of memory");
   }
+
   free(cmd.s);
   return rc;
 }
 
 /* --- resync (RFC 7162) --- */
 
-int ctui_wm_imapc_enable_qresync(CTUI_WM_IMAPC *s, char *err, size_t err_cap) {
-  if (!ctui_wm_imapc_has(s, "QRESYNC")) {
+int ctui_wm_imapc_enable_qresync(CTUI_WM_IMAPC *imap, char *err,
+                                 size_t err_cap) {
+  if (!ctui_wm_imapc_has(imap, "QRESYNC")) {
     return 0;
   }
-  if (ctui_wm_imapc_cmd(s, err, err_cap, "ENABLE QRESYNC") != 0) {
+
+  if (ctui_wm_imapc_cmd(imap, err, err_cap, "ENABLE QRESYNC") != 0) {
     return -1;
   }
-  s->qresync = 1;
+
+  imap->qresync = 1;
   return 0;
 }
 
@@ -925,91 +1135,116 @@ typedef struct {
 
 /* a FETCH with UID and FLAGS, or a VANISHED (EARLIER), to the callbacks;
  * the rest on (SELECT's codes into st first) */
-static void on_sync(CTUI_WM_IMAPC *s, const CTUI_WM_IMAP_RESP *r, void *ud) {
-  CHAIN *c = ud;
-  SYNC *y = c->out;
-  const CTUI_WM_IMAPC_SYNC *cb = y->cb;
+static void on_sync(CTUI_WM_IMAPC *imap, const CTUI_WM_IMAP_RESP *resp,
+                    void *ctx) {
+  CHAIN *chain = ctx;
+  SYNC *y = chain->out;
+  const CTUI_WM_IMAPC_SYNC *callbacks = y->cb;
   long long seq;
-  const CTUI_WM_IMAP_VAL *l = fetch_of(r, &seq);
-  if (l) {
-    long long uid = ctui_wm_imap_num(ctui_wm_imap_item(l, "UID"));
-    const CTUI_WM_IMAP_VAL *flags = ctui_wm_imap_item(l, "FLAGS");
-    if (uid > 0 && uid <= 0xFFFFFFFFll && flags && cb && cb->flags) {
-      cb->flags((unsigned)uid, ctui_wm_mail_flags(flags), cb->ud);
+  const CTUI_WM_IMAP_VAL *val = fetch_of(resp, &seq);
+
+  if (val) {
+    long long uid = ctui_wm_imap_num(ctui_wm_imap_item(val, "UID"));
+    const CTUI_WM_IMAP_VAL *flags = ctui_wm_imap_item(val, "FLAGS");
+
+    if (uid > 0 && uid <= 0xFFFFFFFFll && flags && callbacks &&
+        callbacks->flags) {
+      callbacks->flags((unsigned)uid, ctui_wm_mail_flags(flags), callbacks->ud);
       return;
     }
-  } else if (!strcmp(r->tag, "*") && r->data.n == 3 &&
-             ctui_wm_imap_is(&r->data.items[0], "VANISHED") &&
-             r->data.items[1].kind == CTUI_WM_IMAP_LIST &&
-             r->data.items[1].n == 1 &&
-             ctui_wm_imap_is(&r->data.items[1].items[0], "EARLIER")) {
-    const char *set = ctui_wm_imap_str(&r->data.items[2]);
+  }
+
+  else if (!strcmp(resp->tag, "*") && resp->data.n == 3 &&
+           ctui_wm_imap_is(&resp->data.items[0], "VANISHED") &&
+           resp->data.items[1].kind == CTUI_WM_IMAP_LIST &&
+           resp->data.items[1].n == 1 &&
+           ctui_wm_imap_is(&resp->data.items[1].items[0], "EARLIER")) {
+    const char *set = ctui_wm_imap_str(&resp->data.items[2]);
     unsigned *uids;
-    int n;
-    if (set &&
-        ctui_wm_imap_set_parse(set, CTUI_WM_IMAPC_MAX_UIDS, &uids, &n) == 0) {
-      if (cb && cb->vanished && n) {
-        cb->vanished(uids, n, cb->ud);
+    int count;
+
+    if (set && ctui_wm_imap_set_parse(set, CTUI_WM_IMAPC_MAX_UIDS, &uids,
+                                      &count) == 0) {
+      if (callbacks && callbacks->vanished && count) {
+        callbacks->vanished(uids, count, callbacks->ud);
       }
+
       free(uids);
     }
+
     return;
   }
+
   if (y->st) {
-    on_examine(s, r,
-               &(CHAIN){.prev = c->prev, .prev_ud = c->prev_ud, .out = y->st});
+    on_examine(
+        imap, resp,
+        &(CHAIN){.prev = chain->prev, .prev_ud = chain->prev_ud, .out = y->st});
     return;
   }
-  pass(s, r, c);
+
+  pass(imap, resp, chain);
 }
 
-int ctui_wm_imapc_select_since(CTUI_WM_IMAPC *s, const char *mailbox,
+int ctui_wm_imapc_select_since(CTUI_WM_IMAPC *imap, const char *mailbox,
                                long long validity, long long modseq,
                                CTUI_WM_IMAPC_STATUS *st,
-                               const CTUI_WM_IMAPC_SYNC *cb, char *err,
+                               const CTUI_WM_IMAPC_SYNC *callbacks, char *err,
                                size_t err_cap) {
   *st = (CTUI_WM_IMAPC_STATUS){-1, -1, -1, -1, -1};
   char *cmd = with_mailbox("SELECT", mailbox, err, err_cap);
+
   if (!cmd) {
     return -1;
   }
-  CTUI_BUF b = {0};
-  ctui_buf_add(&b, cmd, strlen(cmd));
+
+  CTUI_BUF buf = {0};
+  ctui_buf_add(&buf, cmd, strlen(cmd));
   free(cmd);
-  if (s->qresync && validity > 0 && modseq > 0) {
-    ctui_buf_printf(&b, " (QRESYNC (%lld %lld))", validity, modseq);
-  } else if (s->qresync || ctui_wm_imapc_has(s, "CONDSTORE")) {
-    ctui_buf_add(&b, " (CONDSTORE)", 12);
+
+  if (imap->qresync && validity > 0 && modseq > 0) {
+    ctui_buf_printf(&buf, " (QRESYNC (%lld %lld))", validity, modseq);
   }
-  if (!b.s) {
+
+  else if (imap->qresync || ctui_wm_imapc_has(imap, "CONDSTORE")) {
+    ctui_buf_add(&buf, " (CONDSTORE)", 12);
+  }
+
+  if (!buf.s) {
     snprintf(err, err_cap, "out of memory");
     return -1;
   }
-  SYNC y = {cb, st};
-  CHAIN c = {.out = &y};
-  int rc = chained(s, on_sync, &c, err, err_cap, b.s);
-  free(b.s);
+
+  SYNC y = {callbacks, st};
+  CHAIN chain = {.out = &y};
+  int rc = chained(imap, on_sync, &chain, err, err_cap, buf.s);
+
+  free(buf.s);
   return rc;
 }
 
-int ctui_wm_imapc_flags(CTUI_WM_IMAPC *s, const char *set, long long since,
-                        const CTUI_WM_IMAPC_SYNC *cb, char *err,
+int ctui_wm_imapc_flags(CTUI_WM_IMAPC *imap, const char *set, long long since,
+                        const CTUI_WM_IMAPC_SYNC *callbacks, char *err,
                         size_t err_cap) {
   if (!set_ok(set, err, err_cap)) {
     return -1;
   }
+
   CTUI_BUF cmd = {0};
   ctui_buf_printf(&cmd, "UID FETCH %s (UID FLAGS)", set);
+
   if (since > 0) {
     ctui_buf_printf(&cmd, " (CHANGEDSINCE %lld)", since);
   }
+
   if (!cmd.s) {
     snprintf(err, err_cap, "out of memory");
     return -1;
   }
-  SYNC y = {cb, NULL};
-  CHAIN c = {.out = &y};
-  int rc = chained(s, on_sync, &c, err, err_cap, cmd.s);
+
+  SYNC y = {callbacks, NULL};
+  CHAIN chain = {.out = &y};
+  int rc = chained(imap, on_sync, &chain, err, err_cap, cmd.s);
+
   free(cmd.s);
   return rc;
 }
@@ -1020,36 +1255,42 @@ typedef struct {
   int got;
 } HEAD;
 
-static void on_head(CTUI_WM_IMAPC *s, const CTUI_WM_IMAP_RESP *r, void *ud) {
-  CHAIN *c = ud;
-  HEAD *hd = c->out;
+static void on_head(CTUI_WM_IMAPC *imap, const CTUI_WM_IMAP_RESP *resp,
+                    void *ctx) {
+  CHAIN *chain = ctx;
+  HEAD *head = chain->out;
   long long seq;
-  const CTUI_WM_IMAP_VAL *l = fetch_of(r, &seq);
-  if (!l || hd->got ||
-      ctui_wm_imap_num(ctui_wm_imap_item(l, "UID")) != (long long)hd->uid ||
-      !ctui_wm_imap_item(l, "BODYSTRUCTURE")) {
-    pass(s, r, c);
+  const CTUI_WM_IMAP_VAL *val = fetch_of(resp, &seq);
+
+  if (!val || head->got ||
+      ctui_wm_imap_num(ctui_wm_imap_item(val, "UID")) != (long long)head->uid ||
+      !ctui_wm_imap_item(val, "BODYSTRUCTURE")) {
+    pass(imap, resp, chain);
     return;
   }
-  hd->got = ctui_wm_mail_head(l, hd->h) == 0;
+
+  head->got = ctui_wm_mail_head(val, head->h) == 0;
 }
 
-int ctui_wm_imapc_head(CTUI_WM_IMAPC *s, unsigned uid, CTUI_WM_MAIL_HEAD *h,
+int ctui_wm_imapc_head(CTUI_WM_IMAPC *imap, unsigned uid, CTUI_WM_MAIL_HEAD *h,
                        char *err, size_t err_cap) {
   memset(h, 0, sizeof *h);
   char cmd[96];
   snprintf(cmd, sizeof cmd,
            "UID FETCH %u (UID ENVELOPE INTERNALDATE BODYSTRUCTURE)", uid);
-  HEAD hd = {uid, h, 0};
-  CHAIN c = {.out = &hd};
-  if (chained(s, on_head, &c, err, err_cap, cmd) != 0) {
+  HEAD head = {uid, h, 0};
+  CHAIN chain = {.out = &head};
+
+  if (chained(imap, on_head, &chain, err, err_cap, cmd) != 0) {
     ctui_wm_mail_head_free(h);
     return -1;
   }
-  if (!hd.got) {
+
+  if (!head.got) {
     snprintf(err, err_cap, "no such message (UID %u)", uid);
     return -1;
   }
+
   return 0;
 }
 
@@ -1060,41 +1301,50 @@ typedef struct {
   CTUI_BUF *out;
 } SECS;
 
-static void on_sections(CTUI_WM_IMAPC *s, const CTUI_WM_IMAP_RESP *r,
-                        void *ud) {
-  CHAIN *c = ud;
-  SECS *sc = c->out;
+static void on_sections(CTUI_WM_IMAPC *imap, const CTUI_WM_IMAP_RESP *resp,
+                        void *ctx) {
+  CHAIN *chain = ctx;
+  SECS *sections = chain->out;
   long long seq;
-  const CTUI_WM_IMAP_VAL *l = fetch_of(r, &seq);
-  if (!l ||
-      ctui_wm_imap_num(ctui_wm_imap_item(l, "UID")) != (long long)sc->uid) {
-    pass(s, r, c);
+  const CTUI_WM_IMAP_VAL *val = fetch_of(resp, &seq);
+
+  if (!val || ctui_wm_imap_num(ctui_wm_imap_item(val, "UID")) !=
+                  (long long)sections->uid) {
+    pass(imap, resp, chain);
     return;
   }
+
   /* BODY[1.2] or BODY[1.2]<0> and its value */
-  for (int i = 0; i + 1 < l->n; i += 2) {
-    const CTUI_WM_IMAP_VAL *k = &l->items[i], *v = &l->items[i + 1];
-    if (k->kind != CTUI_WM_IMAP_ATOM || strncasecmp(k->s, "BODY[", 5) != 0 ||
-        v->kind == CTUI_WM_IMAP_LIST) {
+  for (int i = 0; i + 1 < val->n; i += 2) {
+    const CTUI_WM_IMAP_VAL *item = &val->items[i];
+    const CTUI_WM_IMAP_VAL *imap_val = &val->items[i + 1];
+
+    if (item->kind != CTUI_WM_IMAP_ATOM ||
+        strncasecmp(item->s, "BODY[", 5) != 0 ||
+        imap_val->kind == CTUI_WM_IMAP_LIST) {
       continue;
     }
-    for (int j = 0; j < sc->n; j++) {
-      size_t sl = strlen(sc->secs[j]);
-      if (!strncasecmp(k->s + 5, sc->secs[j], sl) && k->s[5 + sl] == ']') {
-        sc->out[j].len = 0;
-        ctui_buf_add(&sc->out[j], v->s ? v->s : "", v->s ? v->len : 0);
-        ctui_buf_add(&sc->out[j], "", 0);
+
+    for (int j = 0; j < sections->n; j++) {
+      size_t text_len = strlen(sections->secs[j]);
+      if (!strncasecmp(item->s + 5, sections->secs[j], text_len) &&
+          item->s[5 + text_len] == ']') {
+        sections->out[j].len = 0;
+        ctui_buf_add(&sections->out[j], imap_val->s ? imap_val->s : "",
+                     imap_val->s ? imap_val->len : 0);
+        ctui_buf_add(&sections->out[j], "", 0);
       }
     }
   }
 }
 
-int ctui_wm_imapc_sections(CTUI_WM_IMAPC *s, unsigned uid,
-                           const char *const *secs, int n, long long max,
+int ctui_wm_imapc_sections(CTUI_WM_IMAPC *imap, unsigned uid,
+                           const char *const *secs, int count, long long max,
                            CTUI_BUF *out, char *err, size_t err_cap) {
   CTUI_BUF cmd = {0};
   ctui_buf_printf(&cmd, "UID FETCH %u (UID", uid);
-  for (int i = 0; i < n; i++) {
+
+  for (int i = 0; i < count; i++) {
     /* a section is digits and dots, or a word (HEADER, TEXT) */
     if (!secs[i][0] ||
         secs[i][strspn(secs[i], "0123456789.ABCDEFGHIJKLMNOPQRSTUVWXYZ")]) {
@@ -1102,253 +1352,320 @@ int ctui_wm_imapc_sections(CTUI_WM_IMAPC *s, unsigned uid,
       snprintf(err, err_cap, "a bad section");
       return -1;
     }
+
     if (max > 0) {
       ctui_buf_printf(&cmd, " BODY.PEEK[%s]<0.%lld>", secs[i], max);
-    } else {
+    }
+
+    else {
       ctui_buf_printf(&cmd, " BODY.PEEK[%s]", secs[i]);
     }
   }
+
   ctui_buf_add(&cmd, ")", 1);
-  SECS sc = {uid, secs, n, out};
-  CHAIN c = {.out = &sc};
-  int rc = cmd.s ? chained(s, on_sections, &c, err, err_cap, cmd.s) : -1;
+  SECS sections = {uid, secs, count, out};
+  CHAIN chain = {.out = &sections};
+  int rc = cmd.s ? chained(imap, on_sections, &chain, err, err_cap, cmd.s) : -1;
+
   free(cmd.s);
   return rc;
 }
 
-int ctui_wm_imapc_store(CTUI_WM_IMAPC *s, unsigned uid, int add,
+int ctui_wm_imapc_store(CTUI_WM_IMAPC *imap, unsigned uid, int add,
                         const char *flags, char *err, size_t err_cap) {
   char set[16];
   snprintf(set, sizeof set, "%u", uid);
-  return ctui_wm_imapc_store_set(s, set, add, flags, err, err_cap);
+  return ctui_wm_imapc_store_set(imap, set, add, flags, err, err_cap);
 }
 
-int ctui_wm_imapc_store_set(CTUI_WM_IMAPC *s, const char *set, int add,
+int ctui_wm_imapc_store_set(CTUI_WM_IMAPC *imap, const char *set, int add,
                             const char *flags, char *err, size_t err_cap) {
   if (strpbrk(flags, "()\r\n\"")) {
     snprintf(err, err_cap, "bad flags");
     return -1;
   }
+
   if (!set_ok(set, err, err_cap)) {
     return -1;
   }
-  return ctui_wm_imapc_cmd(s, err, err_cap, "UID STORE %s %cFLAGS.SILENT (%s)",
-                           set, add ? '+' : '-', flags);
+
+  return ctui_wm_imapc_cmd(imap, err, err_cap,
+                           "UID STORE %s %cFLAGS.SILENT (%s)", set,
+                           add ? '+' : '-', flags);
 }
 
-void ctui_wm_imapc_copyuid_free(CTUI_WM_IMAPC_COPYUID *cu) {
-  free(cu->src);
-  free(cu->dst);
-  memset(cu, 0, sizeof *cu);
+void ctui_wm_imapc_copyuid_free(CTUI_WM_IMAPC_COPYUID *copyuid) {
+  free(copyuid->src);
+  free(copyuid->dst);
+  memset(copyuid, 0, sizeof *copyuid);
 }
 
 /* the \Deleted messages in set gone: UID EXPUNGE set, else EXPUNGE */
-static int expunge_set(CTUI_WM_IMAPC *s, const char *set, char *err,
+static int expunge_set(CTUI_WM_IMAPC *imap, const char *set, char *err,
                        size_t err_cap) {
-  if (ctui_wm_imapc_has(s, "UIDPLUS")) {
-    return ctui_wm_imapc_cmd(s, err, err_cap, "UID EXPUNGE %s", set);
+  if (ctui_wm_imapc_has(imap, "UIDPLUS")) {
+    return ctui_wm_imapc_cmd(imap, err, err_cap, "UID EXPUNGE %s", set);
   }
-  return ctui_wm_imapc_cmd(s, err, err_cap, "EXPUNGE");
+
+  return ctui_wm_imapc_cmd(imap, err, err_cap, "EXPUNGE");
 }
 
-int ctui_wm_imapc_move(CTUI_WM_IMAPC *s, const char *set, const char *dest,
-                       CTUI_WM_IMAPC_COPYUID *cu, char *err, size_t err_cap) {
-  if (cu) {
-    memset(cu, 0, sizeof *cu);
+int ctui_wm_imapc_move(CTUI_WM_IMAPC *imap, const char *set, const char *dest,
+                       CTUI_WM_IMAPC_COPYUID *copyuid, char *err,
+                       size_t err_cap) {
+  if (copyuid) {
+    memset(copyuid, 0, sizeof *copyuid);
   }
+
   if (!set_ok(set, err, err_cap)) {
     return -1;
   }
+
   CTUI_BUF name = {0};
   if (ctui_wm_imap_quote(&name, dest) != 0) {
     free(name.s);
     snprintf(err, err_cap, "%s: a mailbox name to encode", dest);
     return -1;
   }
-  s->copy_validity = -1;
+
+  imap->copy_validity = -1;
   int rc;
-  if (ctui_wm_imapc_has(s, "MOVE")) {
-    rc = ctui_wm_imapc_cmd(s, err, err_cap, "UID MOVE %s %s", set, name.s);
-  } else {
-    rc = ctui_wm_imapc_cmd(s, err, err_cap, "UID COPY %s %s", set, name.s);
+
+  if (ctui_wm_imapc_has(imap, "MOVE")) {
+    rc = ctui_wm_imapc_cmd(imap, err, err_cap, "UID MOVE %s %s", set, name.s);
+  }
+
+  else {
+    rc = ctui_wm_imapc_cmd(imap, err, err_cap, "UID COPY %s %s", set, name.s);
     if (rc == 0) {
-      rc = ctui_wm_imapc_store_set(s, set, 1, "\\Deleted", err, err_cap);
+      rc = ctui_wm_imapc_store_set(imap, set, 1, "\\Deleted", err, err_cap);
     }
+
     if (rc == 0) {
-      rc = expunge_set(s, set, err, err_cap);
+      rc = expunge_set(imap, set, err, err_cap);
     }
   }
+
   free(name.s);
-  if (rc == 0 && cu && s->copy_validity > 0 && s->copy_src.s && s->copy_dst.s) {
-    unsigned *a = NULL, *b = NULL;
-    int na = 0, nb = 0;
-    if (ctui_wm_imap_set_parse(s->copy_src.s, CTUI_WM_IMAPC_MAX_UIDS, &a,
-                               &na) == 0 &&
-        ctui_wm_imap_set_parse(s->copy_dst.s, CTUI_WM_IMAPC_MAX_UIDS, &b,
-                               &nb) == 0 &&
-        na == nb && na > 0) {
-      cu->validity = s->copy_validity;
-      cu->src = a;
-      cu->dst = b;
-      cu->n = na;
-    } else {
-      free(a);
-      free(b);
+  if (rc == 0 && copyuid && imap->copy_validity > 0 && imap->copy_src.s &&
+      imap->copy_dst.s) {
+    unsigned *src_uids = NULL;
+    unsigned *dst_uids = NULL;
+    int arg_count = 0;
+    int box_count = 0;
+
+    if (ctui_wm_imap_set_parse(imap->copy_src.s, CTUI_WM_IMAPC_MAX_UIDS,
+                               &src_uids, &arg_count) == 0 &&
+        ctui_wm_imap_set_parse(imap->copy_dst.s, CTUI_WM_IMAPC_MAX_UIDS,
+                               &dst_uids, &box_count) == 0 &&
+        arg_count == box_count && arg_count > 0) {
+      copyuid->validity = imap->copy_validity;
+      copyuid->src = src_uids;
+      copyuid->dst = dst_uids;
+      copyuid->n = arg_count;
+    }
+
+    else {
+      free(src_uids);
+      free(dst_uids);
     }
   }
+
   return rc;
 }
 
-int ctui_wm_imapc_expunge(CTUI_WM_IMAPC *s, const char *set, char *err,
+int ctui_wm_imapc_expunge(CTUI_WM_IMAPC *imap, const char *set, char *err,
                           size_t err_cap) {
-  if (ctui_wm_imapc_store_set(s, set, 1, "\\Deleted", err, err_cap) != 0) {
+  if (ctui_wm_imapc_store_set(imap, set, 1, "\\Deleted", err, err_cap) != 0) {
     return -1;
   }
-  return expunge_set(s, set, err, err_cap);
+
+  return expunge_set(imap, set, err, err_cap);
 }
 
-int ctui_wm_imapc_append(CTUI_WM_IMAPC *s, const char *mailbox,
-                         const char *flags, const char *msg, size_t n,
+int ctui_wm_imapc_append(CTUI_WM_IMAPC *imap, const char *mailbox,
+                         const char *flags, const char *msg, size_t text_len,
                          char *err, size_t err_cap) {
-  if (strpbrk(flags, "()\r\n\"") || strlen(msg) != n) {
+  if (strpbrk(flags, "()\r\n\"") || strlen(msg) != text_len) {
     snprintf(err, err_cap, "bad flags, or a NUL in the message");
     return -1;
   }
+
   CTUI_BUF cmd = {0};
   ctui_buf_add(&cmd, "APPEND ", 7);
+
   if (ctui_wm_imap_quote(&cmd, mailbox) != 0) {
     free(cmd.s);
     snprintf(err, err_cap, "a mailbox name APPEND can't send");
     return -1;
   }
-  ctui_buf_printf(&cmd, " (%s) {%zu}", flags, n);
+
+  ctui_buf_printf(&cmd, " (%s) {%zu}", flags, text_len);
   char tag[16];
   /* the literal goes as the answer to the server's "+" */
-  int rc = cmd.s && start(s, tag, sizeof tag, cmd.s, cmd.len, err, err_cap) == 0
-               ? finish(s, tag, msg, err, err_cap)
-               : -1;
+  int rc =
+      cmd.s && start(imap, tag, sizeof tag, cmd.s, cmd.len, err, err_cap) == 0
+          ? finish(imap, tag, msg, err, err_cap)
+          : -1;
+
   free(cmd.s);
   return rc;
 }
 
 /* --- IDLE --- */
 
-int ctui_wm_imapc_idle_begin(CTUI_WM_IMAPC *s, char *err, size_t err_cap) {
+int ctui_wm_imapc_idle_begin(CTUI_WM_IMAPC *imap, char *err, size_t err_cap) {
   char tag[16];
-  if (start(s, tag, sizeof tag, "IDLE", 4, err, err_cap) != 0) {
+  if (start(imap, tag, sizeof tag, "IDLE", 4, err, err_cap) != 0) {
     return -1;
   }
+
   for (;;) {
-    deadline(s);
-    CTUI_WM_IMAP_RESP r;
-    if (ctui_wm_imapc_read(s, err, err_cap) != 0 ||
-        ctui_wm_imap_parse(s->in.s, s->in.len, &r, err, err_cap) != 0) {
+    deadline(imap);
+    CTUI_WM_IMAP_RESP resp;
+
+    if (ctui_wm_imapc_read(imap, err, err_cap) != 0 ||
+        ctui_wm_imap_parse(imap->in.s, imap->in.len, &resp, err, err_cap) !=
+            0) {
       return -1;
     }
-    note(s, &r);
+
+    note(imap, &resp);
     int rc = 1;
-    if (!strcmp(r.tag, "+")) {
-      snprintf(s->idle_tag, sizeof s->idle_tag, "%s", tag);
+
+    if (!strcmp(resp.tag, "+")) {
+      snprintf(imap->idle_tag, sizeof imap->idle_tag, "%s", tag);
       rc = 0;
-    } else if (!strcmp(r.tag, tag) ||
-               (!strcmp(r.tag, "*") && !strcmp(r.status, "BYE"))) {
-      snprintf(err, err_cap, "IDLE: %s %s", r.status[0] ? r.status : "?",
-               r.text);
-      rc = -1;
-    } else if (s->untagged) {
-      s->untagged(s, &r, s->ud);
     }
-    ctui_wm_imap_free(&r);
+
+    else if (!strcmp(resp.tag, tag) ||
+             (!strcmp(resp.tag, "*") && !strcmp(resp.status, "BYE"))) {
+      snprintf(err, err_cap, "IDLE: %s %s", resp.status[0] ? resp.status : "?",
+               resp.text);
+      rc = -1;
+    }
+
+    else if (imap->untagged) {
+      imap->untagged(imap, &resp, imap->ud);
+    }
+
+    ctui_wm_imap_free(&resp);
     if (rc <= 0) {
       return rc;
     }
   }
 }
 
-int ctui_wm_imapc_idle_wait(CTUI_WM_IMAPC *s, int wake_fd, long until,
+int ctui_wm_imapc_idle_wait(CTUI_WM_IMAPC *imap, int wake_fd, long until,
                             char *err, size_t err_cap) {
   for (;;) {
-    if (!cserve_conn_pending(s->conn)) {
+    if (!cserve_conn_pending(imap->conn)) {
       long left = until - cserve_net_now();
       if (left <= 0) {
         return 0;
       }
-      struct pollfd p[2] = {{cserve_conn_fd(s->conn), POLLIN, 0},
-                            {wake_fd, POLLIN, 0}};
-      int r = poll(p, wake_fd >= 0 ? 2 : 1, left > 60000 ? 60000 : (int)left);
-      if (r < 0 && errno != EINTR) {
+
+      struct pollfd poll_fds[2] = {{cserve_conn_fd(imap->conn), POLLIN, 0},
+                                   {wake_fd, POLLIN, 0}};
+      int ready = poll(poll_fds, wake_fd >= 0 ? 2 : 1,
+                       left > 60000 ? 60000 : (int)left);
+
+      if (ready < 0 && errno != EINTR) {
         snprintf(err, err_cap, "poll: %s", strerror(errno));
         return -1;
       }
-      if (r > 0 && wake_fd >= 0 && p[1].revents) {
+
+      if (ready > 0 && wake_fd >= 0 && poll_fds[1].revents) {
         return 2;
       }
-      if (r <= 0 || !p[0].revents) {
+
+      if (ready <= 0 || !poll_fds[0].revents) {
         continue;
       }
     }
-    deadline(s);
-    CTUI_WM_IMAP_RESP r;
-    if (ctui_wm_imapc_read(s, err, err_cap) != 0 ||
-        ctui_wm_imap_parse(s->in.s, s->in.len, &r, err, err_cap) != 0) {
+
+    deadline(imap);
+    CTUI_WM_IMAP_RESP resp;
+
+    if (ctui_wm_imapc_read(imap, err, err_cap) != 0 ||
+        ctui_wm_imap_parse(imap->in.s, imap->in.len, &resp, err, err_cap) !=
+            0) {
       return -1;
     }
-    note(s, &r);
+
+    note(imap, &resp);
     int rc = -2; /* go on waiting */
-    if (!strcmp(r.tag, "*") && !strcmp(r.status, "BYE")) {
-      snprintf(err, err_cap, "the server hung up: %s", r.text);
+
+    if (!strcmp(resp.tag, "*") && !strcmp(resp.status, "BYE")) {
+      snprintf(err, err_cap, "the server hung up: %s", resp.text);
       rc = -1;
-    } else if (s->idle_tag[0] && !strcmp(r.tag, s->idle_tag)) {
+    }
+
+    else if (imap->idle_tag[0] && !strcmp(resp.tag, imap->idle_tag)) {
       /* the server ended IDLE itself */
-      s->idle_tag[0] = '\0';
-      if (strcmp(r.status, "OK") != 0) {
-        snprintf(err, err_cap, "IDLE: %s %s", r.status, r.text);
+      imap->idle_tag[0] = '\0';
+      if (strcmp(resp.status, "OK") != 0) {
+        snprintf(err, err_cap, "IDLE: %s %s", resp.status, resp.text);
         rc = -1;
-      } else {
+      }
+
+      else {
         rc = 1;
       }
-    } else if (!strcmp(r.tag, "*") && !r.status[0]) {
-      if (s->untagged) {
-        s->untagged(s, &r, s->ud);
+    }
+
+    else if (!strcmp(resp.tag, "*") && !resp.status[0]) {
+      if (imap->untagged) {
+        imap->untagged(imap, &resp, imap->ud);
       }
+
       rc = 1;
     }
-    ctui_wm_imap_free(&r);
+
+    ctui_wm_imap_free(&resp);
     if (rc != -2) {
       return rc;
     }
   }
 }
 
-int ctui_wm_imapc_idle_done(CTUI_WM_IMAPC *s, char *err, size_t err_cap) {
-  if (!s->idle_tag[0]) {
+int ctui_wm_imapc_idle_done(CTUI_WM_IMAPC *imap, char *err, size_t err_cap) {
+  if (!imap->idle_tag[0]) {
     return 0;
   }
+
   char tag[16];
-  snprintf(tag, sizeof tag, "%s", s->idle_tag);
-  s->idle_tag[0] = '\0';
-  if (send_all(s, "DONE\r\n", 6, err, err_cap) != 0) {
+  snprintf(tag, sizeof tag, "%s", imap->idle_tag);
+  imap->idle_tag[0] = '\0';
+
+  if (send_all(imap, "DONE\r\n", 6, err, err_cap) != 0) {
     return -1;
   }
-  return finish(s, tag, NULL, err, err_cap);
+
+  return finish(imap, tag, NULL, err, err_cap);
 }
 
-void ctui_wm_imapc_close(CTUI_WM_IMAPC *s) {
-  if (s->conn) {
-    char err[128], tag[16];
-    int keep = s->timeout_ms;
-    s->timeout_ms = 2000;
-    if (s->idle_tag[0]) {
-      ctui_wm_imapc_idle_done(s, err, sizeof err);
+void ctui_wm_imapc_close(CTUI_WM_IMAPC *imap) {
+  if (imap->conn) {
+    char err[128];
+    char tag[16];
+    int keep = imap->timeout_ms;
+
+    imap->timeout_ms = 2000;
+    if (imap->idle_tag[0]) {
+      ctui_wm_imapc_idle_done(imap, err, sizeof err);
     }
-    if (start(s, tag, sizeof tag, "LOGOUT", 6, err, sizeof err) == 0) {
-      finish(s, tag, NULL, err, sizeof err);
+
+    if (start(imap, tag, sizeof tag, "LOGOUT", 6, err, sizeof err) == 0) {
+      finish(imap, tag, NULL, err, sizeof err);
     }
-    s->timeout_ms = keep;
-    cserve_conn_close(s->conn);
+
+    imap->timeout_ms = keep;
+    cserve_conn_close(imap->conn);
   }
-  free(s->in.s);
-  free(s->copy_src.s);
-  free(s->copy_dst.s);
-  memset(s, 0, sizeof *s);
+
+  free(imap->in.s);
+  free(imap->copy_src.s);
+  free(imap->copy_dst.s);
+  memset(imap, 0, sizeof *imap);
 }

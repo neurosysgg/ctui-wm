@@ -141,6 +141,14 @@ Differences specific to this repo:
 
 - Names: `ctui_wm_*` functions, `CTUI_WM_*` types, log tags
   `[CTUI_WM:SUBSYSTEM]` (`[CTUI_WM:SUPER]`, `[CTUI_WM:ZONE]`, ...).
+- A name says what the thing is (`stream`, `text_len`, `is_changed`),
+  a library's or a protocol's own words and the letters of a formula
+  excepted (`rgb`, sha2's `s0`). The short ones that stay are in
+  `NAMES.md`: a new one goes there too, in plain words. Struct fields
+  keep the names they have. The layout is ctui's (`make format`):
+  always braces, `else` on its own line after a blank one; by hand, a
+  declaration and a statement a line, a blank line between steps, a
+  comment above what it's about.
 - Layout (README.md "Layout"): `src/base/` is the foundation, the rest
   of `src/` is grouped by what it is; `tools/deps.py` (in `make lint`)
   holds the layering -- a new include across directories either fits

@@ -333,20 +333,20 @@ void ctui_wm_mail_rd_set_flags(MAIL_UI *ui, const char *box, unsigned uid,
 /* messages gone from box (moved, deleted): out of the lists and the
  * counts at once, the cursor and the marks kept on what stays */
 void ctui_wm_mail_rd_drop(MAIL_UI *ui, const char *box, const unsigned *uids,
-                          int n);
+                          int total);
 /* around a change of the rows: the cursor, the marks and the open
  * message stay on their messages */
 void ctui_wm_mail_rd_keep_begin(MAIL_UI *ui);
 void ctui_wm_mail_rd_keep_end(MAIL_UI *ui);
 /* the open folder asked again: what changed */
 void ctui_wm_mail_rd_resync(MAIL_UI *ui);
-/* r asked of acc's session (its uids, set and data are then the
+/* `req` asked of acc's session (its uids, set and data are then the
  * session's, or freed here) */
-void ctui_wm_mail_rd_ask(MAIL_UI *ui, int acc, CTUI_WM_MAIL_REQ *r);
+void ctui_wm_mail_rd_ask(MAIL_UI *ui, int acc, CTUI_WM_MAIL_REQ *req);
 void ctui_wm_mail_rd_side_build(MAIL_UI *ui);
 void ctui_wm_mail_rd_side_select(MAIL_UI *ui, int row);
 void ctui_wm_mail_rd_side_activate(MAIL_UI *ui);
-void ctui_wm_mail_rd_open_box(MAIL_UI *ui, int acc, const char *name);
+void ctui_wm_mail_rd_open_box(MAIL_UI *ui, int acc, const char *name_in);
 void ctui_wm_mail_rd_want_rows(MAIL_UI *ui);
 void ctui_wm_mail_rd_reload(MAIL_UI *ui);
 void ctui_wm_mail_rd_save(MAIL_UI *ui);
@@ -365,9 +365,9 @@ void ctui_wm_mail_rd_link(MAIL_UI *ui, const char *url);
 void ctui_wm_mail_rd_attachment(MAIL_UI *ui, int open);
 /* the sessions' answers for it: its head (the parts to show asked for,
  * the attachments listed), the parts' bytes, an attachment's */
-void ctui_wm_mail_rd_head_came(MAIL_UI *ui, CTUI_WM_MAIL_EV *e);
-void ctui_wm_mail_rd_sections_came(MAIL_UI *ui, CTUI_WM_MAIL_EV *e);
-void ctui_wm_mail_rd_attachment_came(MAIL_UI *ui, CTUI_WM_MAIL_EV *e);
+void ctui_wm_mail_rd_head_came(MAIL_UI *ui, CTUI_WM_MAIL_EV *event);
+void ctui_wm_mail_rd_sections_came(MAIL_UI *ui, CTUI_WM_MAIL_EV *event);
+void ctui_wm_mail_rd_attachment_came(MAIL_UI *ui, CTUI_WM_MAIL_EV *event);
 /* the temporary dir opened attachments went to, emptied and gone */
 void ctui_wm_mail_rd_tmp_remove(MAIL_UI *ui);
 
@@ -389,11 +389,12 @@ unsigned char ctui_wm_mail_rd_fg(void *ctx, int row);
 
 /* rd_search.c */
 void ctui_wm_mail_rd_search_begin(MAIL_UI *ui); /* the query line opened (/) */
-int ctui_wm_mail_rd_search_key(MAIL_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp);
+int ctui_wm_mail_rd_search_key(MAIL_UI *ui,
+                               const CTUI_KEYPRESS_EVENT_DATA *keypress);
 /* the query searched: the open folder, or (wide) its account */
 void ctui_wm_mail_rd_search_run(MAIL_UI *ui, int wide);
 void ctui_wm_mail_rd_search_end(MAIL_UI *ui); /* back to the folder */
-void ctui_wm_mail_rd_search_event(MAIL_UI *ui, CTUI_WM_MAIL_EV *e);
+void ctui_wm_mail_rd_search_event(MAIL_UI *ui, CTUI_WM_MAIL_EV *event);
 /* the line over the hits (or the query being typed) in row 0 of self */
 void ctui_wm_mail_rd_search_line(MAIL_UI *ui, CTUI_WIDGET *self,
                                  CTUI_COMPOSITOR *comp);
@@ -402,7 +403,7 @@ void ctui_wm_mail_rd_search_summary(MAIL_UI *ui, char *out, size_t cap);
 /* the hit of box's uid, -1 none */
 int ctui_wm_mail_rd_search_find(MAIL_UI *ui, const char *box, unsigned uid);
 /* hits put back (a failed move), by date */
-void ctui_wm_mail_rd_search_put(MAIL_UI *ui, const HIT *h, int n);
+void ctui_wm_mail_rd_search_put(MAIL_UI *ui, const HIT *h, int count);
 /* hits' box index of a mailbox name (added when new), -1 without memory */
 int ctui_wm_mail_rd_search_box(MAIL_UI *ui, const char *box);
 
@@ -413,31 +414,31 @@ void ctui_wm_mail_act_flag(MAIL_UI *ui,
                            unsigned bit); /* SEEN or FLAGGED, toggled */
 void ctui_wm_mail_act_move(MAIL_UI *ui, int kind);
 void ctui_wm_mail_act_undo(MAIL_UI *ui);
-void ctui_wm_mail_act_event(MAIL_UI *ui, CTUI_WM_MAIL_EV *e);
+void ctui_wm_mail_act_event(MAIL_UI *ui, CTUI_WM_MAIL_EV *event);
 int ctui_wm_mail_act_marked(MAIL_UI *ui);
 void ctui_wm_mail_act_mark_all(MAIL_UI *ui);
 void ctui_wm_mail_act_mark_clear(MAIL_UI *ui);
 void ctui_wm_mail_act_mark_extend(MAIL_UI *ui, int dir); /* shift+up/down */
 /* the folder picker or a question of ours is open: it takes the keys */
 int ctui_wm_mail_act_busy(MAIL_UI *ui);
-int ctui_wm_mail_act_key(MAIL_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp);
-int ctui_wm_mail_act_mouse(MAIL_UI *ui, const CTUI_MOUSE_EVENT_DATA *m);
+int ctui_wm_mail_act_key(MAIL_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *keypress);
+int ctui_wm_mail_act_mouse(MAIL_UI *ui, const CTUI_MOUSE_EVENT_DATA *mouse);
 void ctui_wm_mail_act_pick_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_mail_act_pick_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 
 /* rd_keys.c */
-int ctui_wm_mail_rd_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev);
-int ctui_wm_mail_rd_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev);
+int ctui_wm_mail_rd_on_key(CTUI_WIDGET *self, CTUI_EVENT *event);
+int ctui_wm_mail_rd_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *event);
 
 /* --- the compose screen (writer.c), over the sidebar and the list while
  * open; its dialogs in the reader's dialog widget --- */
 enum { WR_NEW, WR_REPLY, WR_REPLY_ALL, WR_FORWARD };
 void ctui_wm_mail_wr_start(MAIL_UI *ui, int kind);
-int ctui_wm_mail_wr_key(MAIL_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp);
-int ctui_wm_mail_wr_mouse(MAIL_UI *ui, const CTUI_MOUSE_EVENT_DATA *m);
+int ctui_wm_mail_wr_key(MAIL_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *keypress);
+int ctui_wm_mail_wr_mouse(MAIL_UI *ui, const CTUI_MOUSE_EVENT_DATA *mouse);
 /* the pointer over the writer, no button held: its shape (the I-beam over
  * the text), a dialog's button lit; 1 if something lit changed */
-int ctui_wm_mail_wr_hover(MAIL_UI *ui, const CTUI_MOUSE_EVENT_DATA *m);
+int ctui_wm_mail_wr_hover(MAIL_UI *ui, const CTUI_MOUSE_EVENT_DATA *mouse);
 void ctui_wm_mail_wr_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_mail_wr_dialog_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_mail_wr_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
@@ -449,7 +450,7 @@ int ctui_wm_mail_wr_init(MAIL_UI *ui);
 void ctui_wm_mail_wr_quit(MAIL_UI *ui);
 
 /* the reader's main (reader.c): 0, or 1 */
-int ctui_wm_mail_ui_reader(CTUI_WM_APPSHELL *sh, const char *profile_arg);
+int ctui_wm_mail_ui_reader(CTUI_WM_APPSHELL *shell, const char *profile_arg);
 
 /* rd_web.c: the body as a web page -- its inline (cid:) pictures from
  * the message's parts, its remote content once the reader says so
@@ -471,7 +472,7 @@ void ctui_wm_mail_web_hide(MAIL_UI *ui);
 /* L: the box asking whether its remote content may come */
 void ctui_wm_mail_web_ask(MAIL_UI *ui);
 int ctui_wm_mail_web_busy(MAIL_UI *ui);
-int ctui_wm_mail_web_key(MAIL_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp);
-int ctui_wm_mail_web_mouse(MAIL_UI *ui, const CTUI_MOUSE_EVENT_DATA *m);
+int ctui_wm_mail_web_key(MAIL_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *keypress);
+int ctui_wm_mail_web_mouse(MAIL_UI *ui, const CTUI_MOUSE_EVENT_DATA *mouse);
 
 #endif

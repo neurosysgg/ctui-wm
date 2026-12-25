@@ -79,7 +79,7 @@ struct CTUI_WM_VPN {
   int country_count;
   char *message; /* why the last thing asked didn't happen ("" none) */
   /* called after every change, e.g. to push the new state to the hub */
-  void (*changed)(CTUI_WM_VPN *v, void *userdata);
+  void (*changed)(CTUI_WM_VPN *vpn, void *userdata);
   void *userdata;
 
   /* the CLI side, ctui_wm_vpn_start() on; all fds -1 when idle */
@@ -107,16 +107,16 @@ struct CTUI_WM_VPN {
   char unit_path[256];
 };
 
-void ctui_wm_vpn_init(CTUI_WM_VPN *v);
+void ctui_wm_vpn_init(CTUI_WM_VPN *vpn);
 /* stops the CLI children and the bus side, drops everything, silently */
-void ctui_wm_vpn_free(CTUI_WM_VPN *v);
+void ctui_wm_vpn_free(CTUI_WM_VPN *vpn);
 
 /* one line of `mullvad status -j [listen]` into the tunnel's state:
  * {"state":"connected","details":{"location":{"country","city",
  * "hostname",...},"locked_down":false,...}} (details may be a string or
  * hold "cause":{"reason"} instead). -1 (store unchanged) if it isn't such
  * a line. */
-int ctui_wm_vpn_status(CTUI_WM_VPN *v, const char *line);
+int ctui_wm_vpn_status(CTUI_WM_VPN *vpn, const char *line);
 
 /* the text of `mullvad relay get` and/or `mullvad relay list` into the
  * relay constraint (its first "Location:" line: "any", "country CC",
@@ -126,16 +126,16 @@ int ctui_wm_vpn_status(CTUI_WM_VPN *v, const char *line);
  * under that). Replaces what a list in text
  * replaces: no country line, the countries stay. Returns the countries found.
  */
-int ctui_wm_vpn_relays(CTUI_WM_VPN *v, const char *text);
+int ctui_wm_vpn_relays(CTUI_WM_VPN *vpn, const char *text);
 
 /* the unit's state, as systemd said it ("missing" for no unit) */
-void ctui_wm_vpn_daemon(CTUI_WM_VPN *v, const char *state, long now_ms);
+void ctui_wm_vpn_daemon(CTUI_WM_VPN *vpn, const char *state, long now);
 
 /* the state the widget shows (notes/vpn.md "Three states"): "missing",
  * "off" (the daemon not active), "starting"/"stopping" (it's on the way
  * up/down), "waiting" (up, the tunnel's state not known yet), else the
  * tunnel's state */
-const char *ctui_wm_vpn_shown(const CTUI_WM_VPN *v);
+const char *ctui_wm_vpn_shown(const CTUI_WM_VPN *vpn);
 
 /* the store as one JSON object for the hub: {"vpn":{"loaded","shown",
  * "daemon","state","location":{"country","city","hostname"},"cause",
@@ -143,10 +143,10 @@ const char *ctui_wm_vpn_shown(const CTUI_WM_VPN *v);
  * "name","cities":[{"code","name","relays":[{"hostname","provider",
  * "owned"}]}]}],
  * "message"}} */
-void ctui_wm_vpn_json(const CTUI_WM_VPN *v, CTUI_BUF *out);
+void ctui_wm_vpn_json(const CTUI_WM_VPN *vpn, CTUI_BUF *out);
 /* the same with extra ("\"key\":value", NULL none) as the object's last
  * member: the supervisor's WireGuard tunnels, which aren't Mullvad's */
-void ctui_wm_vpn_json_with(const CTUI_WM_VPN *v, const char *extra,
+void ctui_wm_vpn_json_with(const CTUI_WM_VPN *vpn, const char *extra,
                            CTUI_BUF *out);
 
 /* the user asked:
@@ -159,23 +159,24 @@ void ctui_wm_vpn_json_with(const CTUI_WM_VPN *v, const char *extra,
  *    or "any"), city ("" for any) and host (one of the city's servers,
  *    "" for any)
  * -1 if it doesn't fit the state (message says why when that's news) */
-int ctui_wm_vpn_command(CTUI_WM_VPN *v, const char *action, const char *country,
-                        const char *city, const char *host);
+int ctui_wm_vpn_command(CTUI_WM_VPN *vpn, const char *action,
+                        const char *country, const char *city,
+                        const char *host);
 
 /* starts the CLI side: looks for the CLI; the children follow the
  * daemon's state. 0, or -1 without the CLI ("missing"). */
-int ctui_wm_vpn_start(CTUI_WM_VPN *v);
+int ctui_wm_vpn_start(CTUI_WM_VPN *vpn);
 /* follows the unit on bus (the system bus). 0 on success. */
-int ctui_wm_vpn_bus(CTUI_WM_VPN *v, sd_bus *bus);
+int ctui_wm_vpn_bus(CTUI_WM_VPN *vpn, sd_bus *bus);
 /* fills up to cap pollfds (the running children's pipes); returns how
  * many */
-int ctui_wm_vpn_prepare(CTUI_WM_VPN *v, struct pollfd *pfds, int cap);
+int ctui_wm_vpn_prepare(CTUI_WM_VPN *vpn, struct pollfd *pfds, int cap);
 /* reads what poll() reported on them */
-void ctui_wm_vpn_dispatch(CTUI_WM_VPN *v, const struct pollfd *pfds, int n,
-                          long now_ms);
+void ctui_wm_vpn_dispatch(CTUI_WM_VPN *vpn, const struct pollfd *pfds,
+                          int count, long now);
 /* ms until the next timed step (a respawn, a fetch), -1 none; and taking
  * the steps that are due */
-long ctui_wm_vpn_next_ms(const CTUI_WM_VPN *v, long now_ms);
-void ctui_wm_vpn_tick(CTUI_WM_VPN *v, long now_ms);
+long ctui_wm_vpn_next_ms(const CTUI_WM_VPN *vpn, long now);
+void ctui_wm_vpn_tick(CTUI_WM_VPN *vpn, long now);
 
 #endif

@@ -61,7 +61,7 @@ struct CTUI_WM_VOLUME {
   int count;
   int loaded; /* a fetch has arrived (else there's no pulse server yet) */
   /* called after every change, e.g. to push the new state to the hub */
-  void (*changed)(CTUI_WM_VOLUME *v, void *userdata);
+  void (*changed)(CTUI_WM_VOLUME *volume, void *userdata);
   void *userdata;
 
   /* the pactl side, ctui_wm_volume_start() on; all fds -1 when idle */
@@ -84,27 +84,28 @@ struct CTUI_WM_VOLUME {
   int queued;
 };
 
-void ctui_wm_volume_init(CTUI_WM_VOLUME *v);
+void ctui_wm_volume_init(CTUI_WM_VOLUME *volume);
 /* stops the pactl children (if any) and drops everything, silently */
-void ctui_wm_volume_free(CTUI_WM_VOLUME *v);
+void ctui_wm_volume_free(CTUI_WM_VOLUME *volume);
 
 /* replaces the store with one pactl round: the texts of `pactl -f json
  * info`, `list sinks`, `list sources` and `list sink-inputs`. Monitor
  * sources and streams without a client (loopbacks, combine sinks: pulse
  * modules' own streams) are left out. -1 (store unchanged) if a text
  * doesn't parse. */
-int ctui_wm_volume_parse(CTUI_WM_VOLUME *v, const char *info, const char *sinks,
-                         const char *sources, const char *streams);
+int ctui_wm_volume_parse(CTUI_WM_VOLUME *volume, const char *info,
+                         const char *sinks, const char *sources,
+                         const char *streams);
 
 /* kind "sink"/"source"/"stream", key = the device name or the stream's
  * index as a string; NULL if there's no such thing */
-CTUI_WM_AUDIO *ctui_wm_volume_find(CTUI_WM_VOLUME *v, const char *kind,
+CTUI_WM_AUDIO *ctui_wm_volume_find(CTUI_WM_VOLUME *volume, const char *kind,
                                    const char *key);
 
 /* the store as one JSON object for the hub: {"volume":{"loaded",
  * "sinks":[{"name","label","percent","mute","default"}],"sources":[...],
  * "streams":[{"index","label","detail","percent","mute","sink"}]}} */
-void ctui_wm_volume_json(const CTUI_WM_VOLUME *v, CTUI_BUF *out);
+void ctui_wm_volume_json(const CTUI_WM_VOLUME *volume, CTUI_BUF *out);
 
 /* the loudest any "set"/"step" goes, in % (pavucontrol's slider ends at
  * 153) */
@@ -121,23 +122,24 @@ void ctui_wm_volume_json(const CTUI_WM_VOLUME *v, CTUI_BUF *out);
  *  - "default": make this device the default
  * Updates the store at once (calling changed) and queues the pactl run
  * (none before start()). -1 if there's no such thing or action. */
-int ctui_wm_volume_command(CTUI_WM_VOLUME *v, const char *action,
+int ctui_wm_volume_command(CTUI_WM_VOLUME *volume, const char *action,
                            const char *kind, const char *key, int value,
                            int max);
 
 /* starts pactl subscribe and a first fetch. 0 on success (a missing
  * pactl or pulse server is retried later, logged). */
-int ctui_wm_volume_start(CTUI_WM_VOLUME *v);
+int ctui_wm_volume_start(CTUI_WM_VOLUME *volume);
 /* fills up to cap pollfds (the running children's pipes); returns how
  * many */
-int ctui_wm_volume_prepare(CTUI_WM_VOLUME *v, struct pollfd *pfds, int cap);
+int ctui_wm_volume_prepare(CTUI_WM_VOLUME *volume, struct pollfd *pfds,
+                           int cap);
 /* reads what poll() reported on them */
-void ctui_wm_volume_dispatch(CTUI_WM_VOLUME *v, const struct pollfd *pfds,
-                             int n, long now_ms);
+void ctui_wm_volume_dispatch(CTUI_WM_VOLUME *volume, const struct pollfd *pfds,
+                             int count, long now_ms);
 /* ms until the next timed step (a debounced fetch, a respawn), -1 none;
  * and taking the steps that are due */
-long ctui_wm_volume_next_ms(const CTUI_WM_VOLUME *v, long now_ms);
-void ctui_wm_volume_tick(CTUI_WM_VOLUME *v, long now_ms);
+long ctui_wm_volume_next_ms(const CTUI_WM_VOLUME *volume, long now_ms);
+void ctui_wm_volume_tick(CTUI_WM_VOLUME *volume, long now_ms);
 
 /* whether a `pactl subscribe` line asks for a refetch: sink, source,
  * sink-input, server and card events do; clients (our own pactl runs are

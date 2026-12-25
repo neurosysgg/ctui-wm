@@ -28,16 +28,17 @@ static char g_repo[PATH_MAX];
 static const char *at(const char *rel) {
   static char buf[4][PATH_MAX];
   static int i;
+
   i = (i + 1) % 4;
   snprintf(buf[i], sizeof buf[i], "%s/%s", g_root, rel);
   return buf[i];
 }
 
 static void put(const char *rel, const char *text) {
-  FILE *f = fopen(at(rel), "w");
-  if (f) {
-    fputs(text, f);
-    fclose(f);
+  FILE *file = fopen(at(rel), "w");
+  if (file) {
+    fputs(text, file);
+    fclose(file);
   }
 }
 
@@ -66,27 +67,34 @@ static char *search(const char *mode, const char *query) {
   const char *argv[] = {"--search", mode, query, at("t"), NULL};
   char *out = NULL;
   size_t len = 0;
-  FILE *f = open_memstream(&out, &len);
+  FILE *file = open_memstream(&out, &len);
   FILE *err = fopen("/dev/null", "w");
-  if (f && err) {
-    ctui_wm_files_search_main(4, (char **)argv, f, err);
+
+  if (file && err) {
+    ctui_wm_files_search_main(4, (char **)argv, file, err);
   }
-  if (f) {
-    fclose(f);
+
+  if (file) {
+    fclose(file);
   }
+
   if (err) {
     fclose(err);
   }
+
   return out;
 }
 
 /* the walk and the index find the same (and name found in it) */
 static int finds(const char *query, const char *name) {
-  char *w = search("--no-index", query), *i = search("--index", query);
+  char *w = search("--no-index", query);
+  char *i = search("--index", query);
   int ok = w && i && !strcmp(w, i) && (!name || strstr(w, name));
+
   if (!ok) {
     printf("  (%s: walk [%s] index [%s])\n", query, w ? w : "", i ? i : "");
   }
+
   free(w);
   free(i);
   return ok;
@@ -95,13 +103,14 @@ static int finds(const char *query, const char *name) {
 static int index_finds(const char *query, const char *name) {
   char *i = search("--index", query);
   int ok = i && strstr(i, name);
+
   free(i);
   return ok;
 }
 
-static void done_note(void *ud, const char *path,
+static void done_note(void *ctx, const char *path,
                       const CTUI_WM_FILES_XATTRS *x) {
-  ctui_wm_files_index_changes_xattrs(ud, path, x);
+  ctui_wm_files_index_changes_xattrs(ctx, path, x);
 }
 
 static void test_files(void) {
@@ -112,26 +121,30 @@ static void test_files(void) {
   put("t/sub/three.txt", "3");
   put("t/note.md", "---\ntags: [recipe, soup]\n---\nhi\n");
   CTUI_WM_FILES_XATTRS x = {"music, to do", 7, "first line\nsecond"};
+
   if (ctui_wm_files_xattrs_write(at("t/one.txt"), &x) != 0) {
     CTUI_TEST_ASSERT(errno == ENOTSUP, "no user attributes here: ENOTSUP (%s)",
                      strerror(errno));
     printf("  (skipped: %s keeps no user attributes)\n", g_root);
     return;
   }
+
   char raw[64] = "";
-  ssize_t n = getxattr(at("t/one.txt"), "user.xdg.tags", raw, sizeof raw - 1);
-  CTUI_TEST_ASSERT(n > 0 && !strcmp(raw, "music, to do"),
+  ssize_t got = getxattr(at("t/one.txt"), "user.xdg.tags", raw, sizeof raw - 1);
+  CTUI_TEST_ASSERT(got > 0 && !strcmp(raw, "music, to do"),
                    "written under Dolphin's names (%s)", raw);
-  CTUI_WM_FILES_XATTRS r;
-  CTUI_TEST_ASSERT(ctui_wm_files_xattrs_read(at("t/one.txt"), &r) == 1 &&
-                       !strcmp(r.tags, "music,to do") && r.rating == 7 &&
-                       !strcmp(r.comment, "first line"),
+  CTUI_WM_FILES_XATTRS xattrs;
+  CTUI_TEST_ASSERT(ctui_wm_files_xattrs_read(at("t/one.txt"), &xattrs) == 1 &&
+                       !strcmp(xattrs.tags, "music,to do") &&
+                       xattrs.rating == 7 &&
+                       !strcmp(xattrs.comment, "first line"),
                    "read back: tags tidied, the rating, the comment's first "
                    "line");
-  CTUI_TEST_ASSERT(ctui_wm_files_xattrs_read(at("t/two.txt"), &r) == 0 &&
-                       r.rating == -1 && !r.tags[0],
+  CTUI_TEST_ASSERT(ctui_wm_files_xattrs_read(at("t/two.txt"), &xattrs) == 0 &&
+                       xattrs.rating == -1 && !xattrs.tags[0],
                    "a file with none: 0");
   CTUI_WM_FILES_XATTRS none = {"", -1, ""};
+
   ctui_wm_files_xattrs_write(at("t/two.txt"), &none);
   CTUI_TEST_ASSERT(listxattr(at("t/two.txt"), raw, sizeof raw) == 0,
                    "nothing written for nothing");
@@ -140,10 +153,12 @@ static void test_files(void) {
   ctui_wm_files_xattrs_write(at("t/two.txt"),
                              &(CTUI_WM_FILES_XATTRS){"to do,soup", 4, ""});
   char *both[] = {(char *)at("t/one.txt"), (char *)at("t/two.txt")};
-  char p0[PATH_MAX], p1[PATH_MAX];
-  snprintf(p0, sizeof p0, "%s", both[0]);
-  snprintf(p1, sizeof p1, "%s", both[1]);
-  char *paths[] = {p0, p1};
+  char path0[PATH_MAX];
+  char path1[PATH_MAX];
+
+  snprintf(path0, sizeof path0, "%s", both[0]);
+  snprintf(path1, sizeof path1, "%s", both[1]);
+  char *paths[] = {path0, path1};
   CTUI_WM_FILES_XATTRS shared;
   int mixed;
   ctui_wm_files_xattrs_shared(paths, 2, &shared, &mixed);
@@ -156,17 +171,18 @@ static void test_files(void) {
 
   /* the index first, so the edit after it has to come through the
    * change file */
-  CTUI_WM_FILES_IX_BUILD b = {.roots = (const char *[]){at("t")},
-                              .nroots = 1,
-                              .meta = ctui_wm_files_meta()};
+  CTUI_WM_FILES_IX_BUILD build = {.roots = (const char *[]){at("t")},
+                                  .nroots = 1,
+                                  .meta = ctui_wm_files_meta()};
   char rootbuf[PATH_MAX];
   snprintf(rootbuf, sizeof rootbuf, "%s", at("t"));
   const char *roots[] = {rootbuf};
-  b.roots = roots;
+  build.roots = roots;
   CTUI_WM_FILES_IX_STATS st;
   char err[256];
+
   CTUI_TEST_ASSERT(
-      ctui_wm_files_index_build(NULL, &b, &st, err, sizeof err) == 0 &&
+      ctui_wm_files_index_build(NULL, &build, &st, err, sizeof err) == 0 &&
           st.tagged == 2,
       "indexed: two entries with attributes (%lld; %s)", st.tagged, err);
   CTUI_TEST_ASSERT(
@@ -178,12 +194,15 @@ static void test_files(void) {
 
   char index[PATH_MAX];
   ctui_wm_files_index_path(index, sizeof index);
-  CTUI_WM_FILES_IX_CHANGES *c = ctui_wm_files_index_changes_open(index);
-  int w = ctui_wm_files_xattrs_apply(paths, 2, &shared, &after, done_note, c);
-  ctui_wm_files_index_changes_close(c);
-  CTUI_WM_FILES_XATTRS a0, a1;
-  ctui_wm_files_xattrs_read(p0, &a0);
-  ctui_wm_files_xattrs_read(p1, &a1);
+  CTUI_WM_FILES_IX_CHANGES *changes = ctui_wm_files_index_changes_open(index);
+  int w =
+      ctui_wm_files_xattrs_apply(paths, 2, &shared, &after, done_note, changes);
+  ctui_wm_files_index_changes_close(changes);
+  CTUI_WM_FILES_XATTRS a0;
+  CTUI_WM_FILES_XATTRS a1;
+
+  ctui_wm_files_xattrs_read(path0, &a0);
+  ctui_wm_files_xattrs_read(path1, &a1);
   CTUI_TEST_ASSERT(w == 2 && !strcmp(a0.tags, "music,done") &&
                        !strcmp(a1.tags, "soup,done") && a0.rating == 7 &&
                        a1.rating == 4,
@@ -195,13 +214,14 @@ static void test_files(void) {
                        finds("tag:done", "two.txt"),
                    "the index sees the edit through the change file");
   char *still = search("--index", "tag:\"to do\"");
+
   CTUI_TEST_ASSERT(still && !still[0], "and not the tag taken off");
   free(still);
   /* set by another program: the index knows only after a rebuild */
   setxattr(at("t/sub/three.txt"), "user.xdg.tags", "elsewhere", 9, 0);
   CTUI_TEST_ASSERT(!index_finds("tag:elsewhere", "three.txt"),
                    "a tag set elsewhere: not until a rebuild");
-  ctui_wm_files_index_build(NULL, &b, &st, err, sizeof err);
+  ctui_wm_files_index_build(NULL, &build, &st, err, sizeof err);
   CTUI_TEST_ASSERT(finds("tag:elsewhere", "three.txt"), "after it: found");
 }
 
@@ -211,6 +231,7 @@ int main(void) {
     perror("mkdtemp");
     return 1;
   }
+
   char env[PATH_MAX + 16];
   snprintf(env, sizeof env, "%s/plugins", g_repo);
   setenv("CTUI_WM_PLUGIN_PATH", env, 1);
@@ -218,10 +239,12 @@ int main(void) {
   setenv("XDG_CACHE_HOME", env, 1);
   test_lists();
   test_files();
-  char rm[PATH_MAX + 16];
-  snprintf(rm, sizeof rm, "rm -rf %s", g_root);
-  if (system(rm) != 0) {
+  char remove_cmd[PATH_MAX + 16];
+
+  snprintf(remove_cmd, sizeof remove_cmd, "rm -rf %s", g_root);
+  if (system(remove_cmd) != 0) {
     perror("rm");
   }
+
   return ctui_test_summary();
 }

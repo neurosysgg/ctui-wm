@@ -38,26 +38,31 @@ const char *const CTUI_WM_FILTER_LISTS_DEFAULT[] = {
 #define INCLUDES_MAX 32
 
 /* path's bytes (malloc'd, NUL-ended), NULL none */
-static char *slurp(const char *path, size_t *n) {
-  FILE *fp = fopen(path, "rb");
-  if (!fp) {
+static char *slurp(const char *path, size_t *size) {
+  FILE *file = fopen(path, "rb");
+  if (!file) {
     return NULL;
   }
-  CTUI_BUF b = {0};
+
+  CTUI_BUF buf = {0};
   char chunk[65536];
+
   for (;;) {
-    size_t got = fread(chunk, 1, sizeof chunk, fp);
-    ctui_buf_add(&b, chunk, got);
-    if (got < sizeof chunk || b.len >= LIST_MAX) {
+    size_t got = fread(chunk, 1, sizeof chunk, file);
+    ctui_buf_add(&buf, chunk, got);
+
+    if (got < sizeof chunk || buf.len >= LIST_MAX) {
       break; /* its end (or an error: what came is kept) */
     }
   }
-  fclose(fp);
-  if (!b.s) {
-    b.s = strdup("");
+
+  fclose(file);
+  if (!buf.s) {
+    buf.s = strdup("");
   }
-  *n = b.len;
-  return b.s;
+
+  *size = buf.len;
+  return buf.s;
 }
 
 void ctui_wm_filter_list_path(const char *dir, const char *url, char *out,
@@ -67,71 +72,87 @@ void ctui_wm_filter_list_path(const char *dir, const char *url, char *out,
 }
 
 /* "! Name: value" in a list's head (its first 64 lines) into out */
-static int header(const char *text, size_t n, const char *name, char *out,
-                  size_t cap) {
+static int header(const char *text, size_t text_len, const char *name,
+                  char *out, size_t cap) {
   size_t nl = strlen(name);
-  for (size_t i = 0, line = 0; i < n && line < 64; line++) {
-    size_t e = i;
-    while (e < n && text[e] != '\n') {
-      e++;
+  for (size_t i = 0, line = 0; i < text_len && line < 64; line++) {
+    size_t end = i;
+    while (end < text_len && text[end] != '\n') {
+      end++;
     }
-    const char *s = text + i;
-    size_t len = e - i;
-    i = e + 1;
-    while (len && (*s == '!' || *s == '#' || *s == ' ')) {
-      s++;
+
+    const char *str = text + i;
+    size_t len = end - i;
+
+    i = end + 1;
+    while (len && (*str == '!' || *str == '#' || *str == ' ')) {
+      str++;
       len--;
     }
-    if (len > nl && !strncasecmp(s, name, nl) && s[nl] == ':') {
-      s += nl + 1;
+
+    if (len > nl && !strncasecmp(str, name, nl) && str[nl] == ':') {
+      str += nl + 1;
       len -= nl + 1;
-      while (len && isspace((unsigned char)*s)) {
-        s++;
+
+      while (len && isspace((unsigned char)*str)) {
+        str++;
         len--;
       }
-      while (len && isspace((unsigned char)s[len - 1])) {
+
+      while (len && isspace((unsigned char)str[len - 1])) {
         len--;
       }
-      snprintf(out, cap, "%.*s", (int)len, s);
+
+      snprintf(out, cap, "%.*s", (int)len, str);
       return 1;
     }
   }
+
   return 0;
 }
 
-long long ctui_wm_filter_list_expires(const char *text, size_t n) {
-  char v[64];
-  long long s = EXPIRES_DEFAULT;
-  if (header(text, n, "Expires", v, sizeof v)) {
+long long ctui_wm_filter_list_expires(const char *text, size_t len) {
+  char value[64];
+  long long seconds = EXPIRES_DEFAULT;
+
+  if (header(text, len, "Expires", value, sizeof value)) {
     char unit[16] = "";
-    long long k = 0;
-    if (sscanf(v, "%lld %15s", &k, unit) >= 1 && k > 0) {
-      s = !strncasecmp(unit, "hour", 4) ? k * 3600 : k * 86400;
+    long long number = 0;
+
+    if (sscanf(value, "%lld %15s", &number, unit) >= 1 && number > 0) {
+      seconds = !strncasecmp(unit, "hour", 4) ? number * 3600 : number * 86400;
     }
   }
-  return s < EXPIRES_MIN ? EXPIRES_MIN : s > EXPIRES_MAX ? EXPIRES_MAX : s;
+
+  return seconds < EXPIRES_MIN   ? EXPIRES_MIN
+         : seconds > EXPIRES_MAX ? EXPIRES_MAX
+                                 : seconds;
 }
 
 /* the list at url's name: its kept copy's title, else its address's last
  * part */
-static void title_of(const char *url, const char *text, size_t n, char *out,
+static void title_of(const char *url, const char *text, size_t len, char *out,
                      size_t cap) {
-  if (text && header(text, n, "Title", out, cap) && out[0]) {
+  if (text && header(text, len, "Title", out, cap) && out[0]) {
     return;
   }
+
   if (strstr(url, "pgl.yoyo.org/adservers/")) {
     snprintf(out, cap, "Peter Lowe's Ad and tracking server list");
     return;
   }
-  const char *q = strchr(url, '?');
-  size_t un = q ? (size_t)(q - url) : strlen(url);
-  const char *s = url;
-  for (size_t i = 0; i < un; i++) {
-    if (url[i] == '/' && i + 1 < un) {
-      s = url + i + 1;
+
+  const char *found = strchr(url, '?');
+  size_t text_len = found ? (size_t)(found - url) : strlen(url);
+  const char *str = url;
+
+  for (size_t i = 0; i < text_len; i++) {
+    if (url[i] == '/' && i + 1 < text_len) {
+      str = url + i + 1;
     }
   }
-  snprintf(out, cap, "%.*s", (int)(url + un - s), s);
+
+  snprintf(out, cap, "%.*s", (int)(url + text_len - str), str);
 }
 
 /* the lists file's addresses (NULL-terminated, malloc'd), or the
@@ -139,96 +160,116 @@ static void title_of(const char *url, const char *text, size_t n, char *out,
 static int urls(const char *dir, char ***out) {
   char path[4096];
   snprintf(path, sizeof path, "%s/lists", dir);
-  size_t n = 0;
-  char *text = slurp(path, &n);
-  char **v = NULL;
-  int k = 0;
-  for (size_t i = 0; text ? i < n : CTUI_WM_FILTER_LISTS_DEFAULT[k] != NULL;) {
-    const char *u;
+  size_t size = 0;
+  char *text = slurp(path, &size);
+  char **values = NULL;
+  int slot = 0;
+
+  for (size_t i = 0;
+       text ? i < size : CTUI_WM_FILTER_LISTS_DEFAULT[slot] != NULL;) {
+    const char *url;
     size_t len;
+
     if (text) {
-      size_t e = i;
-      while (e < n && text[e] != '\n') {
-        e++;
+      size_t end = i;
+      while (end < size && text[end] != '\n') {
+        end++;
       }
-      u = text + i;
-      len = e - i;
-      i = e + 1;
-      while (len && isspace((unsigned char)*u)) {
-        u++;
+
+      url = text + i;
+      len = end - i;
+      i = end + 1;
+
+      while (len && isspace((unsigned char)*url)) {
+        url++;
         len--;
       }
-      while (len && isspace((unsigned char)u[len - 1])) {
+
+      while (len && isspace((unsigned char)url[len - 1])) {
         len--;
       }
-      if (!len || *u == '!' || *u == '#') {
+
+      if (!len || *url == '!' || *url == '#') {
         continue;
       }
-    } else {
-      u = CTUI_WM_FILTER_LISTS_DEFAULT[k];
-      len = strlen(u);
     }
-    char **x = realloc(v, sizeof *x * (size_t)(k + 2));
-    if (!x || !(x[k] = strndup(u, len))) {
-      free(x ? x : v);
+
+    else {
+      url = CTUI_WM_FILTER_LISTS_DEFAULT[slot];
+      len = strlen(url);
+    }
+
+    char **x = realloc(values, sizeof *x * (size_t)(slot + 2));
+    if (!x || !(x[slot] = strndup(url, len))) {
+      free(x ? x : values);
       free(text);
       return -1;
     }
-    v = x;
-    v[++k] = NULL;
+
+    values = x;
+    values[++slot] = NULL;
   }
+
   free(text);
-  *out = v;
-  return k;
+  *out = values;
+  return slot;
 }
 
-static void urls_free(char **v) {
-  for (int i = 0; v && v[i]; i++) {
-    free(v[i]);
+static void urls_free(char **values) {
+  for (int i = 0; values && values[i]; i++) {
+    free(values[i]);
   }
-  free(v);
+
+  free(values);
 }
 
 int ctui_wm_filter_lists_read(const char *dir, CTUI_WM_FILTER_LIST **out) {
-  char **v = NULL;
-  int n = urls(dir, &v);
+  char **values = NULL;
+  int count = urls(dir, &values);
+
   *out = NULL;
-  if (n <= 0) {
-    return n;
+  if (count <= 0) {
+    return count;
   }
-  CTUI_WM_FILTER_LIST *l = calloc((size_t)n, sizeof *l);
-  if (!l) {
-    urls_free(v);
+
+  CTUI_WM_FILTER_LIST *list = calloc((size_t)count, sizeof *list);
+  if (!list) {
+    urls_free(values);
     return -1;
   }
-  for (int i = 0; i < n; i++) {
-    l[i].url = v[i];
+
+  for (int i = 0; i < count; i++) {
+    list[i].url = values[i];
     char path[4096];
-    ctui_wm_filter_list_path(dir, v[i], path, sizeof path);
-    struct stat st;
+    ctui_wm_filter_list_path(dir, values[i], path, sizeof path);
+    struct stat file_info;
     size_t len = 0;
-    char *text = stat(path, &st) == 0 ? slurp(path, &len) : NULL;
-    l[i].fetched = text ? (long long)st.st_mtime : 0;
-    l[i].bytes = text ? (long long)len : 0;
-    l[i].expires =
+    char *text = stat(path, &file_info) == 0 ? slurp(path, &len) : NULL;
+
+    list[i].fetched = text ? (long long)file_info.st_mtime : 0;
+    list[i].bytes = text ? (long long)len : 0;
+    list[i].expires =
         text ? ctui_wm_filter_list_expires(text, len) : EXPIRES_DEFAULT;
-    title_of(v[i], text, len, l[i].title, sizeof l[i].title);
+    title_of(values[i], text, len, list[i].title, sizeof list[i].title);
     free(text);
   }
-  free(v); /* the strings are the lists' now */
-  *out = l;
-  return n;
+
+  free(values); /* the strings are the lists' now */
+  *out = list;
+  return count;
 }
 
-void ctui_wm_filter_lists_free(CTUI_WM_FILTER_LIST *l, int n) {
-  for (int i = 0; l && i < n; i++) {
-    free(l[i].url);
+void ctui_wm_filter_lists_free(CTUI_WM_FILTER_LIST *list, int count) {
+  for (int i = 0; list && i < count; i++) {
+    free(list[i].url);
   }
-  free(l);
+
+  free(list);
 }
 
-int ctui_wm_filter_list_due(const CTUI_WM_FILTER_LIST *l, long long now) {
-  return !l->fetched || now - l->fetched >= l->expires || now < l->fetched;
+int ctui_wm_filter_list_due(const CTUI_WM_FILTER_LIST *list, long long now) {
+  return !list->fetched || now - list->fetched >= list->expires ||
+         now < list->fetched;
 }
 
 /* path's folder made */
@@ -236,105 +277,128 @@ static int folder(const char *path) {
   return mkdir(path, 0700) == 0 || errno == EEXIST ? 0 : -1;
 }
 
-/* text (n bytes) written to path whole, or not at all: 0, or -1 */
-static int write_whole(const char *path, const char *text, size_t n) {
+/* text (`len` bytes) written to path whole, or not at all: 0, or -1 */
+static int write_whole(const char *path, const char *text, size_t len) {
   char tmp[4200];
   snprintf(tmp, sizeof tmp, "%s.tmp", path);
-  FILE *fp = fopen(tmp, "w");
-  if (!fp) {
+  FILE *file = fopen(tmp, "w");
+
+  if (!file) {
     return -1;
   }
-  int bad = fwrite(text, 1, n, fp) != n;
-  bad |= fclose(fp) != 0;
+
+  int bad = fwrite(text, 1, len, file) != len;
+  bad |= fclose(file) != 0;
+
   if (bad || rename(tmp, path) != 0) {
     remove(tmp);
     return -1;
   }
+
   return 0;
 }
 
 int ctui_wm_filter_lists_set(const char *dir, const char *url, int on) {
-  char **v = NULL;
-  int n = urls(dir, &v);
-  if (n < 0) {
+  char **values = NULL;
+  int count = urls(dir, &values);
+
+  if (count < 0) {
     return -1;
   }
-  CTUI_BUF b = {0};
-  ctui_buf_printf(&b, "%s",
+
+  CTUI_BUF buf = {0};
+  ctui_buf_printf(&buf, "%s",
                   "! ctui-web's subscribed filter lists, one address a line "
                   "(`ctui-web filters\n! subscribe URL` / `unsubscribe "
                   "URL`); without this file, uBlock Origin's\n! defaults\n");
   int had = 0;
-  for (int i = 0; i < n; i++) {
-    if (!strcmp(v[i], url)) {
+
+  for (int i = 0; i < count; i++) {
+    if (!strcmp(values[i], url)) {
       had = 1;
       if (!on) {
         continue;
       }
     }
-    ctui_buf_printf(&b, "%s\n", v[i]);
+
+    ctui_buf_printf(&buf, "%s\n", values[i]);
   }
+
   if (on && !had) {
-    ctui_buf_printf(&b, "%s\n", url);
+    ctui_buf_printf(&buf, "%s\n", url);
   }
-  urls_free(v);
+
+  urls_free(values);
   char path[4096];
   snprintf(path, sizeof path, "%s/lists", dir);
-  int rc = !on && !had               ? 1
-           : folder(dir) == 0 && b.s ? write_whole(path, b.s, b.len)
-                                     : -1;
-  free(b.s);
+  int rc = !on && !had                 ? 1
+           : folder(dir) == 0 && buf.s ? write_whole(path, buf.s, buf.len)
+                                       : -1;
+
+  free(buf.s);
   return rc;
 }
 
 /* --- the !#include lines --- */
 
-/* name (n bytes) one a list may include: a file beside it (uBlock
+/* name (`len` bytes) one a list may include: a file beside it (uBlock
  * Origin's rule: no other folder, no other site) */
-static int includable(const char *name, size_t n) {
-  if (!n || n >= 128 || name[0] == '.') {
+static int includable(const char *name, size_t len) {
+  if (!len || len >= 128 || name[0] == '.') {
     return 0;
   }
-  for (size_t i = 0; i < n; i++) {
+
+  for (size_t i = 0; i < len; i++) {
     if (!isalnum((unsigned char)name[i]) && !strchr("-_.", name[i])) {
       return 0;
     }
   }
+
   return 1;
 }
 
-/* each !#include line of text (outside a false !#if) to fn: its name, n
+/* each !#include line of text (outside a false !#if) to fn: its name, `len`
  * bytes; the line's start and end in text */
-static void each_include(const char *text, size_t n,
-                         void (*fn)(void *ctx, const char *name, size_t nn,
-                                    size_t a, size_t e),
+static void each_include(const char *text, size_t len,
+                         void (*fn)(void *ctx, const char *name,
+                                    size_t name_len, size_t start, size_t end),
                          void *ctx) {
   FILTER_IFS ifs = {0};
-  for (size_t i = 0; i < n;) {
-    size_t e = i;
-    while (e < n && text[e] != '\n') {
-      e++;
+  for (size_t i = 0; i < len;) {
+    size_t stop = i;
+    while (stop < len && text[stop] != '\n') {
+      stop++;
     }
-    size_t a = i, b = e;
-    while (a < b && isspace((unsigned char)text[a])) {
-      a++;
+
+    size_t line_from = i;
+    size_t line_to = stop;
+
+    while (line_from < line_to && isspace((unsigned char)text[line_from])) {
+      line_from++;
     }
-    while (b > a && isspace((unsigned char)text[b - 1])) {
-      b--;
+
+    while (line_to > line_from && isspace((unsigned char)text[line_to - 1])) {
+      line_to--;
     }
-    if (b - a > 11 && !strncmp(text + a, "!#include ", 10)) {
-      const char *nm = text + a + 10;
-      while (nm < text + b && *nm == ' ') {
-        nm++;
+
+    if (line_to - line_from > 11 &&
+        !strncmp(text + line_from, "!#include ", 10)) {
+      const char *name_at = text + line_from + 10;
+      while (name_at < text + line_to && *name_at == ' ') {
+        name_at++;
       }
+
       if (ctui_wm_filter_ifs_on(&ifs) &&
-          includable(nm, (size_t)(text + b - nm))) {
-        fn(ctx, nm, (size_t)(text + b - nm), i, e);
+          includable(name_at, (size_t)(text + line_to - name_at))) {
+        fn(ctx, name_at, (size_t)(text + line_to - name_at), i, stop);
       }
-    } else {
-      ctui_wm_filter_ifs_line(&ifs, text + a, b - a);
     }
-    i = e + 1;
+
+    else {
+      ctui_wm_filter_ifs_line(&ifs, text + line_from, line_to - line_from);
+    }
+
+    i = stop + 1;
   }
 }
 
@@ -366,73 +430,85 @@ struct CTUI_WM_FILTER_UPDATE {
   int n;
 };
 
-static unsigned ask(CTUI_WM_FILTER_UPDATE *u, const char *url) {
+static unsigned ask(CTUI_WM_FILTER_UPDATE *update, const char *url) {
   CSERVE_HTTP_REQ req = {
       .url = url, .timeout_ms = LIST_TIMEOUT_MS, .max = LIST_MAX};
-  return ctui_wm_fetch_get(u->fx, &req, 0, u);
+  return ctui_wm_fetch_get(update->fx, &req, 0, update);
 }
 
-CTUI_WM_FILTER_UPDATE *ctui_wm_filter_update_start(CTUI_WM_FETCH *fx,
+CTUI_WM_FILTER_UPDATE *ctui_wm_filter_update_start(CTUI_WM_FETCH *fetch,
                                                    const char *dir, int force,
                                                    long long now) {
-  CTUI_WM_FILTER_LIST *l;
-  int n = ctui_wm_filter_lists_read(dir, &l);
-  CTUI_WM_FILTER_UPDATE *u = n > 0 ? calloc(1, sizeof *u) : NULL;
-  if (u) {
-    u->lists = calloc((size_t)n, sizeof *u->lists);
+  CTUI_WM_FILTER_LIST *list;
+  int count = ctui_wm_filter_lists_read(dir, &list);
+  CTUI_WM_FILTER_UPDATE *update = count > 0 ? calloc(1, sizeof *update) : NULL;
+
+  if (update) {
+    update->lists = calloc((size_t)count, sizeof *update->lists);
   }
-  if (!u || !u->lists) {
-    free(u);
-    ctui_wm_filter_lists_free(l, n);
+
+  if (!update || !update->lists) {
+    free(update);
+    ctui_wm_filter_lists_free(list, count);
     return NULL;
   }
-  u->fx = fx;
-  snprintf(u->dir, sizeof u->dir, "%s", dir);
-  for (int i = 0; i < n; i++) {
-    if (!force && !ctui_wm_filter_list_due(&l[i], now)) {
+
+  update->fx = fetch;
+  snprintf(update->dir, sizeof update->dir, "%s", dir);
+
+  for (int i = 0; i < count; i++) {
+    if (!force && !ctui_wm_filter_list_due(&list[i], now)) {
       continue;
     }
-    ONE *o = &u->lists[u->n];
-    o->url = l[i].url;
-    l[i].url = NULL;
-    if (!(o->job = ask(u, o->url))) {
-      free(o->url);
+
+    ONE *one = &update->lists[update->n];
+    one->url = list[i].url;
+    list[i].url = NULL;
+
+    if (!(one->job = ask(update, one->url))) {
+      free(one->url);
       continue;
     }
-    u->n++;
+
+    update->n++;
   }
-  ctui_wm_filter_lists_free(l, n);
-  if (!u->n) {
-    ctui_wm_filter_update_free(u);
+
+  ctui_wm_filter_lists_free(list, count);
+  if (!update->n) {
+    ctui_wm_filter_update_free(update);
     return NULL;
   }
+
   ctui_logf(E_INF, "[CTUI_WM:FILTER] - %d filter list(s) due: fetching\n",
-            u->n);
-  return u;
+            update->n);
+  return update;
 }
 
 /* the address of name beside the list at url into out: 0, or -1 */
-static int beside(const char *url, const char *name, size_t nn, char *out,
+static int beside(const char *url, const char *name, size_t name_len, char *out,
                   size_t cap) {
-  const char *q = strchr(url, '?');
-  size_t un = q ? (size_t)(q - url) : strlen(url);
-  while (un && url[un - 1] != '/') {
-    un--;
+  const char *found = strchr(url, '?');
+  size_t len = found ? (size_t)(found - url) : strlen(url);
+
+  while (len && url[len - 1] != '/') {
+    len--;
   }
-  return un && snprintf(out, cap, "%.*s%.*s", (int)un, url, (int)nn, name) <
-                     (int)cap
+
+  return len && snprintf(out, cap, "%.*s%.*s", (int)len, url, (int)name_len,
+                         name) < (int)cap
              ? 0
              : -1;
 }
 
-static void add_include(void *ctx, const char *name, size_t nn, size_t a,
-                        size_t e) {
-  (void)a;
-  (void)e;
-  ONE *o = ctx;
-  if (o->ninc < INCLUDES_MAX) {
-    snprintf(o->inc[o->ninc++].name, sizeof o->inc->name, "%.*s", (int)nn,
-             name);
+static void add_include(void *ctx, const char *name, size_t name_len,
+                        size_t line_from, size_t end) {
+  (void)line_from;
+  (void)end;
+  ONE *one = ctx;
+
+  if (one->ninc < INCLUDES_MAX) {
+    snprintf(one->inc[one->ninc++].name, sizeof one->inc->name, "%.*s",
+             (int)name_len, name);
   }
 }
 
@@ -444,161 +520,201 @@ typedef struct {
   size_t n;
 } ASSEMBLY;
 
-static void put_include(void *ctx, const char *name, size_t nn, size_t a,
-                        size_t e) {
+static void put_include(void *ctx, const char *name, size_t name_len,
+                        size_t line_from, size_t end) {
   ASSEMBLY *x = ctx;
-  ctui_buf_add(x->b, x->text + x->at, a - x->at);
-  x->at = e < x->n ? e + 1 : e;
+  ctui_buf_add(x->b, x->text + x->at, line_from - x->at);
+  x->at = end < x->n ? end + 1 : end;
+
   for (int i = 0; i < x->o->ninc; i++) {
     INCLUDE *in = &x->o->inc[i];
-    if (strlen(in->name) == nn && !strncmp(in->name, name, nn)) {
+    if (strlen(in->name) == name_len && !strncmp(in->name, name, name_len)) {
       ctui_buf_printf(x->b, "! included: %s%s\n", in->name,
                       in->body ? "" : " (it couldn't be fetched)");
       if (in->body) {
         ctui_buf_add(x->b, in->body, in->len);
         ctui_buf_add(x->b, "\n", 1);
       }
+
       return;
     }
   }
 }
 
-/* o's list with its includes put in, kept */
-static void keep(CTUI_WM_FILTER_UPDATE *u, ONE *o) {
-  CTUI_BUF b = {0};
-  ASSEMBLY x = {.o = o, .b = &b, .text = o->body, .n = o->len};
-  each_include(o->body, o->len, put_include, &x);
-  ctui_buf_add(&b, o->body + x.at, o->len - x.at);
-  char path[4096], d[4096];
-  snprintf(d, sizeof d, "%s/lists.d", u->dir);
-  ctui_wm_filter_list_path(u->dir, o->url, path, sizeof path);
+/* `one`'s list with its includes put in, kept */
+static void keep(CTUI_WM_FILTER_UPDATE *update, ONE *one) {
+  CTUI_BUF buf = {0};
+  ASSEMBLY x = {.o = one, .b = &buf, .text = one->body, .n = one->len};
+
+  each_include(one->body, one->len, put_include, &x);
+  ctui_buf_add(&buf, one->body + x.at, one->len - x.at);
+  char path[4096];
+  char lists_dir[4096];
+
+  snprintf(lists_dir, sizeof lists_dir, "%s/lists.d", update->dir);
+  ctui_wm_filter_list_path(update->dir, one->url, path, sizeof path);
   char title[96];
-  title_of(o->url, b.s, b.len, title, sizeof title);
-  if (b.s && folder(u->dir) == 0 && folder(d) == 0 &&
-      write_whole(path, b.s, b.len) == 0) {
-    o->state = 2;
-    snprintf(o->said, sizeof o->said, "%s: kept (%zu KB%s)", title, b.len >> 10,
-             o->ninc ? ", its includes in" : "");
-  } else {
-    o->state = 3;
-    snprintf(o->said, sizeof o->said, "%s: can't be written to %s", title,
+
+  title_of(one->url, buf.s, buf.len, title, sizeof title);
+  if (buf.s && folder(update->dir) == 0 && folder(lists_dir) == 0 &&
+      write_whole(path, buf.s, buf.len) == 0) {
+    one->state = 2;
+    snprintf(one->said, sizeof one->said, "%s: kept (%zu KB%s)", title,
+             buf.len >> 10, one->ninc ? ", its includes in" : "");
+  }
+
+  else {
+    one->state = 3;
+    snprintf(one->said, sizeof one->said, "%s: can't be written to %s", title,
              path);
   }
-  ctui_logf(E_INF, "[CTUI_WM:FILTER] - %s\n", o->said);
-  free(b.s);
+
+  ctui_logf(E_INF, "[CTUI_WM:FILTER] - %s\n", one->said);
+  free(buf.s);
 }
 
 /* a list's text, not a web page or an error's: its first line isn't
  * markup */
-static int list_like(const char *s, size_t n) {
+static int list_like(const char *text, size_t len) {
   size_t i = 0;
-  while (i < n && isspace((unsigned char)s[i])) {
+  while (i < len && isspace((unsigned char)text[i])) {
     i++;
   }
-  return i < n && s[i] != '<';
+
+  return i < len && text[i] != '<';
 }
 
-int ctui_wm_filter_update_take(CTUI_WM_FILTER_UPDATE *u, CTUI_WM_FETCHED *r) {
-  if (!u || r->ctx != u) {
+int ctui_wm_filter_update_take(CTUI_WM_FILTER_UPDATE *update,
+                               CTUI_WM_FETCHED *fetched) {
+  if (!update || fetched->ctx != update) {
     return 0;
   }
-  for (int i = 0; i < u->n; i++) {
-    ONE *o = &u->lists[i];
-    if (o->state == 0 && o->job == r->id) {
-      o->job = 0;
-      if (r->status != 200 || !r->body || !list_like(r->body, r->len)) {
-        o->state = 3;
-        if (r->status && r->status != 200) {
-          snprintf(o->said, sizeof o->said, "%s: HTTP %d", o->url, r->status);
-        } else {
-          snprintf(o->said, sizeof o->said, "%s: %s", o->url,
-                   r->err[0] ? r->err : "not a filter list");
+
+  for (int i = 0; i < update->n; i++) {
+    ONE *list = &update->lists[i];
+    if (list->state == 0 && list->job == fetched->id) {
+      list->job = 0;
+      if (fetched->status != 200 || !fetched->body ||
+          !list_like(fetched->body, fetched->len)) {
+        list->state = 3;
+        if (fetched->status && fetched->status != 200) {
+          snprintf(list->said, sizeof list->said, "%s: HTTP %d", list->url,
+                   fetched->status);
         }
-        ctui_logf(E_WRN, "[CTUI_WM:FILTER] - %s\n", o->said);
+
+        else {
+          snprintf(list->said, sizeof list->said, "%s: %s", list->url,
+                   fetched->err[0] ? fetched->err : "not a filter list");
+        }
+
+        ctui_logf(E_WRN, "[CTUI_WM:FILTER] - %s\n", list->said);
         break;
       }
-      o->body = r->body;
-      o->len = r->len;
-      r->body = NULL;
-      each_include(o->body, o->len, add_include, o);
-      o->state = 1;
-      for (int k = 0; k < o->ninc; k++) {
+
+      list->body = fetched->body;
+      list->len = fetched->len;
+      fetched->body = NULL;
+      each_include(list->body, list->len, add_include, list);
+      list->state = 1;
+
+      for (int k = 0; k < list->ninc; k++) {
         char url[4096];
-        if (beside(o->url, o->inc[k].name, strlen(o->inc[k].name), url,
+        if (beside(list->url, list->inc[k].name, strlen(list->inc[k].name), url,
                    sizeof url) != 0 ||
-            !(o->inc[k].job = ask(u, url))) {
-          o->inc[k].came = 1;
+            !(list->inc[k].job = ask(update, url))) {
+          list->inc[k].came = 1;
         }
       }
-    } else if (o->state == 1) {
-      for (int k = 0; k < o->ninc; k++) {
-        INCLUDE *in = &o->inc[k];
-        if (!in->came && in->job == r->id) {
+    }
+
+    else if (list->state == 1) {
+      for (int k = 0; k < list->ninc; k++) {
+        INCLUDE *in = &list->inc[k];
+        if (!in->came && in->job == fetched->id) {
           in->came = 1;
           in->job = 0;
-          if (r->status == 200 && r->body && list_like(r->body, r->len)) {
-            in->body = r->body;
-            in->len = r->len;
-            r->body = NULL;
+
+          if (fetched->status == 200 && fetched->body &&
+              list_like(fetched->body, fetched->len)) {
+            in->body = fetched->body;
+            in->len = fetched->len;
+            fetched->body = NULL;
           }
         }
       }
-    } else {
+    }
+
+    else {
       continue;
     }
-    if (o->state == 1) {
+
+    if (list->state == 1) {
       int all = 1;
-      for (int k = 0; k < o->ninc; k++) {
-        all &= o->inc[k].came;
+      for (int k = 0; k < list->ninc; k++) {
+        all &= list->inc[k].came;
       }
+
       if (all) {
-        keep(u, o);
+        keep(update, list);
       }
     }
   }
-  ctui_wm_fetched_free(r);
+
+  ctui_wm_fetched_free(fetched);
   return 1;
 }
 
-int ctui_wm_filter_update_done(const CTUI_WM_FILTER_UPDATE *u, int *kept,
+int ctui_wm_filter_update_done(const CTUI_WM_FILTER_UPDATE *update, int *kept,
                                int *failed) {
-  int k = 0, f = 0, left = 0;
-  for (int i = 0; u && i < u->n; i++) {
-    k += u->lists[i].state == 2;
-    f += u->lists[i].state == 3;
-    left += u->lists[i].state < 2;
+  int kept_count = 0;
+  int failed_count = 0;
+  int left = 0;
+
+  for (int i = 0; update && i < update->n; i++) {
+    kept_count += update->lists[i].state == 2;
+    failed_count += update->lists[i].state == 3;
+    left += update->lists[i].state < 2;
   }
+
   if (kept) {
-    *kept = k;
+    *kept = kept_count;
   }
+
   if (failed) {
-    *failed = f;
+    *failed = failed_count;
   }
+
   return !left;
 }
 
-const char *ctui_wm_filter_update_said(const CTUI_WM_FILTER_UPDATE *u, int i) {
-  return u && i >= 0 && i < u->n ? u->lists[i].said : NULL;
+const char *ctui_wm_filter_update_said(const CTUI_WM_FILTER_UPDATE *update,
+                                       int i) {
+  return update && i >= 0 && i < update->n ? update->lists[i].said : NULL;
 }
 
-void ctui_wm_filter_update_free(CTUI_WM_FILTER_UPDATE *u) {
-  if (!u) {
+void ctui_wm_filter_update_free(CTUI_WM_FILTER_UPDATE *update) {
+  if (!update) {
     return;
   }
-  for (int i = 0; i < u->n; i++) {
-    ONE *o = &u->lists[i];
-    if (o->job) {
-      ctui_wm_fetch_cancel(u->fx, o->job);
+
+  for (int i = 0; i < update->n; i++) {
+    ONE *list = &update->lists[i];
+    if (list->job) {
+      ctui_wm_fetch_cancel(update->fx, list->job);
     }
-    for (int k = 0; k < o->ninc; k++) {
-      if (o->inc[k].job) {
-        ctui_wm_fetch_cancel(u->fx, o->inc[k].job);
+
+    for (int k = 0; k < list->ninc; k++) {
+      if (list->inc[k].job) {
+        ctui_wm_fetch_cancel(update->fx, list->inc[k].job);
       }
-      free(o->inc[k].body);
+
+      free(list->inc[k].body);
     }
-    free(o->url);
-    free(o->body);
+
+    free(list->url);
+    free(list->body);
   }
-  free(u->lists);
-  free(u);
+
+  free(update->lists);
+  free(update);
 }

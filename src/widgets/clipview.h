@@ -75,8 +75,8 @@ CTUI_WM_CLIPVIEW ctui_wm_clipview_make(void);
 
 /* replaces the entries with a {"clipboard": {...}} snapshot; 1 if it was
  * one */
-int ctui_wm_clipview_load(CTUI_WM_CLIPVIEW *cv, const CTUI_JSON *msg);
-void ctui_wm_clipview_clear(CTUI_WM_CLIPVIEW *cv);
+int ctui_wm_clipview_load(CTUI_WM_CLIPVIEW *view, const CTUI_JSON *msg);
+void ctui_wm_clipview_clear(CTUI_WM_CLIPVIEW *view);
 
 void ctui_wm_clipview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 
@@ -84,11 +84,11 @@ void ctui_wm_clipview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
  * wheel: +1 up, -1 down, 0 for a click; motion: a hover), against the last
  * render's layout. Returns CTUI_WM_CLIPVIEW_* bits; a command goes into
  * out. */
-int ctui_wm_clipview_mouse(CTUI_WM_CLIPVIEW *cv, int row, int col, int button,
+int ctui_wm_clipview_mouse(CTUI_WM_CLIPVIEW *view, int row, int col, int button,
                            int wheel, int motion, char *out, size_t cap);
 /* a key in popup mode; same return and out */
-int ctui_wm_clipview_key(CTUI_WM_CLIPVIEW *cv,
-                         const CTUI_KEYPRESS_EVENT_DATA *kp, char *out,
+int ctui_wm_clipview_key(CTUI_WM_CLIPVIEW *view,
+                         const CTUI_KEYPRESS_EVENT_DATA *keypress, char *out,
                          size_t cap);
 
 /* registers the hub connection and input; run after ctui_app_init()

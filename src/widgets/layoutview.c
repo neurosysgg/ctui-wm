@@ -23,366 +23,430 @@ static const unsigned char PICK_RGB[3] = {0xeb, 0xcb, 0x8b};
 
 /* --- the model --- */
 
-int ctui_wm_layoutview_handle_of(const CTUI_WM_LAYOUTVIEW *lv, int zone,
+int ctui_wm_layoutview_handle_of(const CTUI_WM_LAYOUTVIEW *view, int zone,
                                  CTUI_WM_LSIDE side) {
-  for (int i = 0; i < lv->handle_count; i++) {
-    for (int m = 0; m < lv->handles[i].count; m++) {
-      if (lv->handles[i].m[m].zone == zone &&
-          lv->handles[i].m[m].side == side) {
+  for (int i = 0; i < view->handle_count; i++) {
+    for (int member_at = 0; member_at < view->handles[i].count; member_at++) {
+      if (view->handles[i].m[member_at].zone == zone &&
+          view->handles[i].m[member_at].side == side) {
         return i;
       }
     }
   }
+
   return -1;
 }
 
-static int picked(const CTUI_WM_LAYOUTVIEW *lv) {
-  return lv->sel_zone < 0
-             ? -1
-             : ctui_wm_layoutview_handle_of(lv, lv->sel_zone, lv->sel_side);
+static int picked(const CTUI_WM_LAYOUTVIEW *view) {
+  return view->sel_zone < 0 ? -1
+                            : ctui_wm_layoutview_handle_of(view, view->sel_zone,
+                                                           view->sel_side);
 }
 
-static void pick(CTUI_WM_LAYOUTVIEW *lv, int handle) {
-  if (handle < 0 || handle >= lv->handle_count) {
-    lv->sel_zone = -1;
+static void pick(CTUI_WM_LAYOUTVIEW *view, int handle) {
+  if (handle < 0 || handle >= view->handle_count) {
+    view->sel_zone = -1;
     return;
   }
-  lv->sel_zone = lv->handles[handle].m[0].zone;
-  lv->sel_side = lv->handles[handle].m[0].side;
+
+  view->sel_zone = view->handles[handle].m[0].zone;
+  view->sel_side = view->handles[handle].m[0].side;
 }
 
-int ctui_wm_layoutview_hit(const CTUI_WM_LAYOUTVIEW *lv, double x, double y,
+int ctui_wm_layoutview_hit(const CTUI_WM_LAYOUTVIEW *view, double x, double y,
                            double tol) {
   int best = -1;
   double best_d = tol;
-  for (int i = 0; i < lv->handle_count; i++) {
-    const CTUI_WM_LHANDLE *h = &lv->handles[i];
-    double along = h->vertical ? y : x, across = h->vertical ? x : y;
+
+  for (int i = 0; i < view->handle_count; i++) {
+    const CTUI_WM_LHANDLE *h = &view->handles[i];
+    double along = h->vertical ? y : x;
+    double across = h->vertical ? x : y;
+
     if (along < h->lo - tol || along > h->hi + tol) {
       continue;
     }
-    double d = fabs(across - h->pos);
-    if (d <= best_d) {
+
+    double distance = fabs(across - h->pos);
+    if (distance <= best_d) {
       best = i;
-      best_d = d;
+      best_d = distance;
     }
   }
+
   return best;
 }
 
-void ctui_wm_layoutview_update(CTUI_WM_LAYOUTVIEW *lv) {
-  lv->handle_count =
-      ctui_wm_layout_handles(lv->zones, lv->count, lv->gap, lv->handles,
+void ctui_wm_layoutview_update(CTUI_WM_LAYOUTVIEW *view) {
+  view->handle_count =
+      ctui_wm_layout_handles(view->zones, view->count, view->gap, view->handles,
                              CTUI_WM_LAYOUTVIEW_MAX_HANDLES);
-  int sel = picked(lv);
+  int sel = picked(view);
   CTUI_WM_BD_LINE lines[CTUI_WM_BD_MAX_LINES];
-  int n = 0;
-  for (int i = 0; i < lv->handle_count && n < CTUI_WM_BD_MAX_LINES; i++) {
-    const CTUI_WM_LHANDLE *h = &lv->handles[i];
-    lines[n++] =
+  int total = 0;
+
+  for (int i = 0; i < view->handle_count && total < CTUI_WM_BD_MAX_LINES; i++) {
+    const CTUI_WM_LHANDLE *h = &view->handles[i];
+    lines[total++] =
         h->vertical ? (CTUI_WM_BD_LINE){h->pos, h->lo, h->pos, h->hi, i == sel}
                     : (CTUI_WM_BD_LINE){h->lo, h->pos, h->hi, h->pos, i == sel};
   }
-  int same = n == lv->lines.line_count;
-  for (int i = 0; same && i < n; i++) {
-    const CTUI_WM_BD_LINE *a = &lines[i], *b = &lv->lines.lines[i];
+
+  int same = total == view->lines.line_count;
+  for (int i = 0; same && i < total; i++) {
+    const CTUI_WM_BD_LINE *a = &lines[i];
+    const CTUI_WM_BD_LINE *b = &view->lines.lines[i];
+
     same = a->x0 == b->x0 && a->y0 == b->y0 && a->x1 == b->x1 &&
            a->y1 == b->y1 && a->hl == b->hl;
   }
+
   if (!same) {
-    memcpy(lv->lines.lines, lines, (size_t)n * sizeof *lines);
-    lv->lines.line_count = n;
-    ctui_wm_backdrop_invalidate(&lv->lines);
+    memcpy(view->lines.lines, lines, (size_t)total * sizeof *lines);
+    view->lines.line_count = total;
+    ctui_wm_backdrop_invalidate(&view->lines);
   }
 }
 
 /* a cell's size in logical px */
-static void cell_size(const CTUI_WM_LAYOUTVIEW *lv, const CTUI_WIDGET *self,
-                      double *cw, double *ch) {
-  struct winsize ws;
-  double scale = lv->st.scale > 0 ? lv->st.scale : 1;
-  if (ctui_wm_winsize(&ws) == 0 && ws.ws_col && ws.ws_row && ws.ws_xpixel &&
-      ws.ws_ypixel) {
-    *cw = ws.ws_xpixel / (double)ws.ws_col / scale;
-    *ch = ws.ws_ypixel / (double)ws.ws_row / scale;
-  } else {
-    *cw = self->w > 0 && lv->st.w ? lv->st.w / (double)self->w : 10;
-    *ch = self->h > 0 && lv->st.h ? lv->st.h / (double)self->h : 20;
+static void cell_size(const CTUI_WM_LAYOUTVIEW *view, const CTUI_WIDGET *self,
+                      double *cell_w, double *cell_h) {
+  struct winsize size;
+  double scale = view->st.scale > 0 ? view->st.scale : 1;
+
+  if (ctui_wm_winsize(&size) == 0 && size.ws_col && size.ws_row &&
+      size.ws_xpixel && size.ws_ypixel) {
+    *cell_w = size.ws_xpixel / (double)size.ws_col / scale;
+    *cell_h = size.ws_ypixel / (double)size.ws_row / scale;
+  }
+
+  else {
+    *cell_w = self->w > 0 && view->st.w ? view->st.w / (double)self->w : 10;
+    *cell_h = self->h > 0 && view->st.h ? view->st.h / (double)self->h : 20;
   }
 }
 
 /* --- talking to the supervisor --- */
 
-static void cancel_send(CTUI_WM_LAYOUTVIEW *lv) {
-  if (lv->send) {
-    ctui_timer_cancel(lv->send);
-    lv->send = NULL;
+static void cancel_send(CTUI_WM_LAYOUTVIEW *view) {
+  if (view->send) {
+    ctui_timer_cancel(view->send);
+    view->send = NULL;
   }
 }
 
-static void send_zones(CTUI_WM_LAYOUTVIEW *lv) {
-  cancel_send(lv);
-  if (!lv->changed) {
+static void send_zones(CTUI_WM_LAYOUTVIEW *view) {
+  cancel_send(view);
+  if (!view->changed) {
     return;
   }
-  lv->changed = 0;
-  CTUI_BUF b = {0};
-  ctui_buf_printf(&b, "{\"cmd\":\"layout\",\"action\":\"set\",\"screen\":");
-  ctui_json_quote(&b, lv->screen);
-  ctui_buf_printf(&b, ",\"zones\":[");
-  for (int i = 0; i < lv->count; i++) {
-    const CTUI_WM_LZONE *z = &lv->zones[i];
-    ctui_buf_printf(&b, "%s{\"name\":", i ? "," : "");
-    ctui_json_quote(&b, z->name);
-    ctui_buf_printf(&b, ",\"x\":%d,\"y\":%d,\"w\":%d,\"h\":%d}", z->x, z->y,
+
+  view->changed = 0;
+  CTUI_BUF buf = {0};
+
+  ctui_buf_printf(&buf, "{\"cmd\":\"layout\",\"action\":\"set\",\"screen\":");
+  ctui_json_quote(&buf, view->screen);
+  ctui_buf_printf(&buf, ",\"zones\":[");
+
+  for (int i = 0; i < view->count; i++) {
+    const CTUI_WM_LZONE *z = &view->zones[i];
+    ctui_buf_printf(&buf, "%s{\"name\":", i ? "," : "");
+    ctui_json_quote(&buf, z->name);
+    ctui_buf_printf(&buf, ",\"x\":%d,\"y\":%d,\"w\":%d,\"h\":%d}", z->x, z->y,
                     z->w, z->h);
   }
-  ctui_buf_add(&b, "]}", 2);
-  ctui_wm_hubconn_send(&lv->conn, b.s);
-  free(b.s);
+
+  ctui_buf_add(&buf, "]}", 2);
+  ctui_wm_hubconn_send(&view->conn, buf.s);
+  free(buf.s);
 }
 
-static void tell(CTUI_WM_LAYOUTVIEW *lv, const char *action) {
+static void tell(CTUI_WM_LAYOUTVIEW *view, const char *action) {
   char line[96];
   snprintf(line, sizeof line, "{\"cmd\":\"layout\",\"action\":\"%s\"}", action);
-  ctui_wm_hubconn_send(&lv->conn, line);
+  ctui_wm_hubconn_send(&view->conn, line);
 }
 
-static int on_send_timer(CTUI_WIDGET *self, CTUI_EVENT *ev) {
-  (void)ev;
+static int on_send_timer(CTUI_WIDGET *self, CTUI_EVENT *event) {
+  (void)event;
   send_zones(self->widget_data);
   return 0;
 }
 
 static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_JSON *msg) {
-  CTUI_WM_LAYOUTVIEW *lv = conn->userdata;
+  CTUI_WM_LAYOUTVIEW *view = conn->userdata;
   if (!msg || ctui_json_get(msg, "layout_close")) {
     ctui_app_quit(); /* done, or the supervisor is gone */
     return 0;
   }
-  CTUI_WM_LAYOUT_STATE *st = &lv->incoming;
+
+  CTUI_WM_LAYOUT_STATE *st = &view->incoming;
   if (ctui_wm_layout_state_read(msg, st) != 0 ||
-      strcmp(st->screen, lv->screen) != 0) {
+      strcmp(st->screen, view->screen) != 0) {
     return 0;
   }
-  lv->st = *st;
-  lv->have_state = 1;
-  lv->lines.scale = st->scale > 0 ? st->scale : 1;
+
+  view->st = *st;
+  view->have_state = 1;
+  view->lines.scale = st->scale > 0 ? st->scale : 1;
+
   /* a move in progress stays; the supervisor's answer to it comes later */
-  if (!lv->dragging && !lv->changed) {
-    memcpy(lv->zones, st->zones, sizeof lv->zones);
-    lv->count = st->count;
-    ctui_wm_layoutview_update(lv);
+  if (!view->dragging && !view->changed) {
+    memcpy(view->zones, st->zones, sizeof view->zones);
+    view->count = st->count;
+    ctui_wm_layoutview_update(view);
   }
+
   return 1;
 }
 
 /* --- input --- */
 
-static void move_picked(CTUI_WM_LAYOUTVIEW *lv, int delta) {
-  int h = picked(lv);
+static void move_picked(CTUI_WM_LAYOUTVIEW *view, int delta) {
+  int h = picked(view);
   if (h < 0) {
     return;
   }
-  CTUI_WM_LHANDLE handle = lv->handles[h];
-  if (ctui_wm_layout_move(lv->zones, lv->count, &handle, delta, lv->st.w,
-                          lv->st.h, 16) != 0) {
-    lv->changed = 1;
-    ctui_wm_layoutview_update(lv);
+
+  CTUI_WM_LHANDLE handle = view->handles[h];
+  if (ctui_wm_layout_move(view->zones, view->count, &handle, delta, view->st.w,
+                          view->st.h, 16) != 0) {
+    view->changed = 1;
+    ctui_wm_layoutview_update(view);
   }
 }
 
-static int handle_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
-  CTUI_WM_LAYOUTVIEW *lv = self->widget_data;
-  CTUI_KEYPRESS_EVENT_DATA *kp = ev->event_data;
-  int step = kp->mods & CTUI_MOD_SHIFT ? 10 : 1;
-  int h = picked(lv);
-  int vertical = h >= 0 && lv->handles[h].vertical;
-  switch (kp->type) {
+static int handle_key(CTUI_WIDGET *self, CTUI_EVENT *event) {
+  CTUI_WM_LAYOUTVIEW *view = self->widget_data;
+  CTUI_KEYPRESS_EVENT_DATA *keypress = event->event_data;
+  int step = keypress->mods & CTUI_MOD_SHIFT ? 10 : 1;
+  int h = picked(view);
+  int vertical = h >= 0 && view->handles[h].vertical;
+
+  switch (keypress->type) {
   case CTUI_KEY_TAB:
   case CTUI_KEY_BACKTAB:
-    if (lv->handle_count) {
-      int dir = kp->type == CTUI_KEY_TAB ? 1 : -1;
-      int next = h < 0 ? (dir > 0 ? 0 : lv->handle_count - 1)
-                       : (h + dir + lv->handle_count) % lv->handle_count;
-      pick(lv, next);
-      ctui_wm_layoutview_update(lv);
+    if (view->handle_count) {
+      int dir = keypress->type == CTUI_KEY_TAB ? 1 : -1;
+      int next = h < 0 ? (dir > 0 ? 0 : view->handle_count - 1)
+                       : (h + dir + view->handle_count) % view->handle_count;
+
+      pick(view, next);
+      ctui_wm_layoutview_update(view);
     }
+
     return 1;
   case CTUI_KEY_LEFT:
   case CTUI_KEY_RIGHT:
   case CTUI_KEY_UP:
   case CTUI_KEY_DOWN: {
-    int horiz_key = kp->type == CTUI_KEY_LEFT || kp->type == CTUI_KEY_RIGHT;
+    int horiz_key =
+        keypress->type == CTUI_KEY_LEFT || keypress->type == CTUI_KEY_RIGHT;
     if (h < 0 || horiz_key != vertical) {
       return 0;
     }
-    int back = kp->type == CTUI_KEY_LEFT || kp->type == CTUI_KEY_UP;
-    move_picked(lv, back ? -step : step);
-    cancel_send(lv);
-    lv->send = ctui_timer_register(SEND_DELAY_MS, self, on_send_timer);
+
+    int back = keypress->type == CTUI_KEY_LEFT || keypress->type == CTUI_KEY_UP;
+    move_picked(view, back ? -step : step);
+    cancel_send(view);
+    view->send = ctui_timer_register(SEND_DELAY_MS, self, on_send_timer);
+
     return 1;
   }
+
   case CTUI_KEY_ENTER:
-    send_zones(lv);
-    tell(lv, "save");
+    send_zones(view);
+    tell(view, "save");
     return 1;
   case CTUI_KEY_ESC:
     /* a move still waiting to go out would undo the revert */
-    cancel_send(lv);
-    lv->changed = 0;
-    tell(lv, "revert");
+    cancel_send(view);
+    view->changed = 0;
+    tell(view, "revert");
     return 1;
   case CTUI_KEY_CHAR:
-    if (kp->ch == 'q' || kp->ch == 0x03) {
-      send_zones(lv);
-      tell(lv, "close");
+    if (keypress->ch == 'q' || keypress->ch == 0x03) {
+      send_zones(view);
+      tell(view, "close");
       return 1;
     }
+
     return 0;
   default:
     return 0;
   }
 }
 
-static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
-  CTUI_WM_LAYOUTVIEW *lv = self->widget_data;
-  CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
-  double cw, ch;
-  cell_size(lv, self, &cw, &ch);
-  int in = ctui_widget_contains(self, m->row, m->col);
-  int h = in ? ctui_wm_layoutview_hit(lv, (m->col + 0.5) * cw,
-                                      (m->row + 0.5) * ch, cw > ch ? cw : ch)
+static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *event) {
+  CTUI_WM_LAYOUTVIEW *view = self->widget_data;
+  CTUI_MOUSE_EVENT_DATA *mouse = event->event_data;
+  double cell_w;
+  double cell_h;
+  cell_size(view, self, &cell_w, &cell_h);
+
+  int in = ctui_widget_contains(self, mouse->row, mouse->col);
+  int h = in ? ctui_wm_layoutview_hit(view, (mouse->col + 0.5) * cell_w,
+                                      (mouse->row + 0.5) * cell_h,
+                                      cell_w > cell_h ? cell_w : cell_h)
              : -1;
   /* the pointer's shape: a handle's way to move (the dragged one's) */
-  const CTUI_WM_LHANDLE *under = lv->dragging ? &lv->drag_handle
-                                 : h >= 0     ? &lv->handles[h]
-                                              : NULL;
+  const CTUI_WM_LHANDLE *under = view->dragging ? &view->drag_handle
+                                 : h >= 0       ? &view->handles[h]
+                                                : NULL;
+
   if (under) {
     ctui_pointer_shape(under->vertical ? "ew-resize" : "ns-resize");
   }
-  if (m->action == CTUI_MOUSE_PRESS && m->button == 0 && in) {
-    pick(lv, h);
+
+  if (mouse->action == CTUI_MOUSE_PRESS && mouse->button == 0 && in) {
+    pick(view, h);
     if (h >= 0) {
-      lv->dragging = 1;
-      lv->drag_col = m->col;
-      lv->drag_row = m->row;
-      lv->drag_handle = lv->handles[h];
-      memcpy(lv->drag_base, lv->zones, sizeof lv->drag_base);
+      view->dragging = 1;
+      view->drag_col = mouse->col;
+      view->drag_row = mouse->row;
+      view->drag_handle = view->handles[h];
+      memcpy(view->drag_base, view->zones, sizeof view->drag_base);
     }
-    ctui_wm_layoutview_update(lv);
+
+    ctui_wm_layoutview_update(view);
     return 1;
   }
-  if (!lv->dragging) {
+
+  if (!view->dragging) {
     return 0;
   }
-  if (m->action == CTUI_MOUSE_MOTION || m->action == CTUI_MOUSE_RELEASE) {
-    double d = lv->drag_handle.vertical ? (m->col - lv->drag_col) * cw
-                                        : (m->row - lv->drag_row) * ch;
-    memcpy(lv->zones, lv->drag_base, sizeof lv->zones);
-    CTUI_WM_LHANDLE handle = lv->drag_handle;
-    if (ctui_wm_layout_move(lv->zones, lv->count, &handle, (int)lround(d),
-                            lv->st.w, lv->st.h, 16) != 0) {
-      lv->changed = 1;
+
+  if (mouse->action == CTUI_MOUSE_MOTION ||
+      mouse->action == CTUI_MOUSE_RELEASE) {
+    double delta = view->drag_handle.vertical
+                       ? (mouse->col - view->drag_col) * cell_w
+                       : (mouse->row - view->drag_row) * cell_h;
+    memcpy(view->zones, view->drag_base, sizeof view->zones);
+    CTUI_WM_LHANDLE handle = view->drag_handle;
+
+    if (ctui_wm_layout_move(view->zones, view->count, &handle,
+                            (int)lround(delta), view->st.w, view->st.h,
+                            16) != 0) {
+      view->changed = 1;
     }
-    ctui_wm_layoutview_update(lv);
+
+    ctui_wm_layoutview_update(view);
   }
-  if (m->action == CTUI_MOUSE_RELEASE) {
-    lv->dragging = 0;
-    send_zones(lv);
+
+  if (mouse->action == CTUI_MOUSE_RELEASE) {
+    view->dragging = 0;
+    send_zones(view);
   }
+
   return 1;
 }
 
 /* --- drawing --- */
 
 static void put_centered(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
-                         int col, const char *s, unsigned char fg) {
-  int w = ctui_utf8_width(s);
-  int c = col - w / 2;
-  c = c < 0 ? 0 : c + w > self->w ? self->w - w : c;
-  if (row >= 0 && row < self->h && c >= 0) {
-    ctui_widget_puts(self, comp, row, c, s, fg, CTUI_COLOR_DEFAULT);
+                         int col, const char *text, unsigned char fg) {
+  int w = ctui_utf8_width(text);
+  int col_at = col - w / 2;
+
+  col_at = col_at < 0 ? 0 : col_at + w > self->w ? self->w - w : col_at;
+  if (row >= 0 && row < self->h && col_at >= 0) {
+    ctui_widget_puts(self, comp, row, col_at, text, fg, CTUI_COLOR_DEFAULT);
   }
 }
 
 static void render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
-  CTUI_WM_LAYOUTVIEW *lv = self->widget_data;
-  if (!lv->have_state) {
+  CTUI_WM_LAYOUTVIEW *view = self->widget_data;
+  if (!view->have_state) {
     put_centered(self, comp, self->h / 2, self->w / 2,
                  "layout: waiting for the supervisor...", CTUI_COLOR_WHITE);
     return;
   }
-  ctui_wm_backdrop_draw(&lv->lines, self, comp);
-  double cw, ch;
-  cell_size(lv, self, &cw, &ch);
-  int sel = picked(lv);
-  for (int i = 0; i < lv->count; i++) {
-    const CTUI_WM_LZONE *z = &lv->zones[i];
+
+  ctui_wm_backdrop_draw(&view->lines, self, comp);
+  double cell_w;
+  double cell_h;
+  cell_size(view, self, &cell_w, &cell_h);
+
+  int sel = picked(view);
+  for (int i = 0; i < view->count; i++) {
+    const CTUI_WM_LZONE *z = &view->zones[i];
     int moving = 0;
-    for (int m = 0; sel >= 0 && m < lv->handles[sel].count; m++) {
-      moving |= lv->handles[sel].m[m].zone == i;
+
+    for (int member_at = 0; sel >= 0 && member_at < view->handles[sel].count;
+         member_at++) {
+      moving |= view->handles[sel].m[member_at].zone == i;
     }
-    int row = (int)((z->y + z->h / 2.0) / ch);
-    int col = (int)((z->x + z->w / 2.0) / cw);
+
+    int row = (int)((z->y + z->h / 2.0) / cell_h);
+    int col = (int)((z->x + z->w / 2.0) / cell_w);
     char size[64];
     snprintf(size, sizeof size, "%d x %d @ %d,%d", z->w, z->h, z->x, z->y);
     unsigned char fg = moving ? CTUI_COLOR_YELLOW : CTUI_COLOR_WHITE;
+
     /* a strip one row high gets its name and size on one line */
-    if (z->h < 2 * ch) {
+    if (z->h < 2 * cell_h) {
       char both[160];
       snprintf(both, sizeof both, "%s  %s", z->name, size);
       put_centered(self, comp, row, col, both, fg);
-    } else {
+    }
+
+    else {
       put_centered(self, comp, row, col, z->name, fg);
       put_centered(self, comp, row + 1, col, size, fg);
     }
   }
+
   char help[256];
   snprintf(help, sizeof help,
            " layout%s: drag a line | Tab: next | arrows: 1 px, shift: 10 | "
            "Enter: save | Esc: discard | q: leave ",
-           lv->st.unsaved || lv->changed ? " (unsaved)" : "");
+           view->st.unsaved || view->changed ? " (unsaved)" : "");
   put_centered(self, comp, self->h / 2 + 3, self->w / 2, help, CTUI_COLOR_CYAN);
 }
 
 static void setup(CTUI_WIDGET *self) {
-  CTUI_WM_LAYOUTVIEW *lv = self->widget_data;
-  lv->conn = (CTUI_WM_HUBCONN){.role = lv->role,
-                               .widget = self,
-                               .on_message = on_message,
-                               .userdata = lv};
+  CTUI_WM_LAYOUTVIEW *view = self->widget_data;
+  view->conn = (CTUI_WM_HUBCONN){.role = view->role,
+                                 .widget = self,
+                                 .on_message = on_message,
+                                 .userdata = view};
   ctui_mouse_enable(CTUI_MOUSE_TRACK_ANY); /* drags, the handles' shapes */
   ctui_event_register("input", CTUI_KEYPRESS_EVENT, self, handle_key);
   ctui_event_register("input", CTUI_MOUSE_EVENT, self, handle_mouse);
-  ctui_wm_hubconn_start(&lv->conn);
-  if (!ctui_wm_hubconn_connected(&lv->conn)) {
+  ctui_wm_hubconn_start(&view->conn);
+
+  if (!ctui_wm_hubconn_connected(&view->conn)) {
     ctui_app_quit();
   }
 }
 
-CTUI_WIDGET *ctui_wm_layoutview_new(const CTUI_WM_CONFIG *cfg,
+CTUI_WIDGET *ctui_wm_layoutview_new(const CTUI_WM_CONFIG *config,
                                     const char *screen) {
-  CTUI_WM_LAYOUTVIEW *lv = calloc(1, sizeof(*lv));
-  snprintf(lv->screen, sizeof lv->screen, "%s", screen);
-  snprintf(lv->role, sizeof lv->role, "layout:%s", screen);
-  lv->sel_zone = -1;
+  CTUI_WM_LAYOUTVIEW *view = calloc(1, sizeof(*view));
+  snprintf(view->screen, sizeof view->screen, "%s", screen);
+  snprintf(view->role, sizeof view->role, "layout:%s", screen);
+  view->sel_zone = -1;
   /* the backdrop's idea of facing zones, so its lines and the handles
    * agree */
-  lv->gap = 64;
-  const CTUI_WM_ZONE *bd = ctui_wm_config_find(cfg, screen, "backdrop");
-  if (bd && bd->backdrop) {
-    lv->gap = ctui_json_int(ctui_json_get(bd->content, "gap"), 64);
+  view->gap = 64;
+  const CTUI_WM_ZONE *backdrop_zone =
+      ctui_wm_config_find(config, screen, "backdrop");
+
+  if (backdrop_zone && backdrop_zone->backdrop) {
+    view->gap = ctui_json_int(ctui_json_get(backdrop_zone->content, "gap"), 64);
   }
-  memcpy(lv->lines.rgb, LINE_RGB, 3);
-  memcpy(lv->lines.hl_rgb, PICK_RGB, 3);
-  lv->lines.width = 2;
-  lv->lines.hl_width = 4;
-  lv->lines.scale = 1;
-  snprintf(lv->lines.dir, sizeof lv->lines.dir, "%s", ctui_wm_runtime_dir());
-  snprintf(lv->lines.name, sizeof lv->lines.name, "layout-%s", screen);
-  CTUI_WIDGET *w = malloc(sizeof(*w));
-  *w = ctui_widget_make(0, 0, 0, 0, lv, render, NULL);
-  ctui_wm_after_init(w, setup);
-  return w;
+
+  memcpy(view->lines.rgb, LINE_RGB, 3);
+  memcpy(view->lines.hl_rgb, PICK_RGB, 3);
+  view->lines.width = 2;
+  view->lines.hl_width = 4;
+  view->lines.scale = 1;
+  snprintf(view->lines.dir, sizeof view->lines.dir, "%s",
+           ctui_wm_runtime_dir());
+  snprintf(view->lines.name, sizeof view->lines.name, "layout-%s", screen);
+  CTUI_WIDGET *widget = malloc(sizeof(*widget));
+
+  *widget = ctui_widget_make(0, 0, 0, 0, view, render, NULL);
+  ctui_wm_after_init(widget, setup);
+  return widget;
 }

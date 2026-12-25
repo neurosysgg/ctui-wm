@@ -13,7 +13,7 @@
 /* a word's fetch waits this long for its answer */
 #define CTUI_WM_WEB_TIMEOUT_MS 20000
 
-void ctui_wm_web_usage(FILE *f);
+void ctui_wm_web_usage(FILE *file);
 
 /* the net plugin's client, as the browser uses it */
 const CTUI_WM_NET_OPS *ctui_wm_web_net(void);
@@ -21,12 +21,12 @@ const CTUI_WM_NET_OPS *ctui_wm_web_net(void);
 CTUI_WM_FETCH *ctui_wm_web_fetcher(void);
 /* url asked for (accept: the Accept header's value, NULL for none): its
  * id, 0 if it can't be */
-unsigned ctui_wm_web_ask(CTUI_WM_FETCH *fx, const char *url,
+unsigned ctui_wm_web_ask(CTUI_WM_FETCH *fetch, const char *url,
                          const char *accept);
-/* url fetched, waiting for it: 0 with r filled (its status may be any),
+/* url fetched, waiting for it: 0 with `fetched` filled (its status may be any),
  * -1 if it never came */
-int ctui_wm_web_get(CTUI_WM_FETCH *fx, const char *url, const char *accept,
-                    CTUI_WM_FETCHED *r);
+int ctui_wm_web_get(CTUI_WM_FETCH *fetch, const char *url, const char *accept,
+                    CTUI_WM_FETCHED *fetched);
 
 /* cli_sites.c: `search KEY WORDS...`, `sites ...`, `import zen|firefox
  * [PROFILE]` */

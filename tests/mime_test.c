@@ -21,16 +21,18 @@ static char g_dir[] = "/tmp/ctui-wm-mime-XXXXXX";
 static void put(const char *rel, const char *text) {
   char path[4200];
   snprintf(path, sizeof path, "%s/%s", g_dir, rel);
-  for (char *p = path + strlen(g_dir) + 1; *p; p++) {
-    if (*p == '/') {
-      *p = '\0';
+
+  for (char *cur = path + strlen(g_dir) + 1; *cur; cur++) {
+    if (*cur == '/') {
+      *cur = '\0';
       mkdir(path, 0700);
-      *p = '/';
+      *cur = '/';
     }
   }
-  FILE *f = fopen(path, "w");
-  fputs(text, f);
-  fclose(f);
+
+  FILE *file = fopen(path, "w");
+  fputs(text, file);
+  fclose(file);
 }
 
 static const char *at(const char *rel) {
@@ -44,6 +46,7 @@ static const char *type_of(const char *target) {
   if (ctui_wm_mime_type(target, type, sizeof type) != 0) {
     return "(none)";
   }
+
   return type;
 }
 
@@ -57,11 +60,13 @@ static const char *opens(const CTUI_WM_APPS *apps, const char *target) {
   static char line[4200];
   const CTUI_WM_APP *app = NULL;
   char **argv = ctui_wm_mime_open_argv(apps, target, &app);
+
   line[0] = '\0';
   for (int i = 0; argv && argv[i]; i++) {
     snprintf(line + strlen(line), sizeof line - strlen(line), "%s%s",
              i ? " " : "", argv[i]);
   }
+
   ctui_wm_apps_argv_free(argv);
   return argv ? line : "(none)";
 }
@@ -116,13 +121,16 @@ static void setup(void) {
                         "MimeType=application/x-shellscript;\n"},
   };
   for (size_t i = 0; i < sizeof entries / sizeof entries[0]; i++) {
-    char rel[256], text[1024];
+    char rel[256];
+    char text[1024];
+
     snprintf(rel, sizeof rel, "sys/applications/%s", entries[i][0]);
     snprintf(text, sizeof text,
              "[Desktop Entry]\nType=Application\nName=%s\n%s", entries[i][0],
              entries[i][1]);
     put(rel, text);
   }
+
   /* the desktop's own list outranks the plain one; "gone" isn't installed */
   put("cfg/test-mimeapps.list",
       "[Default Applications]\n"
@@ -148,9 +156,10 @@ static void setup(void) {
   put("files/main.c", "int main;");
   put("files/notes", "just words, caf\xc3\xa9\n");
   put("files/blob", "");
-  FILE *f = fopen(at("files/blob"), "w");
-  fwrite("a\0b", 1, 3, f); /* a NUL: not text */
-  fclose(f);
+  FILE *file = fopen(at("files/blob"), "w");
+
+  fwrite("a\0b", 1, 3, file); /* a NUL: not text */
+  fclose(file);
   put("files/x.tar.gz", "");
   put("files/Makefile", "all:");
   put("files/a b.md", "# hi");
@@ -185,6 +194,7 @@ static void test_type(void) {
           strcmp(type_of(at("files/blob")), "application/octet-stream") == 0,
       "no glob: UTF-8 text or not");
   char url[4400];
+
   snprintf(url, sizeof url, "file://%s/files/a%%20b.md", g_dir);
   CTUI_TEST_ASSERT(strcmp(type_of(url), "text/markdown") == 0,
                    "a file: URL is its (decoded) path (%s)", type_of(url));
@@ -232,6 +242,7 @@ static void test_open(const CTUI_WM_APPS *apps) {
                    "only the first code takes it, as one word (%s)",
                    opens(apps, "https://x.org/?a=b c"));
   char url[4400];
+
   snprintf(url, sizeof url, "file://localhost%s/files/main.c", g_dir);
   snprintf(want, sizeof want, "editor -b %s/files/main.c", g_dir);
   CTUI_TEST_ASSERT(strcmp(opens(apps, url), want) == 0,
@@ -262,23 +273,26 @@ static void test_icons(void) {
           !type[0],
       "by name: no glob, nothing (no look inside)");
   char icons[4][64];
-  int n = ctui_wm_mime_icons("text/x-makefile", icons, 4);
-  CTUI_TEST_ASSERT(n == 3 && !strcmp(icons[0], "make-icon") &&
+  int count = ctui_wm_mime_icons("text/x-makefile", icons, 4);
+
+  CTUI_TEST_ASSERT(count == 3 && !strcmp(icons[0], "make-icon") &&
                        !strcmp(icons[1], "text-x-makefile") &&
                        !strcmp(icons[2], "text-x-script"),
                    "icons: its own, the type's, its generic one (%d: %s %s %s)",
-                   n, icons[0], n > 1 ? icons[1] : "", n > 2 ? icons[2] : "");
-  n = ctui_wm_mime_icons("image/png", icons, 4);
-  CTUI_TEST_ASSERT(n == 2 && !strcmp(icons[0], "image-png") &&
+                   count, icons[0], count > 1 ? icons[1] : "",
+                   count > 2 ? icons[2] : "");
+  count = ctui_wm_mime_icons("image/png", icons, 4);
+  CTUI_TEST_ASSERT(count == 2 && !strcmp(icons[0], "image-png") &&
                        !strcmp(icons[1], "image-x-generic"),
                    "icons: none listed: the type's, media-x-generic");
-  n = ctui_wm_mime_icons("application/x-compressed-tar", icons, 1);
-  CTUI_TEST_ASSERT(n == 1 && !strcmp(icons[0], "application-x-compressed-tar"),
+  count = ctui_wm_mime_icons("application/x-compressed-tar", icons, 1);
+  CTUI_TEST_ASSERT(count == 1 &&
+                       !strcmp(icons[0], "application-x-compressed-tar"),
                    "icons: no more than asked for");
 }
 
-static void add_glob_to(const char *glob, void *ud) {
-  char *out = ud;
+static void add_glob_to(const char *glob, void *ctx) {
+  char *out = ctx;
   snprintf(out + strlen(out), 256 - strlen(out), " %s", glob);
 }
 
@@ -293,6 +307,7 @@ static void test_reread(void) {
                           "50:text/x-a:*.ä\n");
   const char *saved = getenv("XDG_DATA_DIRS");
   char keep[4200];
+
   snprintf(keep, sizeof keep, "%s", saved ? saved : "");
   setenv("XDG_DATA_DIRS", at("sys2"), 1);
   CTUI_TEST_ASSERT(ctui_wm_mime_type_of_name("x.PNG", type, sizeof type) == 0 &&
@@ -318,10 +333,12 @@ static void test_reread(void) {
                        !strcmp(type, "text/x-a"),
                    "a suffix beyond ASCII, by fnmatch (%s)", type);
   char globs[256] = "";
+
   ctui_wm_mime_globs_of("text/*", add_glob_to, globs);
   CTUI_TEST_ASSERT(!strcmp(globs, " Makefile README* *.ä"),
                    "the globs for a type pattern, in order (%s)", globs);
   char buf[4200];
+
   snprintf(buf, sizeof buf, "%s/data", g_dir);
   setenv("XDG_DATA_HOME", buf, 1);
   setenv("XDG_DATA_DIRS", keep, 1);
@@ -336,8 +353,10 @@ int main(void) {
     perror("mkdtemp");
     return 1;
   }
+
   setup();
   CTUI_WM_APPS apps = {0};
+
   ctui_wm_apps_scan(&apps, NULL);
   test_type();
   test_default(&apps);
@@ -348,9 +367,11 @@ int main(void) {
 
   char cmd[4200];
   snprintf(cmd, sizeof cmd, "rm -rf '%s'", g_dir);
+
   if (system(cmd) != 0) {
     perror("rm");
   }
+
   ctui_log_shutdown();
   return ctui_test_summary();
 }

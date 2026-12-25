@@ -27,6 +27,6 @@ typedef struct {
   long ms;
 } CTUI_WM_MAIL_SEND;
 
-void ctui_wm_mail_send(CTUI_WM_MAIL_SEND *s);
+void ctui_wm_mail_send(CTUI_WM_MAIL_SEND *mail_send);
 
 #endif

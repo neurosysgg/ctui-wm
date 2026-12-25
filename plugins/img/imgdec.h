@@ -22,28 +22,28 @@ int ctui_wm_imgdec_kind(const void *data, size_t len);
 
 /* data (len bytes) into a malloc'd *w x *h RGBA buffer (straight alpha)
  * in *rgba, scaled down by the area each pixel covers to fit max x max
- * (0: as it is) when bigger, its aspect kept; *nw x *nh its own size
+ * (0: as it is) when bigger, its aspect kept; *new_w x *new_h its own size
  * (either may be NULL). 0, or -1 with why in err (nothing allocated) */
 int ctui_wm_imgdec_decode(const void *data, size_t len, int max,
-                          unsigned char **rgba, int *w, int *h, int *nw,
-                          int *nh, char *err, size_t err_cap);
+                          unsigned char **rgba, int *w, int *h, int *new_w,
+                          int *new_h, char *err, size_t err_cap);
 
 /* an animated GIF's or WebP's frames (CTUI_WM_IMAGE_OPS.frames): each
  * whole -- a GIF's composed on its screen by their disposal methods, a
  * WebP's by libwebp's -- scaled like decode(), their gaps (a GIF's 0 or
  * 10 ms as browsers show it: 100 ms); at most max_frames, the rest cut
- * once they hold budget bytes. 0 with *n >= 1 (a PNG, JPEG or still
+ * once they hold budget bytes. 0 with *count >= 1 (a PNG, JPEG or still
  * WebP: -1, decode() it), -1 with why in err (nothing allocated) */
 int ctui_wm_imgdec_frames(const void *data, size_t len, int max, int max_frames,
-                          size_t budget, CTUI_WM_IMAGE_FRAME **frames, int *n,
-                          int *w, int *h, int *nw, int *nh, char *err,
-                          size_t err_cap);
-/* frames[0..n) and the array freed */
-void ctui_wm_imgdec_frames_free(CTUI_WM_IMAGE_FRAME *frames, int n);
+                          size_t budget, CTUI_WM_IMAGE_FRAME **frames,
+                          int *count, int *w, int *h, int *new_w, int *new_h,
+                          char *err, size_t err_cap);
+/* frames[0..count) and the array freed */
+void ctui_wm_imgdec_frames_free(CTUI_WM_IMAGE_FRAME *frames, int count);
 
-/* src (sw x sh RGBA) scaled down into dst (dw x dh, no bigger), by the
- * area each source pixel covers, over premultiplied colour */
-void ctui_wm_imgdec_shrink(const unsigned char *src, int sw, int sh,
+/* src (`shown_w` x `shown_h` RGBA) scaled down into dst (dw x dh, no bigger),
+ * by the area each source pixel covers, over premultiplied colour */
+void ctui_wm_imgdec_shrink(const unsigned char *src, int shown_w, int shown_h,
                            unsigned char *dst, int dw, int dh);
 
 #endif

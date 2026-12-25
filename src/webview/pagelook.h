@@ -12,14 +12,15 @@
  * bullets and quote bars the accent, code on the face, the selected link
  * white-on-accent like a selection; truecolor cells. Pure. */
 
-/* the roles for l into roles (a markup view's .roles) */
-void ctui_wm_pagelook_roles(const CTUI_LOOK *l, CTUI_CELL roles[CMARKUP_ROLES]);
+/* the roles for `look` into roles (a markup view's .roles) */
+void ctui_wm_pagelook_roles(const CTUI_LOOK *look,
+                            CTUI_CELL roles[CMARKUP_ROLES]);
 
 /* a truecolor cell: fg over bg, 0xRRGGBB each */
 CTUI_CELL ctui_wm_pagelook_cell(uint32_t fg, uint32_t bg, int attr);
 
-/* role r of l as 0xRRGGBB; a mix of two: a toward b by pct (0-100) */
-uint32_t ctui_wm_pagelook_rgb(const CTUI_LOOK *l, int r);
+/* `role` of `look` as 0xRRGGBB; a mix of two: a toward b by pct (0-100) */
+uint32_t ctui_wm_pagelook_rgb(const CTUI_LOOK *look, int role);
 uint32_t ctui_wm_pagelook_mix(uint32_t a, uint32_t b, int pct);
 
 #endif

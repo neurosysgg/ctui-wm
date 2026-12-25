@@ -173,49 +173,54 @@ static const SCREENS_CASE cases[] = {{"start", start_, 30, 110, NULL},
                                      {"resize", resize_, 30, 110, NULL},
                                      {0}};
 
-static int prepare(const SCREENS_CASE *c, SCREENS_RUN *run) {
-  (void)c;
-  const char *s = run->scratch;
+static int prepare(const SCREENS_CASE *test_case, SCREENS_RUN *run) {
+  (void)test_case;
+  const char *text = run->scratch;
+
   if (screens_sh("rm -rf '%s/mrun' && mkdir -p '%s/mrun/run' '%s/mrun/state' "
                  "'%s/mrun/home' '%s/mrun/sink' && chmod 700 '%s/mrun/run' && "
                  "cp -a '%s/mset/profile' '%s/mrun/profile'",
-                 s, s, s, s, s, s, s, s) != 0) {
+                 text, text, text, text, text, text, text, text) != 0) {
     return -1;
   }
+
   if (screens_bg(run,
                  "python3 '%s/tools/mail_fake.py' serve --port 19931 "
                  "> '%s/mrun/imap.log' 2>&1",
-                 run->root, s) != 0 ||
+                 run->root, text) != 0 ||
       screens_bg(run,
                  "'%s/tools/mailsink' --dir '%s/mrun/sink' --smtp 25261 "
                  "--http 0 --user me@example.test --pass secret "
                  "> '%s/mrun/sink.log' 2>&1",
-                 run->root, s, s) != 0 ||
+                 run->root, text, text) != 0 ||
       screens_port(19931, 5000) != 0 || screens_port(25261, 5000) != 0) {
     return -1;
   }
+
   screens_env(run, "CTUI_WM_PLUGIN_PATH=%s/plugins", run->bindir);
-  screens_env(run, "XDG_STATE_HOME=%s/mrun/state", s);
-  screens_env(run, "XDG_RUNTIME_DIR=%s/mrun/run", s);
-  screens_env(run, "HOME=%s/mrun/home", s);
-  screens_env(run, "XDG_CACHE_HOME=%s/mrun/home/.cache", s);
+  screens_env(run, "XDG_STATE_HOME=%s/mrun/state", text);
+  screens_env(run, "XDG_RUNTIME_DIR=%s/mrun/run", text);
+  screens_env(run, "HOME=%s/mrun/home", text);
+  screens_env(run, "XDG_CACHE_HOME=%s/mrun/home/.cache", text);
   screens_env(run, "TERM=xterm-256color");
   screens_env(run, "COLORTERM=truecolor");
   screens_env(run, "TZ=UTC");
   static const char *const unset[] = {"WAYLAND_DISPLAY", "DISPLAY",
                                       "KITTY_WINDOW_ID",
                                       "DBUS_SESSION_BUS_ADDRESS", NULL};
+
   run->spawn.unset = unset;
-  run->spawn.cwd = screens_fmt(run, "%s/mrun", s);
-  run->argv[1] = screens_fmt(run, "--profile=%s/mrun/profile", s);
-  run->mask = screens_fmt(run, "%s/mrun", s);
+  run->spawn.cwd = screens_fmt(run, "%s/mrun", text);
+  run->argv[1] = screens_fmt(run, "--profile=%s/mrun/profile", text);
+  run->mask = screens_fmt(run, "%s/mrun", text);
   run->mask_as = "RUN";
+
   return 0;
 }
 
-static void finish(const SCREENS_CASE *c, SCREENS_RUN *run) {
+static void finish(const SCREENS_CASE *test_case, SCREENS_RUN *run) {
   screens_sh("ls '%s/mrun/sink' | sed 's/[0-9]\\{6,\\}/N/g' > '%s/%s.sink'",
-             run->scratch, run->out, c->name);
+             run->scratch, run->out, test_case->name);
 }
 
 const SCREENS_APP screens_mail = {"mail", cases, prepare, finish};

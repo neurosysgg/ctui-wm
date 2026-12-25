@@ -21,13 +21,13 @@
 
 /* --- the store --- */
 
-void ctui_wm_bluetooth_init(CTUI_WM_BLUETOOTH *bt) {
-  *bt = (CTUI_WM_BLUETOOTH){0};
+void ctui_wm_bluetooth_init(CTUI_WM_BLUETOOTH *bluetooth) {
+  *bluetooth = (CTUI_WM_BLUETOOTH){0};
 }
 
-static void changed(CTUI_WM_BLUETOOTH *bt) {
-  if (bt->changed) {
-    bt->changed(bt, bt->userdata);
+static void changed(CTUI_WM_BLUETOOTH *bluetooth) {
+  if (bluetooth->changed) {
+    bluetooth->changed(bluetooth, bluetooth->userdata);
   }
 }
 
@@ -36,92 +36,106 @@ static void set_str(char **field, const char *value) {
   *field = strdup(value ? value : "");
 }
 
-static const char *str(const char *s) { return s ? s : ""; }
+static const char *str(const char *text) { return text ? text : ""; }
 
-static void adapter_free(CTUI_WM_BT_ADAPTER *a) {
-  free(a->path);
-  free(a->name);
-  free(a->power_state);
+static void adapter_free(CTUI_WM_BT_ADAPTER *adapter) {
+  free(adapter->path);
+  free(adapter->name);
+  free(adapter->power_state);
 }
 
-static void device_free(CTUI_WM_BT_DEVICE *d) {
-  free(d->path);
-  free(d->name);
-  free(d->address);
-  free(d->icon);
-  free(d->adapter);
+static void device_free(CTUI_WM_BT_DEVICE *device) {
+  free(device->path);
+  free(device->name);
+  free(device->address);
+  free(device->icon);
+  free(device->adapter);
 }
 
-CTUI_WM_BT_ADAPTER *ctui_wm_bluetooth_adapter(CTUI_WM_BLUETOOTH *bt,
+CTUI_WM_BT_ADAPTER *ctui_wm_bluetooth_adapter(CTUI_WM_BLUETOOTH *bluetooth,
                                               const char *path) {
-  for (int i = 0; i < bt->adapter_count; i++) {
-    if (strcmp(bt->adapters[i].path, path) == 0) {
-      return &bt->adapters[i];
+  for (int i = 0; i < bluetooth->adapter_count; i++) {
+    if (strcmp(bluetooth->adapters[i].path, path) == 0) {
+      return &bluetooth->adapters[i];
     }
   }
-  bt->adapters = realloc(bt->adapters, (size_t)(bt->adapter_count + 1) *
-                                           sizeof *bt->adapters);
-  CTUI_WM_BT_ADAPTER *a = &bt->adapters[bt->adapter_count++];
-  *a = (CTUI_WM_BT_ADAPTER){.path = strdup(path)};
-  return a;
+
+  bluetooth->adapters =
+      realloc(bluetooth->adapters, (size_t)(bluetooth->adapter_count + 1) *
+                                       sizeof *bluetooth->adapters);
+  CTUI_WM_BT_ADAPTER *adapter =
+      &bluetooth->adapters[bluetooth->adapter_count++];
+
+  *adapter = (CTUI_WM_BT_ADAPTER){.path = strdup(path)};
+  return adapter;
 }
 
-CTUI_WM_BT_DEVICE *ctui_wm_bluetooth_device(CTUI_WM_BLUETOOTH *bt,
+CTUI_WM_BT_DEVICE *ctui_wm_bluetooth_device(CTUI_WM_BLUETOOTH *bluetooth,
                                             const char *path) {
-  for (int i = 0; i < bt->device_count; i++) {
-    if (strcmp(bt->devices[i].path, path) == 0) {
-      return &bt->devices[i];
+  for (int i = 0; i < bluetooth->device_count; i++) {
+    if (strcmp(bluetooth->devices[i].path, path) == 0) {
+      return &bluetooth->devices[i];
     }
   }
-  bt->devices = realloc(bt->devices,
-                        (size_t)(bt->device_count + 1) * sizeof *bt->devices);
-  CTUI_WM_BT_DEVICE *d = &bt->devices[bt->device_count++];
-  *d = (CTUI_WM_BT_DEVICE){.path = strdup(path), .battery = -1};
-  return d;
+
+  bluetooth->devices =
+      realloc(bluetooth->devices, (size_t)(bluetooth->device_count + 1) *
+                                      sizeof *bluetooth->devices);
+  CTUI_WM_BT_DEVICE *device = &bluetooth->devices[bluetooth->device_count++];
+
+  *device = (CTUI_WM_BT_DEVICE){.path = strdup(path), .battery = -1};
+  return device;
 }
 
-static CTUI_WM_BT_DEVICE *find_device(CTUI_WM_BLUETOOTH *bt, const char *path) {
-  for (int i = 0; path && i < bt->device_count; i++) {
-    if (strcmp(bt->devices[i].path, path) == 0) {
-      return &bt->devices[i];
+static CTUI_WM_BT_DEVICE *find_device(CTUI_WM_BLUETOOTH *bluetooth,
+                                      const char *path) {
+  for (int i = 0; path && i < bluetooth->device_count; i++) {
+    if (strcmp(bluetooth->devices[i].path, path) == 0) {
+      return &bluetooth->devices[i];
     }
   }
+
   return NULL;
 }
 
-static CTUI_WM_BT_ADAPTER *find_adapter(CTUI_WM_BLUETOOTH *bt,
+static CTUI_WM_BT_ADAPTER *find_adapter(CTUI_WM_BLUETOOTH *bluetooth,
                                         const char *path) {
-  for (int i = 0; path && i < bt->adapter_count; i++) {
-    if (strcmp(bt->adapters[i].path, path) == 0) {
-      return &bt->adapters[i];
+  for (int i = 0; path && i < bluetooth->adapter_count; i++) {
+    if (strcmp(bluetooth->adapters[i].path, path) == 0) {
+      return &bluetooth->adapters[i];
     }
   }
+
   return NULL;
 }
 
-static void clear(CTUI_WM_BLUETOOTH *bt) {
-  for (int i = 0; i < bt->adapter_count; i++) {
-    adapter_free(&bt->adapters[i]);
+static void clear(CTUI_WM_BLUETOOTH *bluetooth) {
+  for (int i = 0; i < bluetooth->adapter_count; i++) {
+    adapter_free(&bluetooth->adapters[i]);
   }
-  for (int i = 0; i < bt->device_count; i++) {
-    device_free(&bt->devices[i]);
+
+  for (int i = 0; i < bluetooth->device_count; i++) {
+    device_free(&bluetooth->devices[i]);
   }
-  free(bt->adapters);
-  free(bt->devices);
-  bt->adapters = NULL;
-  bt->devices = NULL;
-  bt->adapter_count = bt->device_count = 0;
-  bt->loaded = 0;
-  bt->scan_until = 0;
+
+  free(bluetooth->adapters);
+  free(bluetooth->devices);
+  bluetooth->adapters = NULL;
+  bluetooth->devices = NULL;
+  bluetooth->adapter_count = bluetooth->device_count = 0;
+  bluetooth->loaded = 0;
+  bluetooth->scan_until = 0;
 }
 
-const CTUI_WM_BT_ADAPTER *ctui_wm_bluetooth_main(const CTUI_WM_BLUETOOTH *bt) {
+const CTUI_WM_BT_ADAPTER *
+ctui_wm_bluetooth_main(const CTUI_WM_BLUETOOTH *bluetooth) {
   const CTUI_WM_BT_ADAPTER *best = NULL;
-  for (int i = 0; i < bt->adapter_count; i++) {
-    if (!best || strcmp(bt->adapters[i].path, best->path) < 0) {
-      best = &bt->adapters[i];
+  for (int i = 0; i < bluetooth->adapter_count; i++) {
+    if (!best || strcmp(bluetooth->adapters[i].path, best->path) < 0) {
+      best = &bluetooth->adapters[i];
     }
   }
+
   return best;
 }
 
@@ -148,71 +162,86 @@ static const char *kind_of(const char *icon) {
       return kinds[i].kind;
     }
   }
+
   return "";
 }
 
-static const char *state_of(const CTUI_WM_BT_DEVICE *d) {
-  return d->connected    ? "connected"
-         : d->connecting ? "connecting"
-         : d->paired     ? "paired"
-                         : "new";
+static const char *state_of(const CTUI_WM_BT_DEVICE *device) {
+  return device->connected    ? "connected"
+         : device->connecting ? "connecting"
+         : device->paired     ? "paired"
+                              : "new";
 }
 
-static int rank(const CTUI_WM_BT_DEVICE *d) {
-  return d->connected ? 0 : d->connecting ? 1 : d->paired ? 2 : 3;
+static int rank(const CTUI_WM_BT_DEVICE *device) {
+  return device->connected    ? 0
+         : device->connecting ? 1
+         : device->paired     ? 2
+                              : 3;
 }
 
 static int device_cmp(const void *pa, const void *pb) {
   const CTUI_WM_BT_DEVICE *a = *(CTUI_WM_BT_DEVICE *const *)pa;
   const CTUI_WM_BT_DEVICE *b = *(CTUI_WM_BT_DEVICE *const *)pb;
+
   if (rank(a) != rank(b)) {
     return rank(a) - rank(b);
   }
+
   /* unpaired ones by signal: closest first */
   if (rank(a) == 3 && a->rssi != b->rssi) {
     return (b->rssi ? b->rssi : -1000) - (a->rssi ? a->rssi : -1000);
   }
-  int c = strcasecmp(str(a->name), str(b->name));
-  return c ? c : strcmp(a->path, b->path);
+
+  int order = strcasecmp(str(a->name), str(b->name));
+  return order ? order : strcmp(a->path, b->path);
 }
 
-void ctui_wm_bluetooth_json(const CTUI_WM_BLUETOOTH *bt, CTUI_BUF *out) {
+void ctui_wm_bluetooth_json(const CTUI_WM_BLUETOOTH *bluetooth, CTUI_BUF *out) {
   ctui_buf_printf(out, "{\"bluetooth\":{\"loaded\":%s,\"adapter\":",
-                  bt->loaded ? "true" : "false");
-  const CTUI_WM_BT_ADAPTER *a = ctui_wm_bluetooth_main(bt);
-  if (!a) {
+                  bluetooth->loaded ? "true" : "false");
+  const CTUI_WM_BT_ADAPTER *bt_adapter = ctui_wm_bluetooth_main(bluetooth);
+
+  if (!bt_adapter) {
     ctui_buf_printf(out, "null,\"devices\":[]}}");
     return;
   }
+
   ctui_buf_add(out, "{\"name\":", 8);
-  ctui_json_quote(out, str(a->name));
+  ctui_json_quote(out, str(bt_adapter->name));
   ctui_buf_printf(out,
                   ",\"powered\":%s,\"blocked\":%s,\"discovering\":%s},"
                   "\"devices\":[",
-                  a->powered ? "true" : "false",
-                  strcmp(str(a->power_state), "off-blocked") == 0 ? "true"
-                                                                  : "false",
-                  a->discovering ? "true" : "false");
-  const CTUI_WM_BT_DEVICE *order[bt->device_count + 1];
+                  bt_adapter->powered ? "true" : "false",
+                  strcmp(str(bt_adapter->power_state), "off-blocked") == 0
+                      ? "true"
+                      : "false",
+                  bt_adapter->discovering ? "true" : "false");
+  const CTUI_WM_BT_DEVICE *order[bluetooth->device_count + 1];
   memset(order, 0, sizeof order);
-  int n = 0;
-  for (int i = 0; i < bt->device_count; i++) {
-    const CTUI_WM_BT_DEVICE *d = &bt->devices[i];
-    if (strcmp(str(d->adapter), a->path) == 0 &&
-        (d->paired || d->connected || (a->discovering && d->named))) {
-      order[n++] = d;
+  int count = 0;
+
+  for (int i = 0; i < bluetooth->device_count; i++) {
+    const CTUI_WM_BT_DEVICE *device = &bluetooth->devices[i];
+    if (strcmp(str(device->adapter), bt_adapter->path) == 0 &&
+        (device->paired || device->connected ||
+         (bt_adapter->discovering && device->named))) {
+      order[count++] = device;
     }
   }
-  qsort(order, (size_t)n, sizeof *order, device_cmp);
-  for (int i = 0; i < n; i++) {
-    const CTUI_WM_BT_DEVICE *d = order[i];
+
+  qsort(order, (size_t)count, sizeof *order, device_cmp);
+  for (int i = 0; i < count; i++) {
+    const CTUI_WM_BT_DEVICE *bt_device = order[i];
     ctui_buf_add(out, i ? ",{\"address\":" : "{\"address\":", i ? 12 : 11);
-    ctui_json_quote(out, str(d->address));
+    ctui_json_quote(out, str(bt_device->address));
     ctui_buf_add(out, ",\"name\":", 8);
-    ctui_json_quote(out, str(d->name));
+    ctui_json_quote(out, str(bt_device->name));
     ctui_buf_printf(out, ",\"kind\":\"%s\",\"state\":\"%s\",\"battery\":%d}",
-                    kind_of(d->icon), state_of(d), d->battery);
+                    kind_of(bt_device->icon), state_of(bt_device),
+                    bt_device->battery);
   }
+
   ctui_buf_add(out, "]}}", 3);
 }
 
@@ -223,18 +252,21 @@ static int read_typed(sd_bus_message *msg, const char *type, const char *want,
   if (strcmp(type, want) != 0) {
     return 0;
   }
-  int r = sd_bus_message_read(msg, "v", want, out);
-  return r < 0 ? r : 1;
+
+  int rc = sd_bus_message_read(msg, "v", want, out);
+  return rc < 0 ? rc : 1;
 }
 
 static int read_string(sd_bus_message *msg, const char *type, char **field) {
-  const char *s;
-  int r = strcmp(type, "o") == 0 ? read_typed(msg, type, "o", &s)
-                                 : read_typed(msg, type, "s", &s);
-  if (r > 0) {
-    set_str(field, s);
+  const char *text;
+  int rc = strcmp(type, "o") == 0 ? read_typed(msg, type, "o", &text)
+                                  : read_typed(msg, type, "s", &text);
+
+  if (rc > 0) {
+    set_str(field, text);
   }
-  return r;
+
+  return rc;
 }
 
 typedef enum { KIND_ADAPTER, KIND_DEVICE, KIND_BATTERY } KIND;
@@ -243,136 +275,177 @@ typedef enum { KIND_ADAPTER, KIND_DEVICE, KIND_BATTERY } KIND;
 static int read_prop(KIND kind, void *obj, const char *key, const char *type,
                      sd_bus_message *msg) {
   if (kind == KIND_ADAPTER) {
-    CTUI_WM_BT_ADAPTER *a = obj;
+    CTUI_WM_BT_ADAPTER *bt_adapter = obj;
     if (strcmp(key, "Alias") == 0) {
-      return read_string(msg, type, &a->name);
+      return read_string(msg, type, &bt_adapter->name);
     }
+
     if (strcmp(key, "PowerState") == 0) {
-      return read_string(msg, type, &a->power_state);
+      return read_string(msg, type, &bt_adapter->power_state);
     }
+
     if (strcmp(key, "Powered") == 0) {
-      return read_typed(msg, type, "b", &a->powered);
+      return read_typed(msg, type, "b", &bt_adapter->powered);
     }
+
     if (strcmp(key, "Discovering") == 0) {
-      return read_typed(msg, type, "b", &a->discovering);
+      return read_typed(msg, type, "b", &bt_adapter->discovering);
     }
+
     return 0;
   }
-  CTUI_WM_BT_DEVICE *d = obj;
+
+  CTUI_WM_BT_DEVICE *device = obj;
   if (kind == KIND_BATTERY) {
     uint8_t pct;
-    int r =
+    int rc =
         strcmp(key, "Percentage") == 0 ? read_typed(msg, type, "y", &pct) : 0;
-    if (r > 0) {
-      d->battery = pct;
+
+    if (rc > 0) {
+      device->battery = pct;
     }
-    return r;
+
+    return rc;
   }
+
   if (strcmp(key, "Alias") == 0) {
-    return read_string(msg, type, &d->name);
+    return read_string(msg, type, &device->name);
   }
+
   if (strcmp(key, "Name") == 0) {
-    d->named = 1;
+    device->named = 1;
     return 0; /* Alias has it (or the user's rename) */
   }
+
   if (strcmp(key, "Address") == 0) {
-    return read_string(msg, type, &d->address);
+    return read_string(msg, type, &device->address);
   }
+
   if (strcmp(key, "Icon") == 0) {
-    return read_string(msg, type, &d->icon);
+    return read_string(msg, type, &device->icon);
   }
+
   if (strcmp(key, "Adapter") == 0) {
-    return read_string(msg, type, &d->adapter);
+    return read_string(msg, type, &device->adapter);
   }
+
   if (strcmp(key, "Paired") == 0) {
-    return read_typed(msg, type, "b", &d->paired);
+    return read_typed(msg, type, "b", &device->paired);
   }
+
   if (strcmp(key, "Connected") == 0) {
-    int r = read_typed(msg, type, "b", &d->connected);
-    if (r > 0 && d->connected) {
-      d->connecting = 0;
+    int result = read_typed(msg, type, "b", &device->connected);
+    if (result > 0 && device->connected) {
+      device->connecting = 0;
     }
-    return r;
+
+    return result;
   }
+
   if (strcmp(key, "Trusted") == 0) {
-    return read_typed(msg, type, "b", &d->trusted);
+    return read_typed(msg, type, "b", &device->trusted);
   }
+
   if (strcmp(key, "RSSI") == 0) {
     int16_t rssi;
-    int r = read_typed(msg, type, "n", &rssi);
-    if (r > 0) {
-      d->rssi = rssi;
+    int read_ok = read_typed(msg, type, "n", &rssi);
+
+    if (read_ok > 0) {
+      device->rssi = rssi;
     }
-    return r;
+
+    return read_ok;
   }
+
   return 0;
 }
 
 static int read_props(KIND kind, void *obj, sd_bus_message *msg) {
-  int r = sd_bus_message_enter_container(msg, 'a', "{sv}");
-  if (r < 0) {
-    return r;
+  int rc = sd_bus_message_enter_container(msg, 'a', "{sv}");
+  if (rc < 0) {
+    return rc;
   }
-  while ((r = sd_bus_message_enter_container(msg, 'e', "sv")) > 0) {
-    const char *key, *type;
-    char t;
-    if ((r = sd_bus_message_read(msg, "s", &key)) < 0 ||
-        (r = sd_bus_message_peek_type(msg, &t, &type)) < 0) {
-      return r;
+
+  while ((rc = sd_bus_message_enter_container(msg, 'e', "sv")) > 0) {
+    const char *key;
+    const char *type;
+    char type_at;
+
+    if ((rc = sd_bus_message_read(msg, "s", &key)) < 0 ||
+        (rc = sd_bus_message_peek_type(msg, &type_at, &type)) < 0) {
+      return rc;
     }
-    r = read_prop(kind, obj, key, type, msg);
-    if (r == 0) {
-      r = sd_bus_message_skip(msg, "v");
+
+    rc = read_prop(kind, obj, key, type, msg);
+    if (rc == 0) {
+      rc = sd_bus_message_skip(msg, "v");
     }
-    if (r < 0 || (r = sd_bus_message_exit_container(msg)) < 0) {
-      return r;
+
+    if (rc < 0 || (rc = sd_bus_message_exit_container(msg)) < 0) {
+      return rc;
     }
   }
-  return r < 0 ? r : sd_bus_message_exit_container(msg);
+
+  return rc < 0 ? rc : sd_bus_message_exit_container(msg);
 }
 
 /* an interface's a{sv} for the object at path; added: it's new (creates
  * the object). 1 if it's one we follow. */
-static int read_iface(CTUI_WM_BLUETOOTH *bt, const char *path,
+static int read_iface(CTUI_WM_BLUETOOTH *bluetooth, const char *path,
                       const char *iface, int added, sd_bus_message *msg) {
   KIND kind;
   void *obj;
+
   if (strcmp(iface, CTUI_WM_BZ_ADAPTER) == 0) {
     kind = KIND_ADAPTER;
-    obj = added ? ctui_wm_bluetooth_adapter(bt, path) : find_adapter(bt, path);
-  } else if (strcmp(iface, CTUI_WM_BZ_DEVICE) == 0 ||
-             strcmp(iface, CTUI_WM_BZ_BATTERY) == 0) {
+    obj = added ? ctui_wm_bluetooth_adapter(bluetooth, path)
+                : find_adapter(bluetooth, path);
+  }
+
+  else if (strcmp(iface, CTUI_WM_BZ_DEVICE) == 0 ||
+           strcmp(iface, CTUI_WM_BZ_BATTERY) == 0) {
     kind =
         iface[strlen(CTUI_WM_BZ_NAME) + 1] == 'D' ? KIND_DEVICE : KIND_BATTERY;
-    obj = added ? ctui_wm_bluetooth_device(bt, path) : find_device(bt, path);
-  } else {
+    obj = added ? ctui_wm_bluetooth_device(bluetooth, path)
+                : find_device(bluetooth, path);
+  }
+
+  else {
     obj = NULL;
   }
+
   if (!obj) {
     sd_bus_message_skip(msg, "a{sv}");
     return 0;
   }
+
   if (read_props(kind, obj, msg) < 0) {
     ctui_logf(E_WRN, "[CTUI_WM:BLUETOOTH] - malformed %s on %s\n", iface, path);
   }
+
   return 1;
 }
 
-static int read_ifaces(CTUI_WM_BLUETOOTH *bt, const char *path,
+static int read_ifaces(CTUI_WM_BLUETOOTH *bluetooth, const char *path,
                        sd_bus_message *msg) {
-  int any = 0, r = sd_bus_message_enter_container(msg, 'a', "{sa{sv}}");
-  while (r >= 0 &&
-         (r = sd_bus_message_enter_container(msg, 'e', "sa{sv}")) > 0) {
+  int any = 0;
+  int rc = sd_bus_message_enter_container(msg, 'a', "{sa{sv}}");
+
+  while (rc >= 0 &&
+         (rc = sd_bus_message_enter_container(msg, 'e', "sa{sv}")) > 0) {
     const char *iface;
-    if ((r = sd_bus_message_read(msg, "s", &iface)) < 0) {
+    if ((rc = sd_bus_message_read(msg, "s", &iface)) < 0) {
       break;
     }
-    any |= read_iface(bt, path, iface, 1, msg);
-    r = sd_bus_message_exit_container(msg);
+
+    any |= read_iface(bluetooth, path, iface, 1, msg);
+    rc = sd_bus_message_exit_container(msg);
   }
-  if (r >= 0) {
+
+  if (rc >= 0) {
     sd_bus_message_exit_container(msg);
   }
+
   return any;
 }
 
@@ -401,129 +474,162 @@ typedef struct {
  * kept in it would start over and match a late reply from before */
 static unsigned g_generation;
 
-static CALL *call_new(CTUI_WM_BLUETOOTH *bt, const char *what) {
+static CALL *call_new(CTUI_WM_BLUETOOTH *bluetooth, const char *what) {
   size_t len = strlen(what);
-  CALL *c = malloc(sizeof(*c) + len + 1);
-  c->bt = bt;
-  c->generation = g_generation;
-  c->step = STEP_PLAIN;
-  c->value = 0;
-  memcpy(c->what, what, len + 1);
-  return c;
+  CALL *call = malloc(sizeof(*call) + len + 1);
+
+  call->bt = bluetooth;
+  call->generation = g_generation;
+  call->step = STEP_PLAIN;
+  call->value = 0;
+  memcpy(call->what, what, len + 1);
+
+  return call;
 }
 
-static int call_live(const CALL *c) {
-  return c->bt->bus && c->generation == g_generation;
+static int call_live(const CALL *call) {
+  return call->bt->bus && call->generation == g_generation;
 }
 
-static int from_bluez(const CTUI_WM_BLUETOOTH *bt, sd_bus_message *msg) {
+static int from_bluez(const CTUI_WM_BLUETOOTH *bluetooth, sd_bus_message *msg) {
   const char *sender = sd_bus_message_get_sender(msg);
-  return bt->owner && sender && strcmp(sender, bt->owner) == 0;
+  return bluetooth->owner && sender && strcmp(sender, bluetooth->owner) == 0;
 }
 
 static int objects_reply(sd_bus_message *msg, void *userdata,
                          sd_bus_error *err) {
   (void)err;
-  CALL *c = userdata;
-  CTUI_WM_BLUETOOTH *bt = c->bt;
-  const sd_bus_error *e = sd_bus_message_get_error(msg);
-  if (call_live(c) && e) {
+  CALL *call = userdata;
+  CTUI_WM_BLUETOOTH *bluetooth = call->bt;
+  const sd_bus_error *bus_err = sd_bus_message_get_error(msg);
+
+  if (call_live(call) && bus_err) {
     ctui_logf(E_WRN, "[CTUI_WM:BLUETOOTH] - can't list bluez's objects: %s\n",
-              e->message);
-  } else if (call_live(c)) {
-    int r = sd_bus_message_enter_container(msg, 'a', "{oa{sa{sv}}}");
-    while (r >= 0 &&
+              bus_err->message);
+  }
+
+  else if (call_live(call)) {
+    int rc = sd_bus_message_enter_container(msg, 'a', "{oa{sa{sv}}}");
+    while (rc >= 0 &&
            sd_bus_message_enter_container(msg, 'e', "oa{sa{sv}}") > 0) {
       const char *path;
       if (sd_bus_message_read(msg, "o", &path) < 0) {
         break;
       }
-      read_ifaces(bt, path, msg);
-      r = sd_bus_message_exit_container(msg);
+
+      read_ifaces(bluetooth, path, msg);
+      rc = sd_bus_message_exit_container(msg);
     }
-    bt->loaded = 1;
+
+    bluetooth->loaded = 1;
     ctui_logf(E_INF,
               "[CTUI_WM:BLUETOOTH] - bluez: %d adapters, %d devices @ tick "
               "%d\n",
-              bt->adapter_count, bt->device_count, ctui_tick_advance());
-    changed(bt);
+              bluetooth->adapter_count, bluetooth->device_count,
+              ctui_tick_advance());
+    changed(bluetooth);
   }
-  free(c);
+
+  free(call);
   return 0;
 }
 
-static void bluez_appeared(CTUI_WM_BLUETOOTH *bt, const char *owner) {
-  clear(bt);
-  set_str(&bt->owner, owner);
+static void bluez_appeared(CTUI_WM_BLUETOOTH *bluetooth, const char *owner) {
+  clear(bluetooth);
+  set_str(&bluetooth->owner, owner);
   g_generation++;
-  CALL *c = call_new(bt, "");
-  if (sd_bus_call_method_async(bt->bus, NULL, owner, "/",
+  CALL *call = call_new(bluetooth, "");
+
+  if (sd_bus_call_method_async(bluetooth->bus, NULL, owner, "/",
                                "org.freedesktop.DBus.ObjectManager",
-                               "GetManagedObjects", objects_reply, c, "") < 0) {
-    free(c);
+                               "GetManagedObjects", objects_reply, call,
+                               "") < 0) {
+    free(call);
   }
 }
 
 static int owner_reply(sd_bus_message *msg, void *userdata, sd_bus_error *err) {
   (void)err;
-  CALL *c = userdata;
+  CALL *call = userdata;
   const char *owner;
-  const sd_bus_error *e = sd_bus_message_get_error(msg);
-  if (!call_live(c)) {
-  } else if (e) {
-    ctui_logf(E_WRN, "[CTUI_WM:BLUETOOTH] - no bluetoothd: %s\n", e->message);
-    changed(c->bt);
-  } else if (sd_bus_message_read(msg, "s", &owner) >= 0) {
-    bluez_appeared(c->bt, owner);
+  const sd_bus_error *bus_err = sd_bus_message_get_error(msg);
+
+  if (!call_live(call)) {
   }
-  free(c);
+
+  else if (bus_err) {
+    ctui_logf(E_WRN, "[CTUI_WM:BLUETOOTH] - no bluetoothd: %s\n",
+              bus_err->message);
+    changed(call->bt);
+  }
+
+  else if (sd_bus_message_read(msg, "s", &owner) >= 0) {
+    bluez_appeared(call->bt, owner);
+  }
+
+  free(call);
   return 0;
 }
 
 static int on_owner_changed(sd_bus_message *msg, void *userdata,
                             sd_bus_error *err) {
   (void)err;
-  CTUI_WM_BLUETOOTH *bt = userdata;
-  const char *name, *old, *owner;
+  CTUI_WM_BLUETOOTH *bluetooth = userdata;
+  const char *name;
+  const char *old;
+  const char *owner;
+
   if (sd_bus_message_read(msg, "sss", &name, &old, &owner) < 0 ||
       strcmp(name, CTUI_WM_BZ_NAME) != 0) {
     return 0;
   }
+
   ctui_logf(E_INF, "[CTUI_WM:BLUETOOTH] - bluetoothd %s @ tick %d\n",
             owner[0] ? "is back" : "gone", ctui_tick_advance());
   if (owner[0]) {
-    bluez_appeared(bt, owner);
-  } else {
-    clear(bt);
-    free(bt->owner);
-    bt->owner = NULL;
-    changed(bt);
+    bluez_appeared(bluetooth, owner);
   }
+
+  else {
+    clear(bluetooth);
+    free(bluetooth->owner);
+    bluetooth->owner = NULL;
+    changed(bluetooth);
+  }
+
   return 0;
 }
 
-static void remove_iface(CTUI_WM_BLUETOOTH *bt, const char *path,
+static void remove_iface(CTUI_WM_BLUETOOTH *bluetooth, const char *path,
                          const char *iface) {
   if (strcmp(iface, CTUI_WM_BZ_DEVICE) == 0) {
-    CTUI_WM_BT_DEVICE *d = find_device(bt, path);
-    if (d) {
-      device_free(d);
-      int i = (int)(d - bt->devices);
-      memmove(d, d + 1, (size_t)(bt->device_count - i - 1) * sizeof *d);
-      bt->device_count--;
+    CTUI_WM_BT_DEVICE *device = find_device(bluetooth, path);
+    if (device) {
+      device_free(device);
+      int i = (int)(device - bluetooth->devices);
+
+      memmove(device, device + 1,
+              (size_t)(bluetooth->device_count - i - 1) * sizeof *device);
+      bluetooth->device_count--;
     }
-  } else if (strcmp(iface, CTUI_WM_BZ_BATTERY) == 0) {
-    CTUI_WM_BT_DEVICE *d = find_device(bt, path);
-    if (d) {
-      d->battery = -1;
+  }
+
+  else if (strcmp(iface, CTUI_WM_BZ_BATTERY) == 0) {
+    CTUI_WM_BT_DEVICE *bt_device = find_device(bluetooth, path);
+    if (bt_device) {
+      bt_device->battery = -1;
     }
-  } else if (strcmp(iface, CTUI_WM_BZ_ADAPTER) == 0) {
-    CTUI_WM_BT_ADAPTER *a = find_adapter(bt, path);
-    if (a) {
-      adapter_free(a);
-      int i = (int)(a - bt->adapters);
-      memmove(a, a + 1, (size_t)(bt->adapter_count - i - 1) * sizeof *a);
-      bt->adapter_count--;
+  }
+
+  else if (strcmp(iface, CTUI_WM_BZ_ADAPTER) == 0) {
+    CTUI_WM_BT_ADAPTER *adapter = find_adapter(bluetooth, path);
+    if (adapter) {
+      adapter_free(adapter);
+      int i = (int)(adapter - bluetooth->adapters);
+
+      memmove(adapter, adapter + 1,
+              (size_t)(bluetooth->adapter_count - i - 1) * sizeof *adapter);
+      bluetooth->adapter_count--;
     }
   }
 }
@@ -531,93 +637,110 @@ static void remove_iface(CTUI_WM_BLUETOOTH *bt, const char *path,
 /* InterfacesAdded/InterfacesRemoved */
 static int on_objects(sd_bus_message *msg, void *userdata, sd_bus_error *err) {
   (void)err;
-  CTUI_WM_BLUETOOTH *bt = userdata;
+  CTUI_WM_BLUETOOTH *bluetooth = userdata;
   const char *path;
-  if (!bt->loaded || !from_bluez(bt, msg) ||
+
+  if (!bluetooth->loaded || !from_bluez(bluetooth, msg) ||
       sd_bus_message_read(msg, "o", &path) < 0) {
     return 0;
   }
+
   if (sd_bus_message_is_signal(msg, NULL, "InterfacesAdded")) {
-    if (read_ifaces(bt, path, msg)) {
-      changed(bt);
+    if (read_ifaces(bluetooth, path, msg)) {
+      changed(bluetooth);
     }
+
     return 0;
   }
+
   if (!sd_bus_message_is_signal(msg, NULL, "InterfacesRemoved") ||
       sd_bus_message_enter_container(msg, 'a', "s") < 0) {
     return 0;
   }
+
   const char *iface;
   while (sd_bus_message_read(msg, "s", &iface) > 0) {
-    remove_iface(bt, path, iface);
+    remove_iface(bluetooth, path, iface);
   }
-  changed(bt);
+
+  changed(bluetooth);
   return 0;
 }
 
 static int on_props_changed(sd_bus_message *msg, void *userdata,
                             sd_bus_error *err) {
   (void)err;
-  CTUI_WM_BLUETOOTH *bt = userdata;
-  const char *path = sd_bus_message_get_path(msg), *iface;
-  if (!bt->loaded || !path || !from_bluez(bt, msg) ||
+  CTUI_WM_BLUETOOTH *bluetooth = userdata;
+  const char *path = sd_bus_message_get_path(msg);
+  const char *iface;
+
+  if (!bluetooth->loaded || !path || !from_bluez(bluetooth, msg) ||
       sd_bus_message_read(msg, "s", &iface) < 0) {
     return 0;
   }
-  if (read_iface(bt, path, iface, 0, msg)) {
-    changed(bt);
+
+  if (read_iface(bluetooth, path, iface, 0, msg)) {
+    changed(bluetooth);
   }
+
   return 0;
 }
 
-int ctui_wm_bluetooth_bus(CTUI_WM_BLUETOOTH *bt, sd_bus *bus) {
-  bt->bus = bus;
+int ctui_wm_bluetooth_bus(CTUI_WM_BLUETOOTH *bluetooth, sd_bus *bus) {
+  bluetooth->bus = bus;
   g_generation++;
-  int r = sd_bus_add_match(bus, &bt->slots[0],
-                           "type='signal',sender='org.freedesktop.DBus',"
-                           "interface='org.freedesktop.DBus',"
-                           "member='NameOwnerChanged',"
-                           "arg0='" CTUI_WM_BZ_NAME "'",
-                           on_owner_changed, bt);
-  if (r >= 0) {
-    r = sd_bus_add_match(bus, &bt->slots[1],
-                         "type='signal',"
-                         "interface='org.freedesktop.DBus.ObjectManager',"
-                         "path='/'",
-                         on_objects, bt);
+  int rc = sd_bus_add_match(bus, &bluetooth->slots[0],
+                            "type='signal',sender='org.freedesktop.DBus',"
+                            "interface='org.freedesktop.DBus',"
+                            "member='NameOwnerChanged',"
+                            "arg0='" CTUI_WM_BZ_NAME "'",
+                            on_owner_changed, bluetooth);
+
+  if (rc >= 0) {
+    rc = sd_bus_add_match(bus, &bluetooth->slots[1],
+                          "type='signal',"
+                          "interface='org.freedesktop.DBus.ObjectManager',"
+                          "path='/'",
+                          on_objects, bluetooth);
   }
-  if (r >= 0) {
-    r = sd_bus_add_match(bus, &bt->slots[2],
-                         "type='signal',"
-                         "interface='" CTUI_WM_BZ_PROPS "',"
-                         "member='PropertiesChanged',"
-                         "path_namespace='/org/bluez'",
-                         on_props_changed, bt);
+
+  if (rc >= 0) {
+    rc = sd_bus_add_match(bus, &bluetooth->slots[2],
+                          "type='signal',"
+                          "interface='" CTUI_WM_BZ_PROPS "',"
+                          "member='PropertiesChanged',"
+                          "path_namespace='/org/bluez'",
+                          on_props_changed, bluetooth);
   }
-  CALL *c = call_new(bt, "");
-  if (r >= 0) {
-    r = sd_bus_call_method_async(bus, NULL, "org.freedesktop.DBus",
-                                 "/org/freedesktop/DBus",
-                                 "org.freedesktop.DBus", "GetNameOwner",
-                                 owner_reply, c, "s", CTUI_WM_BZ_NAME);
+
+  CALL *call = call_new(bluetooth, "");
+  if (rc >= 0) {
+    rc = sd_bus_call_method_async(bus, NULL, "org.freedesktop.DBus",
+                                  "/org/freedesktop/DBus",
+                                  "org.freedesktop.DBus", "GetNameOwner",
+                                  owner_reply, call, "s", CTUI_WM_BZ_NAME);
   }
-  if (r < 0) {
-    free(c);
+
+  if (rc < 0) {
+    free(call);
     ctui_logf(E_ERR, "[CTUI_WM:BLUETOOTH] - can't join the bus: %s\n",
-              strerror(-r));
-    ctui_wm_bluetooth_free(bt);
+              strerror(-rc));
+    ctui_wm_bluetooth_free(bluetooth);
+
     return -1;
   }
+
   return 0;
 }
 
-void ctui_wm_bluetooth_free(CTUI_WM_BLUETOOTH *bt) {
+void ctui_wm_bluetooth_free(CTUI_WM_BLUETOOTH *bluetooth) {
   for (int i = 0; i < 3; i++) {
-    bt->slots[i] = sd_bus_slot_unref(bt->slots[i]);
+    bluetooth->slots[i] = sd_bus_slot_unref(bluetooth->slots[i]);
   }
-  clear(bt);
-  free(bt->owner);
-  *bt = (CTUI_WM_BLUETOOTH){0};
+
+  clear(bluetooth);
+  free(bluetooth->owner);
+  *bluetooth = (CTUI_WM_BLUETOOTH){0};
   g_generation++;
 }
 
@@ -626,145 +749,176 @@ void ctui_wm_bluetooth_free(CTUI_WM_BLUETOOTH *bt) {
 static int command_reply(sd_bus_message *msg, void *userdata,
                          sd_bus_error *err);
 
-/* calls member on path (a device or adapter) with c (owned) as the
- * reply's context; "Trusted"/"Powered" set that property to c->value */
-static int send_call(CTUI_WM_BLUETOOTH *bt, CALL *c, const char *path,
+/* calls member on path (a device or adapter) with `call` (owned) as the
+ * reply's context; "Trusted"/"Powered" set that property to call->value */
+static int send_call(CTUI_WM_BLUETOOTH *bluetooth, CALL *call, const char *path,
                      const char *iface, const char *member) {
-  sd_bus_message *m = NULL;
+  sd_bus_message *msg = NULL;
   int is_set = strcmp(member, "Trusted") == 0 || strcmp(member, "Powered") == 0;
-  int r = sd_bus_message_new_method_call(bt->bus, &m, bt->owner, path,
-                                         is_set ? CTUI_WM_BZ_PROPS : iface,
-                                         is_set ? "Set" : member);
-  if (r >= 0) {
-    sd_bus_message_set_allow_interactive_authorization(m, 1);
+  int rc = sd_bus_message_new_method_call(
+      bluetooth->bus, &msg, bluetooth->owner, path,
+      is_set ? CTUI_WM_BZ_PROPS : iface, is_set ? "Set" : member);
+
+  if (rc >= 0) {
+    sd_bus_message_set_allow_interactive_authorization(msg, 1);
     if (is_set) {
-      r = sd_bus_message_append(m, "ssv", iface, member, "b", c->value);
-    } else if (strcmp(member, "RemoveDevice") == 0) {
-      r = sd_bus_message_append(m, "o", c->what); /* the device's path */
+      rc = sd_bus_message_append(msg, "ssv", iface, member, "b", call->value);
+    }
+
+    else if (strcmp(member, "RemoveDevice") == 0) {
+      rc = sd_bus_message_append(msg, "o", call->what); /* the device's path */
     }
   }
-  if (r >= 0) {
+
+  if (rc >= 0) {
     /* Pair waits for the user to confirm a code on both ends */
-    r = sd_bus_call_async(bt->bus, NULL, m, command_reply, c, 120 * 1000000ULL);
+    rc = sd_bus_call_async(bluetooth->bus, NULL, msg, command_reply, call,
+                           120 * 1000000ULL);
   }
-  sd_bus_message_unref(m);
-  if (r < 0) {
+
+  sd_bus_message_unref(msg);
+  if (rc < 0) {
     ctui_logf(E_WRN, "[CTUI_WM:BLUETOOTH] - can't send %s: %s\n", member,
-              strerror(-r));
-    free(c);
+              strerror(-rc));
+    free(call);
   }
-  return r < 0 ? -1 : 0;
+
+  return rc < 0 ? -1 : 0;
 }
 
 static int command_reply(sd_bus_message *msg, void *userdata,
                          sd_bus_error *err) {
   (void)err;
-  CALL *c = userdata;
-  CTUI_WM_BLUETOOTH *bt = c->bt;
-  const sd_bus_error *e = sd_bus_message_get_error(msg);
-  CTUI_WM_BT_DEVICE *d = call_live(c) ? find_device(bt, c->what) : NULL;
-  if (e) {
+  CALL *call = userdata;
+  CTUI_WM_BLUETOOTH *bluetooth = call->bt;
+  const sd_bus_error *bus_err = sd_bus_message_get_error(msg);
+  CTUI_WM_BT_DEVICE *device =
+      call_live(call) ? find_device(bluetooth, call->what) : NULL;
+
+  if (bus_err) {
     ctui_logf(E_WRN, "[CTUI_WM:BLUETOOTH] - %s refused: %s\n",
-              c->what[0] ? c->what : "adapter", e->message);
-    if (d && d->connecting) {
-      d->connecting = 0;
-      changed(bt);
+              call->what[0] ? call->what : "adapter", bus_err->message);
+    if (device && device->connecting) {
+      device->connecting = 0;
+      changed(bluetooth);
     }
-  } else if (d && (c->step == STEP_PAIR || c->step == STEP_TRUST)) {
-    /* paired: trust it (so it may reconnect by itself), then connect */
-    CALL *next = call_new(bt, c->what);
-    next->step = c->step == STEP_PAIR ? STEP_TRUST : STEP_CONNECT;
-    next->value = 1;
-    send_call(bt, next, d->path, CTUI_WM_BZ_DEVICE,
-              c->step == STEP_PAIR ? "Trusted" : "Connect");
   }
-  free(c);
+
+  else if (device && (call->step == STEP_PAIR || call->step == STEP_TRUST)) {
+    /* paired: trust it (so it may reconnect by itself), then connect */
+    CALL *next = call_new(bluetooth, call->what);
+    next->step = call->step == STEP_PAIR ? STEP_TRUST : STEP_CONNECT;
+    next->value = 1;
+    send_call(bluetooth, next, device->path, CTUI_WM_BZ_DEVICE,
+              call->step == STEP_PAIR ? "Trusted" : "Connect");
+  }
+
+  free(call);
   return 0;
 }
 
-static CTUI_WM_BT_DEVICE *device_by_address(CTUI_WM_BLUETOOTH *bt,
+static CTUI_WM_BT_DEVICE *device_by_address(CTUI_WM_BLUETOOTH *bluetooth,
                                             const char *address) {
-  const CTUI_WM_BT_ADAPTER *a = ctui_wm_bluetooth_main(bt);
-  for (int i = 0; a && address && i < bt->device_count; i++) {
-    CTUI_WM_BT_DEVICE *d = &bt->devices[i];
-    if (strcmp(str(d->address), address) == 0 &&
-        strcmp(str(d->adapter), a->path) == 0) {
-      return d;
+  const CTUI_WM_BT_ADAPTER *bt_adapter = ctui_wm_bluetooth_main(bluetooth);
+  for (int i = 0; bt_adapter && address && i < bluetooth->device_count; i++) {
+    CTUI_WM_BT_DEVICE *device = &bluetooth->devices[i];
+    if (strcmp(str(device->address), address) == 0 &&
+        strcmp(str(device->adapter), bt_adapter->path) == 0) {
+      return device;
     }
   }
+
   return NULL;
 }
 
-long ctui_wm_bluetooth_next_ms(const CTUI_WM_BLUETOOTH *bt, long now_ms) {
-  if (!bt->scan_until) {
+long ctui_wm_bluetooth_next_ms(const CTUI_WM_BLUETOOTH *bluetooth,
+                               long now_ms) {
+  if (!bluetooth->scan_until) {
     return -1;
   }
-  return bt->scan_until > now_ms ? bt->scan_until - now_ms : 0;
+
+  return bluetooth->scan_until > now_ms ? bluetooth->scan_until - now_ms : 0;
 }
 
-static int adapter_call(CTUI_WM_BLUETOOTH *bt, const char *member, int value) {
-  const CTUI_WM_BT_ADAPTER *a = ctui_wm_bluetooth_main(bt);
-  if (!a) {
+static int adapter_call(CTUI_WM_BLUETOOTH *bluetooth, const char *member,
+                        int value) {
+  const CTUI_WM_BT_ADAPTER *adapter = ctui_wm_bluetooth_main(bluetooth);
+  if (!adapter) {
     return -1;
   }
-  CALL *c = call_new(bt, "");
-  c->value = value;
+
+  CALL *call = call_new(bluetooth, "");
+  call->value = value;
   ctui_logf(E_INF, "[CTUI_WM:BLUETOOTH] - %s %d @ tick %d\n", member, value,
             ctui_tick_advance());
-  return send_call(bt, c, a->path, CTUI_WM_BZ_ADAPTER, member);
+
+  return send_call(bluetooth, call, adapter->path, CTUI_WM_BZ_ADAPTER, member);
 }
 
-void ctui_wm_bluetooth_tick(CTUI_WM_BLUETOOTH *bt, long now_ms) {
-  if (!bt->scan_until || now_ms < bt->scan_until) {
+void ctui_wm_bluetooth_tick(CTUI_WM_BLUETOOTH *bluetooth, long now_ms) {
+  if (!bluetooth->scan_until || now_ms < bluetooth->scan_until) {
     return;
   }
-  bt->scan_until = 0;
-  const CTUI_WM_BT_ADAPTER *a = ctui_wm_bluetooth_main(bt);
-  if (bt->bus && bt->owner && a && a->discovering) {
-    adapter_call(bt, "StopDiscovery", 0);
+
+  bluetooth->scan_until = 0;
+  const CTUI_WM_BT_ADAPTER *adapter = ctui_wm_bluetooth_main(bluetooth);
+
+  if (bluetooth->bus && bluetooth->owner && adapter && adapter->discovering) {
+    adapter_call(bluetooth, "StopDiscovery", 0);
   }
 }
 
-int ctui_wm_bluetooth_command(CTUI_WM_BLUETOOTH *bt, const char *action,
+int ctui_wm_bluetooth_command(CTUI_WM_BLUETOOTH *bluetooth, const char *action,
                               const char *address, int value, long now_ms) {
-  if (!bt->bus || !bt->owner || !bt->loaded) {
+  if (!bluetooth->bus || !bluetooth->owner || !bluetooth->loaded) {
     return -1;
   }
+
   if (strcmp(action, "power") == 0) {
-    return adapter_call(bt, "Powered", value);
+    return adapter_call(bluetooth, "Powered", value);
   }
+
   if (strcmp(action, "scan") == 0) {
     if (!value) {
-      bt->scan_until = now_ms; /* the next tick stops it */
+      bluetooth->scan_until = now_ms; /* the next tick stops it */
       return 0;
     }
-    bt->scan_until = now_ms + CTUI_WM_BT_SCAN_MS;
-    return adapter_call(bt, "StartDiscovery", 1);
+
+    bluetooth->scan_until = now_ms + CTUI_WM_BT_SCAN_MS;
+    return adapter_call(bluetooth, "StartDiscovery", 1);
   }
-  CTUI_WM_BT_DEVICE *d = device_by_address(bt, address);
-  if (!d) {
+
+  CTUI_WM_BT_DEVICE *device = device_by_address(bluetooth, address);
+  if (!device) {
     return -1;
   }
-  CALL *c = call_new(bt, d->path);
+
+  CALL *call = call_new(bluetooth, device->path);
   ctui_logf(E_INF, "[CTUI_WM:BLUETOOTH] - %s %s @ tick %d\n", action,
-            str(d->name), ctui_tick_advance());
+            str(device->name), ctui_tick_advance());
+
   if (strcmp(action, "disconnect") == 0) {
-    return send_call(bt, c, d->path, CTUI_WM_BZ_DEVICE, "Disconnect");
+    return send_call(bluetooth, call, device->path, CTUI_WM_BZ_DEVICE,
+                     "Disconnect");
   }
+
   if (strcmp(action, "remove") == 0) {
     /* unpaired and forgotten: bluez drops its keys and the device */
-    return d->adapter ? send_call(bt, c, d->adapter, CTUI_WM_BZ_ADAPTER,
-                                  "RemoveDevice")
-                      : (free(c), -1);
+    return device->adapter ? send_call(bluetooth, call, device->adapter,
+                                       CTUI_WM_BZ_ADAPTER, "RemoveDevice")
+                           : (free(call), -1);
   }
+
   int pair = strcmp(action, "pair") == 0;
   if (!pair && strcmp(action, "connect") != 0) {
-    free(c);
+    free(call);
     return -1;
   }
-  d->connecting = 1;
-  changed(bt);
-  c->step = pair ? STEP_PAIR : STEP_CONNECT;
-  return send_call(bt, c, d->path, CTUI_WM_BZ_DEVICE,
+
+  device->connecting = 1;
+  changed(bluetooth);
+  call->step = pair ? STEP_PAIR : STEP_CONNECT;
+
+  return send_call(bluetooth, call, device->path, CTUI_WM_BZ_DEVICE,
                    pair ? "Pair" : "Connect");
 }

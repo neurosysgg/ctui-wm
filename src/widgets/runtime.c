@@ -31,19 +31,23 @@ int ctui_wm_zone_kitty(void) { return g_rt.kitty; }
 
 void ctui_wm_zone_kitty_set(int on) { g_rt.kitty = on; }
 
-unsigned char ctui_wm_color(const CTUI_JSON *v, unsigned char fallback) {
-  if (!v) {
+unsigned char ctui_wm_color(const CTUI_JSON *value, unsigned char fallback) {
+  if (!value) {
     return fallback;
   }
-  const char *name = ctui_json_str(v, NULL);
+
+  const char *name = ctui_json_str(value, NULL);
   unsigned char color;
+
   if (ctui_wm_color_name(name, &color) == 0) {
     return color;
   }
+
   if (!g_rt.bad_color[0]) {
     snprintf(g_rt.bad_color, sizeof g_rt.bad_color, "%s",
              name ? name : "(not a string)");
   }
+
   return fallback;
 }
 
@@ -59,6 +63,7 @@ void ctui_wm_after_init(CTUI_WIDGET *widget,
     ctui_log(E_ERR, "[CTUI_WM:ZONE] - too many widget setups queued\n");
     return;
   }
+
   g_rt.setups[g_rt.setup_count].widget = widget;
   g_rt.setups[g_rt.setup_count].setup = setup;
   g_rt.setup_count++;
@@ -72,38 +77,50 @@ void ctui_wm_widget_setups_run(void) {
 
 void ctui_wm_widget_setups_drop(void) { g_rt.setup_count = 0; }
 
-int ctui_wm_wrap(const char **p, int width, const char **line, size_t *len) {
-  const char *s = *p;
-  *line = s;
-  if (!*s) {
+int ctui_wm_wrap(const char **cur_at, int width, const char **line,
+                 size_t *len) {
+  const char *text = *cur_at;
+  *line = text;
+
+  if (!*text) {
     return 0;
   }
-  size_t eol = strcspn(s, "\n");
-  size_t take = ctui_utf8_prefix(s, width, NULL);
-  if (take >= eol) {
-    take = eol;
-  } else {
+
+  size_t text_len = strcspn(text, "\n");
+  size_t take = ctui_utf8_prefix(text, width, NULL);
+
+  if (take >= text_len) {
+    take = text_len;
+  }
+
+  else {
     /* wrap at the last space that fits, if there is one */
-    size_t sp = take;
-    while (sp > 0 && s[sp] != ' ') {
-      sp--;
+    size_t space_at = take;
+    while (space_at > 0 && text[space_at] != ' ') {
+      space_at--;
     }
-    if (sp > 0) {
-      take = sp;
+
+    if (space_at > 0) {
+      take = space_at;
     }
+
     if (take == 0) {
       /* a glyph wider than the whole width: take it anyway, don't spin */
-      take = ctui_utf8_cluster(s, (size_t)-1, NULL, NULL);
+      take = ctui_utf8_cluster(text, (size_t)-1, NULL, NULL);
     }
   }
+
   *len = take;
-  s += take;
-  while (*s == ' ') {
-    s++;
+  text += take;
+
+  while (*text == ' ') {
+    text++;
   }
-  if (*s == '\n') {
-    s++;
+
+  if (*text == '\n') {
+    text++;
   }
-  *p = s;
+
+  *cur_at = text;
   return 1;
 }

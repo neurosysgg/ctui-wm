@@ -15,7 +15,7 @@
  * when bytes arrived (a stream: the log) and when it's done. */
 
 typedef struct CTUI_WM_GIT_JOB CTUI_WM_GIT_JOB;
-typedef void (*CTUI_WM_GIT_FN)(CTUI_WM_GIT_JOB *j);
+typedef void (*CTUI_WM_GIT_FN)(CTUI_WM_GIT_JOB *job);
 
 struct CTUI_WM_GIT_JOB {
   pid_t pid; /* 0 = not running */
@@ -38,19 +38,19 @@ struct CTUI_WM_GIT_JOB {
 
 /* starts `git -C repo args...` (args NULL-terminated): 0, or -1 (logged,
  * err says why). A job still running is killed first. */
-int ctui_wm_git_start(CTUI_WM_GIT_JOB *j, const char *repo,
+int ctui_wm_git_start(CTUI_WM_GIT_JOB *job, const char *repo,
                       const char *const *args);
 /* the same for `gh args...` (GitHub's CLI: no prompts, no colours, no
  * pager); not installed: -1 with err "gh isn't installed" */
-int ctui_wm_gh_start(CTUI_WM_GIT_JOB *j, const char *const *args);
+int ctui_wm_gh_start(CTUI_WM_GIT_JOB *job, const char *const *args);
 /* stops reading stdout (git blocks on the full pipe) or goes on */
-void ctui_wm_git_pause(CTUI_WM_GIT_JOB *j, int paused);
+void ctui_wm_git_pause(CTUI_WM_GIT_JOB *job, int paused);
 /* kills a running job and reaps it; on_done isn't called */
-void ctui_wm_git_kill(CTUI_WM_GIT_JOB *j);
-/* drops the first n bytes of j->out (after on_data parsed them) */
-void ctui_wm_git_take(CTUI_WM_GIT_JOB *j, size_t n);
+void ctui_wm_git_kill(CTUI_WM_GIT_JOB *job);
+/* drops the first `count` bytes of job->out (after on_data parsed them) */
+void ctui_wm_git_take(CTUI_WM_GIT_JOB *job, size_t count);
 /* after a job: its stdout's buffer freed */
-void ctui_wm_git_clear(CTUI_WM_GIT_JOB *j);
+void ctui_wm_git_clear(CTUI_WM_GIT_JOB *job);
 
 /* the same call, waited for: stdout into out (NUL-terminated, the
  * caller's to free). The exit status, or -1 if git couldn't run. For

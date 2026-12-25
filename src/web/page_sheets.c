@@ -22,290 +22,363 @@
 /* the files of a list (sheets, scripts) past the budget dropped, those
  * the shown page didn't ask for first (the oldest of them first); a
  * running one stays */
-static void trim(CTUI_WM_PAGE *p, CTUI_WM_PAGE_SHEET *a, int *n, int keep,
-                 size_t keep_bytes) {
+static void trim(CTUI_WM_PAGE *page, CTUI_WM_PAGE_SHEET *sheet, int *count,
+                 int keep, size_t keep_bytes) {
   for (;;) {
     size_t bytes = 0;
     int victim = -1;
-    for (int i = 0; i < *n; i++) {
-      const CTUI_WM_PAGE_SHEET *h = &a[i];
+
+    for (int i = 0; i < *count; i++) {
+      const CTUI_WM_PAGE_SHEET *h = &sheet[i];
       bytes += h->len;
-      if (!h->job && h->used != p->shows &&
-          (victim < 0 || h->used < a[victim].used)) {
+
+      if (!h->job && h->used != page->shows &&
+          (victim < 0 || h->used < sheet[victim].used)) {
         victim = i;
       }
     }
-    if (victim < 0 || (*n <= keep && bytes <= keep_bytes)) {
+
+    if (victim < 0 || (*count <= keep && bytes <= keep_bytes)) {
       return;
     }
-    free(a[victim].url);
-    free(a[victim].body);
-    a[victim] = a[--*n];
+
+    free(sheet[victim].url);
+    free(sheet[victim].body);
+    sheet[victim] = sheet[--*count];
   }
 }
 
-void ctui_wm_page_sheets_trim(CTUI_WM_PAGE *p) {
-  trim(p, p->sheets, &p->nsheets, KEEP_SHEETS, KEEP_SHEET_BYTES);
-  trim(p, p->js, &p->njs, KEEP_JS, KEEP_JS_BYTES);
+void ctui_wm_page_sheets_trim(CTUI_WM_PAGE *page) {
+  trim(page, page->sheets, &page->nsheets, KEEP_SHEETS, KEEP_SHEET_BYTES);
+  trim(page, page->js, &page->njs, KEEP_JS, KEEP_JS_BYTES);
 }
 
-/* url's file in a list (*a, *n of *cap) kept, or a new one fetched (kind:
+/* url's file in a list (*a, *count of *cap) kept, or a new one fetched (kind:
  * the console's; at most max bytes). NULL: no memory, no fetch */
-static CTUI_WM_PAGE_SHEET *linked(CTUI_WM_PAGE *p, CTUI_WM_PAGE_SHEET **a,
-                                  int *n, int *cap, const char *url, char kind,
+static CTUI_WM_PAGE_SHEET *linked(CTUI_WM_PAGE *page,
+                                  CTUI_WM_PAGE_SHEET **sheet, int *count,
+                                  int *cap, const char *url, char kind,
                                   size_t max) {
-  for (int i = 0; i < *n; i++) {
-    if (!strcmp((*a)[i].url, url)) {
-      return &(*a)[i];
+  for (int i = 0; i < *count; i++) {
+    if (!strcmp((*sheet)[i].url, url)) {
+      return &(*sheet)[i];
     }
   }
-  if (*n == *cap) {
-    int c = *cap ? *cap * 2 : 16;
-    CTUI_WM_PAGE_SHEET *g = realloc(*a, (size_t)c * sizeof *g);
-    if (!g) {
+
+  if (*count == *cap) {
+    int new_cap = *cap ? *cap * 2 : 16;
+    CTUI_WM_PAGE_SHEET *page_sheet =
+        realloc(*sheet, (size_t)new_cap * sizeof *page_sheet);
+
+    if (!page_sheet) {
       return NULL;
     }
-    *a = g;
-    *cap = c;
+
+    *sheet = page_sheet;
+    *cap = new_cap;
   }
+
   CTUI_WM_PAGE_SHEET h = {.url = strdup(url)};
   CSERVE_HTTP_REQ req = {
       .url = url, .timeout_ms = SHEET_TIMEOUT_MS, .max = max};
   char party[256];
+
   if (!h.url ||
-      !(h.job = ctui_wm_page_fetch(p, &req, 1, ctui_wm_page_sub_party(p, party),
-                                   kind == 'j' ? CTUI_WM_FILTER_SCRIPT
-                                               : CTUI_WM_FILTER_STYLESHEET))) {
+      !(h.job = ctui_wm_page_fetch(
+            page, &req, 1, ctui_wm_page_sub_party(page, party),
+            kind == 'j' ? CTUI_WM_FILTER_SCRIPT : CTUI_WM_FILTER_STYLESHEET))) {
     free(h.url);
     return NULL;
   }
-  ctui_wm_page_req_start(p, kind, url, h.job);
-  (*a)[*n] = h;
-  return &(*a)[(*n)++];
+
+  ctui_wm_page_req_start(page, kind, url, h.job);
+  (*sheet)[*count] = h;
+  return &(*sheet)[(*count)++];
 }
 
-static CTUI_WM_PAGE_SHEET *sheet_get(CTUI_WM_PAGE *p, const char *url) {
-  return linked(p, &p->sheets, &p->nsheets, &p->capsheets, url, 's', MAX_SHEET);
+static CTUI_WM_PAGE_SHEET *sheet_get(CTUI_WM_PAGE *page, const char *url) {
+  return linked(page, &page->sheets, &page->nsheets, &page->capsheets, url, 's',
+                MAX_SHEET);
 }
 
 const char *ctui_wm_page_linked_get(void *ctx, const char *from,
                                     const char *href, size_t *len,
                                     const char **where) {
-  LINKED *l = ctx;
-  CTUI_WM_PAGE *p = l->p;
-  char base[4096], url[4096];
+  LINKED *linked = ctx;
+  CTUI_WM_PAGE *page = linked->p;
+  char base[4096];
+  char url[4096];
+
   /* an @import is relative to its sheet */
   if (from) {
     snprintf(base, sizeof base, "%s", from);
-  } else if (!l->info->base[0] || ctui_wm_url_join(p->cur.url, l->info->base,
-                                                   base, sizeof base) != 0) {
-    snprintf(base, sizeof base, "%s", p->cur.url);
   }
+
+  else if (!linked->info->base[0] ||
+           ctui_wm_url_join(page->cur.url, linked->info->base, base,
+                            sizeof base) != 0) {
+    snprintf(base, sizeof base, "%s", page->cur.url);
+  }
+
   if (ctui_wm_url_join(base, href, url, sizeof url) != 0 ||
-      !ctui_wm_page_may_load(p, url, CTUI_WM_FILTER_STYLESHEET)) {
+      !ctui_wm_page_may_load(page, url, CTUI_WM_FILTER_STYLESHEET)) {
     return NULL;
   }
+
   url[ctui_wm_page_no_frag(url)] = '\0';
-  CTUI_WM_PAGE_SHEET *h = sheet_get(p, url);
+  CTUI_WM_PAGE_SHEET *h = sheet_get(page, url);
+
   if (!h) {
     return NULL;
   }
-  h->used = p->shows;
+
+  h->used = page->shows;
   *len = h->len;
   *where = h->url;
+
   return h->body;
 }
 
 /* a sheet the shown page asked for still coming */
-static int sheets_waiting(const CTUI_WM_PAGE *p) {
-  for (int i = 0; i < p->nsheets; i++) {
-    if (p->sheets[i].job && p->sheets[i].used == p->shows) {
+static int sheets_waiting(const CTUI_WM_PAGE *page) {
+  for (int i = 0; i < page->nsheets; i++) {
+    if (page->sheets[i].job && page->sheets[i].used == page->shows) {
       return 1;
     }
   }
+
   return 0;
 }
 
 /* a linked sheet's fetch result: kept, and the shown page parsed again
  * once the last one it waits for is here. 1 if it was one */
-int ctui_wm_page_sheet_take(CTUI_WM_PAGE *p, CTUI_WM_FETCHED *r) {
+int ctui_wm_page_sheet_take(CTUI_WM_PAGE *page, CTUI_WM_FETCHED *fetched) {
   CTUI_WM_PAGE_SHEET *h = NULL;
-  for (int i = 0; r->id && i < p->nsheets && !h; i++) {
-    h = p->sheets[i].job == r->id ? &p->sheets[i] : NULL;
+  for (int i = 0; fetched->id && i < page->nsheets && !h; i++) {
+    h = page->sheets[i].job == fetched->id ? &page->sheets[i] : NULL;
   }
+
   if (!h) {
     return 0;
   }
+
   h->job = 0;
-  ctui_wm_page_req_done(p, r);
+  ctui_wm_page_req_done(page, fetched);
+
   /* a missing sheet's error page isn't CSS */
-  if (r->status == 200 && r->body &&
-      !ctui_wm_page_type_is(r->type, "text/html")) {
-    h->body = r->body;
-    h->len = r->len;
-    r->body = NULL;
-  } else if (r->status == 200) {
-    ctui_wm_page_msg(p, CTUI_WM_PAGE_WARN,
+  if (fetched->status == 200 && fetched->body &&
+      !ctui_wm_page_type_is(fetched->type, "text/html")) {
+    h->body = fetched->body;
+    h->len = fetched->len;
+    fetched->body = NULL;
+  }
+
+  else if (fetched->status == 200) {
+    ctui_wm_page_msg(page, CTUI_WM_PAGE_WARN,
                      "stylesheet %.200s: an HTML page, not CSS", h->url);
-  } else if (r->status) {
-    ctui_wm_page_msg(p, CTUI_WM_PAGE_WARN, "stylesheet %.200s: HTTP %d", h->url,
-                     r->status);
-  } else {
-    ctui_wm_page_msg(p, CTUI_WM_PAGE_WARN, "stylesheet %.200s: %s", h->url,
-                     r->err[0] ? r->err : "failed");
   }
-  ctui_wm_fetched_free(r);
-  if (h->used == p->shows && h->body) {
-    p->sheets_came = 1;
+
+  else if (fetched->status) {
+    ctui_wm_page_msg(page, CTUI_WM_PAGE_WARN, "stylesheet %.200s: HTTP %d",
+                     h->url, fetched->status);
   }
-  if (p->sheets_came && !sheets_waiting(p) && p->cur.body && p->scripted &&
-      cmarkup_dom(p->view.doc)) {
+
+  else {
+    ctui_wm_page_msg(page, CTUI_WM_PAGE_WARN, "stylesheet %.200s: %s", h->url,
+                     fetched->err[0] ? fetched->err : "failed");
+  }
+
+  ctui_wm_fetched_free(fetched);
+  if (h->used == page->shows && h->body) {
+    page->sheets_came = 1;
+  }
+
+  if (page->sheets_came && !sheets_waiting(page) && page->cur.body &&
+      page->scripted && cmarkup_dom(page->view.doc)) {
     /* its scripts hold the tree (and what they did to it): restyled
      * from it, not parsed again (they'd run again on a new one) */
-    p->sheets_came = 0;
-    ctui_wm_page_restyle(p);
-  } else if (p->sheets_came && !sheets_waiting(p) && p->cur.body) {
-    /* where it was put, unless the reader has moved since */
-    int moved = p->view.top != p->placed_top || p->view.sel != p->placed_sel;
-    int refreshes = p->refreshes;
-    ctui_wm_page_parse_cur(p, moved ? p->view.top : p->shown_top,
-                           moved ? p->view.sel : p->shown_sel);
-    p->refreshes = refreshes;
+    page->sheets_came = 0;
+    ctui_wm_page_restyle(page);
   }
+
+  else if (page->sheets_came && !sheets_waiting(page) && page->cur.body) {
+    /* where it was put, unless the reader has moved since */
+    int moved = page->view.top != page->placed_top ||
+                page->view.sel != page->placed_sel;
+    int refreshes = page->refreshes;
+
+    ctui_wm_page_parse_cur(page, moved ? page->view.top : page->shown_top,
+                           moved ? page->view.sel : page->shown_sel);
+    page->refreshes = refreshes;
+  }
+
   return 1;
 }
 
 /* --- element hiding --- */
 
-const char *ctui_wm_page_hide_css(void *ctx, const CMARKUP_DOM *d,
+const char *ctui_wm_page_hide_css(void *ctx, const CMARKUP_DOM *dom,
                                   size_t *len) {
-  LINKED *l = ctx;
-  CTUI_WM_PAGE *p = l->p;
-  const CTUI_WM_FILTER *f = ctui_wm_filter_app(p->filters);
-  free(p->hide_css.s);
-  p->hide_css = (CTUI_BUF){0};
-  p->hidden = 0;
-  const char *page = p->cur.url;
-  if (!f || !page || strncasecmp(page, "http", 4)) {
+  LINKED *linked = ctx;
+  CTUI_WM_PAGE *web_page = linked->p;
+  const CTUI_WM_FILTER *filter = ctui_wm_filter_app(web_page->filters);
+
+  free(web_page->hide_css.s);
+  web_page->hide_css = (CTUI_BUF){0};
+  web_page->hidden = 0;
+  const char *page = web_page->cur.url;
+
+  if (!filter || !page || strncasecmp(page, "http", 4)) {
     return NULL;
   }
+
   /* the tree's ids and classes, as "#id" / ".class" */
-  CTUI_BUF nb = {0};
-  int n = 0;
-  for (int e = cmarkup_dom_next(d, 0, 0, 0); e >= 0;
-       e = cmarkup_dom_next(d, e, 0, 0)) {
-    const char *id = cmarkup_dom_attr(d, e, "id");
+  CTUI_BUF names_buf = {0};
+  int count = 0;
+
+  for (int elem = cmarkup_dom_next(dom, 0, 0, 0); elem >= 0;
+       elem = cmarkup_dom_next(dom, elem, 0, 0)) {
+    const char *id = cmarkup_dom_attr(dom, elem, "id");
     if (id && *id) {
-      ctui_buf_printf(&nb, "#%s%c", id, 0);
-      n++;
+      ctui_buf_printf(&names_buf, "#%s%c", id, 0);
+      count++;
     }
-    const char *cl = cmarkup_dom_attr(d, e, "class");
-    while (cl && *cl) {
-      size_t sp = strspn(cl, " \t\n\r\f");
-      cl += sp;
-      size_t w = strcspn(cl, " \t\n\r\f");
+
+    const char *closing = cmarkup_dom_attr(dom, elem, "class");
+    while (closing && *closing) {
+      size_t text_len = strspn(closing, " \t\n\r\f");
+      closing += text_len;
+      size_t w = strcspn(closing, " \t\n\r\f");
+
       if (w) {
-        ctui_buf_printf(&nb, ".%.*s%c", (int)w, cl, 0);
-        n++;
+        ctui_buf_printf(&names_buf, ".%.*s%c", (int)w, closing, 0);
+        count++;
       }
-      cl += w;
+
+      closing += w;
     }
   }
-  const char **names = n ? malloc(sizeof *names * (size_t)n) : NULL;
-  for (int i = 0, at = 0; names && i < n; i++) {
-    names[i] = nb.s + at;
-    at += (int)strlen(nb.s + at) + 1;
+
+  const char **names = count ? malloc(sizeof *names * (size_t)count) : NULL;
+  for (int i = 0, at = 0; names && i < count; i++) {
+    names[i] = names_buf.s + at;
+    at += (int)strlen(names_buf.s + at) + 1;
   }
-  p->hidden = ctui_wm_filter_hide(f, page, names, names ? n : 0, &p->hide_css);
+
+  web_page->hidden = ctui_wm_filter_hide(filter, page, names, names ? count : 0,
+                                         &web_page->hide_css);
   free(names);
-  free(nb.s);
-  *len = p->hide_css.len;
-  return p->hidden ? p->hide_css.s : NULL;
+  free(names_buf.s);
+  *len = web_page->hide_css.len;
+
+  return web_page->hidden ? web_page->hide_css.s : NULL;
 }
 
 /* --- the user's own sheets --- */
 
 const char *ctui_wm_page_user_css(void *ctx, int i, size_t *len,
                                   const char **name, const char **page) {
-  LINKED *l = ctx;
-  const char *url = l->p->cur.url;
-  CTUI_WM_USERSTYLES *us = l->p->styles;
+  LINKED *linked = ctx;
+  const char *url = linked->p->cur.url;
+  CTUI_WM_USERSTYLES *us = linked->p->styles;
+
   if (!url || !us) {
     return NULL;
   }
+
   if (i == 0) {
     ctui_wm_userstyles_refresh(us);
   }
+
   *page = url;
   return ctui_wm_userstyles_get(us, i, len, name);
 }
 
 /* --- the scripts' linked scripts --- */
 
-int ctui_wm_page_script(CTUI_WM_PAGE *p, const char *url, const char **body,
+int ctui_wm_page_script(CTUI_WM_PAGE *page, const char *url, const char **body,
                         size_t *len) {
-  char u[4096];
-  snprintf(u, sizeof u, "%s", url);
-  u[ctui_wm_page_no_frag(u)] = '\0';
+  char url_copy[4096];
+  snprintf(url_copy, sizeof url_copy, "%s", url);
+  url_copy[ctui_wm_page_no_frag(url_copy)] = '\0';
   /* blocked, with a stand-in: it instead (the trackers' calls a page's
    * own code makes find something) */
   char why[256];
-  const char *standin =
-      ctui_wm_filter_redirect(ctui_wm_filter_app(p->filters), u, p->cur.url,
-                              CTUI_WM_FILTER_SCRIPT, why, sizeof why);
+  const char *standin = ctui_wm_filter_redirect(
+      ctui_wm_filter_app(page->filters), url_copy, page->cur.url,
+      CTUI_WM_FILTER_SCRIPT, why, sizeof why);
   const char *type;
+
   if (standin && ctui_wm_filter_resource(standin, body, len, &type) == 0 &&
       strstr(type, "javascript")) {
     char said[320];
     snprintf(said, sizeof said, "%s, a stand-in: %s", why, standin);
-    if (ctui_wm_page_blocked_req(p, 'j', u, said)) {
-      ctui_wm_page_msg(p, CTUI_WM_PAGE_INFO, "script %.200s: %s stands in (%s)",
-                       u, standin, why);
+
+    if (ctui_wm_page_blocked_req(page, 'j', url_copy, said)) {
+      ctui_wm_page_msg(page, CTUI_WM_PAGE_INFO,
+                       "script %.200s: %s stands in (%s)", url_copy, standin,
+                       why);
     }
+
     return 1;
   }
-  if (!ctui_wm_page_may_load(p, u, CTUI_WM_FILTER_SCRIPT)) {
+
+  if (!ctui_wm_page_may_load(page, url_copy, CTUI_WM_FILTER_SCRIPT)) {
     return -1;
   }
-  CTUI_WM_PAGE_SHEET *h = linked(p, &p->js, &p->njs, &p->capjs, u, 'j', MAX_JS);
+
+  CTUI_WM_PAGE_SHEET *h =
+      linked(page, &page->js, &page->njs, &page->capjs, url_copy, 'j', MAX_JS);
   if (!h) {
     return -1;
   }
-  h->used = p->shows;
+
+  h->used = page->shows;
   if (h->job) {
     return 0;
   }
+
   *body = h->body;
   *len = h->len;
   return 1;
 }
 
-int ctui_wm_page_script_take(CTUI_WM_PAGE *p, CTUI_WM_FETCHED *r) {
+int ctui_wm_page_script_take(CTUI_WM_PAGE *page, CTUI_WM_FETCHED *fetched) {
   CTUI_WM_PAGE_SHEET *h = NULL;
-  for (int i = 0; r->id && i < p->njs && !h; i++) {
-    h = p->js[i].job == r->id ? &p->js[i] : NULL;
+  for (int i = 0; fetched->id && i < page->njs && !h; i++) {
+    h = page->js[i].job == fetched->id ? &page->js[i] : NULL;
   }
+
   if (!h) {
     return 0;
   }
+
   h->job = 0;
-  ctui_wm_page_req_done(p, r);
+  ctui_wm_page_req_done(page, fetched);
+
   /* a missing file's error page isn't JavaScript */
-  if (r->status == 200 && r->body &&
-      !ctui_wm_page_type_is(r->type, "text/html")) {
-    h->body = r->body;
-    h->len = r->len;
-    r->body = NULL;
-  } else if (r->status == 200) {
-    ctui_wm_page_msg(p, CTUI_WM_PAGE_WARN,
-                     "script %.200s: an HTML page, not JavaScript", h->url);
-  } else if (r->status) {
-    ctui_wm_page_msg(p, CTUI_WM_PAGE_WARN, "script %.200s: HTTP %d", h->url,
-                     r->status);
-  } else {
-    ctui_wm_page_msg(p, CTUI_WM_PAGE_WARN, "script %.200s: %s", h->url,
-                     r->err[0] ? r->err : "failed");
+  if (fetched->status == 200 && fetched->body &&
+      !ctui_wm_page_type_is(fetched->type, "text/html")) {
+    h->body = fetched->body;
+    h->len = fetched->len;
+    fetched->body = NULL;
   }
-  ctui_wm_fetched_free(r);
+
+  else if (fetched->status == 200) {
+    ctui_wm_page_msg(page, CTUI_WM_PAGE_WARN,
+                     "script %.200s: an HTML page, not JavaScript", h->url);
+  }
+
+  else if (fetched->status) {
+    ctui_wm_page_msg(page, CTUI_WM_PAGE_WARN, "script %.200s: HTTP %d", h->url,
+                     fetched->status);
+  }
+
+  else {
+    ctui_wm_page_msg(page, CTUI_WM_PAGE_WARN, "script %.200s: %s", h->url,
+                     fetched->err[0] ? fetched->err : "failed");
+  }
+
+  ctui_wm_fetched_free(fetched);
   return 1;
 }

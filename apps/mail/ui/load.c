@@ -26,124 +26,149 @@ static char *ask_password(void) {
   if (fd < 0) {
     return NULL;
   }
-  struct termios old, raw;
+
+  struct termios old;
+  struct termios raw;
   int have = tcgetattr(fd, &old) == 0;
+
   if (have) {
     raw = old;
     raw.c_lflag &= ~(tcflag_t)ECHO;
     tcsetattr(fd, TCSAFLUSH, &raw);
   }
+
   const char *prompt = "Thunderbird's primary password: ";
   (void)!write(fd, prompt, strlen(prompt));
   char buf[512];
-  size_t n = 0;
-  char c;
-  while (n + 1 < sizeof buf && read(fd, &c, 1) == 1 && c != '\n') {
-    buf[n++] = c;
+  size_t count = 0;
+  char ch;
+
+  while (count + 1 < sizeof buf && read(fd, &ch, 1) == 1 && ch != '\n') {
+    buf[count++] = ch;
   }
-  buf[n] = '\0';
+
+  buf[count] = '\0';
   (void)!write(fd, "\n", 1);
+
   if (have) {
     tcsetattr(fd, TCSAFLUSH, &old);
   }
+
   close(fd);
-  char *s = strdup(buf);
+  char *text = strdup(buf);
+
   explicit_bzero(buf, sizeof buf);
-  return s;
+  return text;
 }
 
-int ctui_wm_mail_ui_load(CTUI_WM_MAIL_UI *m, const char *profile_arg) {
+int ctui_wm_mail_ui_load(CTUI_WM_MAIL_UI *ui, const char *profile_arg) {
   char err[512];
-  memset(m, 0, sizeof *m);
+  memset(ui, 0, sizeof *ui);
+
   if (profile_arg) {
-    snprintf(m->profile, sizeof m->profile, "%s", profile_arg);
-  } else if (ctui_wm_mail_thunderbird(m->profile, sizeof m->profile, err,
-                                      sizeof err) != 0) {
+    snprintf(ui->profile, sizeof ui->profile, "%s", profile_arg);
+  }
+
+  else if (ctui_wm_mail_thunderbird(ui->profile, sizeof ui->profile, err,
+                                    sizeof err) != 0) {
     fprintf(stderr, "ctui-mail: %s\n", err);
     return -1;
   }
+
   char path[4200];
-  snprintf(path, sizeof path, "%s/prefs.js", m->profile);
+  snprintf(path, sizeof path, "%s/prefs.js", ui->profile);
   char *text = ctui_wm_config_read(path);
+
   if (!text) {
     fprintf(stderr, "ctui-mail: %s: can't read it\n", path);
     return -1;
   }
+
   CTUI_WM_PREFS prefs;
   int rc = ctui_wm_prefs_parse(text, &prefs);
+
   free(text);
-  if (rc != 0 || ctui_wm_mail_accounts(&prefs, &m->acc, &m->n) != 0) {
+  if (rc != 0 || ctui_wm_mail_accounts(&prefs, &ui->acc, &ui->n) != 0) {
     fprintf(stderr, "ctui-mail: out of memory\n");
     ctui_wm_prefs_free(&prefs);
     return -1;
   }
+
   if (prefs.bad) {
     ctui_logf(E_WRN, "[CTUI_WM:MAIL] - %s: %d statements skipped\n", path,
               prefs.bad);
   }
+
   ctui_wm_prefs_free(&prefs);
   /* OAuth2 accounts refresh with the installed Thunderbird's client ids */
-  if (ctui_wm_mail_oauth_load(m->profile, err, sizeof err) != 0) {
+  if (ctui_wm_mail_oauth_load(ui->profile, err, sizeof err) != 0) {
     ctui_logf(E_WRN, "[CTUI_WM:MAIL] - %s\n", err);
   }
 
-  const CTUI_WM_PLUGIN *p = ctui_wm_plugin_load("moz", NULL, err, sizeof err);
-  if (!p || !p->moz) {
+  const CTUI_WM_PLUGIN *plugin =
+      ctui_wm_plugin_load("moz", NULL, err, sizeof err);
+  if (!plugin || !plugin->moz) {
     fprintf(stderr, "ctui-mail: the moz plugin: %s\n",
-            p ? "no key database slot" : err);
+            plugin ? "no key database slot" : err);
     return 0;
   }
-  rc =
-      ctui_wm_mail_vault_open(&m->v, p->moz, m->profile, NULL, err, sizeof err);
+
+  rc = ctui_wm_mail_vault_open(&ui->v, plugin->moz, ui->profile, NULL, err,
+                               sizeof err);
   if (rc == 1) {
-    char *pw = ask_password();
-    rc = pw ? ctui_wm_mail_vault_open(&m->v, p->moz, m->profile, pw, err,
-                                      sizeof err)
-            : -1;
-    if (pw) {
-      explicit_bzero(pw, strlen(pw));
-      free(pw);
+    char *password = ask_password();
+    rc = password ? ctui_wm_mail_vault_open(&ui->v, plugin->moz, ui->profile,
+                                            password, err, sizeof err)
+                  : -1;
+
+    if (password) {
+      explicit_bzero(password, strlen(password));
+      free(password);
     }
   }
-  m->have_vault = rc == 0;
-  if (!m->have_vault) {
+
+  ui->have_vault = rc == 0;
+  if (!ui->have_vault) {
     fprintf(stderr, "ctui-mail: %s\n", err);
   }
+
   return 0;
 }
 
-void ctui_wm_mail_ui_close_vault(CTUI_WM_MAIL_UI *m) {
-  if (m->have_vault) {
-    ctui_wm_mail_vault_close(&m->v);
-    m->have_vault = 0;
+void ctui_wm_mail_ui_close_vault(CTUI_WM_MAIL_UI *ui) {
+  if (ui->have_vault) {
+    ctui_wm_mail_vault_close(&ui->v);
+    ui->have_vault = 0;
   }
+
   ctui_wm_plugin_unload_all();
 }
 
-void ctui_wm_mail_ui_unload(CTUI_WM_MAIL_UI *m) {
-  ctui_wm_mail_ui_close_vault(m);
-  free(m->acc);
-  m->acc = NULL;
+void ctui_wm_mail_ui_unload(CTUI_WM_MAIL_UI *ui) {
+  ctui_wm_mail_ui_close_vault(ui);
+  free(ui->acc);
+  ui->acc = NULL;
 }
 
-char *ctui_wm_mail_ui_secret(const CTUI_WM_MAIL_UI *m,
-                             const CTUI_WM_MAIL_ACCOUNT *a, char *scope,
+char *ctui_wm_mail_ui_secret(const CTUI_WM_MAIL_UI *ui,
+                             const CTUI_WM_MAIL_ACCOUNT *account, char *scope,
                              size_t scope_cap, char *err, size_t err_cap) {
-  return ctui_wm_mail_ui_server_secret(m, &a->in, scope, scope_cap, err,
+  return ctui_wm_mail_ui_server_secret(ui, &account->in, scope, scope_cap, err,
                                        err_cap);
 }
 
-char *ctui_wm_mail_ui_server_secret(const CTUI_WM_MAIL_UI *m,
-                                    const CTUI_WM_MAIL_SERVER *s, char *scope,
-                                    size_t scope_cap, char *err,
+char *ctui_wm_mail_ui_server_secret(const CTUI_WM_MAIL_UI *ui,
+                                    const CTUI_WM_MAIL_SERVER *server,
+                                    char *scope, size_t scope_cap, char *err,
                                     size_t err_cap) {
-  int li = ctui_wm_mail_vault_find(&m->v, s);
-  if (li < 0) {
+  int found = ctui_wm_mail_vault_find(&ui->v, server);
+  if (found < 0) {
     snprintf(err, err_cap, "no saved %s%s",
-             s->auth == CTUI_WM_MAIL_AUTH_OAUTH2 ? "token" : "password",
-             !strcmp(s->type, "smtp") ? " for sending" : "");
+             server->auth == CTUI_WM_MAIL_AUTH_OAUTH2 ? "token" : "password",
+             !strcmp(server->type, "smtp") ? " for sending" : "");
     return NULL;
   }
-  snprintf(scope, scope_cap, "%s", m->v.logins[li].realm);
-  return ctui_wm_mail_vault_secret(&m->v, li, err, err_cap);
+
+  snprintf(scope, scope_cap, "%s", ui->v.logins[found].realm);
+  return ctui_wm_mail_vault_secret(&ui->v, found, err, err_cap);
 }

@@ -9,271 +9,331 @@
 #include <stdlib.h>
 #include <string.h>
 
-static void skip_space(const char **s) {
-  const char *p = *s;
+static void skip_space(const char **text_at) {
+  const char *cur = *text_at;
   for (;;) {
-    p += strspn(p, " \t\r\n\f\v");
-    if (p[0] == '/' && p[1] == '/') {
-      p += strcspn(p, "\n");
-    } else if (p[0] == '#') {
-      p += strcspn(p, "\n");
-    } else if (p[0] == '/' && p[1] == '*') {
-      const char *end = strstr(p + 2, "*/");
-      p = end ? end + 2 : p + strlen(p);
-    } else {
+    cur += strspn(cur, " \t\r\n\f\v");
+    if (cur[0] == '/' && cur[1] == '/') {
+      cur += strcspn(cur, "\n");
+    }
+
+    else if (cur[0] == '#') {
+      cur += strcspn(cur, "\n");
+    }
+
+    else if (cur[0] == '/' && cur[1] == '*') {
+      const char *end = strstr(cur + 2, "*/");
+      cur = end ? end + 2 : cur + strlen(cur);
+    }
+
+    else {
       break;
     }
   }
-  *s = p;
+
+  *text_at = cur;
 }
 
-static int hex(char c) {
-  return c >= '0' && c <= '9'   ? c - '0'
-         : c >= 'a' && c <= 'f' ? c - 'a' + 10
-         : c >= 'A' && c <= 'F' ? c - 'A' + 10
-                                : -1;
+static int hex(char ch) {
+  return ch >= '0' && ch <= '9'   ? ch - '0'
+         : ch >= 'a' && ch <= 'f' ? ch - 'a' + 10
+         : ch >= 'A' && ch <= 'F' ? ch - 'A' + 10
+                                  : -1;
 }
 
-/* n hex digits at p: their value, or -1 */
-static long hexn(const char *p, int n) {
-  long v = 0;
-  for (int i = 0; i < n; i++) {
-    int d = hex(p[i]);
-    if (d < 0) {
+/* `len` hex digits at `cur`: their value, or -1 */
+static long hexn(const char *cur, int len) {
+  long number = 0;
+  for (int i = 0; i < len; i++) {
+    int digit = hex(cur[i]);
+    if (digit < 0) {
       return -1;
     }
-    v = v * 16 + d;
+
+    number = number * 16 + digit;
   }
-  return v;
+
+  return number;
 }
 
-static size_t utf8(unsigned long c, char *out) {
-  if (c < 0x80) {
-    out[0] = (char)c;
+static size_t utf8(unsigned long codepoint, char *out) {
+  if (codepoint < 0x80) {
+    out[0] = (char)codepoint;
     return 1;
   }
-  if (c < 0x800) {
-    out[0] = (char)(0xc0 | c >> 6);
-    out[1] = (char)(0x80 | (c & 0x3f));
+
+  if (codepoint < 0x800) {
+    out[0] = (char)(0xc0 | codepoint >> 6);
+    out[1] = (char)(0x80 | (codepoint & 0x3f));
     return 2;
   }
-  if (c < 0x10000) {
-    out[0] = (char)(0xe0 | c >> 12);
-    out[1] = (char)(0x80 | (c >> 6 & 0x3f));
-    out[2] = (char)(0x80 | (c & 0x3f));
+
+  if (codepoint < 0x10000) {
+    out[0] = (char)(0xe0 | codepoint >> 12);
+    out[1] = (char)(0x80 | (codepoint >> 6 & 0x3f));
+    out[2] = (char)(0x80 | (codepoint & 0x3f));
+
     return 3;
   }
-  out[0] = (char)(0xf0 | c >> 18);
-  out[1] = (char)(0x80 | (c >> 12 & 0x3f));
-  out[2] = (char)(0x80 | (c >> 6 & 0x3f));
-  out[3] = (char)(0x80 | (c & 0x3f));
+
+  out[0] = (char)(0xf0 | codepoint >> 18);
+  out[1] = (char)(0x80 | (codepoint >> 12 & 0x3f));
+  out[2] = (char)(0x80 | (codepoint >> 6 & 0x3f));
+  out[3] = (char)(0x80 | (codepoint & 0x3f));
+
   return 4;
 }
 
-/* a quoted string at *s (its quote char first): a new string, *s past it;
- * NULL if it doesn't parse (or has a NUL in it) */
-static char *string(const char **s) {
-  const char *p = *s;
-  char q = *p++;
-  const char *end = p;
-  while (*end && *end != q) {
+/* a quoted string at *text_at (its quote char first): a new string, *text_at
+ * past it; NULL if it doesn't parse (or has a NUL in it) */
+static char *string(const char **text_at) {
+  const char *cur = *text_at;
+  char quote = *cur++;
+  const char *end = cur;
+
+  while (*end && *end != quote) {
     end += end[0] == '\\' && end[1] ? 2 : 1;
   }
-  if (*end != q) {
+
+  if (*end != quote) {
     return NULL;
   }
+
   /* escapes only shrink: \uXXXX (6) is at most 3 bytes, a pair (12) 4 */
-  char *out = malloc((size_t)(end - p) + 1);
+  char *out = malloc((size_t)(end - cur) + 1);
   if (!out) {
     return NULL;
   }
-  size_t o = 0;
-  while (p < end) {
-    if (*p != '\\') {
-      out[o++] = *p++;
+
+  size_t off = 0;
+  while (cur < end) {
+    if (*cur != '\\') {
+      out[off++] = *cur++;
       continue;
     }
-    p++;
-    long c;
-    switch (*p) {
+
+    cur++;
+    long ch;
+
+    switch (*cur) {
     case 'n':
-      c = '\n', p++;
+      ch = '\n';
+      cur++;
       break;
     case 'r':
-      c = '\r', p++;
+      ch = '\r';
+      cur++;
       break;
     case 't':
-      c = '\t', p++;
+      ch = '\t';
+      cur++;
       break;
     case 'x':
-      c = end - p > 2 ? hexn(p + 1, 2) : -1;
-      p += 3;
+      ch = end - cur > 2 ? hexn(cur + 1, 2) : -1;
+      cur += 3;
       break;
     case 'u':
-      c = end - p > 4 ? hexn(p + 1, 4) : -1;
-      p += 5;
-      if (c >= 0xd800 && c < 0xdc00) {
-        long lo =
-            end - p > 5 && p[0] == '\\' && p[1] == 'u' ? hexn(p + 2, 4) : -1;
-        c = lo >= 0xdc00 && lo < 0xe000
-                ? 0x10000 + ((c - 0xd800) << 10) + (lo - 0xdc00)
-                : -1;
-        p += 6;
-      } else if (c >= 0xdc00 && c < 0xe000) {
-        c = -1;
+      ch = end - cur > 4 ? hexn(cur + 1, 4) : -1;
+      cur += 5;
+
+      if (ch >= 0xd800 && ch < 0xdc00) {
+        long lo = end - cur > 5 && cur[0] == '\\' && cur[1] == 'u'
+                      ? hexn(cur + 2, 4)
+                      : -1;
+        ch = lo >= 0xdc00 && lo < 0xe000
+                 ? 0x10000 + ((ch - 0xd800) << 10) + (lo - 0xdc00)
+                 : -1;
+        cur += 6;
       }
+
+      else if (ch >= 0xdc00 && ch < 0xe000) {
+        ch = -1;
+      }
+
       break;
     default:
-      c = (unsigned char)*p++;
+      ch = (unsigned char)*cur++;
       break;
     }
-    if (c <= 0) {
+
+    if (ch <= 0) {
       free(out);
       return NULL;
     }
-    o += utf8((unsigned long)c, out + o);
+
+    off += utf8((unsigned long)ch, out + off);
   }
-  out[o] = '\0';
-  *s = end + 1;
+
+  out[off] = '\0';
+  *text_at = end + 1;
   return out;
 }
 
-/* a value at *s: a new string, *s past it; NULL if it doesn't parse */
-static char *value(const char **s) {
-  const char *p = *s;
-  if (*p == '"' || *p == '\'') {
-    return string(s);
+/* a value at *text_at: a new string, *text_at past it; NULL if it doesn't
+ * parse */
+static char *value(const char **text_at) {
+  const char *cur = *text_at;
+  if (*cur == '"' || *cur == '\'') {
+    return string(text_at);
   }
+
   const char *words[] = {"true", "false"};
   for (int i = 0; i < 2; i++) {
-    size_t n = strlen(words[i]);
-    if (!strncmp(p, words[i], n)) {
-      *s = p + n;
+    size_t len = strlen(words[i]);
+    if (!strncmp(cur, words[i], len)) {
+      *text_at = cur + len;
       return strdup(words[i]);
     }
   }
-  const char *d = p + (*p == '-' || *p == '+');
-  size_t n = strspn(d, "0123456789");
-  if (!n) {
+
+  const char *digits = cur + (*cur == '-' || *cur == '+');
+  size_t text_len = strspn(digits, "0123456789");
+
+  if (!text_len) {
     return NULL;
   }
-  char *out = malloc(n + 2);
+
+  char *out = malloc(text_len + 2);
   if (out) {
-    size_t o = 0;
-    if (*p == '-') {
-      out[o++] = '-';
+    size_t off = 0;
+    if (*cur == '-') {
+      out[off++] = '-';
     }
-    memcpy(out + o, d, n);
-    out[o + n] = '\0';
+
+    memcpy(out + off, digits, text_len);
+    out[off + text_len] = '\0';
   }
-  *s = d + n;
+
+  *text_at = digits + text_len;
   return out;
 }
 
-static int expect(const char **s, char c) {
-  skip_space(s);
-  if (**s != c) {
+static int expect(const char **text_at, char ch) {
+  skip_space(text_at);
+  if (**text_at != ch) {
     return 0;
   }
-  (*s)++;
-  skip_space(s);
+
+  (*text_at)++;
+  skip_space(text_at);
   return 1;
 }
 
-static int add(CTUI_WM_PREFS *p, char *name, char *val) {
-  if (p->n == p->cap) {
-    int cap = p->cap ? p->cap * 2 : 64;
-    CTUI_WM_PREF *v = realloc(p->v, (size_t)cap * sizeof *v);
-    if (!v) {
+static int add(CTUI_WM_PREFS *prefs, char *name, char *val) {
+  if (prefs->n == prefs->cap) {
+    int cap = prefs->cap ? prefs->cap * 2 : 64;
+    CTUI_WM_PREF *pref = realloc(prefs->v, (size_t)cap * sizeof *pref);
+
+    if (!pref) {
       return -1;
     }
-    p->v = v;
-    p->cap = cap;
+
+    prefs->v = pref;
+    prefs->cap = cap;
   }
-  p->v[p->n++] = (CTUI_WM_PREF){name, val};
+
+  prefs->v[prefs->n++] = (CTUI_WM_PREF){name, val};
   return 0;
 }
 
-int ctui_wm_prefs_parse(const char *text, CTUI_WM_PREFS *p) {
-  memset(p, 0, sizeof *p);
-  const char *s = text;
+int ctui_wm_prefs_parse(const char *text, CTUI_WM_PREFS *prefs) {
+  memset(prefs, 0, sizeof *prefs);
+  const char *str = text;
+
   for (;;) {
-    skip_space(&s);
-    if (!*s) {
+    skip_space(&str);
+    if (!*str) {
       return 0;
     }
-    size_t id = strspn(s, "abcdefghijklmnopqrstuvwxyz_");
-    char *name = NULL, *val = NULL;
-    const char *t = s + id;
-    int ok = ((id == 9 && !strncmp(s, "user_pref", 9)) ||
-              (id == 4 && !strncmp(s, "pref", 4)) ||
-              (id == 11 && !strncmp(s, "sticky_pref", 11))) &&
-             expect(&t, '(') && (*t == '"' || *t == '\'') &&
-             (name = string(&t)) && expect(&t, ',') && (val = value(&t));
+
+    size_t id = strspn(str, "abcdefghijklmnopqrstuvwxyz_");
+    char *name = NULL;
+    char *val = NULL;
+    const char *input = str + id;
+    int ok = ((id == 9 && !strncmp(str, "user_pref", 9)) ||
+              (id == 4 && !strncmp(str, "pref", 4)) ||
+              (id == 11 && !strncmp(str, "sticky_pref", 11))) &&
+             expect(&input, '(') && (*input == '"' || *input == '\'') &&
+             (name = string(&input)) && expect(&input, ',') &&
+             (val = value(&input));
+
     if (ok) {
-      skip_space(&t);
+      skip_space(&input);
       /* pref("x", 1, locked): attributes, default files' only */
-      while (*t == ',') {
-        t++;
-        skip_space(&t);
-        t += strspn(t, "abcdefghijklmnopqrstuvwxyz_");
-        skip_space(&t);
+      while (*input == ',') {
+        input++;
+        skip_space(&input);
+        input += strspn(input, "abcdefghijklmnopqrstuvwxyz_");
+        skip_space(&input);
       }
-      ok = expect(&t, ')') && *t == ';';
+
+      ok = expect(&input, ')') && *input == ';';
     }
+
     if (!ok) {
       free(name);
       free(val);
-      p->bad++;
+      prefs->bad++;
       /* on to the next statement: past the next ';' or line */
-      s += strcspn(s, ";\n");
-      s += *s != '\0';
+      str += strcspn(str, ";\n");
+      str += *str != '\0';
       continue;
     }
-    if (add(p, name, val) != 0) {
+
+    if (add(prefs, name, val) != 0) {
       free(name);
       free(val);
-      ctui_wm_prefs_free(p);
+      ctui_wm_prefs_free(prefs);
+
       return -1;
     }
-    s = t + 1;
+
+    str = input + 1;
   }
 }
 
-void ctui_wm_prefs_free(CTUI_WM_PREFS *p) {
-  for (int i = 0; i < p->n; i++) {
-    free(p->v[i].name);
-    free(p->v[i].value);
+void ctui_wm_prefs_free(CTUI_WM_PREFS *prefs) {
+  for (int i = 0; i < prefs->n; i++) {
+    free(prefs->v[i].name);
+    free(prefs->v[i].value);
   }
-  free(p->v);
-  memset(p, 0, sizeof *p);
+
+  free(prefs->v);
+  memset(prefs, 0, sizeof *prefs);
 }
 
-const char *ctui_wm_prefs_get(const CTUI_WM_PREFS *p, const char *name) {
-  for (int i = p->n - 1; i >= 0; i--) {
-    if (!strcmp(p->v[i].name, name)) {
-      return p->v[i].value;
+const char *ctui_wm_prefs_get(const CTUI_WM_PREFS *prefs, const char *name) {
+  for (int i = prefs->n - 1; i >= 0; i--) {
+    if (!strcmp(prefs->v[i].name, name)) {
+      return prefs->v[i].value;
     }
   }
+
   return NULL;
 }
 
-const char *ctui_wm_prefs_getf(const CTUI_WM_PREFS *p, const char *fmt, ...) {
+const char *ctui_wm_prefs_getf(const CTUI_WM_PREFS *prefs, const char *fmt,
+                               ...) {
   char name[512];
   va_list ap;
   va_start(ap, fmt);
-  int n = vsnprintf(name, sizeof name, fmt, ap);
+  int written = vsnprintf(name, sizeof name, fmt, ap);
+
   va_end(ap);
-  return n >= 0 && (size_t)n < sizeof name ? ctui_wm_prefs_get(p, name) : NULL;
+  return written >= 0 && (size_t)written < sizeof name
+             ? ctui_wm_prefs_get(prefs, name)
+             : NULL;
 }
 
 int ctui_wm_prefs_int(const char *value, int fallback) {
   if (!value) {
     return fallback;
   }
-  const char *d = value + (*value == '-');
-  if (!*d || d[strspn(d, "0123456789")] || strlen(d) > 9) {
+
+  const char *digits = value + (*value == '-');
+  if (!*digits || digits[strspn(digits, "0123456789")] || strlen(digits) > 9) {
     return fallback;
   }
+
   return atoi(value);
 }

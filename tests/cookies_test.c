@@ -17,24 +17,25 @@
 
 #define NOW 1800000000LL
 
-static CTUI_WM_COOKIES *g_c;
-static char g_h[4096];
+static CTUI_WM_COOKIES *g_cookies;
+static char g_header[4096];
 
 static const char *site(const char *host) {
-  static char s[256];
-  if (ctui_wm_cookies_site(host, s, sizeof s) != 0) {
+  static char text[256];
+  if (ctui_wm_cookies_site(host, text, sizeof text) != 0) {
     return "(none)";
   }
-  return s;
+
+  return text;
 }
 
 static const char *hdr(const char *url, const char *party) {
-  ctui_wm_cookies_header(g_c, url, party, NOW, g_h, sizeof g_h);
-  return g_h;
+  ctui_wm_cookies_header(g_cookies, url, party, NOW, g_header, sizeof g_header);
+  return g_header;
 }
 
 static int set(const char *url, const char *value) {
-  return ctui_wm_cookies_set(g_c, url, NULL, value, NOW);
+  return ctui_wm_cookies_set(g_cookies, url, NULL, value, NOW);
 }
 
 static void test_sites(void) {
@@ -56,15 +57,16 @@ static void test_sites(void) {
                        !strcmp(site("[::1]"), "[::1]") &&
                        !strcmp(site("localhost"), "localhost"),
                    "an address, a one-label host: their own sites");
-  char s[64];
+  char text[64];
+
   CTUI_TEST_ASSERT(
-      ctui_wm_cookies_url_site("https://me@Docs.GitHub.com:8443/x?y#z", s,
-                               sizeof s) == 0 &&
-          !strcmp(s, "github.com"),
+      ctui_wm_cookies_url_site("https://me@Docs.GitHub.com:8443/x?y#z", text,
+                               sizeof text) == 0 &&
+          !strcmp(text, "github.com"),
       "a URL's site: userinfo, port, case dropped");
-  CTUI_TEST_ASSERT(ctui_wm_cookies_url_site("gemini://x.org/", s, sizeof s) ==
-                       -1,
-                   "only http(s) URLs have cookies");
+  CTUI_TEST_ASSERT(
+      ctui_wm_cookies_url_site("gemini://x.org/", text, sizeof text) == -1,
+      "only http(s) URLs have cookies");
 }
 
 static void test_dates(void) {
@@ -88,37 +90,37 @@ static void test_dates(void) {
 }
 
 static void test_asked_first(void) {
-  g_c = ctui_wm_cookies_new(NULL, NULL);
-  CTUI_TEST_ASSERT(ctui_wm_cookies_policy(g_c, "github.com") ==
+  g_cookies = ctui_wm_cookies_new(NULL, NULL);
+  CTUI_TEST_ASSERT(ctui_wm_cookies_policy(g_cookies, "github.com") ==
                        CTUI_WM_COOKIES_ASK,
                    "a site starts undecided");
   CTUI_TEST_ASSERT(set("https://github.com/login", "user_session=abc") == 0 &&
                        !hdr("https://github.com/", NULL)[0],
                    "undecided: its cookie dropped");
-  CTUI_TEST_ASSERT(ctui_wm_cookies_wanted(g_c, "github.com"),
+  CTUI_TEST_ASSERT(ctui_wm_cookies_wanted(g_cookies, "github.com"),
                    "... and the site noted as wanting them");
-  ctui_wm_cookies_asked(g_c, "github.com");
-  CTUI_TEST_ASSERT(!ctui_wm_cookies_wanted(g_c, "github.com"),
+  ctui_wm_cookies_asked(g_cookies, "github.com");
+  CTUI_TEST_ASSERT(!ctui_wm_cookies_wanted(g_cookies, "github.com"),
                    "asked: no longer noted");
-  ctui_wm_cookies_decide(g_c, "github.com", CTUI_WM_COOKIES_ALLOW);
+  ctui_wm_cookies_decide(g_cookies, "github.com", CTUI_WM_COOKIES_ALLOW);
   CTUI_TEST_ASSERT(
       set("https://github.com/login", "user_session=abc") == 1 &&
           !strcmp(hdr("https://github.com/x", NULL), "user_session=abc"),
       "allowed: kept and sent back");
-  ctui_wm_cookies_decide(g_c, "evil.example", CTUI_WM_COOKIES_NEVER);
+  ctui_wm_cookies_decide(g_cookies, "evil.example", CTUI_WM_COOKIES_NEVER);
   CTUI_TEST_ASSERT(set("https://evil.example/", "t=1") == 0 &&
-                       !ctui_wm_cookies_wanted(g_c, "evil.example"),
+                       !ctui_wm_cookies_wanted(g_cookies, "evil.example"),
                    "never: dropped and not asked about");
-  ctui_wm_cookies_decide(g_c, "github.com", CTUI_WM_COOKIES_NEVER);
+  ctui_wm_cookies_decide(g_cookies, "github.com", CTUI_WM_COOKIES_NEVER);
   CTUI_TEST_ASSERT(!hdr("https://github.com/x", NULL)[0],
                    "turned to never: its cookies gone");
-  ctui_wm_cookies_free(g_c);
+  ctui_wm_cookies_free(g_cookies);
 }
 
 static void test_first_party(void) {
-  g_c = ctui_wm_cookies_new(NULL, NULL);
-  ctui_wm_cookies_decide(g_c, "github.com", CTUI_WM_COOKIES_ALLOW);
-  ctui_wm_cookies_decide(g_c, "githubassets.com", CTUI_WM_COOKIES_ALLOW);
+  g_cookies = ctui_wm_cookies_new(NULL, NULL);
+  ctui_wm_cookies_decide(g_cookies, "github.com", CTUI_WM_COOKIES_ALLOW);
+  ctui_wm_cookies_decide(g_cookies, "githubassets.com", CTUI_WM_COOKIES_ALLOW);
   set("https://github.com/", "s=1; Domain=github.com");
   set("https://github.githubassets.com/", "a=1");
   CTUI_TEST_ASSERT(
@@ -127,18 +129,18 @@ static void test_first_party(void) {
   CTUI_TEST_ASSERT(
       !hdr("https://github.githubassets.com/x.css", "github.com")[0],
       "another site's sheet doesn't, though it holds one");
-  CTUI_TEST_ASSERT(ctui_wm_cookies_take(g_c, "https://tracker.example/p.gif",
-                                        "github.com", "Set-Cookie: id=1\r\n",
-                                        18, NOW) == 0 &&
-                       !ctui_wm_cookies_wanted(g_c, "tracker.example"),
+  CTUI_TEST_ASSERT(ctui_wm_cookies_take(
+                       g_cookies, "https://tracker.example/p.gif", "github.com",
+                       "Set-Cookie: id=1\r\n", 18, NOW) == 0 &&
+                       !ctui_wm_cookies_wanted(g_cookies, "tracker.example"),
                    "another site's reply in a page: dropped, not even noted");
-  ctui_wm_cookies_free(g_c);
+  ctui_wm_cookies_free(g_cookies);
 }
 
 static void test_attributes(void) {
-  g_c = ctui_wm_cookies_new(NULL, NULL);
-  ctui_wm_cookies_decide(g_c, "example.com", CTUI_WM_COOKIES_ALLOW);
-  ctui_wm_cookies_decide(g_c, "bbc.co.uk", CTUI_WM_COOKIES_ALLOW);
+  g_cookies = ctui_wm_cookies_new(NULL, NULL);
+  ctui_wm_cookies_decide(g_cookies, "example.com", CTUI_WM_COOKIES_ALLOW);
+  ctui_wm_cookies_decide(g_cookies, "bbc.co.uk", CTUI_WM_COOKIES_ALLOW);
   set("https://www.example.com/a/b/page", "host=1");
   set("https://www.example.com/", "dom=2; Domain=.Example.COM; Path=/");
   CTUI_TEST_ASSERT(!strcmp(hdr("https://shop.example.com/", NULL), "dom=2"),
@@ -197,47 +199,52 @@ static void test_attributes(void) {
   set("https://www.example.com/", "m=1; Path=/; Max-Age=60; Expires=Thu, 01 "
                                   "Jan 1970 00:00:00 GMT");
   CTUI_TEST_ASSERT(!strstr(hdr("https://www.example.com/", NULL), "e=1") &&
-                       strstr(g_h, "m=1"),
+                       strstr(g_header, "m=1"),
                    "an Expires in the past isn't kept; Max-Age wins over it");
-  ctui_wm_cookies_header(g_c, "https://www.example.com/", NULL, NOW + 61, g_h,
-                         sizeof g_h);
-  CTUI_TEST_ASSERT(!strstr(g_h, "m=1"), "... and runs out");
-  ctui_wm_cookies_free(g_c);
+  ctui_wm_cookies_header(g_cookies, "https://www.example.com/", NULL, NOW + 61,
+                         g_header, sizeof g_header);
+  CTUI_TEST_ASSERT(!strstr(g_header, "m=1"), "... and runs out");
+  ctui_wm_cookies_free(g_cookies);
 }
 
 static void test_take(void) {
-  g_c = ctui_wm_cookies_new(NULL, NULL);
-  ctui_wm_cookies_decide(g_c, "lobste.rs", CTUI_WM_COOKIES_ALLOW);
+  g_cookies = ctui_wm_cookies_new(NULL, NULL);
+  ctui_wm_cookies_decide(g_cookies, "lobste.rs", CTUI_WM_COOKIES_ALLOW);
   const char h[] = "Content-Type: text/html\r\n"
                    "set-cookie: a=1; path=/; HttpOnly; SameSite=Lax\r\n"
                    "Set-Cookie:   b = two words ; Path=/\r\n"
                    "X-Set-Cookie: c=3\r\n";
-  CTUI_TEST_ASSERT(ctui_wm_cookies_take(g_c, "https://lobste.rs/login", NULL, h,
-                                        sizeof h - 1, NOW) == 2,
+
+  CTUI_TEST_ASSERT(ctui_wm_cookies_take(g_cookies, "https://lobste.rs/login",
+                                        NULL, h, sizeof h - 1, NOW) == 2,
                    "two Set-Cookie lines taken, another header not");
   CTUI_TEST_ASSERT(!strcmp(hdr("https://lobste.rs/", NULL), "a=1; b=two words"),
                    "... sent in the order they came, trimmed");
   char small[8];
-  CTUI_TEST_ASSERT(ctui_wm_cookies_header(g_c, "https://lobste.rs/", NULL, NOW,
-                                          small, sizeof small) == 3 &&
+
+  CTUI_TEST_ASSERT(ctui_wm_cookies_header(g_cookies, "https://lobste.rs/", NULL,
+                                          NOW, small, sizeof small) == 3 &&
                        !strcmp(small, "a=1"),
                    "what doesn't fit is left out whole");
-  ctui_wm_cookies_decide(g_c, "many.example", CTUI_WM_COOKIES_ALLOW);
-  char v[32];
+  ctui_wm_cookies_decide(g_cookies, "many.example", CTUI_WM_COOKIES_ALLOW);
+  char value[32];
+
   for (int i = 0; i < 70; i++) {
-    snprintf(v, sizeof v, "k%d=1", i);
-    set("https://many.example/", v);
+    snprintf(value, sizeof value, "k%d=1", i);
+    set("https://many.example/", value);
   }
-  CTUI_TEST_ASSERT(ctui_wm_cookies_count(g_c, "many.example", NOW) == 60 &&
+
+  CTUI_TEST_ASSERT(ctui_wm_cookies_count(g_cookies, "many.example", NOW) ==
+                           60 &&
                        !strstr(hdr("https://many.example/", NULL), "k0=") &&
-                       strstr(g_h, "k69="),
+                       strstr(g_header, "k69="),
                    "60 a site: the oldest go");
-  ctui_wm_cookies_forget(g_c, "many.example");
-  CTUI_TEST_ASSERT(ctui_wm_cookies_count(g_c, "many.example", NOW) == 0 &&
-                       ctui_wm_cookies_policy(g_c, "many.example") ==
+  ctui_wm_cookies_forget(g_cookies, "many.example");
+  CTUI_TEST_ASSERT(ctui_wm_cookies_count(g_cookies, "many.example", NOW) == 0 &&
+                       ctui_wm_cookies_policy(g_cookies, "many.example") ==
                            CTUI_WM_COOKIES_ALLOW,
                    "forgotten: signed out, still allowed");
-  ctui_wm_cookies_free(g_c);
+  ctui_wm_cookies_free(g_cookies);
 }
 
 static void test_disk(void) {
@@ -246,65 +253,78 @@ static void test_disk(void) {
     CTUI_TEST_ASSERT(0, "a scratch folder");
     return;
   }
-  char sites[128], jar[128];
+
+  char sites[128];
+  char jar[128];
+
   snprintf(sites, sizeof sites, "%s/s/cookie-sites", dir);
   snprintf(jar, sizeof jar, "%s/s/cookies.txt", dir);
-  g_c = ctui_wm_cookies_new(sites, jar);
-  ctui_wm_cookies_decide(g_c, "kept.example", CTUI_WM_COOKIES_KEEP);
-  ctui_wm_cookies_decide(g_c, "brief.example", CTUI_WM_COOKIES_ALLOW);
+  g_cookies = ctui_wm_cookies_new(sites, jar);
+  ctui_wm_cookies_decide(g_cookies, "kept.example", CTUI_WM_COOKIES_KEEP);
+  ctui_wm_cookies_decide(g_cookies, "brief.example", CTUI_WM_COOKIES_ALLOW);
   set("https://kept.example/", "sess=1; Path=/");
   set("https://www.kept.example/", "long=2; Domain=kept.example; Path=/; "
                                    "Max-Age=3600; Secure");
   set("https://brief.example/", "b=1; Path=/");
-  CTUI_TEST_ASSERT(ctui_wm_cookies_save(g_c) == 0, "saved");
-  struct stat st;
-  CTUI_TEST_ASSERT(stat(jar, &st) == 0 && (st.st_mode & 0777) == 0600,
+  CTUI_TEST_ASSERT(ctui_wm_cookies_save(g_cookies) == 0, "saved");
+  struct stat file_info;
+  CTUI_TEST_ASSERT(stat(jar, &file_info) == 0 &&
+                       (file_info.st_mode & 0777) == 0600,
                    "cookies.txt is the user's alone");
-  ctui_wm_cookies_free(g_c);
-  FILE *f = fopen(jar, "r");
+  ctui_wm_cookies_free(g_cookies);
+  FILE *file = fopen(jar, "r");
   char all[2048] = "";
-  size_t n = f ? fread(all, 1, sizeof all - 1, f) : 0;
-  all[n] = '\0';
-  if (f) {
-    fclose(f);
+  size_t got = file ? fread(all, 1, sizeof all - 1, file) : 0;
+
+  all[got] = '\0';
+  if (file) {
+    fclose(file);
   }
+
   CTUI_TEST_ASSERT(strstr(all, "kept.example\tFALSE\t/\tFALSE\t0\tsess\t1\n") &&
                        strstr(all, ".kept.example\tTRUE\t/\tTRUE\t") &&
                        !strstr(all, "brief"),
                    "the kept site's in Netscape's format, the allowed one's "
                    "not");
-  g_c = ctui_wm_cookies_new(sites, jar);
-  CTUI_TEST_ASSERT(
-      ctui_wm_cookies_policy(g_c, "kept.example") == CTUI_WM_COOKIES_KEEP &&
-          ctui_wm_cookies_policy(g_c, "brief.example") == CTUI_WM_COOKIES_ALLOW,
-      "the decisions read back");
+  g_cookies = ctui_wm_cookies_new(sites, jar);
+  CTUI_TEST_ASSERT(ctui_wm_cookies_policy(g_cookies, "kept.example") ==
+                           CTUI_WM_COOKIES_KEEP &&
+                       ctui_wm_cookies_policy(g_cookies, "brief.example") ==
+                           CTUI_WM_COOKIES_ALLOW,
+                   "the decisions read back");
   CTUI_TEST_ASSERT(
       !strcmp(hdr("https://kept.example/", NULL), "sess=1; long=2"),
       "the kept cookies read back, session ones too");
   CTUI_TEST_ASSERT(!hdr("https://brief.example/", NULL)[0],
                    "the allowed site's gone with the last run");
-  ctui_wm_cookies_decide(g_c, "kept.example", CTUI_WM_COOKIES_ALLOW);
-  ctui_wm_cookies_free(g_c);
-  f = fopen(jar, "r");
-  n = f ? fread(all, 1, sizeof all - 1, f) : 0;
-  all[n] = '\0';
-  if (f) {
-    fclose(f);
+  ctui_wm_cookies_decide(g_cookies, "kept.example", CTUI_WM_COOKIES_ALLOW);
+  ctui_wm_cookies_free(g_cookies);
+  file = fopen(jar, "r");
+  got = file ? fread(all, 1, sizeof all - 1, file) : 0;
+  all[got] = '\0';
+
+  if (file) {
+    fclose(file);
   }
+
   CTUI_TEST_ASSERT(!strstr(all, "kept.example"),
                    "no longer kept: off the disk");
   /* the user's own edit: a site turned to never by hand */
-  f = fopen(sites, "w");
-  if (f) {
-    fputs("# mine\nnever  Kept.Example\nkeep www.other.example\nbogus x\n", f);
-    fclose(f);
+  file = fopen(sites, "w");
+
+  if (file) {
+    fputs("# mine\nnever  Kept.Example\nkeep www.other.example\nbogus x\n",
+          file);
+    fclose(file);
   }
-  g_c = ctui_wm_cookies_new(sites, jar);
-  CTUI_TEST_ASSERT(
-      ctui_wm_cookies_policy(g_c, "kept.example") == CTUI_WM_COOKIES_NEVER &&
-          ctui_wm_cookies_policy(g_c, "other.example") == CTUI_WM_COOKIES_KEEP,
-      "an edited file: case, spaces, a host for its site");
-  ctui_wm_cookies_free(g_c);
+
+  g_cookies = ctui_wm_cookies_new(sites, jar);
+  CTUI_TEST_ASSERT(ctui_wm_cookies_policy(g_cookies, "kept.example") ==
+                           CTUI_WM_COOKIES_NEVER &&
+                       ctui_wm_cookies_policy(g_cookies, "other.example") ==
+                           CTUI_WM_COOKIES_KEEP,
+                   "an edited file: case, spaces, a host for its site");
+  ctui_wm_cookies_free(g_cookies);
   unlink(jar);
   unlink(sites);
   snprintf(sites, sizeof sites, "%s/s", dir);
@@ -313,51 +333,63 @@ static void test_disk(void) {
 }
 
 static void test_listing(void) {
-  g_c = ctui_wm_cookies_new(NULL, NULL);
-  ctui_wm_cookies_decide(g_c, "b.example", CTUI_WM_COOKIES_KEEP);
-  ctui_wm_cookies_decide(g_c, "never.example", CTUI_WM_COOKIES_NEVER);
-  ctui_wm_cookies_decide(g_c, "a.example", CTUI_WM_COOKIES_ALLOW);
+  g_cookies = ctui_wm_cookies_new(NULL, NULL);
+  ctui_wm_cookies_decide(g_cookies, "b.example", CTUI_WM_COOKIES_KEEP);
+  ctui_wm_cookies_decide(g_cookies, "never.example", CTUI_WM_COOKIES_NEVER);
+  ctui_wm_cookies_decide(g_cookies, "a.example", CTUI_WM_COOKIES_ALLOW);
   set("https://b.example/", "z=1; Path=/");
   set("https://www.b.example/", "y=2; Domain=b.example; Path=/x; "
                                 "Max-Age=60; Secure; HttpOnly");
   set("https://www.b.example/", "y=3; Path=/");
   set("https://wants.example/", "w=1");
-  CTUI_WM_COOKIES_SITE *s = NULL;
-  int n = ctui_wm_cookies_sites(g_c, NOW, &s);
-  CTUI_TEST_ASSERT(n == 4 && !strcmp(s[0].site, "a.example") &&
-                       s[0].count == 0 && !strcmp(s[1].site, "b.example") &&
-                       s[1].count == 3 && s[1].policy == CTUI_WM_COOKIES_KEEP &&
-                       s[1].lasts == NOW + 60 &&
-                       !strcmp(s[2].site, "never.example") &&
-                       !strcmp(s[3].site, "wants.example") && s[3].wanted &&
-                       s[3].policy == CTUI_WM_COOKIES_ASK,
+  CTUI_WM_COOKIES_SITE *cookies_site = NULL;
+  int total = ctui_wm_cookies_sites(g_cookies, NOW, &cookies_site);
+
+  CTUI_TEST_ASSERT(total == 4 && !strcmp(cookies_site[0].site, "a.example") &&
+                       cookies_site[0].count == 0 &&
+                       !strcmp(cookies_site[1].site, "b.example") &&
+                       cookies_site[1].count == 3 &&
+                       cookies_site[1].policy == CTUI_WM_COOKIES_KEEP &&
+                       cookies_site[1].lasts == NOW + 60 &&
+                       !strcmp(cookies_site[2].site, "never.example") &&
+                       !strcmp(cookies_site[3].site, "wants.example") &&
+                       cookies_site[3].wanted &&
+                       cookies_site[3].policy == CTUI_WM_COOKIES_ASK,
                    "the sites by name: decided, holding cookies, wanting them");
-  free(s);
-  CTUI_WM_COOKIE *v = NULL;
-  n = ctui_wm_cookies_list(g_c, "b.example", NOW, &v);
+  free(cookies_site);
+  CTUI_WM_COOKIE *cookie = NULL;
+
+  total = ctui_wm_cookies_list(g_cookies, "b.example", NOW, &cookie);
+  CTUI_TEST_ASSERT(total == 3 && !strcmp(cookie[0].name, "y") &&
+                       !strcmp(cookie[0].domain, "b.example") &&
+                       !strcmp(cookie[0].path, "/x") && cookie[0].secure &&
+                       cookie[0].http_only && !cookie[0].host_only &&
+                       cookie[0].expires == NOW + 60 &&
+                       !strcmp(cookie[1].domain, "www.b.example") &&
+                       cookie[1].host_only && !cookie[1].expires &&
+                       !strcmp(cookie[2].name, "z") &&
+                       !strcmp(cookie[2].value, "1"),
+                   "a site's cookies by name, domain, path, copied whole");
   CTUI_TEST_ASSERT(
-      n == 3 && !strcmp(v[0].name, "y") && !strcmp(v[0].domain, "b.example") &&
-          !strcmp(v[0].path, "/x") && v[0].secure && v[0].http_only &&
-          !v[0].host_only && v[0].expires == NOW + 60 &&
-          !strcmp(v[1].domain, "www.b.example") && v[1].host_only &&
-          !v[1].expires && !strcmp(v[2].name, "z") && !strcmp(v[2].value, "1"),
-      "a site's cookies by name, domain, path, copied whole");
-  CTUI_TEST_ASSERT(
-      ctui_wm_cookies_remove(g_c, v[0].name, v[0].domain, v[0].path) == 1 &&
-          ctui_wm_cookies_remove(g_c, "y", "b.example", "/x") == 0 &&
-          ctui_wm_cookies_count(g_c, "b.example", NOW) == 2,
+      ctui_wm_cookies_remove(g_cookies, cookie[0].name, cookie[0].domain,
+                             cookie[0].path) == 1 &&
+          ctui_wm_cookies_remove(g_cookies, "y", "b.example", "/x") == 0 &&
+          ctui_wm_cookies_count(g_cookies, "b.example", NOW) == 2,
       "one removed by name, domain and path; once");
-  ctui_wm_cookies_list_free(v, n);
-  CTUI_TEST_ASSERT(ctui_wm_cookies_list(g_c, "a.example", NOW, &v) == 0 && !v,
+  ctui_wm_cookies_list_free(cookie, total);
+  CTUI_TEST_ASSERT(ctui_wm_cookies_list(g_cookies, "a.example", NOW, &cookie) ==
+                           0 &&
+                       !cookie,
                    "a site with none: an empty list");
-  n = ctui_wm_cookies_list(g_c, "b.example", NOW + 61, &v);
-  CTUI_TEST_ASSERT(n == 2, "an expired one isn't listed");
-  ctui_wm_cookies_list_free(v, n);
-  ctui_wm_cookies_free(g_c);
-  g_c = ctui_wm_cookies_new(NULL, NULL);
-  CTUI_TEST_ASSERT(ctui_wm_cookies_sites(g_c, NOW, &s) == 0 && !s,
+  total = ctui_wm_cookies_list(g_cookies, "b.example", NOW + 61, &cookie);
+  CTUI_TEST_ASSERT(total == 2, "an expired one isn't listed");
+  ctui_wm_cookies_list_free(cookie, total);
+  ctui_wm_cookies_free(g_cookies);
+  g_cookies = ctui_wm_cookies_new(NULL, NULL);
+  CTUI_TEST_ASSERT(ctui_wm_cookies_sites(g_cookies, NOW, &cookies_site) == 0 &&
+                       !cookies_site,
                    "an empty jar: no sites");
-  ctui_wm_cookies_free(g_c);
+  ctui_wm_cookies_free(g_cookies);
 }
 
 int main(void) {
@@ -370,5 +402,6 @@ int main(void) {
   test_attributes();
   test_take();
   test_disk();
+
   return ctui_test_summary();
 }

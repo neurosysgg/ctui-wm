@@ -49,8 +49,8 @@ typedef struct {
   long (*next_ms)(void *impl, long now_ms);
   void (*tick)(void *impl, long now_ms);
   /* one pollfd for the main loop (0: none), and handling it */
-  int (*prepare)(void *impl, struct pollfd *pfd);
-  void (*dispatch)(void *impl, const struct pollfd *pfd);
+  int (*prepare)(void *impl, struct pollfd *polls);
+  void (*dispatch)(void *impl, const struct pollfd *polls);
   void (*close)(void *impl);
 } CTUI_WM_WINDOWS_BACKEND;
 
@@ -72,29 +72,29 @@ struct CTUI_WM_WINDOWS {
   int layer_focus;
   unsigned next_seq; /* the seq the next new window gets */
   /* called after every change, e.g. to push the new state to the hub */
-  void (*changed)(CTUI_WM_WINDOWS *ws, void *userdata);
+  void (*changed)(CTUI_WM_WINDOWS *windows, void *userdata);
   void *userdata;
   /* set by a backend's open */
   const CTUI_WM_WINDOWS_BACKEND *backend;
   void *impl;
 };
 
-void ctui_wm_windows_init(CTUI_WM_WINDOWS *ws);
+void ctui_wm_windows_init(CTUI_WM_WINDOWS *windows);
 /* closes the backend (if any) and drops the windows */
-void ctui_wm_windows_free(CTUI_WM_WINDOWS *ws);
+void ctui_wm_windows_free(CTUI_WM_WINDOWS *windows);
 
 /* --- filling the store: each calls changed and returns 1 if it changed
  * anything --- */
 
 /* forgets every window and the active one */
-int ctui_wm_windows_reset(CTUI_WM_WINDOWS *ws);
+int ctui_wm_windows_reset(CTUI_WM_WINDOWS *windows);
 /* adds window src->id, or updates it: every field but id, icon_path,
  * wm_icon and
  * seq is copied (NULL strings count as "") */
-int ctui_wm_windows_set(CTUI_WM_WINDOWS *ws, const CTUI_WM_WINDOW *src);
-int ctui_wm_windows_remove(CTUI_WM_WINDOWS *ws, const char *id);
-int ctui_wm_windows_set_active(CTUI_WM_WINDOWS *ws, const char *id);
-int ctui_wm_windows_set_desktop(CTUI_WM_WINDOWS *ws, const char *id);
+int ctui_wm_windows_set(CTUI_WM_WINDOWS *windows, const CTUI_WM_WINDOW *src);
+int ctui_wm_windows_remove(CTUI_WM_WINDOWS *windows, const char *id);
+int ctui_wm_windows_set_active(CTUI_WM_WINDOWS *windows, const char *id);
+int ctui_wm_windows_set_desktop(CTUI_WM_WINDOWS *windows, const char *id);
 /* the terminal zone's state from its strip: zone "SCREEN/ZONE", tabs a
  * JSON array (kept as text), title its active tab's; focused 1 takes the
  * focus from the active window. 0 gives it back only while no layer
@@ -102,7 +102,7 @@ int ctui_wm_windows_set_desktop(CTUI_WM_WINDOWS *ws, const char *id);
  * terminal to a bar or a popup leaves the terminal the focused one, a
  * window becoming active (set_active) always ends it. NULL zone forgets
  * it all. */
-int ctui_wm_windows_set_terminal(CTUI_WM_WINDOWS *ws, const char *zone,
+int ctui_wm_windows_set_terminal(CTUI_WM_WINDOWS *windows, const char *zone,
                                  const char *title, const char *tabs,
                                  int focused);
 
@@ -111,17 +111,17 @@ int ctui_wm_windows_set_terminal(CTUI_WM_WINDOWS *ws, const char *zone,
  * {"ev":"active","id"}, {"ev":"desktop","id"} or {"ev":"keyboard","id":
  * "layer"|"window"} (layer_focus). Unknown or malformed
  * events are no change. */
-int ctui_wm_windows_event(CTUI_WM_WINDOWS *ws, const CTUI_JSON *ev);
+int ctui_wm_windows_event(CTUI_WM_WINDOWS *windows, const CTUI_JSON *event);
 
 /* the window with id, or NULL */
-CTUI_WM_WINDOW *ctui_wm_windows_find(CTUI_WM_WINDOWS *ws, const char *id);
+CTUI_WM_WINDOW *ctui_wm_windows_find(CTUI_WM_WINDOWS *windows, const char *id);
 
 /* the state as one JSON object for the hub: {"windows":[{"id","caption",
  * "class","app","output","icon_path","desktops":[...],"minimized"},...],
  * "active","desktop"}, and with a terminal zone "terminal":{"zone",
  * "focused","title","icon_path","tabs":[...]}. "active" is "" while the
  * terminal has the focus. */
-void ctui_wm_windows_json(const CTUI_WM_WINDOWS *ws, CTUI_BUF *out);
+void ctui_wm_windows_json(const CTUI_WM_WINDOWS *windows, CTUI_BUF *out);
 
 /* the same snapshot for just the windows ids names (n of them), in that
  * order (unknown ids left out), with active as the active one: the Alt+Tab
@@ -129,18 +129,19 @@ void ctui_wm_windows_json(const CTUI_WM_WINDOWS *ws, CTUI_BUF *out);
  * listed like a window (class "kitty", its active tab's title). */
 #define CTUI_WM_WINDOWS_TERMINAL "terminal"
 
-void ctui_wm_windows_json_pick(const CTUI_WM_WINDOWS *ws, char *const *ids,
-                               int n, const char *active, CTUI_BUF *out);
+void ctui_wm_windows_json_pick(const CTUI_WM_WINDOWS *windows, char *const *ids,
+                               int total, const char *active, CTUI_BUF *out);
 
 /* --- the backend's side, -1 (logged) without one that can --- */
 
-int ctui_wm_windows_command(CTUI_WM_WINDOWS *ws, const char *action,
+int ctui_wm_windows_command(CTUI_WM_WINDOWS *windows, const char *action,
                             const char *id);
-int ctui_wm_windows_place(CTUI_WM_WINDOWS *ws, const char *id,
+int ctui_wm_windows_place(CTUI_WM_WINDOWS *windows, const char *id,
                           const char *output, int x, int y, int w, int h);
-long ctui_wm_windows_next_ms(const CTUI_WM_WINDOWS *ws, long now_ms);
-void ctui_wm_windows_tick(CTUI_WM_WINDOWS *ws, long now_ms);
-int ctui_wm_windows_prepare(CTUI_WM_WINDOWS *ws, struct pollfd *pfd);
-void ctui_wm_windows_dispatch(CTUI_WM_WINDOWS *ws, const struct pollfd *pfd);
+long ctui_wm_windows_next_ms(const CTUI_WM_WINDOWS *windows, long now_ms);
+void ctui_wm_windows_tick(CTUI_WM_WINDOWS *windows, long now_ms);
+int ctui_wm_windows_prepare(CTUI_WM_WINDOWS *windows, struct pollfd *poll_fds);
+void ctui_wm_windows_dispatch(CTUI_WM_WINDOWS *windows,
+                              const struct pollfd *poll_fds);
 
 #endif

@@ -228,73 +228,75 @@ struct RWM {
 
 /* rwm.c */
 long ctui_wm_rwm_now_ms(void); /* monotonic */
-void ctui_wm_rwm_set_str(char **field, const char *s);
+void ctui_wm_rwm_set_str(char **field, const char *text);
 
 /* rwm_hub.c: the hub connection */
-void ctui_wm_rwm_hub_close(RWM *r);
-void ctui_wm_rwm_hub_send(RWM *r, const char *line);
-void ctui_wm_rwm_hub_connect(RWM *r);
-WIN *ctui_wm_rwm_win_by_id(RWM *r, const char *id);
-void ctui_wm_rwm_hub_read(RWM *r);
-void ctui_wm_rwm_hub_report(RWM *r, SEAT *seat);
-void ctui_wm_rwm_hub_removed(RWM *r, WIN *w);
-void ctui_wm_rwm_hub_commands(RWM *r, SEAT *seat);
+void ctui_wm_rwm_hub_close(RWM *rwm);
+void ctui_wm_rwm_hub_send(RWM *rwm, const char *line);
+void ctui_wm_rwm_hub_connect(RWM *rwm);
+WIN *ctui_wm_rwm_win_by_id(RWM *rwm, const char *id);
+void ctui_wm_rwm_hub_read(RWM *rwm);
+void ctui_wm_rwm_hub_report(RWM *rwm, SEAT *seat);
+void ctui_wm_rwm_hub_removed(RWM *rwm, WIN *win);
+void ctui_wm_rwm_hub_commands(RWM *rwm, SEAT *seat);
 
 /* rwm_output.c */
-void ctui_wm_rwm_wm_output(void *d, struct river_window_manager_v1 *m,
+void ctui_wm_rwm_wm_output(void *ctx, struct river_window_manager_v1 *manager,
                            struct river_output_v1 *obj);
-OUT *ctui_wm_rwm_out_at(RWM *r, int x, int y);
-CTUI_WM_RWM_BOX ctui_wm_rwm_out_area(RWM *r, OUT *out);
+OUT *ctui_wm_rwm_out_at(RWM *rwm, int x, int y);
+CTUI_WM_RWM_BOX ctui_wm_rwm_out_area(RWM *rwm, OUT *out);
 
 /* rwm_window.c */
-void ctui_wm_rwm_wm_window(void *d, struct river_window_manager_v1 *m,
+void ctui_wm_rwm_wm_window(void *ctx, struct river_window_manager_v1 *manager,
                            struct river_window_v1 *obj);
-void ctui_wm_rwm_win_raise(RWM *r, WIN *w);
-void ctui_wm_rwm_win_lower(RWM *r, WIN *w);
-int ctui_wm_rwm_win_minimized(const WIN *w);
-int ctui_wm_rwm_win_visible(const WIN *w);
-void ctui_wm_rwm_win_destroy(RWM *r, WIN *w);
-int ctui_wm_rwm_win_framed(RWM *r, WIN *w);
-void ctui_wm_rwm_win_extents(RWM *r, WIN *w, int *top, int *side);
-int ctui_wm_rwm_frame_border(RWM *r);
-CTUI_WM_RWM_BOX ctui_wm_rwm_tile_box(RWM *r, WIN *w);
-void ctui_wm_rwm_win_float(RWM *r, WIN *w);
-void ctui_wm_rwm_win_tile(WIN *w, const char *zone);
-void ctui_wm_rwm_win_fullscreen(WIN *w, OUT *out);
-void ctui_wm_rwm_win_exit_fullscreen(RWM *r, WIN *w);
-void ctui_wm_rwm_win_propose(RWM *r, WIN *w);
-OUT *ctui_wm_rwm_next_output(RWM *r, OUT *o);
-/* the output lying from o towards (dx, dy) (ctui_wm_rwm_box_toward()),
+void ctui_wm_rwm_win_raise(RWM *rwm, WIN *win);
+void ctui_wm_rwm_win_lower(RWM *rwm, WIN *win);
+int ctui_wm_rwm_win_minimized(const WIN *win);
+int ctui_wm_rwm_win_visible(const WIN *win);
+void ctui_wm_rwm_win_destroy(RWM *rwm, WIN *win);
+int ctui_wm_rwm_win_framed(RWM *rwm, WIN *win);
+void ctui_wm_rwm_win_extents(RWM *rwm, WIN *win, int *top, int *side);
+int ctui_wm_rwm_frame_border(RWM *rwm);
+CTUI_WM_RWM_BOX ctui_wm_rwm_tile_box(RWM *rwm, WIN *win);
+void ctui_wm_rwm_win_float(RWM *rwm, WIN *win);
+void ctui_wm_rwm_win_tile(WIN *win, const char *zone);
+void ctui_wm_rwm_win_fullscreen(WIN *win, OUT *out);
+void ctui_wm_rwm_win_exit_fullscreen(RWM *rwm, WIN *win);
+void ctui_wm_rwm_win_propose(RWM *rwm, WIN *win);
+OUT *ctui_wm_rwm_next_output(RWM *rwm, OUT *out);
+/* the output lying from `out` towards (dx, dy) (ctui_wm_rwm_box_toward()),
  * NULL if none */
-OUT *ctui_wm_rwm_output_toward(RWM *r, OUT *o, int dx, int dy);
-void ctui_wm_rwm_win_to_output(RWM *r, WIN *w, OUT *out);
-void ctui_wm_rwm_win_decorate(RWM *r, WIN *w, int first);
-void ctui_wm_rwm_win_first_manage(RWM *r, WIN *w, SEAT *seat);
-void ctui_wm_rwm_win_restore(RWM *r, WIN *w);
-void ctui_wm_rwm_win_requests(RWM *r, WIN *w);
+OUT *ctui_wm_rwm_output_toward(RWM *rwm, OUT *out, int dx, int dy);
+void ctui_wm_rwm_win_to_output(RWM *rwm, WIN *win, OUT *out);
+void ctui_wm_rwm_win_decorate(RWM *rwm, WIN *win, int first);
+void ctui_wm_rwm_win_first_manage(RWM *rwm, WIN *win, SEAT *seat);
+void ctui_wm_rwm_win_restore(RWM *rwm, WIN *win);
+void ctui_wm_rwm_win_requests(RWM *rwm, WIN *win);
 
 /* rwm_seat.c */
-void ctui_wm_rwm_op_start(SEAT *s, WIN *w, OP op, uint32_t edges);
-void ctui_wm_rwm_wm_seat(void *d, struct river_window_manager_v1 *m,
+void ctui_wm_rwm_op_start(SEAT *seat, WIN *win, OP op, uint32_t edges);
+void ctui_wm_rwm_wm_seat(void *ctx, struct river_window_manager_v1 *manager,
                          struct river_seat_v1 *obj);
-void ctui_wm_rwm_seat_destroy(RWM *r, SEAT *s);
-SEAT *ctui_wm_rwm_seat_current(RWM *r);
-void ctui_wm_rwm_seat_focus(SEAT *s, WIN *w);
-void ctui_wm_rwm_spawn(RWM *r, const char *cmd);
-void ctui_wm_rwm_seat_manage(RWM *r, SEAT *s);
+void ctui_wm_rwm_seat_destroy(RWM *rwm, SEAT *seat);
+SEAT *ctui_wm_rwm_seat_current(RWM *rwm);
+void ctui_wm_rwm_seat_focus(SEAT *seat, WIN *win);
+void ctui_wm_rwm_spawn(RWM *rwm, const char *cmd);
+void ctui_wm_rwm_seat_manage(RWM *rwm, SEAT *seat);
 
 /* rwm_action.c */
-void ctui_wm_rwm_switch_send(RWM *r, SEAT *s, const char *action);
-void ctui_wm_rwm_switch_end(SEAT *s, int focus);
-void ctui_wm_rwm_seat_action(SEAT *s, const CTUI_WM_RWM_KEY *k);
+void ctui_wm_rwm_switch_send(RWM *rwm, SEAT *seat, const char *action);
+void ctui_wm_rwm_switch_end(SEAT *seat, int focus);
+void ctui_wm_rwm_seat_action(SEAT *seat, const CTUI_WM_RWM_KEY *key);
 
 /* rwm_manage.c */
-void ctui_wm_rwm_win_menu(RWM *r, WIN *w, int x, int y);
+void ctui_wm_rwm_win_menu(RWM *rwm, WIN *win, int x, int y);
 void ctui_wm_rwm_frame_pressed(void *ctx, void *win, CTUI_WM_RWM_PART part,
                                uint32_t edges, int double_click);
 void ctui_wm_rwm_frame_menu(void *ctx, void *win, double x, double y);
 void ctui_wm_rwm_frame_clicked(void *ctx, void *win, CTUI_WM_RWM_PART part);
-void ctui_wm_rwm_wm_manage_start(void *d, struct river_window_manager_v1 *m);
-void ctui_wm_rwm_wm_render_start(void *d, struct river_window_manager_v1 *m);
+void ctui_wm_rwm_wm_manage_start(void *ctx,
+                                 struct river_window_manager_v1 *manager);
+void ctui_wm_rwm_wm_render_start(void *ctx,
+                                 struct river_window_manager_v1 *manager);
 
 #endif

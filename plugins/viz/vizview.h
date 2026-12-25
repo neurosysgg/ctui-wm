@@ -98,44 +98,46 @@ CTUI_WM_VIZ *ctui_wm_viz_new(void);
 
 /* the defaults (bars, 30 fps, the full dBFS range, a blue-to-magenta
  * gradient) */
-void ctui_wm_viz_init(CTUI_WM_VIZ *v);
+void ctui_wm_viz_init(CTUI_WM_VIZ *viz);
 
-/* n new mono samples at rate Hz into the ring; sets heard if any of them
+/* `count` new mono samples at rate Hz into the ring; sets heard if any of them
  * reaches the floor (would show) */
-void ctui_wm_viz_feed(CTUI_WM_VIZ *v, const float *s, size_t n, int rate);
+void ctui_wm_viz_feed(CTUI_WM_VIZ *viz, const float *samples, size_t count,
+                      int rate);
 
 /* after a frame whose step returned shown: whether frames go on (shown,
  * or something heard while capturing); clears heard */
-int ctui_wm_viz_live(CTUI_WM_VIZ *v, int shown);
+int ctui_wm_viz_live(CTUI_WM_VIZ *viz, int shown);
 
 /* one frame dt seconds after the last, n_bars wide (bars mode): the
  * levels follow the ring's spectrum/level/trace while capturing, else
  * fall to nothing. Returns whether anything is still showing */
-int ctui_wm_viz_step(CTUI_WM_VIZ *v, float dt, int n_bars);
+int ctui_wm_viz_step(CTUI_WM_VIZ *viz, float dt, int n_bars);
 
 /* how many bars fit px_w pixels / cols columns */
-int ctui_wm_viz_bars_px(const CTUI_WM_VIZ *v, int px_w);
+int ctui_wm_viz_bars_px(const CTUI_WM_VIZ *viz, int px_w);
 
 /* paints the current frame into rgba (px_w x px_h, transparent where
- * nothing is); keeps the bar painter's tables in v */
-void ctui_wm_viz_paint(CTUI_WM_VIZ *v, unsigned char *rgba, int px_w, int px_h);
+ * nothing is); keeps the bar painter's tables in `viz` */
+void ctui_wm_viz_paint(CTUI_WM_VIZ *viz, unsigned char *rgba, int px_w,
+                       int px_h);
 
 /* the kitty tier's frame into out (px_w x px_h, holding the last frame
  * this returned 1 for: bars only paint what moved), or with out NULL into
- * v->rgba (reallocated to fit). 1 if it differs from the one before (send
+ * viz->rgba (reallocated to fit). 1 if it differs from the one before (send
  * it), 0 if not: bars tell from their tops and marks without painting,
- * the other modes paint and compare the pixels (in v->rgba/v->spare,
+ * the other modes paint and compare the pixels (in viz->rgba/v->spare,
  * copied into out when they differ) */
-int ctui_wm_viz_frame_image(CTUI_WM_VIZ *v, unsigned char *out, int px_w,
+int ctui_wm_viz_frame_image(CTUI_WM_VIZ *viz, unsigned char *out, int px_w,
                             int px_h);
 
 /* in a look (and "well"), the sunken well under self's cells: the px its
  * edge takes from every side (the frame goes inside), or 0 without one */
-int ctui_wm_viz_well(CTUI_WIDGET *self, CTUI_WM_VIZ *v);
+int ctui_wm_viz_well(CTUI_WIDGET *self, CTUI_WM_VIZ *viz);
 
 /* frees what painting and rendering allocated (the process's end frees it
  * otherwise; for the tests, which make and remake views) */
-void ctui_wm_viz_release(CTUI_WM_VIZ *v);
+void ctui_wm_viz_release(CTUI_WM_VIZ *viz);
 
 /* the text tiers, and the kitty one (ctui_widget_set_gfx_renderer()) */
 void ctui_wm_viz_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);

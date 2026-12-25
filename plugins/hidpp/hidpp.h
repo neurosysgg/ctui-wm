@@ -238,7 +238,7 @@ struct CTUI_WM_HIDPP {
   CTUI_WM_HIDPP_WANT wants[CTUI_WM_HIDPP_MAX_DEVS];
   int want_n;
 
-  void (*changed)(CTUI_WM_HIDPP *h, void *userdata);
+  void (*changed)(CTUI_WM_HIDPP *hidpp, void *userdata);
   void *userdata;
 
   int epfd; /* every device's fd (-1: not opened) */
@@ -246,38 +246,38 @@ struct CTUI_WM_HIDPP {
 };
 
 /* the store from a "mouse" config object; -1 with why in err */
-int ctui_wm_hidpp_init(CTUI_WM_HIDPP *h, const CTUI_JSON *settings, char *err,
-                       size_t cap);
-void ctui_wm_hidpp_free(CTUI_WM_HIDPP *h);
+int ctui_wm_hidpp_init(CTUI_WM_HIDPP *hidpp, const CTUI_JSON *settings,
+                       char *err, size_t cap);
+void ctui_wm_hidpp_free(CTUI_WM_HIDPP *hidpp);
 
-CTUI_WM_HIDPP_DEV *ctui_wm_hidpp_find(CTUI_WM_HIDPP *h, const char *serial);
+CTUI_WM_HIDPP_DEV *ctui_wm_hidpp_find(CTUI_WM_HIDPP *hidpp, const char *serial);
 
 /* a device on fd (the tests': one end of a socketpair), probed from now:
  * its features, then its settings, then what the user wants for it. The
  * store owns fd. NULL when full */
-CTUI_WM_HIDPP_DEV *ctui_wm_hidpp_add(CTUI_WM_HIDPP *h, int fd, int index,
+CTUI_WM_HIDPP_DEV *ctui_wm_hidpp_add(CTUI_WM_HIDPP *hidpp, int fd, int index,
                                      const char *serial, const char *name,
                                      long now_ms);
 /* its fd closed and the device dropped (unplugged) */
-void ctui_wm_hidpp_remove(CTUI_WM_HIDPP *h, CTUI_WM_HIDPP_DEV *d);
+void ctui_wm_hidpp_remove(CTUI_WM_HIDPP *hidpp, CTUI_WM_HIDPP_DEV *dev);
 
 /* a report read from d's fd: a reply to the request in flight (the next
  * one is written), an error, or an event. 1 if anything shown changed */
-int ctui_wm_hidpp_input(CTUI_WM_HIDPP *h, CTUI_WM_HIDPP_DEV *d,
-                        const unsigned char *r, int n, long now_ms);
+int ctui_wm_hidpp_input(CTUI_WM_HIDPP *hidpp, CTUI_WM_HIDPP_DEV *dev,
+                        const unsigned char *report, int len, long now_ms);
 
 /* the DPI list's bytes (0xe000|step, last = a range; 0 ends it) as
  * ranges; the count */
-int ctui_wm_hidpp_dpi_ranges(const unsigned char *raw, int n,
+int ctui_wm_hidpp_dpi_ranges(const unsigned char *raw, int len,
                              CTUI_WM_HIDPP_RANGE *out, int cap);
 /* the value of d's list nearest dpi (dpi itself when there's no list) */
-int ctui_wm_hidpp_dpi_snap(const CTUI_WM_HIDPP_DEV *d, int dpi);
+int ctui_wm_hidpp_dpi_snap(const CTUI_WM_HIDPP_DEV *dev, int dpi);
 /* the next value from dpi in d's list, dir +1/-1, on a grid of 50 below
  * 1000, 100 up to 5000, then 500 (the list itself goes in steps of 1-5) */
-int ctui_wm_hidpp_dpi_step(const CTUI_WM_HIDPP_DEV *d, int dpi, int dir);
+int ctui_wm_hidpp_dpi_step(const CTUI_WM_HIDPP_DEV *dev, int dpi, int dir);
 
 /* the battery widget's extras for the mice: {"serial","note":"1600 dpi",
- * "widget":"hidpp","arg":serial,"mouse":{...}} each after a ',' when *n is
+ * "widget":"hidpp","arg":serial,"mouse":{...}} each after a ',' when *total is
  * non-zero (counted up); "mouse": name, online, ready, mode "host" |
  * "onboard", profile, dpi, dpi_min, dpi_max, rate, rates [Hz...], lod
  * (-1 none), presets, lights (true: it has them), light (as set: -2 the
@@ -287,7 +287,8 @@ int ctui_wm_hidpp_dpi_step(const CTUI_WM_HIDPP_DEV *d, int dpi, int dir);
  * unknown), "levels" [5 DPIs: the slot's in use, else the ROM's],
  * "buttons" [{"now","factory","want"}: names as
  * ctui_wm_hidpp_button_name() makes them]} */
-void ctui_wm_hidpp_extras(const CTUI_WM_HIDPP *h, CTUI_BUF *out, int *n);
+void ctui_wm_hidpp_extras(const CTUI_WM_HIDPP *hidpp, CTUI_BUF *out,
+                          int *total);
 
 /* a widget's {"cmd":"mouse","serial","action":"set","dpi"?|"dpi_step"?
  * (+1/-1),"rate"?,"lod"?,"light"? (-2 the mouse's own, -1 off, a colour),
@@ -298,35 +299,37 @@ void ctui_wm_hidpp_extras(const CTUI_WM_HIDPP *h, CTUI_BUF *out, int *n);
  * (host mode with these: kept and sent) or
  * {"action":"onboard"} (back to the mouse's own profiles, the wants forgotten):
  * 1 if it was one of ours. The wants are saved (state_path) */
-int ctui_wm_hidpp_command(CTUI_WM_HIDPP *h, const CTUI_JSON *msg, long now_ms);
+int ctui_wm_hidpp_command(CTUI_WM_HIDPP *hidpp, const CTUI_JSON *msg,
+                          long now_ms);
 
 /* the wants kept for serial, or NULL (the mouse is left alone) */
-const CTUI_WM_HIDPP_WANT *ctui_wm_hidpp_want(const CTUI_WM_HIDPP *h,
+const CTUI_WM_HIDPP_WANT *ctui_wm_hidpp_want(const CTUI_WM_HIDPP *hidpp,
                                              const char *serial);
 /* the wants from / into state_path; 0, or -1 */
-int ctui_wm_hidpp_load(CTUI_WM_HIDPP *h);
-int ctui_wm_hidpp_save(const CTUI_WM_HIDPP *h);
+int ctui_wm_hidpp_load(CTUI_WM_HIDPP *hidpp);
+int ctui_wm_hidpp_save(const CTUI_WM_HIDPP *hidpp);
 
 /* a button want as text ("default", "left", ..., "key:ctrl+shift+t"):
  * the code (0 = default), or -1 */
-int ctui_wm_hidpp_button_parse(const char *s);
+int ctui_wm_hidpp_button_parse(const char *text);
 /* a want code as text, the same names */
 void ctui_wm_hidpp_button_name(int code, char *out, size_t cap);
 
 /* --- the devices --- */
 
 /* finds the hidraw devices and starts on them; 0, or -1 */
-int ctui_wm_hidpp_open(CTUI_WM_HIDPP *h, long now_ms);
+int ctui_wm_hidpp_open(CTUI_WM_HIDPP *hidpp, long now_ms);
 /* a /sys/class/hidraw/<node>/device/uevent's text: 1 and the device's
  * index, serial and name if it is one for us */
 int ctui_wm_hidpp_uevent(const char *text, int *index, char *serial,
                          size_t serial_cap, char *name, size_t name_cap);
-int ctui_wm_hidpp_prepare(CTUI_WM_HIDPP *h, struct pollfd *pfd);
-void ctui_wm_hidpp_dispatch(CTUI_WM_HIDPP *h, const struct pollfd *pfd,
+int ctui_wm_hidpp_prepare(CTUI_WM_HIDPP *hidpp, struct pollfd *poll_fds);
+void ctui_wm_hidpp_dispatch(CTUI_WM_HIDPP *hidpp, const struct pollfd *poll_fds,
                             long now_ms);
 /* reads whatever d's fd has (the tests call it for their devices) */
-void ctui_wm_hidpp_read(CTUI_WM_HIDPP *h, CTUI_WM_HIDPP_DEV *d, long now_ms);
-long ctui_wm_hidpp_next_ms(const CTUI_WM_HIDPP *h, long now_ms);
-void ctui_wm_hidpp_tick(CTUI_WM_HIDPP *h, long now_ms);
+void ctui_wm_hidpp_read(CTUI_WM_HIDPP *hidpp, CTUI_WM_HIDPP_DEV *dev,
+                        long now_ms);
+long ctui_wm_hidpp_next_ms(const CTUI_WM_HIDPP *hidpp, long now_ms);
+void ctui_wm_hidpp_tick(CTUI_WM_HIDPP *hidpp, long now_ms);
 
 #endif

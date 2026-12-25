@@ -1914,6 +1914,22 @@ Estimate: a session each.
 
 ## Session log
 
+Session 362 (2026-12-25): **the C easier to read**, all of `src/`,
+`apps/`, `plugins/`, `tests/` and `tools/` (~/Projects/c-readable has the
+rules and the scripts). Layout as in ctui since dbd659a: always braces,
+`else` on its own line after a blank one, a declaration and a statement a
+line, a blank line between steps, a comment above what it's about;
+`.clang-format` holds what it can of that. Parameters and locals got full
+names, and so did the tests' statics and the macros' parameters; the
+comments follow. The short ones that stay (protocols, formats, formulas,
+struct fields) are in `NAMES.md`. Function names, fields and the API are
+as they were, and the program is the same: every object, compiled before
+and after with line numbers pinned, is identical but for the names of
+statics. The suites (plain, SAN, TSAN), the fuzz corpora replayed and
+`tools/screens.py` against 73d6a90d found nothing either. The lint
+baseline has 7 lines with the new names in them. A newer cppcheck reports
+5 more that 73d6a90d has too (PLAN.md "Code quality").
+
 Session 361 (2026-12-16): **the login's black gap was nvidia 620's
 content-protection lock cycle**, not river's init. The journal's 71
 boots: no flip timeouts on 47 boots of 615.x (river + greetd throughout),

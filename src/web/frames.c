@@ -6,241 +6,301 @@
 #include <string.h>
 #include <strings.h>
 
-/* a string kept in f's pool: its offset (0, "", when s is empty or
+/* a string kept in `frames`'s pool: its offset (0, "", when `text` is empty or
  * there's no memory) */
-static uint32_t keep(CTUI_WM_FRAMES *f, const char *s) {
-  if (!s || !*s || f->pool.len > UINT32_MAX / 2) {
+static uint32_t keep(CTUI_WM_FRAMES *frames, const char *text) {
+  if (!text || !*text || frames->pool.len > UINT32_MAX / 2) {
     return 0;
   }
-  size_t at = f->pool.len;
-  ctui_buf_add(&f->pool, s, strlen(s) + 1);
-  return f->pool.len > at ? (uint32_t)at : 0;
+
+  size_t at = frames->pool.len;
+  ctui_buf_add(&frames->pool, text, strlen(text) + 1);
+  return frames->pool.len > at ? (uint32_t)at : 0;
 }
 
-/* a rows= / cols= list into f's lengths: how many */
-static int lengths(const char *s, CTUI_WM_FRAME *f) {
-  f->nsizes = 0;
-  if (!s) {
+/* a rows= / cols= list into `frame`'s lengths: how many */
+static int lengths(const char *text, CTUI_WM_FRAME *frame) {
+  frame->nsizes = 0;
+  if (!text) {
     return 0;
   }
-  while (*s && f->nsizes < CTUI_WM_FRAMES_SIZES) {
-    while (*s == ' ' || *s == '\t' || *s == '\n' || *s == '\r') {
-      s++;
+
+  while (*text && frame->nsizes < CTUI_WM_FRAMES_SIZES) {
+    while (*text == ' ' || *text == '\t' || *text == '\n' || *text == '\r') {
+      text++;
     }
-    const char *end = strchr(s, ',');
-    size_t n = end ? (size_t)(end - s) : strlen(s);
-    long v = 0;
+
+    const char *end = strchr(text, ',');
+    size_t len = end ? (size_t)(end - text) : strlen(text);
+    long number = 0;
     int digits = 0;
     size_t i = 0;
-    for (; i < n && s[i] >= '0' && s[i] <= '9'; i++, digits++) {
-      v = v < 100000 ? v * 10 + (s[i] - '0') : v;
+
+    for (; i < len && text[i] >= '0' && text[i] <= '9'; i++, digits++) {
+      number = number < 100000 ? number * 10 + (text[i] - '0') : number;
     }
+
     /* a fraction (25.5%) counts as its whole part */
-    for (; i < n && (s[i] == '.' || (s[i] >= '0' && s[i] <= '9')); i++) {
+    for (; i < len && (text[i] == '.' || (text[i] >= '0' && text[i] <= '9'));
+         i++) {
     }
-    while (i < n && (s[i] == ' ' || s[i] == '\t')) {
+
+    while (i < len && (text[i] == ' ' || text[i] == '\t')) {
       i++;
     }
-    int k = f->nsizes;
-    if (i < n && s[i] == '*') {
-      f->unit[k] = CTUI_WM_FRAME_STAR;
-      f->value[k] = digits ? (int)v : 1;
-    } else if (i < n && s[i] == '%') {
-      f->unit[k] = CTUI_WM_FRAME_PCT;
-      f->value[k] = (int)(v > 100 ? 100 : v);
-    } else {
-      f->unit[k] = CTUI_WM_FRAME_PX;
-      f->value[k] = (int)v;
+
+    int slot = frame->nsizes;
+    if (i < len && text[i] == '*') {
+      frame->unit[slot] = CTUI_WM_FRAME_STAR;
+      frame->value[slot] = digits ? (int)number : 1;
     }
-    f->nsizes++;
+
+    else if (i < len && text[i] == '%') {
+      frame->unit[slot] = CTUI_WM_FRAME_PCT;
+      frame->value[slot] = (int)(number > 100 ? 100 : number);
+    }
+
+    else {
+      frame->unit[slot] = CTUI_WM_FRAME_PX;
+      frame->value[slot] = (int)number;
+    }
+
+    frame->nsizes++;
     if (!end) {
       break;
     }
-    s = end + 1;
+
+    text = end + 1;
   }
-  return f->nsizes;
+
+  return frame->nsizes;
 }
 
 /* "0", "no": no border */
-static int no_border(const char *v) {
-  return v && (!strcmp(v, "0") || !strcasecmp(v, "no"));
+static int no_border(const char *value) {
+  return value && (!strcmp(value, "0") || !strcasecmp(value, "no"));
 }
 
-static int add(CTUI_WM_FRAMES *f, int kind, int parent) {
-  if (f->n >= CTUI_WM_FRAMES_MAX) {
+static int add(CTUI_WM_FRAMES *frames, int kind, int parent) {
+  if (frames->n >= CTUI_WM_FRAMES_MAX) {
     return -1;
   }
-  int i = f->n++;
-  f->f[i] = (CTUI_WM_FRAME){.kind = (uint8_t)kind,
-                            .parent = parent,
-                            .first = -1,
-                            .next = -1,
-                            .border = parent >= 0 ? f->f[parent].border : 1};
+
+  int i = frames->n++;
+  frames->f[i] =
+      (CTUI_WM_FRAME){.kind = (uint8_t)kind,
+                      .parent = parent,
+                      .first = -1,
+                      .next = -1,
+                      .border = parent >= 0 ? frames->f[parent].border : 1};
+
   if (parent >= 0) {
-    int *at = &f->f[parent].first;
+    int *at = &frames->f[parent].first;
     while (*at >= 0) {
-      at = &f->f[*at].next;
+      at = &frames->f[*at].next;
     }
+
     *at = i;
   }
+
   return i;
 }
 
-/* the set e (a <frameset>) under parent: its index, -1 if none fit */
-static int set_of(const CMARKUP_DOM *d, int e, CTUI_WM_FRAMES *f, int parent,
-                  int depth) {
-  int s = add(f, CTUI_WM_FRAME_SET, parent);
-  if (s < 0) {
+/* the set `elem` (a <frameset>) under parent: its index, -1 if none fit */
+static int set_of(const CMARKUP_DOM *dom, int elem, CTUI_WM_FRAMES *frames,
+                  int parent, int depth) {
+  int set_at = add(frames, CTUI_WM_FRAME_SET, parent);
+  if (set_at < 0) {
     return -1;
   }
-  CTUI_WM_FRAME *set = &f->f[s];
-  if (no_border(cmarkup_dom_attr(d, e, "frameborder")) ||
-      no_border(cmarkup_dom_attr(d, e, "border"))) {
+
+  CTUI_WM_FRAME *set = &frames->f[set_at];
+  if (no_border(cmarkup_dom_attr(dom, elem, "frameborder")) ||
+      no_border(cmarkup_dom_attr(dom, elem, "border"))) {
     set->border = 0;
   }
-  const char *rows = cmarkup_dom_attr(d, e, "rows");
-  const char *cols = cmarkup_dom_attr(d, e, "cols");
+
+  const char *rows = cmarkup_dom_attr(dom, elem, "rows");
+  const char *cols = cmarkup_dom_attr(dom, elem, "cols");
   /* both: a grid -- rows here, each a set of the columns */
   CTUI_WM_FRAME grid = {0};
   int ncols = rows && cols ? lengths(cols, &grid) : 0;
+
   set->cols = !rows && cols;
   if (!lengths(rows ? rows : cols, set)) {
     set->unit[0] = CTUI_WM_FRAME_STAR;
     set->value[0] = 1;
     set->nsizes = 1;
   }
-  int nrows = set->nsizes, row = -1, in_row = 0, kids = 0;
-  for (int c = d->nodes[e].first; c >= 0; c = d->nodes[c].next) {
-    const char *nm = cmarkup_dom_name(d, c);
-    int is_set = !strcmp(nm, "frameset");
-    if (!is_set && strcmp(nm, "frame")) {
+
+  int nrows = set->nsizes;
+  int row = -1;
+  int in_row = 0;
+  int kids = 0;
+
+  for (int c = dom->nodes[elem].first; c >= 0; c = dom->nodes[c].next) {
+    const char *name = cmarkup_dom_name(dom, c);
+    int is_set = !strcmp(name, "frameset");
+
+    if (!is_set && strcmp(name, "frame")) {
       continue;
     }
-    int under = s;
+
+    int under = set_at;
     if (ncols) {
       if (row < 0 || in_row == ncols) {
         if (kids == nrows) {
           break;
         }
-        row = add(f, CTUI_WM_FRAME_SET, s);
+
+        row = add(frames, CTUI_WM_FRAME_SET, set_at);
         if (row < 0) {
           break;
         }
-        f->f[row].cols = 1;
-        f->f[row].nsizes = ncols;
-        memcpy(f->f[row].unit, grid.unit, sizeof grid.unit);
-        memcpy(f->f[row].value, grid.value, sizeof grid.value);
+
+        frames->f[row].cols = 1;
+        frames->f[row].nsizes = ncols;
+        memcpy(frames->f[row].unit, grid.unit, sizeof grid.unit);
+        memcpy(frames->f[row].value, grid.value, sizeof grid.value);
         in_row = 0;
         kids++;
       }
+
       under = row;
       in_row++;
-    } else if (kids++ == nrows) {
+    }
+
+    else if (kids++ == nrows) {
       break;
     }
+
     if (is_set) {
       if (depth + 1 >= CTUI_WM_FRAMES_DEPTH ||
-          set_of(d, c, f, under, depth + 1) < 0) {
+          set_of(dom, c, frames, under, depth + 1) < 0) {
         break;
       }
+
       continue;
     }
-    int k = add(f, CTUI_WM_FRAME_PANE, under);
-    if (k < 0) {
+
+    int slot = add(frames, CTUI_WM_FRAME_PANE, under);
+    if (slot < 0) {
       break;
     }
-    f->f[k].border = no_border(cmarkup_dom_attr(d, c, "frameborder"))
-                         ? 0
-                         : f->f[under].border;
-    f->f[k].name = keep(f, cmarkup_dom_attr(d, c, "name"));
-    f->f[k].src = keep(f, cmarkup_dom_attr(d, c, "src"));
-    f->f[k].title = keep(f, cmarkup_dom_attr(d, c, "title"));
-    f->panes++;
+
+    frames->f[slot].border = no_border(cmarkup_dom_attr(dom, c, "frameborder"))
+                                 ? 0
+                                 : frames->f[under].border;
+    frames->f[slot].name = keep(frames, cmarkup_dom_attr(dom, c, "name"));
+    frames->f[slot].src = keep(frames, cmarkup_dom_attr(dom, c, "src"));
+    frames->f[slot].title = keep(frames, cmarkup_dom_attr(dom, c, "title"));
+    frames->panes++;
   }
-  return s;
+
+  return set_at;
 }
 
 int ctui_wm_frames_parse(const char *html, size_t len, CTUI_WM_FRAMES *out) {
   memset(out, 0, sizeof *out);
   ctui_buf_add(&out->pool, "", 1);
-  CMARKUP_DOM *d = cmarkup_dom_parse(html, len);
-  if (!d) {
+  CMARKUP_DOM *dom = cmarkup_dom_parse(html, len);
+
+  if (!dom) {
     return 0;
   }
+
   /* the first frameset or body, not looking inside <noframes> (nor
    * <head>, where nothing is drawn) */
   int top = -1;
-  for (int e = cmarkup_dom_next(d, 0, 0, 0); e >= 0;) {
-    const char *nm = cmarkup_dom_name(d, e);
-    if (!strcmp(nm, "frameset")) {
-      top = e;
+  for (int elem = cmarkup_dom_next(dom, 0, 0, 0); elem >= 0;) {
+    const char *name = cmarkup_dom_name(dom, elem);
+    if (!strcmp(name, "frameset")) {
+      top = elem;
       break;
     }
-    if (!strcmp(nm, "body")) {
+
+    if (!strcmp(name, "body")) {
       break;
     }
-    e = cmarkup_dom_next(d, e, 0,
-                         !strcmp(nm, "noframes") || !strcmp(nm, "head"));
+
+    elem = cmarkup_dom_next(dom, elem, 0,
+                            !strcmp(name, "noframes") || !strcmp(name, "head"));
   }
+
   if (top >= 0) {
-    set_of(d, top, out, -1, 0);
+    set_of(dom, top, out, -1, 0);
   }
-  cmarkup_dom_free(d);
+
+  cmarkup_dom_free(dom);
   return out->panes > 0;
 }
 
-void ctui_wm_frames_free(CTUI_WM_FRAMES *f) {
-  free(f->pool.s);
-  memset(f, 0, sizeof *f);
+void ctui_wm_frames_free(CTUI_WM_FRAMES *frames) {
+  free(frames->pool.s);
+  memset(frames, 0, sizeof *frames);
 }
 
-/* k lengths of set s in room cells, into out: px first, percentages,
- * then the shares of what's left; too much, all scaled down; none
- * shared and too little, all scaled up */
-static void sizes(const CTUI_WM_FRAME *s, int k, int room, int across,
+/* `count` lengths of set `frame` in room cells, into out: px first,
+ * percentages, then the shares of what's left; too much, all scaled down;
+ * none shared and too little, all scaled up */
+static void sizes(const CTUI_WM_FRAME *frame, int count, int room, int across,
                   int *out) {
-  long fixed = 0, weight = 0;
+  long fixed = 0;
+  long weight = 0;
   int stars = 0;
-  for (int i = 0; i < k; i++) {
-    int v = s->value[i];
-    out[i] = s->unit[i] == CTUI_WM_FRAME_PX
-                 ? (across ? (v + 4) / 8 : (v + 8) / 16)
-             : s->unit[i] == CTUI_WM_FRAME_PCT ? (int)((long)room * v / 100)
-                                               : 0;
-    if (s->unit[i] == CTUI_WM_FRAME_STAR) {
-      weight += v;
+
+  for (int i = 0; i < count; i++) {
+    int number = frame->value[i];
+    out[i] = frame->unit[i] == CTUI_WM_FRAME_PX
+                 ? (across ? (number + 4) / 8 : (number + 8) / 16)
+             : frame->unit[i] == CTUI_WM_FRAME_PCT
+                 ? (int)((long)room * number / 100)
+                 : 0;
+
+    if (frame->unit[i] == CTUI_WM_FRAME_STAR) {
+      weight += number;
       stars++;
-    } else {
+    }
+
+    else {
       fixed += out[i];
     }
   }
+
   if (fixed > room || (!stars && fixed != room)) {
     /* scaled to the room, the rest of the rounding to the last */
     long given = 0;
     int last = -1;
-    for (int i = 0; i < k; i++) {
-      if (s->unit[i] != CTUI_WM_FRAME_STAR) {
-        out[i] =
-            fixed > 0 ? (int)((long)out[i] * room / fixed) : room / (k - stars);
+
+    for (int i = 0; i < count; i++) {
+      if (frame->unit[i] != CTUI_WM_FRAME_STAR) {
+        out[i] = fixed > 0 ? (int)((long)out[i] * room / fixed)
+                           : room / (count - stars);
         given += out[i];
         last = i;
       }
     }
+
     if (last >= 0) {
       out[last] += (int)(room - given);
     }
+
     return;
   }
-  long left = room - fixed, given = 0;
+
+  long left = room - fixed;
+  long given = 0;
   int last = -1;
-  for (int i = 0; i < k; i++) {
-    if (s->unit[i] == CTUI_WM_FRAME_STAR) {
-      out[i] =
-          weight > 0 ? (int)(left * s->value[i] / weight) : (int)(left / stars);
+
+  for (int i = 0; i < count; i++) {
+    if (frame->unit[i] == CTUI_WM_FRAME_STAR) {
+      out[i] = weight > 0 ? (int)(left * frame->value[i] / weight)
+                          : (int)(left / stars);
       given += out[i];
       last = i;
     }
   }
+
   if (last >= 0) {
     out[last] += (int)(left - given);
   }
@@ -252,80 +312,101 @@ typedef struct {
   int n, cap;
 } PLACE;
 
-static void place(PLACE *p, int i, int x, int y, int w, int h) {
-  const CTUI_WM_FRAME *e = &p->f->f[i];
-  if (e->kind == CTUI_WM_FRAME_PANE) {
-    if (p->n < p->cap) {
-      p->out[p->n++] = (CTUI_WM_FRAME_PANE_AT){i, x, y, w, h};
+static void place(PLACE *place_ctx, int i, int x, int y, int w, int h) {
+  const CTUI_WM_FRAME *frame = &place_ctx->f->f[i];
+  if (frame->kind == CTUI_WM_FRAME_PANE) {
+    if (place_ctx->n < place_ctx->cap) {
+      place_ctx->out[place_ctx->n++] = (CTUI_WM_FRAME_PANE_AT){i, x, y, w, h};
     }
+
     return;
   }
-  int kid[CTUI_WM_FRAMES_SIZES], k = 0;
-  for (int c = e->first; c >= 0 && k < CTUI_WM_FRAMES_SIZES;
-       c = p->f->f[c].next) {
-    kid[k++] = c;
+
+  int kid[CTUI_WM_FRAMES_SIZES];
+  int kid_at = 0;
+
+  for (int c = frame->first; c >= 0 && kid_at < CTUI_WM_FRAMES_SIZES;
+       c = place_ctx->f->f[c].next) {
+    kid[kid_at++] = c;
   }
-  if (k == 0) {
+
+  if (kid_at == 0) {
     return;
   }
+
   /* a cell between two neighbours unless one of them has no border */
-  int line[CTUI_WM_FRAMES_SIZES] = {0}, lines = 0;
-  int room = e->cols ? w : h;
-  for (int c = 0; c + 1 < k; c++) {
-    line[c] = p->f->f[kid[c]].border && p->f->f[kid[c + 1]].border;
+  int line[CTUI_WM_FRAMES_SIZES] = {0};
+  int lines = 0;
+  int room = frame->cols ? w : h;
+
+  for (int c = 0; c + 1 < kid_at; c++) {
+    line[c] =
+        place_ctx->f->f[kid[c]].border && place_ctx->f->f[kid[c + 1]].border;
     lines += line[c];
   }
-  if (lines >= room - k) {
+
+  if (lines >= room - kid_at) {
     lines = 0; /* too narrow for them: none */
     memset(line, 0, sizeof line);
   }
+
   int len[CTUI_WM_FRAMES_SIZES];
   int left = room - lines;
-  sizes(e, k, left > 0 ? left : 0, e->cols, len);
+
+  sizes(frame, kid_at, left > 0 ? left : 0, frame->cols, len);
   /* every one a cell at least, from the largest, while there's room */
-  for (int c = 0; c < k; c++) {
+  for (int c = 0; c < kid_at; c++) {
     while (len[c] < 1) {
       int big = 0;
-      for (int j = 1; j < k; j++) {
+      for (int j = 1; j < kid_at; j++) {
         big = len[j] > len[big] ? j : big;
       }
+
       if (len[big] <= 1) {
         break;
       }
+
       len[big]--;
       len[c]++;
     }
   }
+
   int at = 0;
-  for (int c = 0; c < k; c++) {
-    int l = len[c] > 0 ? len[c] : 0;
-    if (e->cols) {
-      place(p, kid[c], x + at, y, l, h);
-    } else {
-      place(p, kid[c], x, y + at, w, l);
+  for (int c = 0; c < kid_at; c++) {
+    int cell_len = len[c] > 0 ? len[c] : 0;
+    if (frame->cols) {
+      place(place_ctx, kid[c], x + at, y, cell_len, h);
     }
-    at += l + line[c];
+
+    else {
+      place(place_ctx, kid[c], x, y + at, w, cell_len);
+    }
+
+    at += cell_len + line[c];
   }
 }
 
-int ctui_wm_frames_place(const CTUI_WM_FRAMES *f, int w, int h,
+int ctui_wm_frames_place(const CTUI_WM_FRAMES *frames, int w, int h,
                          CTUI_WM_FRAME_PANE_AT *out, int cap) {
-  PLACE p = {.f = f, .out = out, .cap = cap};
-  if (f->n > 0) {
-    place(&p, 0, 0, 0, w > 0 ? w : 0, h > 0 ? h : 0);
+  PLACE place_ctx = {.f = frames, .out = out, .cap = cap};
+  if (frames->n > 0) {
+    place(&place_ctx, 0, 0, 0, w > 0 ? w : 0, h > 0 ? h : 0);
   }
-  return p.n;
+
+  return place_ctx.n;
 }
 
-int ctui_wm_frames_named(const CTUI_WM_FRAMES *f, const char *name) {
+int ctui_wm_frames_named(const CTUI_WM_FRAMES *frames, const char *name) {
   if (!name || !*name) {
     return -1;
   }
-  for (int i = 0; i < f->n; i++) {
-    if (f->f[i].kind == CTUI_WM_FRAME_PANE && f->f[i].name &&
-        !strcmp(ctui_wm_frames_str(f, f->f[i].name), name)) {
+
+  for (int i = 0; i < frames->n; i++) {
+    if (frames->f[i].kind == CTUI_WM_FRAME_PANE && frames->f[i].name &&
+        !strcmp(ctui_wm_frames_str(frames, frames->f[i].name), name)) {
       return i;
     }
   }
+
   return -1;
 }

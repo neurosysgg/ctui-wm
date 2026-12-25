@@ -29,7 +29,7 @@ typedef struct {
 CTUI_WM_OSDVIEW ctui_wm_osdview_make(void);
 
 /* takes an {"osd": {...}} message; returns 1 if it was one */
-int ctui_wm_osdview_load(CTUI_WM_OSDVIEW *ov, const CTUI_JSON *msg);
+int ctui_wm_osdview_load(CTUI_WM_OSDVIEW *view, const CTUI_JSON *msg);
 
 void ctui_wm_osdview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 

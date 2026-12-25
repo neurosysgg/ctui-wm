@@ -93,43 +93,43 @@ typedef struct {
 
 /* opens uri (NULL = libvirt's default), listens for lifecycle events and
  * the connection closing, keepalives on (with an event loop). 0, or -1
- * with v->error set */
-int ctui_wm_vms_open(CTUI_WM_VMS *v, const char *uri);
+ * with vms->error set */
+int ctui_wm_vms_open(CTUI_WM_VMS *vms, const char *uri);
 
 /* closes the connection (if open) and frees the list */
-void ctui_wm_vms_close(CTUI_WM_VMS *v);
+void ctui_wm_vms_close(CTUI_WM_VMS *vms);
 
-/* re-reads the domains (after v->changed, or an action): their state,
+/* re-reads the domains (after state->changed, or an action): their state,
  * vCPUs, memory, autostart, keeping each one's stats history. 0, or -1
- * with v->error set */
-int ctui_wm_vms_refresh(CTUI_WM_VMS *v);
+ * with state->error set */
+int ctui_wm_vms_refresh(CTUI_WM_VMS *state);
 
 /* samples every running domain's stats (now_ms: a monotonic clock) and
  * updates their rates and CPU history. 0, or -1 */
-int ctui_wm_vms_stats(CTUI_WM_VMS *v, long long now_ms);
+int ctui_wm_vms_stats(CTUI_WM_VMS *vms, long long now_ms);
 
-/* re-read the networks / the storage pools. 0, or -1 with v->error set */
-int ctui_wm_vms_refresh_nets(CTUI_WM_VMS *v);
-int ctui_wm_vms_refresh_pools(CTUI_WM_VMS *v);
+/* re-read the networks / the storage pools. 0, or -1 with vms->error set */
+int ctui_wm_vms_refresh_nets(CTUI_WM_VMS *vms);
+int ctui_wm_vms_refresh_pools(CTUI_WM_VMS *vms);
 
 /* the network / pool with this uuid, or -1 */
-int ctui_wm_vms_net_find(const CTUI_WM_VMS *v, const char *uuid);
-int ctui_wm_vms_pool_find(const CTUI_WM_VMS *v, const char *uuid);
+int ctui_wm_vms_net_find(const CTUI_WM_VMS *vms, const char *uuid);
+int ctui_wm_vms_pool_find(const CTUI_WM_VMS *vms, const char *uuid);
 
 /* the host's memory and CPU threads (the new-machine form's limits). 0, or
  * -1 */
-int ctui_wm_vms_node(CTUI_WM_VMS *v, unsigned long long *mem_kib, int *cpus);
+int ctui_wm_vms_node(CTUI_WM_VMS *vms, unsigned long long *mem_kib, int *cpus);
 
 /* domain i's details: its XML's, its snapshot count, and while it runs
  * the addresses its interfaces got (the DHCP leases). 0, or -1 */
-int ctui_wm_vms_details(CTUI_WM_VMS *v, int i, CTUI_WM_VMS_DETAILS *d);
+int ctui_wm_vms_details(CTUI_WM_VMS *vms, int i, CTUI_WM_VMS_DETAILS *details);
 
 /* the domain with this uuid, or -1 */
-int ctui_wm_vms_find(const CTUI_WM_VMS *v, const char *uuid);
+int ctui_wm_vms_find(const CTUI_WM_VMS *vms, const char *uuid);
 
 /* a sample from one domain's stats record; unknown fields are skipped */
-void ctui_wm_vms_sample_parse(const virTypedParameter *params, int n,
-                              CTUI_WM_VMS_SAMPLE *s);
+void ctui_wm_vms_sample_parse(const virTypedParameter *params, int count,
+                              CTUI_WM_VMS_SAMPLE *sample);
 
 /* rates between two samples of one domain (0 if the clock didn't move;
  * a counter that went down -- a restarted domain -- counts as 0) */
@@ -191,26 +191,27 @@ typedef enum {
 } CTUI_WM_VMS_ACTION;
 
 /* "start", "shut down", ... (for messages: "can't %s win10") */
-const char *ctui_wm_vms_action_name(CTUI_WM_VMS_ACTION a);
+const char *ctui_wm_vms_action_name(CTUI_WM_VMS_ACTION action);
 
 /* does a on the domain uuid over conn, in this process (a job's child;
  * the tests); arg as the action says (NULL for the others). 0, or -1 with
  * libvirt's message in err */
-int ctui_wm_vms_do(virConnectPtr conn, const char *uuid, CTUI_WM_VMS_ACTION a,
-                   const char *arg, char *err, size_t cap);
+int ctui_wm_vms_do(virConnectPtr conn, const char *uuid,
+                   CTUI_WM_VMS_ACTION action, const char *arg, char *err,
+                   size_t cap);
 
 /* domain i's snapshots in tree order (details.h), the current one marked:
  * *out malloc'd (free() it; NULL for none). The count, or -1 with
- * v->error set */
-int ctui_wm_vms_snapshots(CTUI_WM_VMS *v, int i, CTUI_WM_VMS_SNAP **out);
+ * vms->error set */
+int ctui_wm_vms_snapshots(CTUI_WM_VMS *vms, int i, CTUI_WM_VMS_SNAP **out);
 
 /* domain i's persistent XML, what virsh edit edits (inactive, with its
- * secrets: a graphics password). malloc'd, or NULL with v->error set */
-char *ctui_wm_vms_xml(CTUI_WM_VMS *v, int i);
+ * secrets: a graphics password). malloc'd, or NULL with vms->error set */
+char *ctui_wm_vms_xml(CTUI_WM_VMS *vms, int i);
 /* network i's / pool i's persistent XML (net-edit's, pool-edit's).
- * malloc'd, or NULL with v->error set */
-char *ctui_wm_vms_net_xml(CTUI_WM_VMS *v, int i);
-char *ctui_wm_vms_pool_xml(CTUI_WM_VMS *v, int i);
+ * malloc'd, or NULL with vms->error set */
+char *ctui_wm_vms_net_xml(CTUI_WM_VMS *vms, int i);
+char *ctui_wm_vms_pool_xml(CTUI_WM_VMS *vms, int i);
 
 /* a storage volume */
 typedef struct {
@@ -221,8 +222,8 @@ typedef struct {
 } CTUI_WM_VMS_VOL;
 
 /* pool i's volumes by name, *out malloc'd (free() it; NULL for none): the
- * count, or -1 with v->error set (an inactive pool has none to list) */
-int ctui_wm_vms_volumes(CTUI_WM_VMS *v, int i, CTUI_WM_VMS_VOL **out);
+ * count, or -1 with vms->error set (an inactive pool has none to list) */
+int ctui_wm_vms_volumes(CTUI_WM_VMS *vms, int i, CTUI_WM_VMS_VOL **out);
 
 /* the XML for something new, into out: 0, or -1 with why in err.
  *  - a network: name (letters, digits, "._-"), an IPv4 subnet
@@ -257,7 +258,7 @@ typedef struct {
 /* forks a child that opens uri and does a (with arg) on uuid; snap names
  * the snapshot it's about, for messages (NULL = none). 0, or -1 */
 int ctui_wm_vms_job_start(CTUI_WM_VMS_JOB *j, const char *uri, const char *uuid,
-                          const char *name, CTUI_WM_VMS_ACTION a,
+                          const char *name, CTUI_WM_VMS_ACTION vms_action,
                           const char *arg, const char *snap);
 
 /* forks argv (a command: virt-install), its output into the pipe; done,
@@ -265,7 +266,7 @@ int ctui_wm_vms_job_start(CTUI_WM_VMS_JOB *j, const char *uri, const char *uuid,
  * name is the machine it's about, for messages. 0, or -1 with errno
  * (ENOENT: not installed) */
 int ctui_wm_vms_job_run(CTUI_WM_VMS_JOB *j, char *const argv[],
-                        const char *name, CTUI_WM_VMS_ACTION a);
+                        const char *name, CTUI_WM_VMS_ACTION vms_action);
 
 /* reads what the child said: 1 when it's done (reaped, fd closed, err
  * holds its message or ""), 0 while it isn't */

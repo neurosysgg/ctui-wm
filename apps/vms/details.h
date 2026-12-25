@@ -39,9 +39,10 @@ typedef struct {
   int snapshots;     /* not from the XML: virt.c counts them */
 } CTUI_WM_VMS_DETAILS;
 
-/* fills d from a domain's XML. 0, or -1 if it doesn't parse (d zeroed) */
+/* fills `details` from a domain's XML. 0, or -1 if it doesn't parse
+ * (`details` zeroed) */
 int ctui_wm_vms_details_parse(const char *xml, size_t len,
-                              CTUI_WM_VMS_DETAILS *d);
+                              CTUI_WM_VMS_DETAILS *details);
 
 /* one snapshot of a domain, from its XML (virDomainSnapshotGetXMLDesc) and
  * where it sits in the snapshot tree (virt.c) */
@@ -57,19 +58,19 @@ typedef struct {
   int depth, children; /* in the tree */
 } CTUI_WM_VMS_SNAP;
 
-/* fills s from a snapshot's XML (current, depth, children stay 0). 0, or
- * -1 if it doesn't parse (s zeroed) */
-int ctui_wm_vms_snap_parse(const char *xml, size_t len, CTUI_WM_VMS_SNAP *s);
+/* fills `snap` from a snapshot's XML (current, depth, children stay 0). 0, or
+ * -1 if it doesn't parse (`snap` zeroed) */
+int ctui_wm_vms_snap_parse(const char *xml, size_t len, CTUI_WM_VMS_SNAP *snap);
 
 /* the XML that takes a snapshot named name, with a description (NULL or
  * "" = none), escaped. 0, or -1 if it didn't fit in cap */
 int ctui_wm_vms_snap_xml(const char *name, const char *description, char *out,
                          size_t cap);
 
-/* puts n snapshots in tree order: roots oldest first, each followed by its
- * children (oldest first), depth and children counted. A parent that isn't
- * among them counts as none. */
-void ctui_wm_vms_snap_order(CTUI_WM_VMS_SNAP *s, int n);
+/* puts `count` snapshots in tree order: roots oldest first, each followed by
+ * its children (oldest first), depth and children counted. A parent that
+ * isn't among them counts as none. */
+void ctui_wm_vms_snap_order(CTUI_WM_VMS_SNAP *snap, int count);
 
 /* a virtual network, from its XML (virNetworkGetXMLDesc); its state is
  * virt.c's */
@@ -81,8 +82,9 @@ typedef struct {
   char dhcp[96];    /* "192.168.122.2 - 192.168.122.254"; "" = none */
 } CTUI_WM_VMS_NETINFO;
 
-/* 0, or -1 if it doesn't parse (n zeroed) */
-int ctui_wm_vms_net_parse(const char *xml, size_t len, CTUI_WM_VMS_NETINFO *n);
+/* 0, or -1 if it doesn't parse (`netinfo` zeroed) */
+int ctui_wm_vms_net_parse(const char *xml, size_t len,
+                          CTUI_WM_VMS_NETINFO *netinfo);
 
 /* a storage pool's kind and place, from its XML (virStoragePoolGetXMLDesc);
  * its sizes and state are virt.c's (virStoragePoolGetInfo) */
@@ -92,6 +94,6 @@ typedef struct {
 } CTUI_WM_VMS_POOLINFO;
 
 int ctui_wm_vms_pool_parse(const char *xml, size_t len,
-                           CTUI_WM_VMS_POOLINFO *p);
+                           CTUI_WM_VMS_POOLINFO *poolinfo);
 
 #endif

@@ -27,12 +27,12 @@ static const char *CONFIG =
     "  }\n"
     "}\n";
 
-static CTUI_JSON str(const char *s) {
-  return (CTUI_JSON){.type = CTUI_JSON_STRING, .string = (char *)s};
+static CTUI_JSON str(const char *text) {
+  return (CTUI_JSON){.type = CTUI_JSON_STRING, .string = (char *)text};
 }
 
-static CTUI_JSON num(double n) {
-  return (CTUI_JSON){.type = CTUI_JSON_NUMBER, .number = n};
+static CTUI_JSON num(double value) {
+  return (CTUI_JSON){.type = CTUI_JSON_NUMBER, .number = value};
 }
 
 /* one edit's result against the text expected; frees it */
@@ -41,6 +41,7 @@ static int same(char *got, const char *want) {
   if (!ok) {
     printf("---- got:\n%s\n---- want:\n%s\n----\n", got ? got : "(NULL)", want);
   }
+
   free(got);
   return ok;
 }
@@ -49,10 +50,11 @@ static int same(char *got, const char *want) {
 
 static void test_set(void) {
   char err[256] = "";
-  CTUI_JSON v = str("us");
+  CTUI_JSON value = str("us");
+
   check(ctui_wm_jsonedit_set(CONFIG,
                              (const char *[]){"wm", "keyboard", "layout", NULL},
-                             &v, err, sizeof err),
+                             &value, err, sizeof err),
         "// my config\n"
         "{\n"
         "  \"screens\": { \"DP-1\": {} }, // screens\n"
@@ -68,16 +70,16 @@ static void test_set(void) {
         "}\n",
         "a value is replaced where it is, everything else kept");
 
-  v = num(1e300);
-  check(ctui_wm_jsonedit_set("{\"a\": 1}\n", (const char *[]){"a", NULL}, &v,
-                             err, sizeof err),
+  value = num(1e300);
+  check(ctui_wm_jsonedit_set("{\"a\": 1}\n", (const char *[]){"a", NULL},
+                             &value, err, sizeof err),
         "{\"a\": 1e+300}\n",
         "a number past long long's range written as it is (fuzz: the cast)");
 
-  v = num(250);
+  value = num(250);
   check(ctui_wm_jsonedit_set(
             CONFIG, (const char *[]){"wm", "keyboard", "repeat_delay", NULL},
-            &v, err, sizeof err),
+            &value, err, sizeof err),
         "// my config\n"
         "{\n"
         "  \"screens\": { \"DP-1\": {} }, // screens\n"
@@ -94,10 +96,10 @@ static void test_set(void) {
         "}\n",
         "a member added to a one-line object stays on its line");
 
-  v = (CTUI_JSON){.type = CTUI_JSON_BOOL, .boolean = 1};
+  value = (CTUI_JSON){.type = CTUI_JSON_BOOL, .boolean = 1};
   check(ctui_wm_jsonedit_set(CONFIG,
                              (const char *[]){"wm", "touchpad", "tap", NULL},
-                             &v, err, sizeof err),
+                             &value, err, sizeof err),
         "// my config\n"
         "{\n"
         "  \"screens\": { \"DP-1\": {} }, // screens\n"
@@ -115,10 +117,10 @@ static void test_set(void) {
         "a missing object is made, on a line of its own, trailing comma "
         "like its siblings");
 
-  v = num(600);
+  value = num(600);
   check(ctui_wm_jsonedit_set(CONFIG,
-                             (const char *[]){"idle", "screen_off", NULL}, &v,
-                             err, sizeof err),
+                             (const char *[]){"idle", "screen_off", NULL},
+                             &value, err, sizeof err),
         "// my config\n"
         "{\n"
         "  \"screens\": { \"DP-1\": {} }, // screens\n"
@@ -136,10 +138,10 @@ static void test_set(void) {
         "no trailing comma: the last member gets one before its comment, "
         "the new one none");
 
-  v = str("x");
+  value = str("x");
   check(ctui_wm_jsonedit_set(CONFIG,
-                             (const char *[]){"screens", "DP-1", "a", NULL}, &v,
-                             err, sizeof err),
+                             (const char *[]){"screens", "DP-1", "a", NULL},
+                             &value, err, sizeof err),
         "// my config\n"
         "{\n"
         "  \"screens\": { \"DP-1\": { \"a\": \"x\" } }, // screens\n"
@@ -160,6 +162,7 @@ static void test_set(void) {
                         str("a long string number two"),
                         str("and a third, ünïcode kept")};
   CTUI_JSON arr = {.type = CTUI_JSON_ARRAY, .items = items, .count = 3};
+
   check(ctui_wm_jsonedit_set(CONFIG, (const char *[]){"idle", "lock", NULL},
                              &arr, err, sizeof err),
         "// my config\n"
@@ -181,32 +184,35 @@ static void test_set(void) {
         "}\n",
         "a long array goes an item per line");
 
-  v = num(0.1);
-  char *s = ctui_wm_jsonedit_set("{\"a\": 1}", (const char *[]){"a", NULL}, &v,
-                                 err, sizeof err);
-  check(s, "{\"a\": 0.1}", "numbers with the fewest digits");
+  value = num(0.1);
+  char *text = ctui_wm_jsonedit_set("{\"a\": 1}", (const char *[]){"a", NULL},
+                                    &value, err, sizeof err);
 
-  v = str("x");
-  s = ctui_wm_jsonedit_set(CONFIG, (const char *[]){"idle", "lock", "x", NULL},
-                           &v, err, sizeof err);
-  CTUI_TEST_ASSERT(!s && strstr(err, "\"lock\" isn't an object"),
+  check(text, "{\"a\": 0.1}", "numbers with the fewest digits");
+
+  value = str("x");
+  text =
+      ctui_wm_jsonedit_set(CONFIG, (const char *[]){"idle", "lock", "x", NULL},
+                           &value, err, sizeof err);
+  CTUI_TEST_ASSERT(!text && strstr(err, "\"lock\" isn't an object"),
                    "a path through a number is refused");
-  s = ctui_wm_jsonedit_set("{\"a\": ", (const char *[]){"a", NULL}, &v, err,
-                           sizeof err);
-  CTUI_TEST_ASSERT(!s && strstr(err, "line 1"), "broken text: the parse error");
-  s = ctui_wm_jsonedit_set("[1]", (const char *[]){"a", NULL}, &v, err,
-                           sizeof err);
-  CTUI_TEST_ASSERT(!s, "a top that isn't an object is refused");
+  text = ctui_wm_jsonedit_set("{\"a\": ", (const char *[]){"a", NULL}, &value,
+                              err, sizeof err);
+  CTUI_TEST_ASSERT(!text && strstr(err, "line 1"),
+                   "broken text: the parse error");
+  text = ctui_wm_jsonedit_set("[1]", (const char *[]){"a", NULL}, &value, err,
+                              sizeof err);
+  CTUI_TEST_ASSERT(!text, "a top that isn't an object is refused");
 
-  v = num(2);
-  check(ctui_wm_jsonedit_set("{}", (const char *[]){"a", "b", NULL}, &v, err,
-                             sizeof err),
+  value = num(2);
+  check(ctui_wm_jsonedit_set("{}", (const char *[]){"a", "b", NULL}, &value,
+                             err, sizeof err),
         "{ \"a\": { \"b\": 2 } }", "into an empty file object");
-  check(ctui_wm_jsonedit_set("{\n}\n", (const char *[]){"a", NULL}, &v, err,
+  check(ctui_wm_jsonedit_set("{\n}\n", (const char *[]){"a", NULL}, &value, err,
                              sizeof err),
         "{\n  \"a\": 2\n}\n", "an empty multi-line object gets indented");
-  check(ctui_wm_jsonedit_set("{ \"a\": 1, }", (const char *[]){"b", NULL}, &v,
-                             err, sizeof err),
+  check(ctui_wm_jsonedit_set("{ \"a\": 1, }", (const char *[]){"b", NULL},
+                             &value, err, sizeof err),
         "{ \"a\": 1, \"b\": 2, }", "one line with a trailing comma");
 }
 
@@ -273,17 +279,25 @@ static void test_remove(void) {
 static void test_files(void) {
   char dir[] = "/tmp/jsonedit-test-XXXXXX";
   CTUI_TEST_ASSERT(mkdtemp(dir) != NULL, "a scratch dir");
-  char path[200], link_path[200], bak[256], err[256];
+  char path[200];
+  char link_path[200];
+  char file_path[256];
+  char err[256];
+
   snprintf(path, sizeof path, "%s/config.json", dir);
   snprintf(link_path, sizeof link_path, "%s/link.json", dir);
-  snprintf(bak, sizeof bak, "%s.bak", path);
-  FILE *f = fopen(path, "w");
-  if (f) {
-    fputs("{\"a\": 1} // old\n", f);
-    fclose(f);
-  } else {
+  snprintf(file_path, sizeof file_path, "%s.bak", path);
+  FILE *file = fopen(path, "w");
+
+  if (file) {
+    fputs("{\"a\": 1} // old\n", file);
+    fclose(file);
+  }
+
+  else {
     CTUI_TEST_ASSERT(0, "can't write %s", path);
   }
+
   chmod(path, 0600);
   symlink("config.json", link_path);
 
@@ -293,16 +307,20 @@ static void test_files(void) {
   CTUI_TEST_ASSERT(
       ctui_wm_jsonedit_save(link_path, "{\"a\": 2}\n", err, sizeof err) == 0,
       "saved through the symlink");
-  struct stat st;
-  CTUI_TEST_ASSERT(lstat(link_path, &st) == 0 && S_ISLNK(st.st_mode),
+  struct stat file_info;
+  CTUI_TEST_ASSERT(lstat(link_path, &file_info) == 0 &&
+                       S_ISLNK(file_info.st_mode),
                    "the link stays a link");
+
   char *now = ctui_wm_jsonedit_load(path, err, sizeof err);
-  char *old = ctui_wm_jsonedit_load(bak, err, sizeof err);
+  char *old = ctui_wm_jsonedit_load(file_path, err, sizeof err);
+
   CTUI_TEST_ASSERT(now && strcmp(now, "{\"a\": 2}\n") == 0,
                    "the target has the new text");
   CTUI_TEST_ASSERT(old && strcmp(old, "{\"a\": 1} // old\n") == 0,
                    "the old one is in .bak");
-  CTUI_TEST_ASSERT(stat(path, &st) == 0 && (st.st_mode & 0777) == 0600,
+  CTUI_TEST_ASSERT(stat(path, &file_info) == 0 &&
+                       (file_info.st_mode & 0777) == 0600,
                    "the mode is kept");
   free(now);
   free(old);
@@ -310,7 +328,7 @@ static void test_files(void) {
                        strstr(err, "/nonexistent/x"),
                    "a missing file: NULL and its name");
   unlink(path);
-  unlink(bak);
+  unlink(file_path);
   unlink(link_path);
   rmdir(dir);
 }
@@ -334,10 +352,11 @@ static const char *LIST = "{\n"
 static void test_arrays(void) {
   char err[256] = "";
   const char *kids[] = {"children", NULL};
-  CTUI_JSON v = num(12);
+  CTUI_JSON value = num(12);
+
   check(ctui_wm_jsonedit_set(LIST,
                              (const char *[]){"children", "[1]", "size", NULL},
-                             &v, err, sizeof err),
+                             &value, err, sizeof err),
         "{\n"
         "  \"children\": [\n"
         "    // the clock\n"
@@ -384,10 +403,11 @@ static void test_arrays(void) {
         "}\n",
         "swapped, each with its comments, the commas in place");
   CTUI_JSON w = {.type = CTUI_JSON_OBJECT, .count = 1};
-  CTUI_JSON wv = str("viz");
-  char *wk = "widget";
-  w.items = &wv;
-  w.keys = &wk;
+  CTUI_JSON widget_value = str("viz");
+  char *widget_key = "widget";
+
+  w.items = &widget_value;
+  w.keys = &widget_key;
   check(ctui_wm_jsonedit_insert(LIST, kids, 1, &w, err, sizeof err),
         "{\n"
         "  \"children\": [\n"
@@ -406,16 +426,19 @@ static void test_arrays(void) {
         "}\n",
         "inserted before an item and its comment");
   char *got = ctui_wm_jsonedit_insert(LIST, kids, 3, &w, err, sizeof err);
+
   CTUI_TEST_ASSERT(got &&
                        strstr(got, "    { \"widget\": \"media\" }, // no "
                                    "doc\n    { \"widget\": \"viz\" },\n  ],"),
                    "appended after the last, the trailing comma style kept");
   free(got);
-  CTUI_JSON four = num(4), zero = num(0);
+  CTUI_JSON four = num(4);
+  CTUI_JSON zero = num(0);
   got = ctui_wm_jsonedit_insert(LIST, (const char *[]){"inline", NULL}, 3,
                                 &four, err, sizeof err);
   char *got2 = ctui_wm_jsonedit_insert(LIST, (const char *[]){"inline", NULL},
                                        0, &zero, err, sizeof err);
+
   CTUI_TEST_ASSERT(got && strstr(got, "[1, 2, 3, 4]") && got2 &&
                        strstr(got2, "[0, 1, 2, 3]"),
                    "an inline list: at the end, at the start");
@@ -431,10 +454,11 @@ static void test_arrays(void) {
   free(got);
   free(got2);
   CTUI_JSON three = {.type = CTUI_JSON_OBJECT, .count = 1};
-  CTUI_JSON tv = num(3);
-  char *ak = "a";
-  three.items = &tv;
-  three.keys = &ak;
+  CTUI_JSON three_value = num(3);
+  char *a_key = "a";
+
+  three.items = &three_value;
+  three.keys = &a_key;
   got = ctui_wm_jsonedit_insert(LIST, (const char *[]){"tight", NULL}, 2,
                                 &three, err, sizeof err);
   got2 = ctui_wm_jsonedit_swap(LIST, (const char *[]){"tight", NULL}, 0, err,
@@ -489,5 +513,6 @@ int main(void) {
   test_arrays();
   test_files();
   ctui_log_shutdown();
+
   return ctui_test_summary();
 }

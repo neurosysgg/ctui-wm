@@ -7,71 +7,89 @@ enum { BODY = 5, BODY_ESC };
 
 static const char LEAD[] = "\x1b]72;";
 
-static void done(CTUI_WM_TERM_OSC72 *s, CTUI_WM_TERM_OSC72_CODE code,
+static void done(CTUI_WM_TERM_OSC72 *osc72, CTUI_WM_TERM_OSC72_CODE code,
                  void *ctx) {
-  if (!s->over) {
-    s->body[s->len] = '\0';
-    code(ctx, s->body, s->len);
+  if (!osc72->over) {
+    osc72->body[osc72->len] = '\0';
+    code(ctx, osc72->body, osc72->len);
   }
-  s->over = 0;
-  s->len = 0;
+
+  osc72->over = 0;
+  osc72->len = 0;
 }
 
-void ctui_wm_term_osc72(CTUI_WM_TERM_OSC72 *s, const uint8_t *p, size_t n,
-                        CTUI_WM_TERM_OSC72_OUT out,
+void ctui_wm_term_osc72(CTUI_WM_TERM_OSC72 *osc72, const uint8_t *bytes,
+                        size_t text_len, CTUI_WM_TERM_OSC72_OUT out,
                         CTUI_WM_TERM_OSC72_CODE code, void *ctx) {
-  size_t from = 0; /* the run of p still to go out */
-  for (size_t i = 0; i < n; i++) {
-    uint8_t c = p[i];
-    if (s->at == BODY_ESC) {
+  size_t from = 0; /* the run of `bytes` still to go out */
+  for (size_t i = 0; i < text_len; i++) {
+    uint8_t byte = bytes[i];
+    if (osc72->at == BODY_ESC) {
       /* ST ends the code; any other ESC ends it too and starts its own */
-      done(s, code, ctx);
-      if (c == '\\') {
-        s->at = 0;
+      done(osc72, code, ctx);
+      if (byte == '\\') {
+        osc72->at = 0;
         from = i + 1;
         continue;
       }
-      s->at = 1; /* that ESC as a lead's first byte */
+
+      osc72->at = 1; /* that ESC as a lead's first byte */
       from = i + 1;
     }
-    if (s->at == BODY) {
-      if (c == 0x07) {
-        done(s, code, ctx);
-        s->at = 0;
+
+    if (osc72->at == BODY) {
+      if (byte == 0x07) {
+        done(osc72, code, ctx);
+        osc72->at = 0;
         from = i + 1;
-      } else if (c == 0x1b) {
-        s->at = BODY_ESC;
-      } else if (s->len < CTUI_WM_TERM_OSC72_MAX) {
-        s->body[s->len++] = (char)c;
-      } else {
-        s->over = 1;
       }
+
+      else if (byte == 0x1b) {
+        osc72->at = BODY_ESC;
+      }
+
+      else if (osc72->len < CTUI_WM_TERM_OSC72_MAX) {
+        osc72->body[osc72->len++] = (char)byte;
+      }
+
+      else {
+        osc72->over = 1;
+      }
+
       continue;
     }
-    if (c == (uint8_t)LEAD[s->at]) {
-      if (s->at == 0) {
-        out(ctx, p + from, i - from); /* what came before it */
+
+    if (byte == (uint8_t)LEAD[osc72->at]) {
+      if (osc72->at == 0) {
+        out(ctx, bytes + from, i - from); /* what came before it */
       }
-      s->at++;
+
+      osc72->at++;
       from = i + 1;
-      if (s->at == BODY) {
-        s->len = 0;
-        s->over = 0;
+
+      if (osc72->at == BODY) {
+        osc72->len = 0;
+        osc72->over = 0;
       }
+
       continue;
     }
-    if (s->at > 0) {
+
+    if (osc72->at > 0) {
       /* not ours: the lead's bytes held back go now, this one again */
-      out(ctx, (const uint8_t *)LEAD, (size_t)s->at);
-      s->at = 0;
+      out(ctx, (const uint8_t *)LEAD, (size_t)osc72->at);
+      osc72->at = 0;
       from = i;
-      if (c == 0x1b) { /* a lead again */
-        s->at = 1;
+
+      if (byte == 0x1b) {
+        /* a lead again */
+        osc72->at = 1;
         from = i + 1;
       }
     }
   }
-  if (s->at == 0) {
-    out(ctx, p + from, n - from);
+
+  if (osc72->at == 0) {
+    out(ctx, bytes + from, text_len - from);
   }
 }

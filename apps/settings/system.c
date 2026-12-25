@@ -35,44 +35,52 @@ const int ctui_wm_default_kind_count =
 /* app lists type in its MimeType= */
 static int handles(const CTUI_WM_APP *app, const char *type) {
   size_t len = strlen(type);
-  for (const char *p = app->mimetypes; p && *p;) {
-    size_t n = strcspn(p, ";");
-    if (n == len && strncmp(p, type, len) == 0) {
+  for (const char *cur = app->mimetypes; cur && *cur;) {
+    size_t text_len = strcspn(cur, ";");
+    if (text_len == len && strncmp(cur, type, len) == 0) {
       return 1;
     }
-    p += n + (p[n] == ';');
+
+    cur += text_len + (cur[text_len] == ';');
   }
+
   return 0;
 }
 
 int ctui_wm_defaults_candidates(const CTUI_WM_APPS *apps,
-                                const CTUI_WM_DEFAULT_KIND *k,
+                                const CTUI_WM_DEFAULT_KIND *kind,
                                 const CTUI_WM_APP **out, int max) {
-  int n = 0;
-  const CTUI_WM_APP *def = ctui_wm_mime_default(apps, k->types[0]);
-  if (def && n < max) {
-    out[n++] = def;
+  int total = 0;
+  const CTUI_WM_APP *def = ctui_wm_mime_default(apps, kind->types[0]);
+
+  if (def && total < max) {
+    out[total++] = def;
   }
-  for (int i = 0; i < apps->count && n < max; i++) { /* sorted by name */
-    const CTUI_WM_APP *a = &apps->apps[i];
-    if (a != def && !a->hidden && handles(a, k->types[0])) {
-      out[n++] = a;
+
+  for (int i = 0; i < apps->count && total < max; i++) {
+    /* sorted by name */
+    const CTUI_WM_APP *app = &apps->apps[i];
+    if (app != def && !app->hidden && handles(app, kind->types[0])) {
+      out[total++] = app;
     }
   }
-  return n;
+
+  return total;
 }
 
-char *ctui_wm_defaults_write(const char *text, const CTUI_WM_DEFAULT_KIND *k,
+char *ctui_wm_defaults_write(const char *text, const CTUI_WM_DEFAULT_KIND *kind,
                              const char *id) {
   char *cur = strdup(text);
   char value[300];
+
   snprintf(value, sizeof value, "%s;", id);
-  for (int i = 0; cur && k->types[i]; i++) {
+  for (int i = 0; cur && kind->types[i]; i++) {
     char *next =
-        ctui_wm_ini_set(cur, "Default Applications", k->types[i], value);
+        ctui_wm_ini_set(cur, "Default Applications", kind->types[i], value);
     free(cur);
     cur = next;
   }
+
   return cur;
 }
 
@@ -80,7 +88,9 @@ void ctui_wm_defaults_path(char *out, size_t cap) {
   const char *x = getenv("XDG_CONFIG_HOME");
   if (x && *x) {
     snprintf(out, cap, "%s/mimeapps.list", x);
-  } else {
+  }
+
+  else {
     snprintf(out, cap, "%s/.config/mimeapps.list",
              getenv("HOME") ? getenv("HOME") : ".");
   }
@@ -90,47 +100,59 @@ void ctui_wm_defaults_path(char *out, size_t cap) {
 
 /* a ';'-list names one of the ':'-separated desktops */
 static int names_desktop(const char *list, const char *desktops) {
-  for (const char *d = desktops; d && *d;) {
-    size_t n = strcspn(d, ":");
-    for (const char *p = list; *p;) {
-      size_t m = strcspn(p, ";");
-      if (m == n && n && strncasecmp(p, d, n) == 0) {
+  for (const char *desktop_at = desktops; desktop_at && *desktop_at;) {
+    size_t len = strcspn(desktop_at, ":");
+    for (const char *cur = list; *cur;) {
+      size_t text_len = strcspn(cur, ";");
+      if (text_len == len && len && strncasecmp(cur, desktop_at, len) == 0) {
         return 1;
       }
-      p += m + (p[m] == ';');
+
+      cur += text_len + (cur[text_len] == ';');
     }
-    d += n + (d[n] == ':');
+
+    desktop_at += len + (desktop_at[len] == ':');
   }
+
   return 0;
 }
 
-static void read_entry(CTUI_WM_AUTOSTART *a) {
-  char *text = ctui_wm_ini_load(a->path);
-  char v[256];
+static void read_entry(CTUI_WM_AUTOSTART *autostart) {
+  char *text = ctui_wm_ini_load(autostart->path);
+  char value[256];
   const char *desktops = getenv("XDG_CURRENT_DESKTOP");
-  snprintf(a->name, sizeof a->name, "%s", a->file);
-  a->enabled = 1;
-  a->here = 1;
+
+  snprintf(autostart->name, sizeof autostart->name, "%s", autostart->file);
+  autostart->enabled = 1;
+  autostart->here = 1;
+
   if (!text) {
     return;
   }
-  if (ctui_wm_ini_get(text, "Desktop Entry", "Name", v, sizeof v)) {
-    snprintf(a->name, sizeof a->name, "%s", v);
+
+  if (ctui_wm_ini_get(text, "Desktop Entry", "Name", value, sizeof value)) {
+    snprintf(autostart->name, sizeof autostart->name, "%s", value);
   }
-  if ((ctui_wm_ini_get(text, "Desktop Entry", "Hidden", v, sizeof v) &&
-       strcmp(v, "true") == 0) ||
-      (ctui_wm_ini_get(text, "Desktop Entry", "X-GNOME-Autostart-enabled", v,
-                       sizeof v) &&
-       strcmp(v, "false") == 0)) {
-    a->enabled = 0;
+
+  if ((ctui_wm_ini_get(text, "Desktop Entry", "Hidden", value, sizeof value) &&
+       strcmp(value, "true") == 0) ||
+      (ctui_wm_ini_get(text, "Desktop Entry", "X-GNOME-Autostart-enabled",
+                       value, sizeof value) &&
+       strcmp(value, "false") == 0)) {
+    autostart->enabled = 0;
   }
-  if (ctui_wm_ini_get(text, "Desktop Entry", "OnlyShowIn", v, sizeof v)) {
-    a->here = names_desktop(v, desktops);
+
+  if (ctui_wm_ini_get(text, "Desktop Entry", "OnlyShowIn", value,
+                      sizeof value)) {
+    autostart->here = names_desktop(value, desktops);
   }
-  if (ctui_wm_ini_get(text, "Desktop Entry", "NotShowIn", v, sizeof v) &&
-      names_desktop(v, desktops)) {
-    a->here = 0;
+
+  if (ctui_wm_ini_get(text, "Desktop Entry", "NotShowIn", value,
+                      sizeof value) &&
+      names_desktop(value, desktops)) {
+    autostart->here = 0;
   }
+
   free(text);
 }
 
@@ -138,110 +160,140 @@ static void user_dir(char *out, size_t cap) {
   const char *x = getenv("XDG_CONFIG_HOME");
   if (x && *x) {
     snprintf(out, cap, "%s/autostart", x);
-  } else {
+  }
+
+  else {
     snprintf(out, cap, "%s/.config/autostart",
              getenv("HOME") ? getenv("HOME") : ".");
   }
 }
 
 static int by_name(const void *pa, const void *pb) {
-  const CTUI_WM_AUTOSTART *a = pa, *b = pb;
-  int c = strcasecmp(a->name, b->name);
-  return c ? c : strcmp(a->file, b->file); /* one Name, two files */
+  const CTUI_WM_AUTOSTART *autostart = pa;
+  const CTUI_WM_AUTOSTART *other = pb;
+  int order = strcasecmp(autostart->name, other->name);
+
+  return order ? order
+               : strcmp(autostart->file, other->file); /* one Name, two files */
 }
 
 /* dir's .desktop files into the list: user ones first, a system one only
  * where the user has none of that name */
-static void scan(CTUI_WM_AUTOSTART **list, int *n, int *cap, const char *dir,
-                 int user) {
-  DIR *d = opendir(dir);
-  struct dirent *e;
-  while (d && (e = readdir(d))) {
-    size_t len = strlen(e->d_name);
-    if (len < 9 || strcmp(e->d_name + len - 8, ".desktop") != 0) {
+static void scan(CTUI_WM_AUTOSTART **list, int *count, int *cap,
+                 const char *dir, int user) {
+  DIR *folder = opendir(dir);
+  struct dirent *entry;
+
+  while (folder && (entry = readdir(folder))) {
+    size_t len = strlen(entry->d_name);
+    if (len < 9 || strcmp(entry->d_name + len - 8, ".desktop") != 0) {
       continue;
     }
-    int k = 0;
-    while (k < *n && strcmp((*list)[k].file, e->d_name) != 0) {
-      k++;
+
+    int slot = 0;
+    while (slot < *count && strcmp((*list)[slot].file, entry->d_name) != 0) {
+      slot++;
     }
-    if (k == *n) {
-      if (*n == *cap) {
-        int nc = *cap ? *cap * 2 : 32;
-        CTUI_WM_AUTOSTART *g = realloc(*list, (size_t)nc * sizeof **list);
-        if (!g) {
+
+    if (slot == *count) {
+      if (*count == *cap) {
+        int col_count = *cap ? *cap * 2 : 32;
+        CTUI_WM_AUTOSTART *autostart =
+            realloc(*list, (size_t)col_count * sizeof **list);
+
+        if (!autostart) {
           break;
         }
-        *list = g;
-        *cap = nc;
+
+        *list = autostart;
+        *cap = col_count;
       }
-      CTUI_WM_AUTOSTART *a = &(*list)[(*n)++];
-      memset(a, 0, sizeof *a);
-      snprintf(a->file, sizeof a->file, "%s", e->d_name);
-      snprintf(a->path, sizeof a->path, "%s/%s", dir, e->d_name);
+
+      CTUI_WM_AUTOSTART *autostart = &(*list)[(*count)++];
+      memset(autostart, 0, sizeof *autostart);
+      snprintf(autostart->file, sizeof autostart->file, "%s", entry->d_name);
+      snprintf(autostart->path, sizeof autostart->path, "%s/%s", dir,
+               entry->d_name);
     }
-    (*list)[k].user |= user;
-    (*list)[k].system |= !user;
+
+    (*list)[slot].user |= user;
+    (*list)[slot].system |= !user;
   }
-  if (d) {
-    closedir(d);
+
+  if (folder) {
+    closedir(folder);
   }
 }
 
-CTUI_WM_AUTOSTART *ctui_wm_autostart_list(int *n) {
+CTUI_WM_AUTOSTART *ctui_wm_autostart_list(int *count) {
   CTUI_WM_AUTOSTART *list = NULL;
   int cap = 0;
-  *n = 0;
+  *count = 0;
   char dir[PATH_MAX];
+
   user_dir(dir, sizeof dir);
-  scan(&list, n, &cap, dir, 1);
+  scan(&list, count, &cap, dir, 1);
   const char *dirs = getenv("XDG_CONFIG_DIRS");
+
   if (!dirs || !*dirs) {
     dirs = "/etc/xdg";
   }
-  for (const char *p = dirs; *p;) {
-    size_t len = strcspn(p, ":");
-    snprintf(dir, sizeof dir, "%.*s/autostart", (int)len, p);
+
+  for (const char *cur = dirs; *cur;) {
+    size_t len = strcspn(cur, ":");
+    snprintf(dir, sizeof dir, "%.*s/autostart", (int)len, cur);
+
     if (len) {
-      scan(&list, n, &cap, dir, 0);
+      scan(&list, count, &cap, dir, 0);
     }
-    p += len + (p[len] == ':');
+
+    cur += len + (cur[len] == ':');
   }
-  for (int i = 0; i < *n; i++) {
+
+  for (int i = 0; i < *count; i++) {
     read_entry(&list[i]);
   }
-  if (*n) {
-    qsort(list, (size_t)*n, sizeof *list, by_name);
+
+  if (*count) {
+    qsort(list, (size_t)*count, sizeof *list, by_name);
   }
+
   return list;
 }
 
-int ctui_wm_autostart_set(const CTUI_WM_AUTOSTART *a, int enabled) {
-  char *text = ctui_wm_ini_load(a->path); /* the user's, or the system's */
+int ctui_wm_autostart_set(const CTUI_WM_AUTOSTART *autostart, int enabled) {
+  char *text =
+      ctui_wm_ini_load(autostart->path); /* the user's, or the system's */
   if (!text) {
     return -1;
   }
-  char *t1 =
+
+  char *first_text =
       ctui_wm_ini_set(text, "Desktop Entry", "Hidden", enabled ? NULL : "true");
-  char v[16];
-  char *t2 = t1;
-  if (t1 && enabled &&
-      ctui_wm_ini_get(t1, "Desktop Entry", "X-GNOME-Autostart-enabled", v,
-                      sizeof v)) {
-    t2 = ctui_wm_ini_set(t1, "Desktop Entry", "X-GNOME-Autostart-enabled",
-                         "true");
-    free(t1);
+  char value[16];
+  char *second_text = first_text;
+
+  if (first_text && enabled &&
+      ctui_wm_ini_get(first_text, "Desktop Entry", "X-GNOME-Autostart-enabled",
+                      value, sizeof value)) {
+    second_text = ctui_wm_ini_set(first_text, "Desktop Entry",
+                                  "X-GNOME-Autostart-enabled", "true");
+    free(first_text);
   }
+
   free(text);
-  if (!t2) {
+  if (!second_text) {
     return -1;
   }
+
   char path[PATH_MAX + 300];
   char dir[PATH_MAX];
+
   user_dir(dir, sizeof dir);
-  snprintf(path, sizeof path, "%s/%s", dir, a->file);
-  int rc = ctui_wm_ini_save(path, t2);
-  free(t2);
+  snprintf(path, sizeof path, "%s/%s", dir, autostart->file);
+  int rc = ctui_wm_ini_save(path, second_text);
+
+  free(second_text);
   return rc;
 }
 
@@ -250,28 +302,41 @@ int ctui_wm_autostart_set(const CTUI_WM_AUTOSTART *a, int enabled) {
 int ctui_wm_time_parse(const char *text, CTUI_WM_TIMEINFO *out) {
   memset(out, 0, sizeof *out);
   int any = 0;
-  for (const char *p = text; p && *p;) {
-    size_t n = strcspn(p, "\n");
-    const char *eq = memchr(p, '=', n);
-    if (eq) {
-      size_t k = (size_t)(eq - p);
-      const char *v = eq + 1;
-      size_t vl = n - k - 1;
-      int yes = vl == 3 && strncmp(v, "yes", 3) == 0;
-      if (k == 8 && strncmp(p, "Timezone", 8) == 0) {
-        snprintf(out->zone, sizeof out->zone, "%.*s", (int)vl, v);
+
+  for (const char *cur = text; cur && *cur;) {
+    size_t len = strcspn(cur, "\n");
+    const char *equals = memchr(cur, '=', len);
+
+    if (equals) {
+      size_t key_len = (size_t)(equals - cur);
+      const char *value = equals + 1;
+      size_t value_len = len - key_len - 1;
+      int yes = value_len == 3 && strncmp(value, "yes", 3) == 0;
+
+      if (key_len == 8 && strncmp(cur, "Timezone", 8) == 0) {
+        snprintf(out->zone, sizeof out->zone, "%.*s", (int)value_len, value);
         any = 1;
-      } else if (k == 3 && strncmp(p, "NTP", 3) == 0) {
+      }
+
+      else if (key_len == 3 && strncmp(cur, "NTP", 3) == 0) {
         out->ntp = yes;
-      } else if (k == 6 && strncmp(p, "CanNTP", 6) == 0) {
+      }
+
+      else if (key_len == 6 && strncmp(cur, "CanNTP", 6) == 0) {
         out->can_ntp = yes;
-      } else if (k == 15 && strncmp(p, "NTPSynchronized", 15) == 0) {
+      }
+
+      else if (key_len == 15 && strncmp(cur, "NTPSynchronized", 15) == 0) {
         out->synced = yes;
-      } else if (k == 8 && strncmp(p, "LocalRTC", 8) == 0) {
+      }
+
+      else if (key_len == 8 && strncmp(cur, "LocalRTC", 8) == 0) {
         out->local_rtc = yes;
       }
     }
-    p += n + (p[n] == '\n');
+
+    cur += len + (cur[len] == '\n');
   }
+
   return any ? 0 : -1;
 }

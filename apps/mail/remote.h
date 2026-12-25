@@ -19,17 +19,18 @@ typedef struct {
 
 /* the file's path into out: 0, or -1 (no $HOME) */
 int ctui_wm_mail_remote_path(char *out, size_t cap);
-/* r read from path (NULL: none, in memory only; a missing file: none
+/* `remote` read from path (NULL: none, in memory only; a missing file: none
  * yet): 0, or -1 without memory */
-int ctui_wm_mail_remote_load(CTUI_WM_MAIL_REMOTE *r, const char *path);
-void ctui_wm_mail_remote_free(CTUI_WM_MAIL_REMOTE *r);
+int ctui_wm_mail_remote_load(CTUI_WM_MAIL_REMOTE *remote, const char *path);
+void ctui_wm_mail_remote_free(CTUI_WM_MAIL_REMOTE *remote);
 /* from's first address (a header as msg.h makes it: "Name <a@b>, ...",
  * or bare "a@b") in lower case into out: 0, or -1 if it has none */
 int ctui_wm_mail_remote_addr(const char *from, char *out, size_t cap);
 /* 1 if from's sender is one said yes to */
-int ctui_wm_mail_remote_has(const CTUI_WM_MAIL_REMOTE *r, const char *from);
+int ctui_wm_mail_remote_has(const CTUI_WM_MAIL_REMOTE *remote,
+                            const char *from);
 /* from's sender said yes to, the file written: 0, or -1 (no address in
  * it, no memory, the file not written) */
-int ctui_wm_mail_remote_add(CTUI_WM_MAIL_REMOTE *r, const char *from);
+int ctui_wm_mail_remote_add(CTUI_WM_MAIL_REMOTE *remote, const char *from);
 
 #endif

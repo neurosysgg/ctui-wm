@@ -13,19 +13,24 @@
 #include <webp/demux.h>
 
 int ctui_wm_imgdec_kind(const void *data, size_t len) {
-  const unsigned char *b = data;
-  if (len >= 8 && !memcmp(b, "\x89PNG\r\n\x1a\n", 8)) {
+  const unsigned char *bytes = data;
+  if (len >= 8 && !memcmp(bytes, "\x89PNG\r\n\x1a\n", 8)) {
     return 'p';
   }
-  if (len >= 3 && b[0] == 0xff && b[1] == 0xd8 && b[2] == 0xff) {
+
+  if (len >= 3 && bytes[0] == 0xff && bytes[1] == 0xd8 && bytes[2] == 0xff) {
     return 'j';
   }
-  if (len >= 6 && (!memcmp(b, "GIF87a", 6) || !memcmp(b, "GIF89a", 6))) {
+
+  if (len >= 6 &&
+      (!memcmp(bytes, "GIF87a", 6) || !memcmp(bytes, "GIF89a", 6))) {
     return 'g';
   }
-  if (len >= 12 && !memcmp(b, "RIFF", 4) && !memcmp(b + 8, "WEBP", 4)) {
+
+  if (len >= 12 && !memcmp(bytes, "RIFF", 4) && !memcmp(bytes + 8, "WEBP", 4)) {
     return 'w';
   }
+
   return 0;
 }
 
@@ -36,6 +41,7 @@ static int too_big(int w, int h, char *err, size_t cap) {
     snprintf(err, cap, "%d x %d: too big", w, h);
     return 1;
   }
+
   return 0;
 }
 
@@ -43,32 +49,39 @@ static int too_big(int w, int h, char *err, size_t cap) {
 
 static unsigned char *png_rgba(const void *data, size_t len, int *w, int *h,
                                char *err, size_t cap) {
-  png_image im;
-  memset(&im, 0, sizeof im);
-  im.version = PNG_IMAGE_VERSION;
-  if (!png_image_begin_read_from_memory(&im, data, len)) {
-    snprintf(err, cap, "PNG: %s", im.message);
+  png_image png;
+  memset(&png, 0, sizeof png);
+  png.version = PNG_IMAGE_VERSION;
+
+  if (!png_image_begin_read_from_memory(&png, data, len)) {
+    snprintf(err, cap, "PNG: %s", png.message);
     return NULL;
   }
-  if (too_big((int)im.width, (int)im.height, err, cap)) {
-    png_image_free(&im);
+
+  if (too_big((int)png.width, (int)png.height, err, cap)) {
+    png_image_free(&png);
     return NULL;
   }
-  im.format = PNG_FORMAT_RGBA;
-  unsigned char *px = malloc(PNG_IMAGE_SIZE(im));
+
+  png.format = PNG_FORMAT_RGBA;
+  unsigned char *px = malloc(PNG_IMAGE_SIZE(png));
+
   if (!px) {
-    png_image_free(&im);
+    png_image_free(&png);
     snprintf(err, cap, "out of memory");
     return NULL;
   }
-  if (!png_image_finish_read(&im, NULL, px, 0, NULL)) {
-    snprintf(err, cap, "PNG: %s", im.message);
+
+  if (!png_image_finish_read(&png, NULL, px, 0, NULL)) {
+    snprintf(err, cap, "PNG: %s", png.message);
     free(px);
-    png_image_free(&im);
+    png_image_free(&png);
+
     return NULL;
   }
-  *w = (int)im.width;
-  *h = (int)im.height;
+
+  *w = (int)png.width;
+  *h = (int)png.height;
   return px;
 }
 
@@ -77,59 +90,73 @@ static unsigned char *png_rgba(const void *data, size_t len, int *w, int *h,
 /* scaled while decoding to the smallest of turbojpeg's factors that still
  * covers max (the rest is shrink()'s) */
 static unsigned char *jpeg_rgba(const void *data, size_t len, int max, int *w,
-                                int *h, int *nw, int *nh, char *err,
+                                int *h, int *new_w, int *new_h, char *err,
                                 size_t cap) {
-  tjhandle tj = tj3Init(TJINIT_DECOMPRESS);
-  if (!tj) {
+  tjhandle turbo = tj3Init(TJINIT_DECOMPRESS);
+  if (!turbo) {
     snprintf(err, cap, "JPEG: can't start");
     return NULL;
   }
+
   unsigned char *px = NULL;
-  if (tj3DecompressHeader(tj, data, len) != 0) {
-    snprintf(err, cap, "JPEG: %s", tj3GetErrorStr(tj));
+  if (tj3DecompressHeader(turbo, data, len) != 0) {
+    snprintf(err, cap, "JPEG: %s", tj3GetErrorStr(turbo));
     goto done;
   }
-  int jw = tj3Get(tj, TJPARAM_JPEGWIDTH), jh = tj3Get(tj, TJPARAM_JPEGHEIGHT);
-  if (too_big(jw, jh, err, cap)) {
+
+  int jpeg_w = tj3Get(turbo, TJPARAM_JPEGWIDTH);
+  int jpeg_h = tj3Get(turbo, TJPARAM_JPEGHEIGHT);
+
+  if (too_big(jpeg_w, jpeg_h, err, cap)) {
     goto done;
   }
-  *nw = jw;
-  *nh = jh;
+
+  *new_w = jpeg_w;
+  *new_h = jpeg_h;
   /* the smallest of 1/2, 1/4, 1/8 still 3/4 of the size wanted: their
    * IDCTs are cheaper than none (3000x2000 at 1/2: 6 ms, at 1/1 9 ms),
    * the odd factors' dearer (5/8: 15 ms); and one under max isn't shrunk
    * after (the boxes it's drawn in are smaller still) */
   tjscalingfactor best = {1, 1};
-  int jlong = jw >= jh ? jw : jh;
+  int jlong = jpeg_w >= jpeg_h ? jpeg_w : jpeg_h;
   int want = max > 0 && max < jlong ? max : jlong;
+
   for (int den = 2; den <= 8; den *= 2) {
-    tjscalingfactor f = {1, den};
-    if (TJSCALED(jlong, f) * 4 < want * 3) {
+    tjscalingfactor factor = {1, den};
+    if (TJSCALED(jlong, factor) * 4 < want * 3) {
       break;
     }
-    best = f;
+
+    best = factor;
   }
-  if (tj3SetScalingFactor(tj, best) != 0) {
+
+  if (tj3SetScalingFactor(turbo, best) != 0) {
     best = (tjscalingfactor){1, 1};
-    tj3SetScalingFactor(tj, best);
+    tj3SetScalingFactor(turbo, best);
   }
-  int sw = TJSCALED(jw, best), sh = TJSCALED(jh, best);
-  px = malloc((size_t)sw * (size_t)sh * 4);
+
+  int shown_w = TJSCALED(jpeg_w, best);
+  int shown_h = TJSCALED(jpeg_h, best);
+
+  px = malloc((size_t)shown_w * (size_t)shown_h * 4);
   if (!px) {
     snprintf(err, cap, "out of memory");
     goto done;
   }
-  if (tj3Decompress8(tj, data, len, px, 0, TJPF_RGBA) != 0 &&
-      tj3GetErrorCode(tj) == TJERR_FATAL) {
-    snprintf(err, cap, "JPEG: %s", tj3GetErrorStr(tj));
+
+  if (tj3Decompress8(turbo, data, len, px, 0, TJPF_RGBA) != 0 &&
+      tj3GetErrorCode(turbo) == TJERR_FATAL) {
+    snprintf(err, cap, "JPEG: %s", tj3GetErrorStr(turbo));
     free(px);
     px = NULL;
     goto done;
   }
-  *w = sw;
-  *h = sh;
+
+  *w = shown_w;
+  *h = shown_h;
 done:
-  tj3Destroy(tj);
+  tj3Destroy(turbo);
+
   return px;
 }
 
@@ -140,122 +167,157 @@ typedef struct {
   size_t n, at;
 } READER;
 
-static int gif_read(GifFileType *g, GifByteType *buf, int n) {
-  READER *r = g->UserData;
-  size_t k = r->n - r->at < (size_t)n ? r->n - r->at : (size_t)n;
-  memcpy(buf, r->p + r->at, k);
-  r->at += k;
-  return (int)k;
+static int gif_read(GifFileType *gif, GifByteType *buf, int count) {
+  READER *reader = gif->UserData;
+  size_t take = reader->n - reader->at < (size_t)count ? reader->n - reader->at
+                                                       : (size_t)count;
+
+  memcpy(buf, reader->p + reader->at, take);
+  reader->at += take;
+  return (int)take;
 }
 
 /* the first frame, on the logical screen (clear around and under it) */
 static unsigned char *gif_rgba(const void *data, size_t len, int *w, int *h,
                                char *err, size_t cap) {
-  READER r = {data, len, 0};
-  int e = 0;
-  GifFileType *g = DGifOpen(&r, gif_read, &e);
-  if (!g) {
-    snprintf(err, cap, "GIF: %s", GifErrorString(e));
+  READER reader = {data, len, 0};
+  int gif_err = 0;
+  GifFileType *gif = DGifOpen(&reader, gif_read, &gif_err);
+
+  if (!gif) {
+    snprintf(err, cap, "GIF: %s", GifErrorString(gif_err));
     return NULL;
   }
+
   unsigned char *px = NULL;
   /* DGifSlurp would read every frame; the first is enough */
   int trans = -1;
-  GifRecordType rt;
-  SavedImage *im = NULL;
-  while (!im && DGifGetRecordType(g, &rt) == GIF_OK &&
-         rt != TERMINATE_RECORD_TYPE) {
-    if (rt == EXTENSION_RECORD_TYPE) {
+  GifRecordType record_type;
+  SavedImage *saved = NULL;
+
+  while (!saved && DGifGetRecordType(gif, &record_type) == GIF_OK &&
+         record_type != TERMINATE_RECORD_TYPE) {
+    if (record_type == EXTENSION_RECORD_TYPE) {
       int code;
       GifByteType *ext;
-      if (DGifGetExtension(g, &code, &ext) != GIF_OK) {
+
+      if (DGifGetExtension(gif, &code, &ext) != GIF_OK) {
         break;
       }
+
       while (ext) {
         if (code == GRAPHICS_EXT_FUNC_CODE && ext[0] >= 4 && (ext[1] & 1)) {
           trans = ext[4];
         }
-        if (DGifGetExtensionNext(g, &ext) != GIF_OK) {
+
+        if (DGifGetExtensionNext(gif, &ext) != GIF_OK) {
           ext = NULL;
         }
       }
-    } else if (rt == IMAGE_DESC_RECORD_TYPE) {
-      if (DGifGetImageDesc(g) != GIF_OK) {
+    }
+
+    else if (record_type == IMAGE_DESC_RECORD_TYPE) {
+      if (DGifGetImageDesc(gif) != GIF_OK) {
         break;
       }
-      im = &g->SavedImages[g->ImageCount - 1];
-      const GifImageDesc *d = &im->ImageDesc;
-      if (d->Width <= 0 || d->Height <= 0 ||
-          too_big(d->Width, d->Height, err, cap)) {
-        im = NULL;
+
+      saved = &gif->SavedImages[gif->ImageCount - 1];
+      const GifImageDesc *desc = &saved->ImageDesc;
+
+      if (desc->Width <= 0 || desc->Height <= 0 ||
+          too_big(desc->Width, desc->Height, err, cap)) {
+        saved = NULL;
         break;
       }
-      size_t area = (size_t)d->Width * (size_t)d->Height;
-      im->RasterBits = malloc(area);
-      if (!im->RasterBits) {
-        im = NULL;
+
+      size_t area = (size_t)desc->Width * (size_t)desc->Height;
+      saved->RasterBits = malloc(area);
+
+      if (!saved->RasterBits) {
+        saved = NULL;
         break;
       }
-      if (d->Interlace) {
-        static const int start[4] = {0, 4, 2, 1}, step[4] = {8, 8, 4, 2};
-        for (int pass = 0; pass < 4 && im; pass++) {
-          for (int y = start[pass]; y < d->Height; y += step[pass]) {
-            if (DGifGetLine(g, im->RasterBits + (size_t)y * (size_t)d->Width,
-                            d->Width) != GIF_OK) {
-              im = NULL;
+
+      if (desc->Interlace) {
+        static const int start[4] = {0, 4, 2, 1};
+        static const int step[4] = {8, 8, 4, 2};
+
+        for (int pass = 0; pass < 4 && saved; pass++) {
+          for (int y = start[pass]; y < desc->Height; y += step[pass]) {
+            if (DGifGetLine(gif,
+                            saved->RasterBits + (size_t)y * (size_t)desc->Width,
+                            desc->Width) != GIF_OK) {
+              saved = NULL;
               break;
             }
           }
         }
-      } else if (DGifGetLine(g, im->RasterBits, (int)area) != GIF_OK) {
-        im = NULL;
+      }
+
+      else if (DGifGetLine(gif, saved->RasterBits, (int)area) != GIF_OK) {
+        saved = NULL;
       }
     }
   }
-  if (!im) {
+
+  if (!saved) {
     if (!err[0]) {
       snprintf(err, cap, "GIF: no picture in it");
     }
+
     goto done;
   }
-  const GifImageDesc *d = &im->ImageDesc;
-  int sw = g->SWidth > 0 ? g->SWidth : d->Width;
-  int sh = g->SHeight > 0 ? g->SHeight : d->Height;
-  if (too_big(sw, sh, err, cap)) {
+
+  const GifImageDesc *desc = &saved->ImageDesc;
+  int shown_w = gif->SWidth > 0 ? gif->SWidth : desc->Width;
+  int shown_h = gif->SHeight > 0 ? gif->SHeight : desc->Height;
+
+  if (too_big(shown_w, shown_h, err, cap)) {
     goto done;
   }
-  const ColorMapObject *cm = d->ColorMap ? d->ColorMap : g->SColorMap;
-  if (!cm) {
+
+  const ColorMapObject *colour_map =
+      desc->ColorMap ? desc->ColorMap : gif->SColorMap;
+  if (!colour_map) {
     snprintf(err, cap, "GIF: no colours");
     goto done;
   }
-  px = calloc((size_t)sw * (size_t)sh, 4);
+
+  px = calloc((size_t)shown_w * (size_t)shown_h, 4);
   if (!px) {
     snprintf(err, cap, "out of memory");
     goto done;
   }
-  for (int y = 0; y < d->Height; y++) {
-    int sy = d->Top + y;
-    if (sy < 0 || sy >= sh) {
+
+  for (int y = 0; y < desc->Height; y++) {
+    int sy = desc->Top + y;
+    if (sy < 0 || sy >= shown_h) {
       continue;
     }
-    for (int x = 0; x < d->Width; x++) {
-      int sx = d->Left + x;
-      int c = im->RasterBits[(size_t)y * (size_t)d->Width + (size_t)x];
-      if (sx < 0 || sx >= sw || c == trans || c >= cm->ColorCount) {
+
+    for (int x = 0; x < desc->Width; x++) {
+      int sx = desc->Left + x;
+      int RasterBit =
+          saved->RasterBits[(size_t)y * (size_t)desc->Width + (size_t)x];
+
+      if (sx < 0 || sx >= shown_w || RasterBit == trans ||
+          RasterBit >= colour_map->ColorCount) {
         continue;
       }
-      unsigned char *o = px + ((size_t)sy * (size_t)sw + (size_t)sx) * 4;
-      o[0] = cm->Colors[c].Red;
-      o[1] = cm->Colors[c].Green;
-      o[2] = cm->Colors[c].Blue;
-      o[3] = 255;
+
+      unsigned char *out = px + ((size_t)sy * (size_t)shown_w + (size_t)sx) * 4;
+      out[0] = colour_map->Colors[RasterBit].Red;
+      out[1] = colour_map->Colors[RasterBit].Green;
+      out[2] = colour_map->Colors[RasterBit].Blue;
+      out[3] = 255;
     }
   }
-  *w = sw;
-  *h = sh;
+
+  *w = shown_w;
+  *h = shown_h;
 done:
-  DGifCloseFile(g, &e);
+  DGifCloseFile(gif, &gif_err);
+
   return px;
 }
 
@@ -263,47 +325,56 @@ done:
 
 static unsigned char *webp_rgba(const void *data, size_t len, int *w, int *h,
                                 char *err, size_t cap) {
-  int ww, wh;
-  if (!WebPGetInfo(data, len, &ww, &wh)) {
+  int webp_w;
+  int webp_h;
+
+  if (!WebPGetInfo(data, len, &webp_w, &webp_h)) {
     snprintf(err, cap, "WebP: not one this reads (animated?)");
     return NULL;
   }
-  if (too_big(ww, wh, err, cap)) {
+
+  if (too_big(webp_w, webp_h, err, cap)) {
     return NULL;
   }
-  unsigned char *px = malloc((size_t)ww * (size_t)wh * 4);
+
+  unsigned char *px = malloc((size_t)webp_w * (size_t)webp_h * 4);
   if (!px) {
     snprintf(err, cap, "out of memory");
     return NULL;
   }
-  if (!WebPDecodeRGBAInto(data, len, px, (size_t)ww * (size_t)wh * 4, ww * 4)) {
+
+  if (!WebPDecodeRGBAInto(data, len, px, (size_t)webp_w * (size_t)webp_h * 4,
+                          webp_w * 4)) {
     snprintf(err, cap, "WebP: can't decode it");
     free(px);
     return NULL;
   }
-  *w = ww;
-  *h = wh;
+
+  *w = webp_w;
+  *h = webp_h;
   return px;
 }
 
 /* --- scaling --- */
 
-void ctui_wm_imgdec_shrink(const unsigned char *src, int sw, int sh,
+void ctui_wm_imgdec_shrink(const unsigned char *src, int shown_w, int shown_h,
                            unsigned char *dst, int dw, int dh) {
   /* what nothing opaque covers stays clear (and all of it without memory) */
   memset(dst, 0, (size_t)dw * (size_t)dh * 4);
-  ctui_look_resample_area(src, sw, sh, dst, dw, dw, dh);
+  ctui_look_resample_area(src, shown_w, shown_h, dst, dw, dw, dh);
 }
 
 /* --- animations --- */
 
-/* the size a picture sw x sh is scaled down to, to fit max x max */
-static void fit(int sw, int sh, int max, int *dw, int *dh) {
-  *dw = sw;
-  *dh = sh;
-  if (max > 0 && (sw > max || sh > max)) {
-    *dw = sw >= sh ? max : (int)((long long)sw * max / sh);
-    *dh = sw >= sh ? (int)((long long)sh * max / sw) : max;
+/* the size a picture `shown_w` x `shown_h` is scaled down to, to fit max x
+ * max */
+static void fit(int shown_w, int shown_h, int max, int *dw, int *dh) {
+  *dw = shown_w;
+  *dh = shown_h;
+
+  if (max > 0 && (shown_w > max || shown_h > max)) {
+    *dw = shown_w >= shown_h ? max : (int)((long long)shown_w * max / shown_h);
+    *dh = shown_w >= shown_h ? (int)((long long)shown_h * max / shown_w) : max;
     *dw = *dw < 1 ? 1 : *dw;
     *dh = *dh < 1 ? 1 : *dh;
   }
@@ -316,337 +387,443 @@ typedef struct {
   int dw, dh;
 } FRAMES;
 
-/* canvas (sw x sh) as the next frame: 1 taken, 0 no more wanted (the
- * frames or bytes allowed are used up), -1 without memory */
-static int frame_put(FRAMES *fs, const unsigned char *canvas, int sw, int sh,
-                     int gap) {
-  size_t one = (size_t)fs->dw * (size_t)fs->dh * 4;
-  if (fs->n >= fs->max_frames || (fs->n && fs->bytes + one > fs->budget)) {
+/* canvas (`shown_w` x `shown_h`) as the next frame: 1 taken, 0 no more wanted
+ * (the frames or bytes allowed are used up), -1 without memory */
+static int frame_put(FRAMES *frames, const unsigned char *canvas, int shown_w,
+                     int shown_h, int gap) {
+  size_t one = (size_t)frames->dw * (size_t)frames->dh * 4;
+  if (frames->n >= frames->max_frames ||
+      (frames->n && frames->bytes + one > frames->budget)) {
     return 0;
   }
-  if (fs->n == fs->cap) {
-    int c = fs->cap ? fs->cap * 2 : 8;
-    CTUI_WM_IMAGE_FRAME *g = realloc(fs->f, (size_t)c * sizeof *g);
-    if (!g) {
+
+  if (frames->n == frames->cap) {
+    int new_cap = frames->cap ? frames->cap * 2 : 8;
+    CTUI_WM_IMAGE_FRAME *frame =
+        realloc(frames->f, (size_t)new_cap * sizeof *frame);
+
+    if (!frame) {
       return -1;
     }
-    fs->f = g;
-    fs->cap = c;
+
+    frames->f = frame;
+    frames->cap = new_cap;
   }
+
   unsigned char *px = malloc(one);
   if (!px) {
     return -1;
   }
-  if (fs->dw == sw && fs->dh == sh) {
+
+  if (frames->dw == shown_w && frames->dh == shown_h) {
     memcpy(px, canvas, one);
-  } else {
-    ctui_wm_imgdec_shrink(canvas, sw, sh, px, fs->dw, fs->dh);
   }
-  fs->f[fs->n++] = (CTUI_WM_IMAGE_FRAME){.rgba = px, .gap_ms = gap};
-  fs->bytes += one;
+
+  else {
+    ctui_wm_imgdec_shrink(canvas, shown_w, shown_h, px, frames->dw, frames->dh);
+  }
+
+  frames->f[frames->n++] = (CTUI_WM_IMAGE_FRAME){.rgba = px, .gap_ms = gap};
+  frames->bytes += one;
   return 1;
 }
 
-void ctui_wm_imgdec_frames_free(CTUI_WM_IMAGE_FRAME *frames, int n) {
-  for (int i = 0; frames && i < n; i++) {
+void ctui_wm_imgdec_frames_free(CTUI_WM_IMAGE_FRAME *frames, int count) {
+  for (int i = 0; frames && i < count; i++) {
     free(frames[i].rgba);
   }
+
   free(frames);
 }
 
-/* one image's raster read into im->RasterBits (interlaced too): 0, -1 */
-static int gif_raster(GifFileType *g, SavedImage *im) {
-  const GifImageDesc *d = &im->ImageDesc;
-  size_t area = (size_t)d->Width * (size_t)d->Height;
-  im->RasterBits = malloc(area);
-  if (!im->RasterBits) {
+/* one image's raster read into saved->RasterBits (interlaced too): 0, -1 */
+static int gif_raster(GifFileType *gif, SavedImage *saved) {
+  const GifImageDesc *desc = &saved->ImageDesc;
+  size_t area = (size_t)desc->Width * (size_t)desc->Height;
+
+  saved->RasterBits = malloc(area);
+  if (!saved->RasterBits) {
     return -1;
   }
-  if (d->Interlace) {
-    static const int start[4] = {0, 4, 2, 1}, step[4] = {8, 8, 4, 2};
+
+  if (desc->Interlace) {
+    static const int start[4] = {0, 4, 2, 1};
+    static const int step[4] = {8, 8, 4, 2};
+
     for (int pass = 0; pass < 4; pass++) {
-      for (int y = start[pass]; y < d->Height; y += step[pass]) {
-        if (DGifGetLine(g, im->RasterBits + (size_t)y * (size_t)d->Width,
-                        d->Width) != GIF_OK) {
+      for (int y = start[pass]; y < desc->Height; y += step[pass]) {
+        if (DGifGetLine(gif,
+                        saved->RasterBits + (size_t)y * (size_t)desc->Width,
+                        desc->Width) != GIF_OK) {
           return -1;
         }
       }
     }
+
     return 0;
   }
-  return DGifGetLine(g, im->RasterBits, (int)area) == GIF_OK ? 0 : -1;
+
+  return DGifGetLine(gif, saved->RasterBits, (int)area) == GIF_OK ? 0 : -1;
 }
 
 /* a GIF's frames composed on its logical screen: each image drawn over
  * what the last one left (its disposal: 2 its rectangle cleared, 3 the
  * screen as before it) */
-static int gif_frames(const void *data, size_t len, FRAMES *fs, int *sw_out,
+static int gif_frames(const void *data, size_t len, FRAMES *frames, int *sw_out,
                       int *sh_out, char *err, size_t cap) {
-  READER r = {data, len, 0};
-  int e = 0;
-  GifFileType *g = DGifOpen(&r, gif_read, &e);
-  if (!g) {
-    snprintf(err, cap, "GIF: %s", GifErrorString(e));
+  READER reader = {data, len, 0};
+  int gif_err = 0;
+  GifFileType *gif = DGifOpen(&reader, gif_read, &gif_err);
+
+  if (!gif) {
+    snprintf(err, cap, "GIF: %s", GifErrorString(gif_err));
     return -1;
   }
-  int sw = g->SWidth, sh = g->SHeight, rc = -1;
-  unsigned char *canvas = NULL, *saved = NULL;
-  if (sw <= 0 || sh <= 0 || too_big(sw, sh, err, cap)) {
+
+  int shown_w = gif->SWidth;
+  int shown_h = gif->SHeight;
+  int rc = -1;
+  unsigned char *canvas = NULL;
+  unsigned char *saved = NULL;
+
+  if (shown_w <= 0 || shown_h <= 0 || too_big(shown_w, shown_h, err, cap)) {
     if (!err[0]) {
       snprintf(err, cap, "GIF: no screen size");
     }
+
     goto done;
   }
-  fit(sw, sh, fs->dw, &fs->dw, &fs->dh);
-  canvas = calloc((size_t)sw * (size_t)sh, 4);
-  saved = malloc((size_t)sw * (size_t)sh * 4);
+
+  fit(shown_w, shown_h, frames->dw, &frames->dw, &frames->dh);
+  canvas = calloc((size_t)shown_w * (size_t)shown_h, 4);
+  saved = malloc((size_t)shown_w * (size_t)shown_h * 4);
+
   if (!canvas || !saved) {
     snprintf(err, cap, "out of memory");
     goto done;
   }
-  int trans = -1, delay = 0, disposal = 0, more = 1;
-  GifRecordType rt;
-  while (more && DGifGetRecordType(g, &rt) == GIF_OK &&
-         rt != TERMINATE_RECORD_TYPE) {
-    if (rt == EXTENSION_RECORD_TYPE) {
+
+  int trans = -1;
+  int delay = 0;
+  int disposal = 0;
+  int more = 1;
+  GifRecordType record_type;
+
+  while (more && DGifGetRecordType(gif, &record_type) == GIF_OK &&
+         record_type != TERMINATE_RECORD_TYPE) {
+    if (record_type == EXTENSION_RECORD_TYPE) {
       int code;
       GifByteType *ext;
-      if (DGifGetExtension(g, &code, &ext) != GIF_OK) {
+
+      if (DGifGetExtension(gif, &code, &ext) != GIF_OK) {
         break;
       }
+
       while (ext) {
         if (code == GRAPHICS_EXT_FUNC_CODE && ext[0] >= 4) {
           disposal = ext[1] >> 2 & 7;
           delay = ext[2] | ext[3] << 8;
           trans = ext[1] & 1 ? ext[4] : -1;
         }
-        if (DGifGetExtensionNext(g, &ext) != GIF_OK) {
+
+        if (DGifGetExtensionNext(gif, &ext) != GIF_OK) {
           ext = NULL;
         }
       }
+
       continue;
     }
-    if (rt != IMAGE_DESC_RECORD_TYPE || DGifGetImageDesc(g) != GIF_OK) {
+
+    if (record_type != IMAGE_DESC_RECORD_TYPE ||
+        DGifGetImageDesc(gif) != GIF_OK) {
       break;
     }
-    SavedImage *im = &g->SavedImages[g->ImageCount - 1];
-    const GifImageDesc *d = &im->ImageDesc;
-    if (d->Width <= 0 || d->Height <= 0 ||
-        too_big(d->Width, d->Height, err, cap) || gif_raster(g, im) != 0) {
+
+    SavedImage *saved_at = &gif->SavedImages[gif->ImageCount - 1];
+    const GifImageDesc *desc = &saved_at->ImageDesc;
+
+    if (desc->Width <= 0 || desc->Height <= 0 ||
+        too_big(desc->Width, desc->Height, err, cap) ||
+        gif_raster(gif, saved_at) != 0) {
       break;
     }
-    const ColorMapObject *cm = d->ColorMap ? d->ColorMap : g->SColorMap;
+
+    const ColorMapObject *colour_map =
+        desc->ColorMap ? desc->ColorMap : gif->SColorMap;
     if (disposal == 3) {
-      memcpy(saved, canvas, (size_t)sw * (size_t)sh * 4);
+      memcpy(saved, canvas, (size_t)shown_w * (size_t)shown_h * 4);
     }
-    for (int y = 0; cm && y < d->Height; y++) {
-      int sy = d->Top + y;
-      for (int x = 0; sy >= 0 && sy < sh && x < d->Width; x++) {
-        int sx = d->Left + x;
-        int c = im->RasterBits[(size_t)y * (size_t)d->Width + (size_t)x];
-        if (sx < 0 || sx >= sw || c == trans || c >= cm->ColorCount) {
+
+    for (int y = 0; colour_map && y < desc->Height; y++) {
+      int sy = desc->Top + y;
+      for (int x = 0; sy >= 0 && sy < shown_h && x < desc->Width; x++) {
+        int sx = desc->Left + x;
+        int RasterBit =
+            saved_at->RasterBits[(size_t)y * (size_t)desc->Width + (size_t)x];
+
+        if (sx < 0 || sx >= shown_w || RasterBit == trans ||
+            RasterBit >= colour_map->ColorCount) {
           continue;
         }
-        unsigned char *o = canvas + ((size_t)sy * (size_t)sw + (size_t)sx) * 4;
-        o[0] = cm->Colors[c].Red;
-        o[1] = cm->Colors[c].Green;
-        o[2] = cm->Colors[c].Blue;
-        o[3] = 255;
+
+        unsigned char *out =
+            canvas + ((size_t)sy * (size_t)shown_w + (size_t)sx) * 4;
+        out[0] = colour_map->Colors[RasterBit].Red;
+        out[1] = colour_map->Colors[RasterBit].Green;
+        out[2] = colour_map->Colors[RasterBit].Blue;
+        out[3] = 255;
       }
     }
-    free(im->RasterBits);
-    im->RasterBits = NULL;
+
+    free(saved_at->RasterBits);
+    saved_at->RasterBits = NULL;
     /* 0 and 1 hundredths are shown as browsers do: 100 ms */
-    int k = frame_put(fs, canvas, sw, sh, delay <= 1 ? 100 : delay * 10);
-    if (k < 0) {
+    int put_result = frame_put(frames, canvas, shown_w, shown_h,
+                               delay <= 1 ? 100 : delay * 10);
+
+    if (put_result < 0) {
       snprintf(err, cap, "out of memory");
       goto done;
     }
-    more = k > 0;
+
+    more = put_result > 0;
     if (disposal == 2) {
-      for (int y = d->Top; y < d->Top + d->Height && y < sh; y++) {
-        for (int x = d->Left; y >= 0 && x < d->Left + d->Width && x < sw; x++) {
+      for (int y = desc->Top; y < desc->Top + desc->Height && y < shown_h;
+           y++) {
+        for (int x = desc->Left;
+             y >= 0 && x < desc->Left + desc->Width && x < shown_w; x++) {
           if (x >= 0) {
-            memset(canvas + ((size_t)y * (size_t)sw + (size_t)x) * 4, 0, 4);
+            memset(canvas + ((size_t)y * (size_t)shown_w + (size_t)x) * 4, 0,
+                   4);
           }
         }
       }
-    } else if (disposal == 3) {
-      memcpy(canvas, saved, (size_t)sw * (size_t)sh * 4);
     }
+
+    else if (disposal == 3) {
+      memcpy(canvas, saved, (size_t)shown_w * (size_t)shown_h * 4);
+    }
+
     trans = -1;
     delay = disposal = 0;
   }
-  if (!fs->n) {
+
+  if (!frames->n) {
     if (!err[0]) {
       snprintf(err, cap, "GIF: no picture in it");
     }
+
     goto done;
   }
-  *sw_out = sw;
-  *sh_out = sh;
+
+  *sw_out = shown_w;
+  *sh_out = shown_h;
   rc = 0;
 done:
   free(canvas);
   free(saved);
-  DGifCloseFile(g, &e);
+  DGifCloseFile(gif, &gif_err);
+
   return rc;
 }
 
 /* an animated WebP's frames, composed by libwebp's demuxer */
-static int webp_frames(const void *data, size_t len, FRAMES *fs, int *sw_out,
-                       int *sh_out, char *err, size_t cap) {
-  WebPBitstreamFeatures ft;
-  if (WebPGetFeatures(data, len, &ft) != VP8_STATUS_OK) {
+static int webp_frames(const void *data, size_t len, FRAMES *frames,
+                       int *sw_out, int *sh_out, char *err, size_t cap) {
+  WebPBitstreamFeatures features;
+  if (WebPGetFeatures(data, len, &features) != VP8_STATUS_OK) {
     snprintf(err, cap, "WebP: can't read it");
     return -1;
   }
-  if (!ft.has_animation) {
+
+  if (!features.has_animation) {
     snprintf(err, cap, "WebP: a still one");
     return -1;
   }
-  WebPAnimDecoderOptions o;
-  if (!WebPAnimDecoderOptionsInit(&o)) {
+
+  WebPAnimDecoderOptions dec_opts;
+  if (!WebPAnimDecoderOptionsInit(&dec_opts)) {
     snprintf(err, cap, "WebP: libwebp too old");
     return -1;
   }
-  o.color_mode = MODE_RGBA;
-  o.use_threads = 0;
-  WebPData wd = {data, len};
-  WebPAnimDecoder *dec = WebPAnimDecoderNew(&wd, &o);
+
+  dec_opts.color_mode = MODE_RGBA;
+  dec_opts.use_threads = 0;
+  WebPData webp_data = {data, len};
+  WebPAnimDecoder *dec = WebPAnimDecoderNew(&webp_data, &dec_opts);
   WebPAnimInfo info;
+
   if (!dec || !WebPAnimDecoderGetInfo(dec, &info)) {
     WebPAnimDecoderDelete(dec);
     snprintf(err, cap, "WebP: can't decode it");
     return -1;
   }
-  int sw = (int)info.canvas_width, sh = (int)info.canvas_height;
-  if (too_big(sw, sh, err, cap)) {
+
+  int shown_w = (int)info.canvas_width;
+  int shown_h = (int)info.canvas_height;
+
+  if (too_big(shown_w, shown_h, err, cap)) {
     WebPAnimDecoderDelete(dec);
     return -1;
   }
-  fit(sw, sh, fs->dw, &fs->dw, &fs->dh);
-  int last = 0, more = 1;
+
+  fit(shown_w, shown_h, frames->dw, &frames->dw, &frames->dh);
+  int last = 0;
+  int more = 1;
+
   while (more && WebPAnimDecoderHasMoreFrames(dec)) {
     uint8_t *buf;
-    int ts;
-    if (!WebPAnimDecoderGetNext(dec, &buf, &ts)) {
+    int stamp_ms;
+
+    if (!WebPAnimDecoderGetNext(dec, &buf, &stamp_ms)) {
       break;
     }
-    int k = frame_put(fs, buf, sw, sh, ts - last > 0 ? ts - last : 100);
-    last = ts;
-    if (k < 0) {
+
+    int put_result = frame_put(frames, buf, shown_w, shown_h,
+                               stamp_ms - last > 0 ? stamp_ms - last : 100);
+    last = stamp_ms;
+
+    if (put_result < 0) {
       WebPAnimDecoderDelete(dec);
       snprintf(err, cap, "out of memory");
       return -1;
     }
-    more = k > 0;
+
+    more = put_result > 0;
   }
+
   WebPAnimDecoderDelete(dec);
-  if (!fs->n) {
+  if (!frames->n) {
     snprintf(err, cap, "WebP: no frame in it");
     return -1;
   }
-  *sw_out = sw;
-  *sh_out = sh;
+
+  *sw_out = shown_w;
+  *sh_out = shown_h;
   return 0;
 }
 
 int ctui_wm_imgdec_frames(const void *data, size_t len, int max, int max_frames,
-                          size_t budget, CTUI_WM_IMAGE_FRAME **frames, int *n,
-                          int *w, int *h, int *nw, int *nh, char *err,
-                          size_t err_cap) {
+                          size_t budget, CTUI_WM_IMAGE_FRAME **frames,
+                          int *count, int *w, int *h, int *new_w, int *new_h,
+                          char *err, size_t err_cap) {
   *frames = NULL;
-  *n = 0;
+  *count = 0;
   err[0] = '\0';
   int kind = ctui_wm_imgdec_kind(data, len);
   /* the size to fit, until the picture's own is known */
-  FRAMES fs = {.max_frames = max_frames > 0 ? max_frames : 1,
-               .budget = budget,
-               .dw = max};
-  int sw = 0, sh = 0, rc;
+  FRAMES collected = {.max_frames = max_frames > 0 ? max_frames : 1,
+                      .budget = budget,
+                      .dw = max};
+  int shown_w = 0;
+  int shown_h = 0;
+  int rc;
+
   if (kind == 'g') {
-    rc = gif_frames(data, len, &fs, &sw, &sh, err, err_cap);
-  } else if (kind == 'w') {
-    rc = webp_frames(data, len, &fs, &sw, &sh, err, err_cap);
-  } else {
+    rc = gif_frames(data, len, &collected, &shown_w, &shown_h, err, err_cap);
+  }
+
+  else if (kind == 'w') {
+    rc = webp_frames(data, len, &collected, &shown_w, &shown_h, err, err_cap);
+  }
+
+  else {
     snprintf(err, err_cap, "not an animation (GIF, WebP)");
     return -1;
   }
+
   if (rc != 0) {
-    ctui_wm_imgdec_frames_free(fs.f, fs.n);
+    ctui_wm_imgdec_frames_free(collected.f, collected.n);
     return -1;
   }
-  *frames = fs.f;
-  *n = fs.n;
-  *w = fs.dw;
-  *h = fs.dh;
-  if (nw) {
-    *nw = sw;
+
+  *frames = collected.f;
+  *count = collected.n;
+  *w = collected.dw;
+  *h = collected.dh;
+
+  if (new_w) {
+    *new_w = shown_w;
   }
-  if (nh) {
-    *nh = sh;
+
+  if (new_h) {
+    *new_h = shown_h;
   }
+
   return 0;
 }
 
 int ctui_wm_imgdec_decode(const void *data, size_t len, int max,
-                          unsigned char **rgba, int *w, int *h, int *nw,
-                          int *nh, char *err, size_t err_cap) {
+                          unsigned char **rgba, int *w, int *h, int *new_w,
+                          int *new_h, char *err, size_t err_cap) {
   *rgba = NULL;
   err[0] = '\0';
   int kind = ctui_wm_imgdec_kind(data, len);
-  int pw = 0, ph = 0, ow = 0, oh = 0;
+  int px_w = 0;
+  int px_h = 0;
+  int old_w = 0;
+  int old_h = 0;
   unsigned char *px = NULL;
+
   switch (kind) {
   case 'p':
-    px = png_rgba(data, len, &pw, &ph, err, err_cap);
+    px = png_rgba(data, len, &px_w, &px_h, err, err_cap);
     break;
   case 'j':
-    px = jpeg_rgba(data, len, max, &pw, &ph, &ow, &oh, err, err_cap);
+    px = jpeg_rgba(data, len, max, &px_w, &px_h, &old_w, &old_h, err, err_cap);
     break;
   case 'g':
-    px = gif_rgba(data, len, &pw, &ph, err, err_cap);
+    px = gif_rgba(data, len, &px_w, &px_h, err, err_cap);
     break;
   case 'w':
-    px = webp_rgba(data, len, &pw, &ph, err, err_cap);
+    px = webp_rgba(data, len, &px_w, &px_h, err, err_cap);
     break;
   default:
     snprintf(err, err_cap, "not a picture this reads (PNG, JPEG, GIF, WebP)");
     return -1;
   }
+
   if (!px) {
     return -1;
   }
-  if (!ow) {
-    ow = pw;
-    oh = ph;
+
+  if (!old_w) {
+    old_w = px_w;
+    old_h = px_h;
   }
-  if (max > 0 && (pw > max || ph > max)) {
-    int dw = pw >= ph ? max : (int)((long long)pw * max / ph);
-    int dh = pw >= ph ? (int)((long long)ph * max / pw) : max;
+
+  if (max > 0 && (px_w > max || px_h > max)) {
+    int dw = px_w >= px_h ? max : (int)((long long)px_w * max / px_h);
+    int dh = px_w >= px_h ? (int)((long long)px_h * max / px_w) : max;
+
     dw = dw < 1 ? 1 : dw;
     dh = dh < 1 ? 1 : dh;
     unsigned char *small = malloc((size_t)dw * (size_t)dh * 4);
+
     if (!small) {
       free(px);
       snprintf(err, err_cap, "out of memory");
       return -1;
     }
-    ctui_wm_imgdec_shrink(px, pw, ph, small, dw, dh);
+
+    ctui_wm_imgdec_shrink(px, px_w, px_h, small, dw, dh);
     free(px);
     px = small;
-    pw = dw;
-    ph = dh;
+    px_w = dw;
+    px_h = dh;
   }
+
   *rgba = px;
-  *w = pw;
-  *h = ph;
-  if (nw) {
-    *nw = ow;
+  *w = px_w;
+  *h = px_h;
+
+  if (new_w) {
+    *new_w = old_w;
   }
-  if (nh) {
-    *nh = oh;
+
+  if (new_h) {
+    *new_h = old_h;
   }
+
   return 0;
 }

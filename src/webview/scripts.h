@@ -31,16 +31,16 @@ typedef struct {
   void (*alert)(void *ctx, const char *msg);
   int (*confirm)(void *ctx, const char *msg);
   /* the text typed (malloc'd), NULL: cancelled */
-  char *(*prompt)(void *ctx, const char *msg, const char *def);
+  char *(*prompt)(void *ctx, const char *msg, const char *default_text);
   /* a page a script opens (a location set; window.open without open),
    * its address made absolute against the scripts' page; NULL: none is */
   void (*go)(void *ctx, const char *url);
   /* text a script copies (navigator.clipboard, execCommand("copy")),
    * only ever while the user's own event is heard; NULL: none is */
   void (*copy)(void *ctx, const char *text);
-  /* a form a script sent by POST, waiting in p (ctui_wm_page_post_set()):
+  /* a form a script sent by POST, waiting in `page` (ctui_wm_page_post_set()):
    * the app's to send, asked about as the user's own; NULL: none is */
-  void (*post)(void *ctx, CTUI_WM_PAGE *p);
+  void (*post)(void *ctx, CTUI_WM_PAGE *page);
   /* a page a script opens in a window of its own (window.open, while
    * the user's own event is heard: else refused, a pop-up), its address
    * made absolute; NULL: go's */
@@ -55,13 +55,13 @@ typedef struct CTUI_WM_SCRIPTS CTUI_WM_SCRIPTS;
 /* p's shown document's scripts, on ops' engine (origin: where its
  * localStorage is kept, "scheme://host[:port]"); budget_ms each run at
  * most (0: 1 s). NULL: no tree (not HTML), no memory */
-CTUI_WM_SCRIPTS *ctui_wm_scripts_open(CTUI_WM_PAGE *p,
+CTUI_WM_SCRIPTS *ctui_wm_scripts_open(CTUI_WM_PAGE *page,
                                       const CTUI_WM_SCRIPT_OPS *ops,
                                       const CTUI_WM_SCRIPT_UI *ui,
                                       const char *origin, int budget_ms);
-/* src (n bytes) run as a classic script (name: for its errors): 0, or -1
+/* src (`len` bytes) run as a classic script (name: for its errors): 0, or -1
  * (logged to the page's console) */
-int ctui_wm_scripts_run(CTUI_WM_SCRIPTS *s, const char *src, size_t n,
+int ctui_wm_scripts_run(CTUI_WM_SCRIPTS *scripts, const char *src, size_t len,
                         const char *name);
 /* what a document's linked script (<script src>) is to its scripts */
 enum {
@@ -83,25 +83,25 @@ enum {
  * code puts into the document (the host's load()) is judged the same way
  * and run when its file is in, in tick(). 1 while they wait so
  * (ctui_wm_scripts_loading()), 0 all run */
-int ctui_wm_scripts_run_page(CTUI_WM_SCRIPTS *s,
+int ctui_wm_scripts_run_page(CTUI_WM_SCRIPTS *scripts,
                              int (*linked)(const char *page, const char *src));
-int ctui_wm_scripts_loading(const CTUI_WM_SCRIPTS *s);
-/* ms until a timer is due from now_ms (-1: none); and the due ones fired
+int ctui_wm_scripts_loading(const CTUI_WM_SCRIPTS *scripts);
+/* ms until a timer is due from `now` (-1: none); and the due ones fired
  * (the page's scripts gone on first, when a linked one they waited for
  * came) */
-long ctui_wm_scripts_next_ms(const CTUI_WM_SCRIPTS *s, long long now_ms);
+long ctui_wm_scripts_next_ms(const CTUI_WM_SCRIPTS *scripts, long long now);
 /* how many fired */
-int ctui_wm_scripts_tick(CTUI_WM_SCRIPTS *s, long long now_ms);
+int ctui_wm_scripts_tick(CTUI_WM_SCRIPTS *scripts, long long now);
 /* the viewport changed (the terminal resized; @media told already):
  * the window's resize, the media queries whose answer changed and the
  * ResizeObservers told */
-void ctui_wm_scripts_resized(CTUI_WM_SCRIPTS *s);
+void ctui_wm_scripts_resized(CTUI_WM_SCRIPTS *scripts);
 /* 1 once the page's tree they were opened on is gone */
-int ctui_wm_scripts_stale(const CTUI_WM_SCRIPTS *s);
+int ctui_wm_scripts_stale(const CTUI_WM_SCRIPTS *scripts);
 /* the engine stopped, its listeners and timers gone -- once their code
- * returns, when it's running (a dialog waits inside it): s is the
+ * returns, when it's running (a dialog waits inside it): `scripts` is the
  * caller's no more either way */
-void ctui_wm_scripts_close(CTUI_WM_SCRIPTS *s);
+void ctui_wm_scripts_close(CTUI_WM_SCRIPTS *scripts);
 /* every origin's localStorage in st forgotten (the session's end) */
 void ctui_wm_scripts_storage_clear(CTUI_WM_SCRIPT_STORAGE *st);
 
@@ -115,13 +115,14 @@ void ctui_wm_scripts_storage_clear(CTUI_WM_SCRIPT_STORAGE *st);
 int ctui_wm_scripts_integrity(const char *meta, const char *body, size_t len);
 /* what run_page() did so far: scripts run, linked ones refused (another
  * site's, past the cap) */
-void ctui_wm_scripts_counts(const CTUI_WM_SCRIPTS *s, int *ran, int *refused);
+void ctui_wm_scripts_counts(const CTUI_WM_SCRIPTS *scripts, int *ran,
+                            int *refused);
 /* the entries the page pushed (history.pushState) that Back goes
  * through before it leaves the page */
-int ctui_wm_scripts_history(const CTUI_WM_SCRIPTS *s);
+int ctui_wm_scripts_history(const CTUI_WM_SCRIPTS *scripts);
 /* Back inside the page: its last pushed entry's address shown again and
  * popstate told. 1 if there was one, 0 (none: the page itself goes) */
-int ctui_wm_scripts_back(CTUI_WM_SCRIPTS *s);
+int ctui_wm_scripts_back(CTUI_WM_SCRIPTS *scripts);
 
 /* Which ordinary pages run their scripts (notes/js-subset.md j1a, the
  * user's calls of session 149): asked once per site (cookies.h's notion
@@ -217,35 +218,35 @@ int ctui_wm_scripts_wikidot_block(const char *url);
  * SITE.wikidot.com: its files) fetched, the rest (a CDN's jQuery)
  * refused. page: the block's address, src: the script's, absolute */
 int ctui_wm_scripts_wikidot_linked(const char *page, const char *src);
-/* p judged (again once it shows another document, which drops the old
- * one's scripts); top: the address of the page p is a frame of (NULL: p
+/* `page` judged (again once it shows another document, which drops the old
+ * one's scripts); top: the address of the `page` is a frame of (NULL: `page`
  * is the top page); by sites' decisions (NULL: only Wikidot's blocks).
  * 1 if it waits for the user's word */
-int ctui_wm_scripts_slot_judge(CTUI_WM_SCRIPTS_SLOT *slot, CTUI_WM_PAGE *p,
+int ctui_wm_scripts_slot_judge(CTUI_WM_SCRIPTS_SLOT *slot, CTUI_WM_PAGE *page,
                                const char *top, CTUI_WM_SCRIPT_SITES *sites);
 /* the site a waiting one asks about (NULL: none, or a block's question) */
 const char *ctui_wm_scripts_slot_asks(const CTUI_WM_SCRIPTS_SLOT *slot);
 /* 1 if its site's decision lets it run: the owner decides yes */
 int ctui_wm_scripts_slot_allowed(const CTUI_WM_SCRIPTS_SLOT *slot);
-/* the word on a waiting (or allowed) one: yes -- p parsed again as
+/* the word on a waiting (or allowed) one: yes -- page parsed again as
  * scripted (shown whole), its scripts opened on ops' engine and run
  * (their dialogs ui's) -- or not this time. A real one (slot.real) never
  * runs: its owner fetches the page again (page.h's real), its own. */
-void ctui_wm_scripts_slot_decide(CTUI_WM_SCRIPTS_SLOT *slot, CTUI_WM_PAGE *p,
+void ctui_wm_scripts_slot_decide(CTUI_WM_SCRIPTS_SLOT *slot, CTUI_WM_PAGE *page,
                                  int yes, const CTUI_WM_SCRIPT_OPS *ops,
                                  const CTUI_WM_SCRIPT_UI *ui);
-/* reader mode toggled on p (the user's call, session 149: a page whose
- * scripts run is shown whole): running, they stop and p shows in reader
+/* reader mode toggled on `page` (the user's call, session 149: a page whose
+ * scripts run is shown whole): running, they stop and `page` shows in reader
  * mode; stopped so, reader mode goes off and they're let run again (the
  * owner decides yes). 1 if it was either, 0: nothing of the slot's (the
  * caller toggles as ever) */
-int ctui_wm_scripts_slot_reader(CTUI_WM_SCRIPTS_SLOT *slot, CTUI_WM_PAGE *p);
+int ctui_wm_scripts_slot_reader(CTUI_WM_SCRIPTS_SLOT *slot, CTUI_WM_PAGE *page);
 /* their timers fired (how many into *fired), the page's scripts gone on
  * when a linked one they waited for came, started over on a new tree
- * when p was parsed again. A script's dialog runs the app's loop inside
- * this (and decide()): slot and p may be gone by the time it returns --
+ * when `page` was parsed again. A script's dialog runs the app's loop inside
+ * this (and decide()): slot and `page` may be gone by the time it returns --
  * their owner checks */
-void ctui_wm_scripts_slot_tick(CTUI_WM_SCRIPTS_SLOT *slot, CTUI_WM_PAGE *p,
+void ctui_wm_scripts_slot_tick(CTUI_WM_SCRIPTS_SLOT *slot, CTUI_WM_PAGE *page,
                                long long now_ms, int *fired);
 /* 1 while its scripts run (let run, not closed) */
 int ctui_wm_scripts_slot_running(const CTUI_WM_SCRIPTS_SLOT *slot);

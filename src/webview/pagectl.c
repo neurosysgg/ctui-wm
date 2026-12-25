@@ -18,32 +18,34 @@
 #include <unistd.h>
 
 CTUI_LOOK_CONTROL ctui_wm_pagectl_control(int ctl, uint32_t paper) {
-  CTUI_LOOK_CONTROL c = {.kind = CTUI_LOOK_CTL_BUTTON,
-                         .under = CTUI_LOOK_CTL_TINT | (paper & 0xffffffu)};
+  CTUI_LOOK_CONTROL control = {.kind = CTUI_LOOK_CTL_BUTTON,
+                               .under =
+                                   CTUI_LOOK_CTL_TINT | (paper & 0xffffffu)};
   switch (ctl & CMARKUP_CTL_KIND) {
   case CMARKUP_CTL_FIELD:
-    c.kind = CTUI_LOOK_CTL_FIELD;
+    control.kind = CTUI_LOOK_CTL_FIELD;
     break;
   case CMARKUP_CTL_SELECT:
-    c.kind = CTUI_LOOK_CTL_FIELD;
-    c.glyph = CTUI_LOOK_GLYPH_DOWN;
+    control.kind = CTUI_LOOK_CTL_FIELD;
+    control.glyph = CTUI_LOOK_GLYPH_DOWN;
     break;
   case CMARKUP_CTL_CHECK:
-    c.kind = CTUI_LOOK_CTL_CHECK;
+    control.kind = CTUI_LOOK_CTL_CHECK;
     break;
   case CMARKUP_CTL_RADIO:
-    c.kind = CTUI_LOOK_CTL_RADIO;
+    control.kind = CTUI_LOOK_CTL_RADIO;
     break;
   case CMARKUP_CTL_CHIP:
-    c.kind = CTUI_LOOK_CTL_FRAME;
+    control.kind = CTUI_LOOK_CTL_FRAME;
     break;
   default:
     break;
   }
-  c.flags = ((ctl & CMARKUP_CTL_ON) ? CTUI_LOOK_CTL_CHECKED : 0) |
-            ((ctl & CMARKUP_CTL_OFF) ? CTUI_LOOK_CTL_OFF : 0) |
-            ((ctl & CMARKUP_CTL_SEL) ? CTUI_LOOK_CTL_FOCUSED : 0);
-  return c;
+
+  control.flags = ((ctl & CMARKUP_CTL_ON) ? CTUI_LOOK_CTL_CHECKED : 0) |
+                  ((ctl & CMARKUP_CTL_OFF) ? CTUI_LOOK_CTL_OFF : 0) |
+                  ((ctl & CMARKUP_CTL_SEL) ? CTUI_LOOK_CTL_FOCUSED : 0);
+  return control;
 }
 
 CTUI_LOOK_CONTROL ctui_wm_pagectl_focus(uint32_t ink, uint32_t ground) {
@@ -70,62 +72,78 @@ _Static_assert((int)CTUI_LOOK_BOX_FIELD == (int)CMARKUP_FRAME_FIELD &&
 /* a picture not there: its icon's hill */
 #define HILL_GREEN 0x208020u
 
-CTUI_LOOK_CONTROL ctui_wm_pagectl_frame(const CMARKUP_FRAME *f, int line,
+CTUI_LOOK_CONTROL ctui_wm_pagectl_frame(const CMARKUP_FRAME *frame, int line,
                                         uint32_t paper, uint32_t ink,
                                         uint32_t fill) {
-  int top = line == f->first, bottom = line == f->last;
-  int ft = f->flush & (CMARKUP_FLUSH_ROWS | CMARKUP_FLUSH_TOP);
-  int fb = f->flush & (CMARKUP_FLUSH_ROWS | CMARKUP_FLUSH_BOTTOM);
+  int top = line == frame->first;
+  int bottom = line == frame->last;
+  int flush_top = frame->flush & (CMARKUP_FLUSH_ROWS | CMARKUP_FLUSH_TOP);
+  int flush_bottom = frame->flush & (CMARKUP_FLUSH_ROWS | CMARKUP_FLUSH_BOTTOM);
   /* its edge rows along their outer side or through the middle, each by
    * its own (padding in the top edge's row, none in the bottom one's) */
-  int flush = top && bottom ? ft && fb : top ? ft : bottom ? fb : 0;
-  CTUI_LOOK_CONTROL c = {
+  int flush = top && bottom ? flush_top && flush_bottom
+              : top         ? flush_top
+              : bottom      ? flush_bottom
+                            : 0;
+  CTUI_LOOK_CONTROL control = {
       .kind = CTUI_LOOK_CTL_BOX,
-      .span = f->cols,
-      .box = f->style,
-      .sides = f->sides,
+      .span = frame->cols,
+      .box = frame->style,
+      .sides = frame->sides,
       .place =
           (uint8_t)((top ? CTUI_LOOK_BOX_TOP : 0) |
                     (bottom ? CTUI_LOOK_BOX_BOTTOM : 0) |
                     (flush ? CTUI_LOOK_BOX_FLUSH : 0) |
-                    (top && bottom && ft && !fb ? CTUI_LOOK_BOX_FLUSH_TOP : 0) |
-                    (f->flush & CMARKUP_FLUSH_COLS ? CTUI_LOOK_BOX_FLUSH_X
-                                                   : 0) |
-                    (f->flush & CMARKUP_FLUSH_LEFT ? CTUI_LOOK_BOX_FLUSH_LEFT
-                                                   : 0) |
-                    (f->flush & CMARKUP_FLUSH_RIGHT ? CTUI_LOOK_BOX_FLUSH_RIGHT
-                                                    : 0) |
-                    (f->px >= 2 ? CTUI_LOOK_BOX_THICK : 0))};
-  if (f->style >= CTUI_LOOK_BOX_INFO) {
+                    (top && bottom && flush_top && !flush_bottom
+                         ? CTUI_LOOK_BOX_FLUSH_TOP
+                         : 0) |
+                    (frame->flush & CMARKUP_FLUSH_COLS ? CTUI_LOOK_BOX_FLUSH_X
+                                                       : 0) |
+                    (frame->flush & CMARKUP_FLUSH_LEFT
+                         ? CTUI_LOOK_BOX_FLUSH_LEFT
+                         : 0) |
+                    (frame->flush & CMARKUP_FLUSH_RIGHT
+                         ? CTUI_LOOK_BOX_FLUSH_RIGHT
+                         : 0) |
+                    (frame->px >= 2 ? CTUI_LOOK_BOX_THICK : 0))};
+
+  if (frame->style >= CTUI_LOOK_BOX_INFO) {
     /* over the box it's in: clear around it */
-    c.tint = f->style == CTUI_LOOK_BOX_ERROR  ? CTUI_LOOK_CTL_TINT | ERROR_RED
-             : f->style == CTUI_LOOK_BOX_INFO ? CTUI_LOOK_CTL_TINT | INFO_BLUE
-                                              : 0;
-  } else {
-    c.under = CTUI_LOOK_CTL_TINT | (paper & 0xffffffu);
-    c.tint = ink & CTUI_LOOK_CTL_TINT ? ink : 0;
-    c.fill = fill & CTUI_LOOK_CTL_TINT ? fill : 0;
+    control.tint =
+        frame->style == CTUI_LOOK_BOX_ERROR  ? CTUI_LOOK_CTL_TINT | ERROR_RED
+        : frame->style == CTUI_LOOK_BOX_INFO ? CTUI_LOOK_CTL_TINT | INFO_BLUE
+                                             : 0;
   }
-  return c;
+
+  else {
+    control.under = CTUI_LOOK_CTL_TINT | (paper & 0xffffffu);
+    control.tint = ink & CTUI_LOOK_CTL_TINT ? ink : 0;
+    control.fill = fill & CTUI_LOOK_CTL_TINT ? fill : 0;
+  }
+
+  return control;
 }
 
 /* a cell's foreground as CTUI_LOOK_CTL_TINT | 0xRRGGBB, 0 when it isn't
  * one in RGB */
-static uint32_t fg_of(CTUI_CELL c) {
-  return c.color_mode == CTUI_COLOR_MODE_RGB ||
-                 c.color_mode == CTUI_COLOR_MODE_RGB_FG
-             ? CTUI_LOOK_CTL_TINT | (uint32_t)c.fg_r << 16 |
-                   (uint32_t)c.fg_g << 8 | c.fg_b
+static uint32_t fg_of(CTUI_CELL cell) {
+  return cell.color_mode == CTUI_COLOR_MODE_RGB ||
+                 cell.color_mode == CTUI_COLOR_MODE_RGB_FG
+             ? CTUI_LOOK_CTL_TINT | (uint32_t)cell.fg_r << 16 |
+                   (uint32_t)cell.fg_g << 8 | cell.fg_b
              : 0;
 }
 
 /* over (0xRRGGBB) a share of 256 over under */
 static uint32_t mix(uint32_t over, int share, uint32_t under) {
   uint32_t out = 0;
-  for (int s = 0; s < 24; s += 8) {
-    int a = (int)(over >> s & 0xff), b = (int)(under >> s & 0xff);
-    out |= (uint32_t)((a * share + b * (256 - share)) >> 8) << s;
+  for (int sum = 0; sum < 24; sum += 8) {
+    int a = (int)(over >> sum & 0xff);
+    int b = (int)(under >> sum & 0xff);
+
+    out |= (uint32_t)((a * share + b * (256 - share)) >> 8) << sum;
   }
+
   return out;
 }
 
@@ -138,22 +156,27 @@ static uint32_t mix(uint32_t over, int share, uint32_t under) {
 #define PICS_KEPT CTUI_WM_PAGECTL_PICS_KEPT
 #define PICS_BYTES (64L << 20)
 
-static void pics_note(CTUI_WM_PAGECTL_PICS *pf, const char *path) {
-  struct stat st;
-  long bytes = stat(path, &st) == 0 ? (long)st.st_size : 0;
-  while (pf->n && (pf->n == PICS_KEPT || pf->total + bytes > PICS_BYTES)) {
-    unlink(pf->files[0]);
-    free(pf->files[0]);
-    pf->total -= pf->bytes[0];
-    memmove(pf->files, pf->files + 1, (size_t)(pf->n - 1) * sizeof *pf->files);
-    memmove(pf->bytes, pf->bytes + 1, (size_t)(pf->n - 1) * sizeof *pf->bytes);
-    pf->n--;
+static void pics_note(CTUI_WM_PAGECTL_PICS *pics, const char *path) {
+  struct stat file_info;
+  long bytes = stat(path, &file_info) == 0 ? (long)file_info.st_size : 0;
+
+  while (pics->n &&
+         (pics->n == PICS_KEPT || pics->total + bytes > PICS_BYTES)) {
+    unlink(pics->files[0]);
+    free(pics->files[0]);
+    pics->total -= pics->bytes[0];
+    memmove(pics->files, pics->files + 1,
+            (size_t)(pics->n - 1) * sizeof *pics->files);
+    memmove(pics->bytes, pics->bytes + 1,
+            (size_t)(pics->n - 1) * sizeof *pics->bytes);
+    pics->n--;
   }
-  char *p = strdup(path);
-  if (p) {
-    pf->bytes[pf->n] = bytes;
-    pf->files[pf->n++] = p;
-    pf->total += bytes;
+
+  char *copy = strdup(path);
+  if (copy) {
+    pics->bytes[pics->n] = bytes;
+    pics->files[pics->n++] = copy;
+    pics->total += bytes;
   }
 }
 
@@ -161,162 +184,199 @@ static void pics_note(CTUI_WM_PAGECTL_PICS *pf, const char *path) {
  * on every draw, said once */
 #define FAILS_KEPT CTUI_WM_PAGECTL_FAILS_KEPT
 
-static int failed_before(const CTUI_WM_PAGECTL_PICS *pf, const char *path) {
-  for (int i = 0; i < pf->nfails; i++) {
-    if (!strcmp(pf->fails[i], path)) {
+static int failed_before(const CTUI_WM_PAGECTL_PICS *pics, const char *path) {
+  for (int i = 0; i < pics->nfails; i++) {
+    if (!strcmp(pics->fails[i], path)) {
       return 1;
     }
   }
+
   return 0;
 }
 
-static void fail_note(CTUI_WM_PAGECTL_PICS *pf, const char *path) {
-  if (pf->nfails == FAILS_KEPT) {
-    free(pf->fails[0]);
-    memmove(pf->fails, pf->fails + 1, (FAILS_KEPT - 1) * sizeof *pf->fails);
-    pf->nfails--;
+static void fail_note(CTUI_WM_PAGECTL_PICS *pics, const char *path) {
+  if (pics->nfails == FAILS_KEPT) {
+    free(pics->fails[0]);
+    memmove(pics->fails, pics->fails + 1,
+            (FAILS_KEPT - 1) * sizeof *pics->fails);
+    pics->nfails--;
   }
-  char *p = strdup(path);
-  if (p) {
-    pf->fails[pf->nfails++] = p;
+
+  char *copy = strdup(path);
+  if (copy) {
+    pics->fails[pics->nfails++] = copy;
   }
-  snprintf(pf->failed, sizeof pf->failed, "%s", path);
+
+  snprintf(pics->failed, sizeof pics->failed, "%s", path);
 }
 
-const char *ctui_wm_pagectl_failed(const CTUI_WM_PAGECTL_PICS *pf) {
-  return pf->failed[0] ? pf->failed : NULL;
+const char *ctui_wm_pagectl_failed(const CTUI_WM_PAGECTL_PICS *pics) {
+  return pics->failed[0] ? pics->failed : NULL;
 }
 
-void ctui_wm_pagectl_pictures_clear(CTUI_WM_PAGECTL_PICS *pf) {
+void ctui_wm_pagectl_pictures_clear(CTUI_WM_PAGECTL_PICS *pics) {
   /* those being made: their files unlinked by their job's drop */
-  for (int i = 0; i < pf->nmaking; i++) {
-    ctui_wm_fetch_cancel(pf->fx, pf->making_job[i]);
-    free(pf->making[i]);
+  for (int i = 0; i < pics->nmaking; i++) {
+    ctui_wm_fetch_cancel(pics->fx, pics->making_job[i]);
+    free(pics->making[i]);
   }
-  pf->nmaking = 0;
-  free(pf->unsaid);
-  pf->unsaid = NULL;
-  for (int i = 0; i < pf->n; i++) {
-    unlink(pf->files[i]);
-    free(pf->files[i]);
+
+  pics->nmaking = 0;
+  free(pics->unsaid);
+  pics->unsaid = NULL;
+
+  for (int i = 0; i < pics->n; i++) {
+    unlink(pics->files[i]);
+    free(pics->files[i]);
   }
-  pf->n = 0;
-  pf->total = 0;
-  for (int i = 0; i < pf->nfails; i++) {
-    free(pf->fails[i]);
+
+  pics->n = 0;
+  pics->total = 0;
+
+  for (int i = 0; i < pics->nfails; i++) {
+    free(pics->fails[i]);
   }
-  pf->nfails = 0;
-  pf->failed[0] = 0;
+
+  pics->nfails = 0;
+  pics->failed[0] = 0;
 }
 
-/* rgba (w x h) into out (pw x ph) as CSS's object-fit says: stretched,
+/* rgba (w x h) into out (`px_w` x `px_h`) as CSS's object-fit says: stretched,
  * all of it with room round it (contain, scale-down: never bigger), or
  * cut to fill it (cover, none); through the web filter either way */
-static int fitted(const unsigned char *rgba, int w, int h, int fit, int pw,
-                  int ph, unsigned char *out) {
+static int fitted(const unsigned char *rgba, int w, int h, int fit, int px_w,
+                  int px_h, unsigned char *out) {
   if (fit == CMARKUP_CSS_FIT_FILL || w <= 0 || h <= 0) {
-    ctui_look_filter_web(rgba, w, h, out, pw, ph);
+    ctui_look_filter_web(rgba, w, h, out, px_w, px_h);
     return 0;
   }
+
   if (fit == CMARKUP_CSS_FIT_COVER || fit == CMARKUP_CSS_FIT_NONE) {
     /* the middle of it in the box's shape */
-    int cw = w, ch = h;
-    if ((long long)w * ph > (long long)h * pw) {
-      cw = (int)((long long)h * pw / ph);
-    } else {
-      ch = (int)((long long)w * ph / pw);
+    int cell_w = w;
+    int cell_h = h;
+
+    if ((long long)w * px_h > (long long)h * px_w) {
+      cell_w = (int)((long long)h * px_w / px_h);
     }
-    cw = cw < 1 ? 1 : cw;
-    ch = ch < 1 ? 1 : ch;
-    unsigned char *cut = malloc((size_t)cw * (size_t)ch * 4);
+
+    else {
+      cell_h = (int)((long long)w * px_h / px_w);
+    }
+
+    cell_w = cell_w < 1 ? 1 : cell_w;
+    cell_h = cell_h < 1 ? 1 : cell_h;
+    unsigned char *cut = malloc((size_t)cell_w * (size_t)cell_h * 4);
+
     if (!cut) {
       return -1;
     }
-    int x0 = (w - cw) / 2, y0 = (h - ch) / 2;
-    for (int y = 0; y < ch; y++) {
-      memcpy(cut + (size_t)y * (size_t)cw * 4,
+
+    int x0 = (w - cell_w) / 2;
+    int y0 = (h - cell_h) / 2;
+
+    for (int y = 0; y < cell_h; y++) {
+      memcpy(cut + (size_t)y * (size_t)cell_w * 4,
              rgba + ((size_t)(y0 + y) * (size_t)w + (size_t)x0) * 4,
-             (size_t)cw * 4);
+             (size_t)cell_w * 4);
     }
-    ctui_look_filter_web(cut, cw, ch, out, pw, ph);
+
+    ctui_look_filter_web(cut, cell_w, cell_h, out, px_w, px_h);
     free(cut);
     return 0;
   }
+
   /* contain: as big as the box allows, its shape kept, in its middle */
-  int fw = pw, fh = (int)((long long)h * pw / w);
-  if (fh > ph) {
-    fh = ph;
-    fw = (int)((long long)w * ph / h);
+  int frame_w = px_w;
+  int fit_h = (int)((long long)h * px_w / w);
+
+  if (fit_h > px_h) {
+    fit_h = px_h;
+    frame_w = (int)((long long)w * px_h / h);
   }
-  if (fit == CMARKUP_CSS_FIT_SCALE_DOWN && w <= fw && h <= fh) {
-    fw = w;
-    fh = h;
+
+  if (fit == CMARKUP_CSS_FIT_SCALE_DOWN && w <= frame_w && h <= fit_h) {
+    frame_w = w;
+    fit_h = h;
   }
-  fw = fw < 1 ? 1 : fw;
-  fh = fh < 1 ? 1 : fh;
-  unsigned char *small = malloc((size_t)fw * (size_t)fh * 4);
+
+  frame_w = frame_w < 1 ? 1 : frame_w;
+  fit_h = fit_h < 1 ? 1 : fit_h;
+  unsigned char *small = malloc((size_t)frame_w * (size_t)fit_h * 4);
+
   if (!small) {
     return -1;
   }
-  ctui_look_filter_web(rgba, w, h, small, fw, fh);
-  memset(out, 0, (size_t)pw * (size_t)ph * 4);
-  int x0 = (pw - fw) / 2, y0 = (ph - fh) / 2;
-  for (int y = 0; y < fh; y++) {
-    memcpy(out + ((size_t)(y0 + y) * (size_t)pw + (size_t)x0) * 4,
-           small + (size_t)y * (size_t)fw * 4, (size_t)fw * 4);
+
+  ctui_look_filter_web(rgba, w, h, small, frame_w, fit_h);
+  memset(out, 0, (size_t)px_w * (size_t)px_h * 4);
+  int x0 = (px_w - frame_w) / 2;
+  int y0 = (px_h - fit_h) / 2;
+
+  for (int y = 0; y < fit_h; y++) {
+    memcpy(out + ((size_t)(y0 + y) * (size_t)px_w + (size_t)x0) * 4,
+           small + (size_t)y * (size_t)frame_w * 4, (size_t)frame_w * 4);
   }
+
   free(small);
   return 0;
 }
 
-/* frame (0: the picture)'s file at the cells' pixels pw x ph into path */
-static void picture_path(uint64_t key, int frame, long pw, long ph, char *path,
-                         size_t cap) {
+/* frame (0: the picture)'s file at the cells' pixels `px_w` x `px_h` into
+ * path */
+static void picture_path(uint64_t key, int frame, long px_w, long px_h,
+                         char *path, size_t cap) {
   if (frame) {
     snprintf(path, cap, "%s/pic-%016" PRIx64 "-%ldx%ld-%d.png",
-             ctui_wm_runtime_dir(), key, pw, ph, frame);
-  } else {
+             ctui_wm_runtime_dir(), key, px_w, px_h, frame);
+  }
+
+  else {
     snprintf(path, cap, "%s/pic-%016" PRIx64 "-%ldx%ld.png",
-             ctui_wm_runtime_dir(), key, pw, ph);
+             ctui_wm_runtime_dir(), key, px_w, px_h);
   }
 }
 
-/* rgba fitted as fit says into the file path, at pw x ph: 0, -1 (any
+/* rgba fitted as fit says into the file path, at `px_w` x `px_h`: 0, -1 (any
  * thread: the filter and the PNG writer are reentrant) */
 static int picture_make(const unsigned char *rgba, int w, int h, int fit,
-                        long pw, long ph, const char *path) {
-  unsigned char *out = malloc((size_t)pw * (size_t)ph * 4);
-  int rc = out ? fitted(rgba, w, h, fit, (int)pw, (int)ph, out) : -1;
-  rc = rc ? rc : ctui_look_png_write(path, out, (int)pw, (int)ph);
+                        long px_w, long px_h, const char *path) {
+  unsigned char *out = malloc((size_t)px_w * (size_t)px_h * 4);
+  int rc = out ? fitted(rgba, w, h, fit, (int)px_w, (int)px_h, out) : -1;
+
+  rc = rc ? rc : ctui_look_png_write(path, out, (int)px_w, (int)px_h);
   free(out);
   return rc;
 }
 
-static void make_failed(CTUI_WM_PAGECTL_PICS *pf, const char *path, int w,
-                        int h, long pw, long ph) {
+static void make_failed(CTUI_WM_PAGECTL_PICS *pics, const char *path, int w,
+                        int h, long px_w, long px_h) {
   ctui_logf(E_WRN, "[CTUI_WM:PAGECTL] - can't make %s (%dx%d px at %ldx%ld)\n",
-            path, w, h, pw, ph);
-  fail_note(pf, path);
+            path, w, h, px_w, px_h);
+  fail_note(pics, path);
 }
 
-/* frame (0: the picture) of rgba as a file at the cells' pixels pw x ph,
- * fitted as fit says, its path into path: 0, -1 */
-static int picture_file(CTUI_WM_PAGECTL_PICS *pf, const unsigned char *rgba,
-                        int w, int h, uint64_t key, int frame, int fit, long pw,
-                        long ph, char *path, size_t cap) {
-  picture_path(key, frame, pw, ph, path, cap);
+/* frame (0: the picture) of rgba as a file at the cells' pixels `px_w` x
+ * `px_h`, fitted as fit says, its path into path: 0, -1 */
+static int picture_file(CTUI_WM_PAGECTL_PICS *pics, const unsigned char *rgba,
+                        int w, int h, uint64_t key, int frame, int fit,
+                        long px_w, long px_h, char *path, size_t cap) {
+  picture_path(key, frame, px_w, px_h, path, cap);
   if (access(path, R_OK) == 0) {
     return 0;
   }
-  if (failed_before(pf, path)) {
+
+  if (failed_before(pics, path)) {
     return -1;
   }
+
   mkdir(ctui_wm_runtime_dir(), 0700);
-  if (picture_make(rgba, w, h, fit, pw, ph, path) != 0) {
-    make_failed(pf, path, w, h, pw, ph);
+  if (picture_make(rgba, w, h, fit, px_w, px_h, path) != 0) {
+    make_failed(pics, path, w, h, px_w, px_h);
     return -1;
   }
-  pics_note(pf, path);
+
+  pics_note(pics, path);
   return 0;
 }
 
@@ -337,199 +397,242 @@ typedef struct {
 } MAKING;
 
 static void making_free(void *arg) {
-  MAKING *m = arg;
-  for (int i = 0; i < m->n; i++) {
-    free(m->rgba ? m->rgba[i] : NULL);
-    if (m->paths && m->paths[i]) {
+  MAKING *making = arg;
+  for (int i = 0; i < making->n; i++) {
+    free(making->rgba ? making->rgba[i] : NULL);
+    if (making->paths && making->paths[i]) {
       /* a result never taken: its files with it (not noted anywhere) */
-      if (i < m->made) {
-        unlink(m->paths[i]);
+      if (i < making->made) {
+        unlink(making->paths[i]);
       }
-      free(m->paths[i]);
+
+      free(making->paths[i]);
     }
   }
-  free(m->rgba);
-  free(m->paths);
-  free(m);
+
+  free(making->rgba);
+  free(making->paths);
+  free(making);
 }
 
 static void making_run(void *arg) {
-  MAKING *m = arg;
-  while (m->made < m->n && picture_make(m->rgba[m->made], m->w, m->h, m->fit,
-                                        m->pw, m->ph, m->paths[m->made]) == 0) {
-    free(m->rgba[m->made]);
-    m->rgba[m->made++] = NULL;
+  MAKING *making = arg;
+  while (making->made < making->n &&
+         picture_make(making->rgba[making->made], making->w, making->h,
+                      making->fit, making->pw, making->ph,
+                      making->paths[making->made]) == 0) {
+    free(making->rgba[making->made]);
+    making->rgba[making->made++] = NULL;
   }
 }
 
-static int making_at(const CTUI_WM_PAGECTL_PICS *pf, const char *path) {
-  for (int i = 0; i < pf->nmaking; i++) {
-    if (!strcmp(pf->making[i], path)) {
+static int making_at(const CTUI_WM_PAGECTL_PICS *pics, const char *path) {
+  for (int i = 0; i < pics->nmaking; i++) {
+    if (!strcmp(pics->making[i], path)) {
       return i;
     }
   }
+
   return -1;
 }
 
 /* the picture's files (frame 0's path0, its frames') made on the work
  * thread: 1 if it took them, 0 to make them at once */
-static int make_later(CTUI_WM_PAGECTL_PICS *pf, const unsigned char *rgba,
+static int make_later(CTUI_WM_PAGECTL_PICS *pics, const unsigned char *rgba,
                       int w, int h, const CTUI_WM_IMAGE_FRAME *more, int nmore,
-                      int fit, uint64_t key, long pw, long ph,
+                      int fit, uint64_t key, long px_w, long px_h,
                       const char *path0) {
-  if (!pf->fx || pf->nmaking == CTUI_WM_PAGECTL_MAKING ||
-      (long)w * h + pw * ph <= MAKE_AT_ONCE) {
+  if (!pics->fx || pics->nmaking == CTUI_WM_PAGECTL_MAKING ||
+      (long)w * h + px_w * px_h <= MAKE_AT_ONCE) {
     return 0;
   }
+
   mkdir(ctui_wm_runtime_dir(), 0700);
-  MAKING *m = calloc(1, sizeof *m);
+  MAKING *making = calloc(1, sizeof *making);
   char *mine = strdup(path0);
-  int n = 1 + (nmore > 0 ? nmore : 0), ok = m && mine;
+  int count = 1 + (nmore > 0 ? nmore : 0);
+  int ok = making && mine;
+
   if (ok) {
-    *m = (MAKING){.n = n, .w = w, .h = h, .fit = fit, .pw = pw, .ph = ph};
-    m->rgba = calloc((size_t)n, sizeof *m->rgba);
-    m->paths = calloc((size_t)n, sizeof *m->paths);
-    ok = m->rgba && m->paths;
+    *making = (MAKING){
+        .n = count, .w = w, .h = h, .fit = fit, .pw = px_w, .ph = px_h};
+    making->rgba = calloc((size_t)count, sizeof *making->rgba);
+    making->paths = calloc((size_t)count, sizeof *making->paths);
+    ok = making->rgba && making->paths;
   }
+
   size_t bytes = (size_t)w * (size_t)h * 4;
-  for (int i = 0; ok && i < n; i++) {
+  for (int i = 0; ok && i < count; i++) {
     char path[4096];
-    picture_path(key, i, pw, ph, path, sizeof path);
-    m->paths[i] = strdup(path);
-    m->rgba[i] = malloc(bytes);
-    ok = m->paths[i] && m->rgba[i];
+    picture_path(key, i, px_w, px_h, path, sizeof path);
+    making->paths[i] = strdup(path);
+    making->rgba[i] = malloc(bytes);
+    ok = making->paths[i] && making->rgba[i];
+
     if (ok) {
-      memcpy(m->rgba[i], i ? more[i - 1].rgba : rgba, bytes);
+      memcpy(making->rgba[i], i ? more[i - 1].rgba : rgba, bytes);
     }
   }
+
   unsigned job =
-      ok ? ctui_wm_fetch_work(pf->fx, making_run, making_free, m, NULL) : 0;
+      ok ? ctui_wm_fetch_work(pics->fx, making_run, making_free, making, NULL)
+         : 0;
   if (!job) {
-    if (m) {
-      making_free(m);
+    if (making) {
+      making_free(making);
     }
+
     free(mine);
     return 0;
   }
-  pf->making[pf->nmaking] = mine;
-  pf->making_job[pf->nmaking++] = job;
+
+  pics->making[pics->nmaking] = mine;
+  pics->making_job[pics->nmaking++] = job;
   return 1;
 }
 
-int ctui_wm_pagectl_take(CTUI_WM_PAGECTL_PICS *pf, CTUI_WM_FETCHED *r) {
+int ctui_wm_pagectl_take(CTUI_WM_PAGECTL_PICS *pics, CTUI_WM_FETCHED *fetched) {
   int i = 0;
-  while (i < pf->nmaking && pf->making_job[i] != r->id) {
+  while (i < pics->nmaking && pics->making_job[i] != fetched->id) {
     i++;
   }
-  if (!r->id || i == pf->nmaking || !r->work) {
+
+  if (!fetched->id || i == pics->nmaking || !fetched->work) {
     return 0;
   }
-  MAKING *m = r->work;
-  for (int k = 0; k < m->made; k++) {
-    pics_note(pf, m->paths[k]);
+
+  MAKING *making = fetched->work;
+  for (int k = 0; k < making->made; k++) {
+    pics_note(pics, making->paths[k]);
   }
-  if (m->made < m->n) {
+
+  if (making->made < making->n) {
     /* frame 0's failing says so; a later one's: the frames stop there */
-    make_failed(pf, m->paths[m->made], m->w, m->h, m->pw, m->ph);
-    if (!m->made) {
-      free(pf->unsaid);
-      pf->unsaid = strdup(m->paths[0]);
+    make_failed(pics, making->paths[making->made], making->w, making->h,
+                making->pw, making->ph);
+    if (!making->made) {
+      free(pics->unsaid);
+      pics->unsaid = strdup(making->paths[0]);
     }
   }
-  m->made = 0; /* kept: noted now */
-  free(pf->making[i]);
-  pf->nmaking--;
-  memmove(pf->making + i, pf->making + i + 1,
-          (size_t)(pf->nmaking - i) * sizeof *pf->making);
-  memmove(pf->making_job + i, pf->making_job + i + 1,
-          (size_t)(pf->nmaking - i) * sizeof *pf->making_job);
-  ctui_wm_fetched_free(r);
+
+  making->made = 0; /* kept: noted now */
+  free(pics->making[i]);
+  pics->nmaking--;
+  memmove(pics->making + i, pics->making + i + 1,
+          (size_t)(pics->nmaking - i) * sizeof *pics->making);
+  memmove(pics->making_job + i, pics->making_job + i + 1,
+          (size_t)(pics->nmaking - i) * sizeof *pics->making_job);
+  ctui_wm_fetched_free(fetched);
+
   return 1;
 }
 
-unsigned ctui_wm_pagectl_animation(CTUI_WM_PAGECTL_PICS *pf,
+unsigned ctui_wm_pagectl_animation(CTUI_WM_PAGECTL_PICS *pics,
                                    const unsigned char *rgba, int w, int h,
                                    int gap0, const CTUI_WM_IMAGE_FRAME *more,
                                    int nmore, int fit, uint64_t key, int cols,
                                    int rows) {
   /* each fit its own files */
   key ^= (uint64_t)fit * 0x9e3779b97f4a7c15ULL;
-  pf->failed[0] = 0;
-  int cw, ch;
-  if (!rgba || !ctui_drawn_on() || ctui_drawn_cell_px(&cw, &ch) != 0 ||
+  pics->failed[0] = 0;
+  int cell_w;
+  int cell_h;
+
+  if (!rgba || !ctui_drawn_on() || ctui_drawn_cell_px(&cell_w, &cell_h) != 0 ||
       cols < 1 || rows < 1) {
     return 0;
   }
-  long pw = (long)cols * cw, ph = (long)rows * ch;
-  if (pw > 8192 || ph > 8192) {
+
+  long px_w = (long)cols * cell_w;
+  long px_h = (long)rows * cell_h;
+
+  if (px_w > 8192 || px_h > 8192) {
     return 0;
   }
+
   char path[4096];
-  picture_path(key, 0, pw, ph, path, sizeof path);
-  if (making_at(pf, path) >= 0) {
+  picture_path(key, 0, px_w, px_h, path, sizeof path);
+
+  if (making_at(pics, path) >= 0) {
     return 0; /* the box meanwhile */
   }
-  if (pf->unsaid && !strcmp(pf->unsaid, path)) {
+
+  if (pics->unsaid && !strcmp(pics->unsaid, path)) {
     /* the work thread couldn't: said now, by this caller */
-    snprintf(pf->failed, sizeof pf->failed, "%s", path);
-    free(pf->unsaid);
-    pf->unsaid = NULL;
+    snprintf(pics->failed, sizeof pics->failed, "%s", path);
+    free(pics->unsaid);
+    pics->unsaid = NULL;
+
     return 0;
   }
-  if (access(path, R_OK) != 0 && !failed_before(pf, path) &&
-      make_later(pf, rgba, w, h, more, nmore, fit, key, pw, ph, path)) {
+
+  if (access(path, R_OK) != 0 && !failed_before(pics, path) &&
+      make_later(pics, rgba, w, h, more, nmore, fit, key, px_w, px_h, path)) {
     return 0;
   }
-  if (picture_file(pf, rgba, w, h, key, 0, fit, pw, ph, path, sizeof path) !=
-      0) {
+
+  if (picture_file(pics, rgba, w, h, key, 0, fit, px_w, px_h, path,
+                   sizeof path) != 0) {
     return 0;
   }
+
   int placed;
   unsigned id = ctui_icon_id_placed(path, cols, rows, &placed);
+
   if (!id || !placed || nmore < 1) {
     return id;
   }
+
   /* kitty plays the frames itself: each sent once with the placement */
   int sent = 0;
   for (int i = 0; i < nmore; i++) {
-    if (picture_file(pf, more[i].rgba, w, h, key, i + 1, fit, pw, ph, path,
-                     sizeof path) != 0) {
+    if (picture_file(pics, more[i].rgba, w, h, key, i + 1, fit, px_w, px_h,
+                     path, sizeof path) != 0) {
       break;
     }
+
     ctui_gfx_kitty_frame_file(id, path, more[i].gap_ms);
     sent++;
   }
+
   if (sent) {
     ctui_gfx_kitty_animate(id, gap0);
   }
+
   return id;
 }
 
-unsigned ctui_wm_pagectl_picture(CTUI_WM_PAGECTL_PICS *pf,
+unsigned ctui_wm_pagectl_picture(CTUI_WM_PAGECTL_PICS *pics,
                                  const unsigned char *rgba, int w, int h,
                                  uint64_t key, int cols, int rows) {
-  return ctui_wm_pagectl_animation(pf, rgba, w, h, 0, NULL, 0,
+  return ctui_wm_pagectl_animation(pics, rgba, w, h, 0, NULL, 0,
                                    CMARKUP_CSS_FIT_FILL, key, cols, rows);
 }
 
-void ctui_wm_pagectl_panels(const CTUI_WM_MARKUP_VIEW *v, uint32_t paper,
+void ctui_wm_pagectl_panels(const CTUI_WM_MARKUP_VIEW *view, uint32_t paper,
                             uint32_t *out) {
-  const CTUI_LOOK *l = ctui_drawn_look();
+  const CTUI_LOOK *look = ctui_drawn_look();
   for (int i = 0; i < CMARKUP_CSS_PANELS; i++) {
     out[i] = 0;
   }
-  if (!l) {
+
+  if (!look) {
     return;
   }
+
   paper &= 0xffffffu;
-  const unsigned char *fc = l->color[CTUI_LOOK_FACE];
-  uint32_t face = (uint32_t)fc[0] << 16 | (uint32_t)fc[1] << 8 | fc[2];
+  const unsigned char *face_rgb = look->color[CTUI_LOOK_FACE];
+  uint32_t face =
+      (uint32_t)face_rgb[0] << 16 | (uint32_t)face_rgb[1] << 8 | face_rgb[2];
+
   out[CMARKUP_CSS_PANEL_PAPER] = CTUI_LOOK_CTL_TINT | paper;
   out[CMARKUP_CSS_PANEL_LIGHT] = CTUI_LOOK_CTL_TINT | mix(face, 128, paper);
   out[CMARKUP_CSS_PANEL_FACE] = CTUI_LOOK_CTL_TINT | face;
+
   for (int h = CMARKUP_CSS_HUE_RED; h <= CMARKUP_CSS_HUE_MAGENTA; h++) {
     /* a hue's pale tint: the theme's colour for it, faint on the paper */
-    uint32_t ink = fg_of(ctui_wm_markup_view_cell(v, cmarkup_hue_role(h)));
+    uint32_t ink = fg_of(ctui_wm_markup_view_cell(view, cmarkup_hue_role(h)));
     out[CMARKUP_CSS_PANEL_RED + h - CMARKUP_CSS_HUE_RED] =
         ink ? CTUI_LOOK_CTL_TINT | mix(ink & 0xffffffu, 56, paper) : 0;
   }
@@ -537,12 +640,13 @@ void ctui_wm_pagectl_panels(const CTUI_WM_MARKUP_VIEW *v, uint32_t paper,
 
 /* the frames shown: a row each, nested ones over those they're in, all
  * under the controls */
-static void frames_draw(const CTUI_WM_MARKUP_VIEW *v, const CTUI_WIDGET *self,
-                        CTUI_DRAWN_UNDER *u, uint32_t paper) {
-  int w = v->width < self->w ? v->width : self->w;
+static void frames_draw(const CTUI_WM_MARKUP_VIEW *view,
+                        const CTUI_WIDGET *self, CTUI_DRAWN_UNDER *under,
+                        uint32_t paper) {
+  int w = view->width < self->w ? view->width : self->w;
   /* flat lines in the ink the text tier's box drawing has, or the hue
    * the page gave them */
-  uint32_t dim = fg_of(ctui_wm_markup_view_cell(v, CMARKUP_DIM));
+  uint32_t dim = fg_of(ctui_wm_markup_view_cell(view, CMARKUP_DIM));
   /* the frames the next ones may be in, and what each has inside (its
    * fill, else what it is on): one inside a panel is on the panel */
   struct {
@@ -550,79 +654,102 @@ static void frames_draw(const CTUI_WM_MARKUP_VIEW *v, const CTUI_WIDGET *self,
     uint32_t ground;
   } in[34];
   int nin = 0;
-  for (int i = 0; i < v->lines.nframes; i++) {
-    const CMARKUP_FRAME *f = &v->lines.frames[i];
-    if (f->first >= v->top + self->h) {
+
+  for (int i = 0; i < view->lines.nframes; i++) {
+    const CMARKUP_FRAME *frame = &view->lines.frames[i];
+    if (frame->first >= view->top + self->h) {
       break;
     }
-    while (nin &&
-           (in[nin - 1].f->last < f->first ||
-            in[nin - 1].f->depth >= f->depth || in[nin - 1].f->col > f->col ||
-            in[nin - 1].f->col + in[nin - 1].f->cols < f->col + f->cols)) {
+
+    while (nin && (in[nin - 1].f->last < frame->first ||
+                   in[nin - 1].f->depth >= frame->depth ||
+                   in[nin - 1].f->col > frame->col ||
+                   in[nin - 1].f->col + in[nin - 1].f->cols <
+                       frame->col + frame->cols)) {
       nin--;
     }
+
     uint32_t ground = nin ? in[nin - 1].ground : CTUI_LOOK_CTL_TINT | paper;
-    uint32_t ink =
-        f->ink ? fg_of(ctui_wm_markup_view_cell(v, cmarkup_hue_role(f->ink)))
-               : dim;
-    uint32_t fill = f->fill < CMARKUP_CSS_PANELS ? v->panels[f->fill] : 0;
+    uint32_t ink = frame->ink ? fg_of(ctui_wm_markup_view_cell(
+                                    view, cmarkup_hue_role(frame->ink)))
+                              : dim;
+    uint32_t fill =
+        frame->fill < CMARKUP_CSS_PANELS ? view->panels[frame->fill] : 0;
+
     if (nin < (int)(sizeof in / sizeof *in)) {
-      in[nin].f = f;
+      in[nin].f = frame;
       in[nin++].ground = fill ? fill : ground;
     }
-    int cols = f->col + f->cols > w ? w - f->col : f->cols;
+
+    int cols = frame->col + frame->cols > w ? w - frame->col : frame->cols;
     CMARKUP_FRAME pic;
-    if (f->style == CMARKUP_FRAME_IMAGE) {
+
+    if (frame->style == CMARKUP_FRAME_IMAGE) {
       /* a picture over its cells (the view's), else a sunken box with
        * the broken picture's icon at its top left */
-      if (ctui_wm_markup_view_picture(v, f)) {
+      if (ctui_wm_markup_view_picture(view, frame)) {
         continue;
       }
-      const CMARKUP_IMAGE *im;
-      int nim = v->doc ? cmarkup_images(v->doc, &im) : 0;
-      int iframe = f->img >= 0 && f->img < nim && im[f->img].iframe;
-      if (f->first >= v->top && f->cols >= CTUI_DRAWN_PICTO_COLS && !iframe) {
-        CTUI_LOOK_CONTROL ic = {.kind = CTUI_LOOK_CTL_PICTO,
-                                .picto = CTUI_LOOK_PICTO_IMAGE,
-                                .tint = CTUI_LOOK_CTL_TINT | HILL_GREEN};
-        ctui_drawn_under_z(u, self, f->first - v->top, f->col, &ic,
-                           CTUI_DRAWN_PICTO_COLS, 1,
-                           CTUI_DRAWN_UNDER_Z - 63 + f->depth);
+
+      const CMARKUP_IMAGE *image;
+      int count = view->doc ? cmarkup_images(view->doc, &image) : 0;
+      int iframe =
+          frame->img >= 0 && frame->img < count && image[frame->img].iframe;
+
+      if (frame->first >= view->top && frame->cols >= CTUI_DRAWN_PICTO_COLS &&
+          !iframe) {
+        CTUI_LOOK_CONTROL icon = {.kind = CTUI_LOOK_CTL_PICTO,
+                                  .picto = CTUI_LOOK_PICTO_IMAGE,
+                                  .tint = CTUI_LOOK_CTL_TINT | HILL_GREEN};
+        ctui_drawn_under_z(under, self, frame->first - view->top, frame->col,
+                           &icon, CTUI_DRAWN_PICTO_COLS, 1,
+                           CTUI_DRAWN_UNDER_Z - 63 + frame->depth);
       }
-      pic = *f;
+
+      pic = *frame;
       pic.style = CTUI_LOOK_BOX_INSET;
-      f = &pic;
+      frame = &pic;
     }
-    for (int li = f->first > v->top ? f->first : v->top;
-         li <= f->last && li < v->top + self->h && cols > 0; li++) {
-      CTUI_LOOK_CONTROL c = ctui_wm_pagectl_frame(f, li, ground, ink, fill);
-      ctui_drawn_under_z(u, self, li - v->top, f->col, &c, cols, 1,
-                         CTUI_DRAWN_UNDER_Z - 64 + f->depth);
+
+    for (int line = frame->first > view->top ? frame->first : view->top;
+         line <= frame->last && line < view->top + self->h && cols > 0;
+         line++) {
+      CTUI_LOOK_CONTROL control =
+          ctui_wm_pagectl_frame(frame, line, ground, ink, fill);
+      ctui_drawn_under_z(under, self, line - view->top, frame->col, &control,
+                         cols, 1, CTUI_DRAWN_UNDER_Z - 64 + frame->depth);
     }
   }
 }
 
-void ctui_wm_pagectl_draw(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
-                          CTUI_COMPOSITOR *comp, CTUI_DRAWN_UNDER *u,
+void ctui_wm_pagectl_draw(CTUI_WM_MARKUP_VIEW *view, CTUI_WIDGET *self,
+                          CTUI_COMPOSITOR *comp, CTUI_DRAWN_UNDER *under,
                           uint32_t paper) {
-  v->controls = ctui_drawn_on();
-  ctui_wm_pagectl_panels(v, paper, v->panels);
-  ctui_wm_markup_view_draw(v, self, comp);
-  ctui_drawn_under_begin(u);
-  if (v->controls) {
-    frames_draw(v, self, u, paper);
+  view->controls = ctui_drawn_on();
+  ctui_wm_pagectl_panels(view, paper, view->panels);
+  ctui_wm_markup_view_draw(view, self, comp);
+  ctui_drawn_under_begin(under);
+
+  if (view->controls) {
+    frames_draw(view, self, under, paper);
   }
-  for (int i = 0; v->controls && i < v->nctls; i++) {
-    const CTUI_WM_MARKUP_VIEW_CTL *k = &v->ctls[i];
-    CTUI_LOOK_CONTROL c =
-        k->ctl == CMARKUP_CTL_FOCUS
+
+  for (int i = 0; view->controls && i < view->nctls; i++) {
+    const CTUI_WM_MARKUP_VIEW_CTL *view_ctl = &view->ctls[i];
+    CTUI_LOOK_CONTROL control =
+        view_ctl->ctl == CMARKUP_CTL_FOCUS
             ? ctui_wm_pagectl_focus(
-                  k->ink, k->ground ? k->ground : CTUI_LOOK_CTL_TINT | paper)
-            : ctui_wm_pagectl_control(k->ctl, paper);
-    if (k->ctl == CMARKUP_CTL_FOCUS) {
-      c.span = k->cols;
+                  view_ctl->ink, view_ctl->ground ? view_ctl->ground
+                                                  : CTUI_LOOK_CTL_TINT | paper)
+            : ctui_wm_pagectl_control(view_ctl->ctl, paper);
+
+    if (view_ctl->ctl == CMARKUP_CTL_FOCUS) {
+      control.span = view_ctl->cols;
     }
-    ctui_drawn_under(u, self, k->row, k->col, &c, k->cols);
+
+    ctui_drawn_under(under, self, view_ctl->row, view_ctl->col, &control,
+                     view_ctl->cols);
   }
-  ctui_drawn_under_end(u);
+
+  ctui_drawn_under_end(under);
 }

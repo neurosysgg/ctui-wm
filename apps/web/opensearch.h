@@ -23,20 +23,21 @@ typedef struct {
 /* the type a <link> names and its Content-Type */
 #define CTUI_WM_OPENSEARCH_TYPE "application/opensearchdescription+xml"
 
-/* s[0..n) is a description document: its root is <OpenSearchDescription>
+/* text[0..len) is a description document: its root is <OpenSearchDescription>
  * or <SearchPlugin> */
-int ctui_wm_opensearch_is(const char *s, size_t n);
+int ctui_wm_opensearch_is(const char *text, size_t len);
 
-/* s[0..n) read into o: 0, or -1 with why in err (not a description, no
- * GET results template it can fill) */
-int ctui_wm_opensearch_parse(const char *s, size_t n, CTUI_WM_OPENSEARCH *o,
-                             char *err, size_t err_cap);
+/* str[0..len) read into `opensearch`: 0, or -1 with why in err (not a
+ * description, no GET results template it can fill) */
+int ctui_wm_opensearch_parse(const char *str, size_t len,
+                             CTUI_WM_OPENSEARCH *opensearch, char *err,
+                             size_t err_cap);
 
 /* an OpenSearch template (`{searchTerms}`, optional `{x?}` parameters,
  * `{inputEncoding}`, `{count}`, ...) as a sites.h one (`{q}`); the
  * other spellings of the query too -- a browser keyword's `%s`, a DDG
  * bang's `{{{s}}}`, `{q}` itself. 0, or -1 if it has a parameter it can't fill
  * or no query at all, or doesn't fit. */
-int ctui_wm_opensearch_template(const char *t, char *out, size_t cap);
+int ctui_wm_opensearch_template(const char *text, char *out, size_t cap);
 
 #endif

@@ -15,26 +15,26 @@
 
 /* the look's accent bar (a selected row, a popup card's title): the
  * colour to write its text in (the look's accent_text), or NULL */
-const unsigned char *ctui_wm_look_accent_bar(CTUI_DRAWN_UNDER *u,
+const unsigned char *ctui_wm_look_accent_bar(CTUI_DRAWN_UNDER *drawn_under,
                                              const CTUI_WIDGET *self, int row,
                                              int col, int cols);
 /* an etched groove across the row (a separator): 1, or 0 */
-int ctui_wm_look_groove(CTUI_DRAWN_UNDER *u, const CTUI_WIDGET *self, int row,
-                        int col, int cols);
+int ctui_wm_look_groove(CTUI_DRAWN_UNDER *drawn_under, const CTUI_WIDGET *self,
+                        int row, int col, int cols);
 /* a sunken text field (an input line): 1, or 0 */
-int ctui_wm_look_field(CTUI_DRAWN_UNDER *u, const CTUI_WIDGET *self, int row,
-                       int col, int cols);
+int ctui_wm_look_field(CTUI_DRAWN_UNDER *drawn_under, const CTUI_WIDGET *self,
+                       int row, int col, int cols);
 /* a raised button, flags CTUI_LOOK_CTL_* (FOCUSED: the default one's
  * dotted rectangle): 1, or 0 */
-int ctui_wm_look_button(CTUI_DRAWN_UNDER *u, const CTUI_WIDGET *self, int row,
-                        int col, int cols, unsigned flags);
+int ctui_wm_look_button(CTUI_DRAWN_UNDER *drawn_under, const CTUI_WIDGET *self,
+                        int row, int col, int cols, unsigned flags);
 
 /* ctui_drawn_end_chip() (a row's ✕ ⏏ ↻ … at its end), the chip raised
  * while the pointer is on it (h: the widget's hover) */
 void ctui_wm_look_end_chip(const CTUI_WM_HOVER *h, CTUI_WIDGET *self,
-                           CTUI_COMPOSITOR *comp, int row, CTUI_LOOK_GLYPH g,
-                           const char *text, unsigned char fg,
-                           unsigned char bg);
+                           CTUI_COMPOSITOR *comp, int row,
+                           CTUI_LOOK_GLYPH glyph, const char *text,
+                           unsigned char fg, unsigned char bg);
 
 /* a list's scrollbar down rows cells of column col from row: total
  * entries, rows of them shown from first -- the look's (its thumb snapped
@@ -55,7 +55,8 @@ void ctui_wm_look_scrollbar_span(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
 /* ctui_widget_puts_cut(), its text in rgb (a 24-bit fg over bg: on an
  * accent bar) when rgb isn't NULL; the columns written */
 int ctui_wm_look_puts_cut(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
-                          int col, const char *s, int width, unsigned char fg,
-                          unsigned char bg, const unsigned char *rgb);
+                          int col, const char *text, int width,
+                          unsigned char fg, unsigned char bg,
+                          const unsigned char *rgb);
 
 #endif

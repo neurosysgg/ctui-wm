@@ -19,6 +19,6 @@
  * look and PAM get tried out, on any compositor. Returns the exit
  * status. Logs through ctui's log, which the caller has opened. Reached
  * through the lock plugin's `lock` slot (plugin.h). */
-int ctui_wm_lock_main(const CTUI_WM_CONFIG *cfg, int preview, int ready_fd);
+int ctui_wm_lock_main(const CTUI_WM_CONFIG *config, int preview, int ready_fd);
 
 #endif

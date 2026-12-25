@@ -26,22 +26,24 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-static virTypedParameter ull(const char *field, unsigned long long v) {
-  virTypedParameter p = {.type = VIR_TYPED_PARAM_ULLONG};
-  snprintf(p.field, sizeof p.field, "%s", field);
-  p.value.ul = v;
-  return p;
+static virTypedParameter ull(const char *field, unsigned long long value) {
+  virTypedParameter param = {.type = VIR_TYPED_PARAM_ULLONG};
+  snprintf(param.field, sizeof param.field, "%s", field);
+  param.value.ul = value;
+
+  return param;
 }
 
-static virTypedParameter uint_(const char *field, unsigned v) {
-  virTypedParameter p = {.type = VIR_TYPED_PARAM_UINT};
-  snprintf(p.field, sizeof p.field, "%s", field);
-  p.value.ui = v;
-  return p;
+static virTypedParameter uint_(const char *field, unsigned number) {
+  virTypedParameter param = {.type = VIR_TYPED_PARAM_UINT};
+  snprintf(param.field, sizeof param.field, "%s", field);
+  param.value.ui = number;
+
+  return param;
 }
 
 static void test_sample(void) {
-  virTypedParameter ps[] = {
+  virTypedParameter params[] = {
       ull("cpu.time", 5000000000ULL),  uint_("vcpu.current", 2),
       ull("balloon.current", 1048576), ull("balloon.rss", 524288),
       uint_("block.count", 2),         ull("block.0.rd.bytes", 100),
@@ -50,18 +52,20 @@ static void test_sample(void) {
       ull("net.0.rx.bytes", 1000),     ull("net.0.tx.bytes", 10),
       ull("net.0.rx.pkts", 555),       ull("block.x.rd.bytes", 1),
   };
-  CTUI_WM_VMS_SAMPLE s = {.at_ms = 1000};
-  ctui_wm_vms_sample_parse(ps, sizeof ps / sizeof *ps, &s);
-  CTUI_TEST_ASSERT(s.at_ms == 1000, "sample: the clock kept");
-  CTUI_TEST_ASSERT(s.cpu_ns == 5000000000ULL && s.vcpus == 2,
+  CTUI_WM_VMS_SAMPLE sample = {.at_ms = 1000};
+
+  ctui_wm_vms_sample_parse(params, sizeof params / sizeof *params, &sample);
+  CTUI_TEST_ASSERT(sample.at_ms == 1000, "sample: the clock kept");
+  CTUI_TEST_ASSERT(sample.cpu_ns == 5000000000ULL && sample.vcpus == 2,
                    "sample: cpu.time, vcpu.current");
-  CTUI_TEST_ASSERT(s.balloon_kib == 1048576 && s.rss_kib == 524288,
+  CTUI_TEST_ASSERT(sample.balloon_kib == 1048576 && sample.rss_kib == 524288,
                    "sample: balloon current and rss");
-  CTUI_TEST_ASSERT(s.rd == 150 && s.wr == 7,
+  CTUI_TEST_ASSERT(sample.rd == 150 && sample.wr == 7,
                    "sample: disks summed, requests and odd names skipped "
                    "(rd %llu)",
-                   s.rd);
-  CTUI_TEST_ASSERT(s.rx == 1000 && s.tx == 10, "sample: interfaces summed");
+                   sample.rd);
+  CTUI_TEST_ASSERT(sample.rx == 1000 && sample.tx == 10,
+                   "sample: interfaces summed");
 
   /* two vCPUs, 1 s of CPU time over 1 s: half of them */
   CTUI_WM_VMS_SAMPLE a = {
@@ -71,18 +75,20 @@ static void test_sample(void) {
                           .rd = 4096,
                           .rx = 100,
                           .vcpus = 2};
-  CTUI_WM_VMS_RATES r;
-  ctui_wm_vms_rates(&a, &b, &r);
-  CTUI_TEST_ASSERT(r.cpu > 49.9 && r.cpu < 50.1, "rates: CPU %.1f%%", r.cpu);
-  CTUI_TEST_ASSERT(r.rd > 2047 && r.rd < 2049, "rates: bytes per second");
-  CTUI_TEST_ASSERT(r.rx == 0, "rates: a counter going down counts as 0");
+  CTUI_WM_VMS_RATES rates;
+  ctui_wm_vms_rates(&a, &b, &rates);
+  CTUI_TEST_ASSERT(rates.cpu > 49.9 && rates.cpu < 50.1, "rates: CPU %.1f%%",
+                   rates.cpu);
+  CTUI_TEST_ASSERT(rates.rd > 2047 && rates.rd < 2049,
+                   "rates: bytes per second");
+  CTUI_TEST_ASSERT(rates.rx == 0, "rates: a counter going down counts as 0");
   b.at_ms = 0;
-  ctui_wm_vms_rates(&a, &b, &r);
-  CTUI_TEST_ASSERT(r.cpu == 0 && r.rd == 0, "rates: no time, no rates");
+  ctui_wm_vms_rates(&a, &b, &rates);
+  CTUI_TEST_ASSERT(rates.cpu == 0 && rates.rd == 0, "rates: no time, no rates");
   b.at_ms = 1000;
   b.cpu_ns = 9000000000ULL;
-  ctui_wm_vms_rates(&a, &b, &r);
-  CTUI_TEST_ASSERT(r.cpu == 100, "rates: CPU capped at 100%%");
+  ctui_wm_vms_rates(&a, &b, &rates);
+  CTUI_TEST_ASSERT(rates.cpu == 100, "rates: CPU capped at 100%%");
 }
 
 static const char XML[] =
@@ -124,45 +130,48 @@ static const char XML_QEMU_ARG[] =
     "</qemu:commandline></domain>";
 
 static void test_details(void) {
-  CTUI_WM_VMS_DETAILS d;
-  CTUI_TEST_ASSERT(ctui_wm_vms_details_parse(XML, strlen(XML), &d) == 0,
+  CTUI_WM_VMS_DETAILS details;
+  CTUI_TEST_ASSERT(ctui_wm_vms_details_parse(XML, strlen(XML), &details) == 0,
                    "details: parses");
-  CTUI_TEST_ASSERT(!strcmp(d.title, "Games"), "details: title");
-  CTUI_TEST_ASSERT(!strcmp(d.os, "microsoft.com/win/10"),
-                   "details: libosinfo's id, no scheme (%s)", d.os);
-  CTUI_TEST_ASSERT(!strcmp(d.machine, "pc-q35-11.0") &&
-                       !strcmp(d.firmware, "efi"),
+  CTUI_TEST_ASSERT(!strcmp(details.title, "Games"), "details: title");
+  CTUI_TEST_ASSERT(!strcmp(details.os, "microsoft.com/win/10"),
+                   "details: libosinfo's id, no scheme (%s)", details.os);
+  CTUI_TEST_ASSERT(!strcmp(details.machine, "pc-q35-11.0") &&
+                       !strcmp(details.firmware, "efi"),
                    "details: machine, firmware");
-  CTUI_TEST_ASSERT(d.disk_count == 3, "details: three disks");
-  CTUI_TEST_ASSERT(!strcmp(d.disks[0].target, "vda") &&
-                       !strcmp(d.disks[0].source, "/dev/nvme0n1") &&
-                       !strcmp(d.disks[0].device, "disk"),
+  CTUI_TEST_ASSERT(details.disk_count == 3, "details: three disks");
+  CTUI_TEST_ASSERT(!strcmp(details.disks[0].target, "vda") &&
+                       !strcmp(details.disks[0].source, "/dev/nvme0n1") &&
+                       !strcmp(details.disks[0].device, "disk"),
                    "details: a block device");
-  CTUI_TEST_ASSERT(!strcmp(d.disks[1].device, "cdrom") && !d.disks[1].source[0],
+  CTUI_TEST_ASSERT(!strcmp(details.disks[1].device, "cdrom") &&
+                       !details.disks[1].source[0],
                    "details: an empty CD drive");
-  CTUI_TEST_ASSERT(!strcmp(d.disks[2].source, "default/data.qcow2"),
-                   "details: a pool's volume (%s)", d.disks[2].source);
-  CTUI_TEST_ASSERT(d.nic_count == 3, "details: three interfaces");
-  CTUI_TEST_ASSERT(!strcmp(d.nics[0].source, "default") &&
-                       !strcmp(d.nics[0].mac, "52:54:00:28:37:8d") &&
-                       !strcmp(d.nics[0].model, "virtio"),
+  CTUI_TEST_ASSERT(!strcmp(details.disks[2].source, "default/data.qcow2"),
+                   "details: a pool's volume (%s)", details.disks[2].source);
+  CTUI_TEST_ASSERT(details.nic_count == 3, "details: three interfaces");
+  CTUI_TEST_ASSERT(!strcmp(details.nics[0].source, "default") &&
+                       !strcmp(details.nics[0].mac, "52:54:00:28:37:8d") &&
+                       !strcmp(details.nics[0].model, "virtio"),
                    "details: a network's interface");
-  CTUI_TEST_ASSERT(!strcmp(d.nics[1].source, "br0") &&
-                       !strcmp(d.nics[2].source, "user"),
+  CTUI_TEST_ASSERT(!strcmp(details.nics[1].source, "br0") &&
+                       !strcmp(details.nics[2].source, "user"),
                    "details: a bridge, user networking");
-  CTUI_TEST_ASSERT(!strcmp(d.graphics, "spice :5901, vnc"),
-                   "details: graphics, a real port only (%s)", d.graphics);
-  CTUI_TEST_ASSERT(d.hostdevs == 2 && d.pci_hostdevs == 1,
+  CTUI_TEST_ASSERT(!strcmp(details.graphics, "spice :5901, vnc"),
+                   "details: graphics, a real port only (%s)",
+                   details.graphics);
+  CTUI_TEST_ASSERT(details.hostdevs == 2 && details.pci_hostdevs == 1,
                    "details: passed-through devices");
-  CTUI_TEST_ASSERT(d.looking_glass, "details: a looking-glass shmem");
+  CTUI_TEST_ASSERT(details.looking_glass, "details: a looking-glass shmem");
 
-  CTUI_TEST_ASSERT(
-      ctui_wm_vms_details_parse(XML_QEMU_ARG, strlen(XML_QEMU_ARG), &d) == 0 &&
-          d.looking_glass && !strcmp(d.firmware, "efi"),
-      "details: looking-glass on QEMU's command line, a "
-      "loader is EFI");
-  CTUI_TEST_ASSERT(ctui_wm_vms_details_parse("<x/>", 4, &d) == -1 &&
-                       ctui_wm_vms_details_parse("<domain", 7, &d) == -1,
+  CTUI_TEST_ASSERT(ctui_wm_vms_details_parse(XML_QEMU_ARG, strlen(XML_QEMU_ARG),
+                                             &details) == 0 &&
+                       details.looking_glass &&
+                       !strcmp(details.firmware, "efi"),
+                   "details: looking-glass on QEMU's command line, a "
+                   "loader is EFI");
+  CTUI_TEST_ASSERT(ctui_wm_vms_details_parse("<x/>", 4, &details) == -1 &&
+                       ctui_wm_vms_details_parse("<domain", 7, &details) == -1,
                    "details: not a domain -> -1");
 }
 
@@ -179,28 +188,31 @@ static const char SNAP_XML[] =
 
 static CTUI_WM_VMS_SNAP snap(const char *name, const char *parent,
                              long long created) {
-  CTUI_WM_VMS_SNAP s = {.created = created};
-  snprintf(s.name, sizeof s.name, "%s", name);
-  snprintf(s.parent, sizeof s.parent, "%s", parent);
-  return s;
+  CTUI_WM_VMS_SNAP vms_snap = {.created = created};
+  snprintf(vms_snap.name, sizeof vms_snap.name, "%s", name);
+  snprintf(vms_snap.parent, sizeof vms_snap.parent, "%s", parent);
+
+  return vms_snap;
 }
 
 static void test_snapshots(void) {
-  CTUI_WM_VMS_SNAP s;
-  CTUI_TEST_ASSERT(ctui_wm_vms_snap_parse(SNAP_XML, strlen(SNAP_XML), &s) == 0,
-                   "snap: parses");
-  CTUI_TEST_ASSERT(!strcmp(s.name, "before update") &&
-                       !strcmp(s.parent, "fresh") &&
-                       !strcmp(s.description, "clean & tidy"),
+  CTUI_WM_VMS_SNAP vms_snap;
+  CTUI_TEST_ASSERT(
+      ctui_wm_vms_snap_parse(SNAP_XML, strlen(SNAP_XML), &vms_snap) == 0,
+      "snap: parses");
+  CTUI_TEST_ASSERT(!strcmp(vms_snap.name, "before update") &&
+                       !strcmp(vms_snap.parent, "fresh") &&
+                       !strcmp(vms_snap.description, "clean & tidy"),
                    "snap: name, parent, description (the domain's own "
                    "<name> inside isn't taken)");
-  CTUI_TEST_ASSERT(s.created == 1790000000 && !strcmp(s.state, "running") &&
-                       !strcmp(s.memory, "internal"),
+  CTUI_TEST_ASSERT(vms_snap.created == 1790000000 &&
+                       !strcmp(vms_snap.state, "running") &&
+                       !strcmp(vms_snap.memory, "internal"),
                    "snap: taken, state, memory");
-  CTUI_TEST_ASSERT(s.disks == 2 && s.external == 1,
+  CTUI_TEST_ASSERT(vms_snap.disks == 2 && vms_snap.external == 1,
                    "snap: two disks in it (one left out), one external");
-  CTUI_TEST_ASSERT(ctui_wm_vms_snap_parse("<domain/>", 9, &s) == -1 &&
-                       !s.name[0],
+  CTUI_TEST_ASSERT(ctui_wm_vms_snap_parse("<domain/>", 9, &vms_snap) == -1 &&
+                       !vms_snap.name[0],
                    "snap: not a snapshot -> -1, zeroed");
 
   char xml[128];
@@ -218,34 +230,37 @@ static void test_snapshots(void) {
                    "snap xml: too long for the buffer -> -1");
 
   /* fresh -> (update -> tweak, try) ; other root ; an orphan */
-  CTUI_WM_VMS_SNAP t[] = {
+  CTUI_WM_VMS_SNAP snaps[] = {
       snap("try", "fresh", 40),    snap("tweak", "update", 50),
       snap("update", "fresh", 30), snap("later", "", 60),
       snap("fresh", "", 10),       snap("orphan", "gone", 20),
   };
-  ctui_wm_vms_snap_order(t, 6);
+  ctui_wm_vms_snap_order(snaps, 6);
   const char *want[] = {"fresh", "update", "tweak", "try", "orphan", "later"};
   const int depth[] = {0, 1, 2, 1, 0, 0};
   int ok = 1;
+
   for (int i = 0; i < 6; i++) {
-    ok &= !strcmp(t[i].name, want[i]) && t[i].depth == depth[i];
+    ok &= !strcmp(snaps[i].name, want[i]) && snaps[i].depth == depth[i];
   }
+
   CTUI_TEST_ASSERT(ok,
                    "snap order: a tree, oldest first, a missing parent "
                    "= a root (%s %s %s %s %s %s)",
-                   t[0].name, t[1].name, t[2].name, t[3].name, t[4].name,
-                   t[5].name);
-  CTUI_TEST_ASSERT(t[0].children == 2 && t[1].children == 1 &&
-                       t[2].children == 0,
+                   snaps[0].name, snaps[1].name, snaps[2].name, snaps[3].name,
+                   snaps[4].name, snaps[5].name);
+  CTUI_TEST_ASSERT(snaps[0].children == 2 && snaps[1].children == 1 &&
+                       snaps[2].children == 0,
                    "snap order: children counted, direct ones only");
   CTUI_WM_VMS_SNAP loop[] = {snap("a", "b", 1), snap("b", "a", 2)};
+
   ctui_wm_vms_snap_order(loop, 2);
   CTUI_TEST_ASSERT(!strcmp(loop[0].name, "a") && !strcmp(loop[1].name, "b"),
                    "snap order: a cycle is kept, not lost");
 }
 
 static void test_objects(void) {
-  CTUI_WM_VMS_NETINFO n;
+  CTUI_WM_VMS_NETINFO netinfo;
   const char *nat =
       "<network><name>default</name><forward/>"
       "<bridge name='virbr0' stp='on'/>"
@@ -253,62 +268,69 @@ static void test_objects(void) {
       "<ip address='192.168.122.1' netmask='255.255.255.0'><dhcp>"
       "<range start='192.168.122.2' end='192.168.122.254'/></dhcp></ip>"
       "</network>";
-  CTUI_TEST_ASSERT(ctui_wm_vms_net_parse(nat, strlen(nat), &n) == 0 &&
-                       !strcmp(n.name, "default") &&
-                       !strcmp(n.forward, "nat") && !strcmp(n.bridge, "virbr0"),
+
+  CTUI_TEST_ASSERT(ctui_wm_vms_net_parse(nat, strlen(nat), &netinfo) == 0 &&
+                       !strcmp(netinfo.name, "default") &&
+                       !strcmp(netinfo.forward, "nat") &&
+                       !strcmp(netinfo.bridge, "virbr0"),
                    "net: name, <forward/> = nat, bridge");
-  CTUI_TEST_ASSERT(!strcmp(n.ip, "192.168.122.1/24") &&
-                       !strcmp(n.dhcp, "192.168.122.2 - 192.168.122.254"),
+  CTUI_TEST_ASSERT(!strcmp(netinfo.ip, "192.168.122.1/24") &&
+                       !strcmp(netinfo.dhcp, "192.168.122.2 - 192.168.122.254"),
                    "net: the IPv4 one over IPv6, netmask as a prefix, DHCP "
                    "(%s, %s)",
-                   n.ip, n.dhcp);
+                   netinfo.ip, netinfo.dhcp);
   const char *iso = "<network><name>lab</name>"
                     "<ip family='ipv6' address='fd00::1' prefix='64'/>"
                     "</network>";
-  CTUI_TEST_ASSERT(ctui_wm_vms_net_parse(iso, strlen(iso), &n) == 0 &&
-                       !n.forward[0] && !strcmp(n.ip, "fd00::1/64") &&
-                       !n.dhcp[0],
+  CTUI_TEST_ASSERT(ctui_wm_vms_net_parse(iso, strlen(iso), &netinfo) == 0 &&
+                       !netinfo.forward[0] &&
+                       !strcmp(netinfo.ip, "fd00::1/64") && !netinfo.dhcp[0],
                    "net: no <forward> = isolated; only IPv6: that one");
   const char *odd = "<network><name>x</name><forward mode='route'/>"
                     "<ip address='10.0.0.1' netmask='255.0.255.0'/></network>";
-  CTUI_TEST_ASSERT(ctui_wm_vms_net_parse(odd, strlen(odd), &n) == 0 &&
-                       !strcmp(n.forward, "route") && !strcmp(n.ip, "10.0.0.1"),
-                   "net: a mask that isn't one: the address alone (%s)", n.ip);
-  CTUI_TEST_ASSERT(ctui_wm_vms_net_parse("<pool/>", 7, &n) == -1,
+
+  CTUI_TEST_ASSERT(
+      ctui_wm_vms_net_parse(odd, strlen(odd), &netinfo) == 0 &&
+          !strcmp(netinfo.forward, "route") && !strcmp(netinfo.ip, "10.0.0.1"),
+      "net: a mask that isn't one: the address alone (%s)", netinfo.ip);
+  CTUI_TEST_ASSERT(ctui_wm_vms_net_parse("<pool/>", 7, &netinfo) == -1,
                    "net: not a network -> -1");
 
-  CTUI_WM_VMS_POOLINFO p;
+  CTUI_WM_VMS_POOLINFO poolinfo;
   const char *dir = "<pool type='dir'><name>default</name><target><path>"
                     "/var/lib/libvirt/images</path></target></pool>";
-  CTUI_TEST_ASSERT(ctui_wm_vms_pool_parse(dir, strlen(dir), &p) == 0 &&
-                       !strcmp(p.type, "dir") &&
-                       !strcmp(p.path, "/var/lib/libvirt/images"),
+  CTUI_TEST_ASSERT(ctui_wm_vms_pool_parse(dir, strlen(dir), &poolinfo) == 0 &&
+                       !strcmp(poolinfo.type, "dir") &&
+                       !strcmp(poolinfo.path, "/var/lib/libvirt/images"),
                    "pool: type, target path");
   const char *rbd = "<pool type='rbd'><name>ceph</name><source>"
                     "<name>rbdpool</name></source></pool>";
-  CTUI_TEST_ASSERT(ctui_wm_vms_pool_parse(rbd, strlen(rbd), &p) == 0 &&
-                       !strcmp(p.path, "rbdpool"),
+
+  CTUI_TEST_ASSERT(ctui_wm_vms_pool_parse(rbd, strlen(rbd), &poolinfo) == 0 &&
+                       !strcmp(poolinfo.path, "rbdpool"),
                    "pool: no target: its source's name");
 }
 
 static void test_install(void) {
-  CTUI_WM_VMS_NEW n = {.uri = "qemu:///system",
-                       .name = "arch",
-                       .iso = "/isos/arch.iso",
-                       .os = "",
-                       .mem_mib = 4096,
-                       .vcpus = 2,
-                       .disk_gib = 32,
-                       .pool = "default",
-                       .uefi = 1,
-                       .net = CTUI_WM_VMS_NET_NETWORK,
-                       .network = "default"};
-  CTUI_TEST_ASSERT(!ctui_wm_vms_new_check(&n), "new: a whole form passes");
-  CTUI_WM_VMS_ARGV a;
+  CTUI_WM_VMS_NEW new = {.uri = "qemu:///system",
+                         .name = "arch",
+                         .iso = "/isos/arch.iso",
+                         .os = "",
+                         .mem_mib = 4096,
+                         .vcpus = 2,
+                         .disk_gib = 32,
+                         .pool = "default",
+                         .uefi = 1,
+                         .net = CTUI_WM_VMS_NET_NETWORK,
+                         .network = "default"};
+  CTUI_TEST_ASSERT(!ctui_wm_vms_new_check(&new), "new: a whole form passes");
+  CTUI_WM_VMS_ARGV vms_argv;
   char line[2048];
-  CTUI_TEST_ASSERT(ctui_wm_vms_new_argv(&n, &a) == 0 &&
-                       ctui_wm_vms_argv_line(a.argv, line, sizeof line) == 0,
-                   "new: argv built");
+
+  CTUI_TEST_ASSERT(
+      ctui_wm_vms_new_argv(&new, &vms_argv) == 0 &&
+          ctui_wm_vms_argv_line(vms_argv.argv, line, sizeof line) == 0,
+      "new: argv built");
   CTUI_TEST_ASSERT(
       !strcmp(line, "virt-install --connect qemu:///system --name arch "
                     "--memory 4096 --vcpus 2 --osinfo detect=on,require=off "
@@ -316,14 +338,14 @@ static void test_install(void) {
                     "pool=default,size=32,format=qcow2 --network "
                     "network=default --boot uefi --noautoconsole"),
       "new: the command (%s)", line);
-  n.iso = "https://mirror/arch/";
-  n.os = "archlinux";
-  n.disk_gib = 0;
-  n.uefi = 0;
-  n.net = CTUI_WM_VMS_NET_USER;
-  n.name = "it's mine";
-  ctui_wm_vms_new_argv(&n, &a);
-  ctui_wm_vms_argv_line(a.argv, line, sizeof line);
+  new.iso = "https://mirror/arch/";
+  new.os = "archlinux";
+  new.disk_gib = 0;
+  new.uefi = 0;
+  new.net = CTUI_WM_VMS_NET_USER;
+  new.name = "it's mine";
+  ctui_wm_vms_new_argv(&new, &vms_argv);
+  ctui_wm_vms_argv_line(vms_argv.argv, line, sizeof line);
   CTUI_TEST_ASSERT(
       strstr(line, "--location https://mirror/arch/") &&
           strstr(line, "--osinfo archlinux") && strstr(line, "--disk none") &&
@@ -332,37 +354,39 @@ static void test_install(void) {
       "new: a URL, an OS, no disk, user net, BIOS, a quoted "
       "name (%s)",
       line);
-  n.pool = "";
-  n.disk_gib = 8;
-  n.net = CTUI_WM_VMS_NET_NONE;
-  ctui_wm_vms_new_argv(&n, &a);
-  ctui_wm_vms_argv_line(a.argv, line, sizeof line);
+  new.pool = "";
+  new.disk_gib = 8;
+  new.net = CTUI_WM_VMS_NET_NONE;
+  ctui_wm_vms_new_argv(&new, &vms_argv);
+  ctui_wm_vms_argv_line(vms_argv.argv, line, sizeof line);
   CTUI_TEST_ASSERT(strstr(line, "--disk size=8,format=qcow2") &&
                        strstr(line, "--network none"),
                    "new: no pool: libvirt's default; no network");
-  CTUI_WM_VMS_NEW bad = n;
+  CTUI_WM_VMS_NEW bad = new;
+
   bad.name = "";
   CTUI_TEST_ASSERT(ctui_wm_vms_new_check(&bad) != NULL, "new: no name");
-  bad = n;
+  bad = new;
   bad.name = "a/b";
   CTUI_TEST_ASSERT(ctui_wm_vms_new_check(&bad) != NULL, "new: a / in it");
-  bad = n;
+  bad = new;
   bad.name = "a,b";
   CTUI_TEST_ASSERT(ctui_wm_vms_new_check(&bad) != NULL,
                    "new: a , in it (virt-install's separator)");
-  bad = n;
+  bad = new;
   bad.iso = "";
   CTUI_TEST_ASSERT(ctui_wm_vms_new_check(&bad) != NULL, "new: no installer");
-  bad = n;
+  bad = new;
   bad.mem_mib = 64;
   CTUI_TEST_ASSERT(ctui_wm_vms_new_check(&bad) != NULL, "new: too little "
                                                         "memory");
-  bad = n;
+  bad = new;
   bad.net = CTUI_WM_VMS_NET_NETWORK;
   bad.network = NULL;
   CTUI_TEST_ASSERT(ctui_wm_vms_new_check(&bad) != NULL,
                    "new: a network without its name");
   char *const tiny[] = {"a", "b c", NULL};
+
   CTUI_TEST_ASSERT(ctui_wm_vms_argv_line(tiny, line, 7) == -1 &&
                        ctui_wm_vms_argv_line(tiny, line, 8) == 0 &&
                        !strcmp(line, "a 'b c'"),
@@ -374,22 +398,28 @@ static char g_bin[] = "/tmp/ctui-wm-vms-XXXXXX";
 static void fake(const char *prog) {
   char path[256];
   snprintf(path, sizeof path, "%s/%s", g_bin, prog);
-  FILE *f = fopen(path, "w");
-  if (f) {
-    fputs("#!/bin/sh\n", f);
-    fclose(f);
-  } else {
+  FILE *file = fopen(path, "w");
+
+  if (file) {
+    fputs("#!/bin/sh\n", file);
+    fclose(file);
+  }
+
+  else {
     CTUI_TEST_ASSERT(0, "can't write %s", path);
   }
+
   chmod(path, 0755);
 }
 
 static void test_viewer(void) {
-  char err[128] = "", out[512];
+  char err[128] = "";
+  char out[512];
   CTUI_JSON *cfg = ctui_json_parse(
       "{\"win10\": \"looking-glass-client -F\", \"*\": \"remote-viewer "
       "{uri} --name {name}\"}",
       err, sizeof err);
+
   CTUI_TEST_ASSERT(cfg, "viewer: the config parses (%s)", err);
   mkdtemp(g_bin);
   CTUI_TEST_ASSERT(ctui_wm_vms_viewer(cfg, "win10", "u", "qemu:///system", 0,
@@ -429,33 +459,36 @@ static void test_viewer(void) {
                    "viewer: too long for out -> -1");
   ctui_json_free(cfg);
   const char *progs[] = {"virt-manager", "virt-viewer", "looking-glass-client"};
+
   for (int i = 0; i < 3; i++) {
     char path[256];
     snprintf(path, sizeof path, "%s/%s", g_bin, progs[i]);
     unlink(path);
   }
+
   rmdir(g_bin);
 }
 
 static void test_config(void) {
   char err[256] = "";
-  CTUI_WM_CONFIG *cfg = ctui_wm_config_parse(
+  CTUI_WM_CONFIG *config = ctui_wm_config_parse(
       "{ \"screens\": {}, \"vms\": { \"uri\": \"qemu:///session\", "
       "\"viewers\": { \"*\": \"virt-viewer {name}\" } } }",
       "t", err, sizeof err);
+
   CTUI_TEST_ASSERT(
-      cfg && !strcmp(ctui_json_str(ctui_json_get(cfg->vms, "uri"), ""),
-                     "qemu:///session"),
+      config && !strcmp(ctui_json_str(ctui_json_get(config->vms, "uri"), ""),
+                        "qemu:///session"),
       "config: \"vms\" read (%s)", err);
-  ctui_wm_config_free(cfg);
-  cfg = ctui_wm_config_parse("{ \"screens\": {}, \"vms\": [] }", "t", err,
-                             sizeof err);
-  CTUI_TEST_ASSERT(!cfg && strstr(err, "must be an object"),
+  ctui_wm_config_free(config);
+  config = ctui_wm_config_parse("{ \"screens\": {}, \"vms\": [] }", "t", err,
+                                sizeof err);
+  CTUI_TEST_ASSERT(!config && strstr(err, "must be an object"),
                    "config: \"vms\" is an object: %s", err);
-  cfg = ctui_wm_config_parse(
+  config = ctui_wm_config_parse(
       "{ \"screens\": {}, \"vms\": { \"viewers\": \"x\" } }", "t", err,
       sizeof err);
-  CTUI_TEST_ASSERT(!cfg && strstr(err, "\"viewers\" too"),
+  CTUI_TEST_ASSERT(!config && strstr(err, "\"viewers\" too"),
                    "config: so are its viewers: %s", err);
 }
 
@@ -476,87 +509,91 @@ static int pump(void) {
     ctui_timer_tick();
     usleep(1000);
   }
+
   return g_notified;
 }
 
-static int state_of(CTUI_WM_VMS *v, const char *name) {
-  for (int i = 0; i < v->count; i++) {
-    if (!strcmp(v->vms[i].name, name)) {
-      return v->vms[i].state;
+static int state_of(CTUI_WM_VMS *vms, const char *name) {
+  for (int i = 0; i < vms->count; i++) {
+    if (!strcmp(vms->vms[i].name, name)) {
+      return vms->vms[i].state;
     }
   }
+
   return -1;
 }
 
 static void test_libvirt(void) {
-  CTUI_WIDGET w = {0};
-  CTUI_WIDGET *widgets[] = {&w};
+  CTUI_WIDGET widget = {0};
+  CTUI_WIDGET *widgets[] = {&widget};
   CTUI_APP app;
   ctui_app_init(&app, widgets, 1, 10, 40);
   ctui_wm_vms_event_init();
 
-  CTUI_WM_VMS v = {.lifecycle_id = -1, .notify = notified};
-  CTUI_TEST_ASSERT(ctui_wm_vms_open(&v, "test:///default") == 0,
-                   "libvirt: test:///default opens (%s)", v.error);
-  CTUI_TEST_ASSERT(v.lifecycle_id >= 0, "libvirt: lifecycle events on");
-  CTUI_TEST_ASSERT(ctui_wm_vms_refresh(&v) == 0 && v.count == 1,
+  CTUI_WM_VMS vms = {.lifecycle_id = -1, .notify = notified};
+  CTUI_TEST_ASSERT(ctui_wm_vms_open(&vms, "test:///default") == 0,
+                   "libvirt: test:///default opens (%s)", vms.error);
+  CTUI_TEST_ASSERT(vms.lifecycle_id >= 0, "libvirt: lifecycle events on");
+  CTUI_TEST_ASSERT(ctui_wm_vms_refresh(&vms) == 0 && vms.count == 1,
                    "libvirt: one domain");
-  CTUI_WM_VM *vm = &v.vms[0];
+  CTUI_WM_VM *vm = &vms.vms[0];
   CTUI_TEST_ASSERT(!strcmp(vm->name, "test") &&
                        vm->state == VIR_DOMAIN_RUNNING && vm->vcpus == 2 &&
                        vm->persistent,
                    "libvirt: test, running, 2 vCPUs");
   char uuid[VIR_UUID_STRING_BUFLEN];
+
   snprintf(uuid, sizeof uuid, "%s", vm->uuid);
-  CTUI_TEST_ASSERT(ctui_wm_vms_find(&v, uuid) == 0 &&
-                       ctui_wm_vms_find(&v, "nope") == -1,
+  CTUI_TEST_ASSERT(ctui_wm_vms_find(&vms, uuid) == 0 &&
+                       ctui_wm_vms_find(&vms, "nope") == -1,
                    "libvirt: found by uuid");
 
-  CTUI_WM_VMS_DETAILS d;
-  CTUI_TEST_ASSERT(ctui_wm_vms_details(&v, 0, &d) == 0 && d.disk_count >= 1 &&
-                       d.nic_count >= 1,
+  CTUI_WM_VMS_DETAILS details;
+  CTUI_TEST_ASSERT(ctui_wm_vms_details(&vms, 0, &details) == 0 &&
+                       details.disk_count >= 1 && details.nic_count >= 1,
                    "libvirt: details from its XML (%d disks, %d nics)",
-                   d.disk_count, d.nic_count);
-  CTUI_TEST_ASSERT(ctui_wm_vms_stats(&v, 1000) == 0, "libvirt: stats read");
+                   details.disk_count, details.nic_count);
+  CTUI_TEST_ASSERT(ctui_wm_vms_stats(&vms, 1000) == 0, "libvirt: stats read");
 
   char err[256] = "";
-  CTUI_TEST_ASSERT(ctui_wm_vms_do(v.conn, uuid, CTUI_WM_VMS_SUSPEND, NULL, err,
-                                  sizeof err) == 0,
+  CTUI_TEST_ASSERT(ctui_wm_vms_do(vms.conn, uuid, CTUI_WM_VMS_SUSPEND, NULL,
+                                  err, sizeof err) == 0,
                    "libvirt: pause (%s)", err);
-  CTUI_TEST_ASSERT(pump() && v.changed, "libvirt: its event came, through "
-                                        "ctui's timers");
-  ctui_wm_vms_refresh(&v);
-  CTUI_TEST_ASSERT(state_of(&v, "test") == VIR_DOMAIN_PAUSED && !v.changed,
+  CTUI_TEST_ASSERT(pump() && vms.changed, "libvirt: its event came, through "
+                                          "ctui's timers");
+  ctui_wm_vms_refresh(&vms);
+  CTUI_TEST_ASSERT(state_of(&vms, "test") == VIR_DOMAIN_PAUSED && !vms.changed,
                    "libvirt: refreshed: paused");
-  ctui_wm_vms_do(v.conn, uuid, CTUI_WM_VMS_RESUME, NULL, err, sizeof err);
+  ctui_wm_vms_do(vms.conn, uuid, CTUI_WM_VMS_RESUME, NULL, err, sizeof err);
   pump();
-  ctui_wm_vms_refresh(&v);
-  CTUI_TEST_ASSERT(state_of(&v, "test") == VIR_DOMAIN_RUNNING,
+  ctui_wm_vms_refresh(&vms);
+  CTUI_TEST_ASSERT(state_of(&vms, "test") == VIR_DOMAIN_RUNNING,
                    "libvirt: resumed");
-  CTUI_TEST_ASSERT(ctui_wm_vms_do(v.conn, uuid, CTUI_WM_VMS_DESTROY, NULL, err,
-                                  sizeof err) == 0 &&
+  CTUI_TEST_ASSERT(ctui_wm_vms_do(vms.conn, uuid, CTUI_WM_VMS_DESTROY, NULL,
+                                  err, sizeof err) == 0 &&
                        pump(),
                    "libvirt: force off");
-  ctui_wm_vms_refresh(&v);
+  ctui_wm_vms_refresh(&vms);
   CTUI_TEST_ASSERT(
-      state_of(&v, "test") == VIR_DOMAIN_SHUTOFF &&
-          !strcmp(ctui_wm_vms_reason_name(v.vms[0].state, v.vms[0].reason),
+      state_of(&vms, "test") == VIR_DOMAIN_SHUTOFF &&
+          !strcmp(ctui_wm_vms_reason_name(vms.vms[0].state, vms.vms[0].reason),
                   "forced off"),
       "libvirt: shut off, forced");
-  CTUI_TEST_ASSERT(ctui_wm_vms_do(v.conn, uuid, CTUI_WM_VMS_SUSPEND, NULL, err,
-                                  sizeof err) == -1 &&
+  CTUI_TEST_ASSERT(ctui_wm_vms_do(vms.conn, uuid, CTUI_WM_VMS_SUSPEND, NULL,
+                                  err, sizeof err) == -1 &&
                        err[0],
                    "libvirt: pausing what's off fails, libvirt says why (%s)",
                    err);
-  ctui_wm_vms_do(v.conn, uuid, CTUI_WM_VMS_AUTOSTART_ON, NULL, err, sizeof err);
-  ctui_wm_vms_refresh(&v);
-  CTUI_TEST_ASSERT(v.vms[0].autostart, "libvirt: autostart on");
-  ctui_wm_vms_do(v.conn, uuid, CTUI_WM_VMS_START, NULL, err, sizeof err);
+  ctui_wm_vms_do(vms.conn, uuid, CTUI_WM_VMS_AUTOSTART_ON, NULL, err,
+                 sizeof err);
+  ctui_wm_vms_refresh(&vms);
+  CTUI_TEST_ASSERT(vms.vms[0].autostart, "libvirt: autostart on");
+  ctui_wm_vms_do(vms.conn, uuid, CTUI_WM_VMS_START, NULL, err, sizeof err);
   pump();
-  ctui_wm_vms_refresh(&v);
-  CTUI_TEST_ASSERT(state_of(&v, "test") == VIR_DOMAIN_RUNNING,
+  ctui_wm_vms_refresh(&vms);
+  CTUI_TEST_ASSERT(state_of(&vms, "test") == VIR_DOMAIN_RUNNING,
                    "libvirt: started again");
-  CTUI_TEST_ASSERT(ctui_wm_vms_do(v.conn,
+  CTUI_TEST_ASSERT(ctui_wm_vms_do(vms.conn,
                                   "00000000-0000-0000-0000-"
                                   "000000000000",
                                   CTUI_WM_VMS_START, NULL, err,
@@ -566,89 +603,99 @@ static void test_libvirt(void) {
   /* snapshots: two, the second from the first */
   char sx[256];
   ctui_wm_vms_snap_xml("one", NULL, sx, sizeof sx);
-  CTUI_TEST_ASSERT(ctui_wm_vms_do(v.conn, uuid, CTUI_WM_VMS_SNAP_TAKE, sx, err,
-                                  sizeof err) == 0,
+  CTUI_TEST_ASSERT(ctui_wm_vms_do(vms.conn, uuid, CTUI_WM_VMS_SNAP_TAKE, sx,
+                                  err, sizeof err) == 0,
                    "libvirt: snapshot one taken (%s)", err);
   ctui_wm_vms_snap_xml("two", "the second", sx, sizeof sx);
-  ctui_wm_vms_do(v.conn, uuid, CTUI_WM_VMS_SNAP_TAKE, sx, err, sizeof err);
-  CTUI_TEST_ASSERT(ctui_wm_vms_do(v.conn, uuid, CTUI_WM_VMS_SNAP_TAKE, NULL,
+  ctui_wm_vms_do(vms.conn, uuid, CTUI_WM_VMS_SNAP_TAKE, sx, err, sizeof err);
+  CTUI_TEST_ASSERT(ctui_wm_vms_do(vms.conn, uuid, CTUI_WM_VMS_SNAP_TAKE, NULL,
                                   err, sizeof err) == -1 &&
                        err[0],
                    "libvirt: a snapshot action without its argument fails "
                    "(%s)",
                    err);
   CTUI_WM_VMS_SNAP *snaps;
-  ctui_wm_vms_refresh(&v);
-  int n = ctui_wm_vms_snapshots(&v, 0, &snaps);
-  CTUI_TEST_ASSERT(n == 2 && !strcmp(snaps[0].name, "one") &&
+  ctui_wm_vms_refresh(&vms);
+  int total = ctui_wm_vms_snapshots(&vms, 0, &snaps);
+
+  CTUI_TEST_ASSERT(total == 2 && !strcmp(snaps[0].name, "one") &&
                        !strcmp(snaps[1].name, "two") &&
                        !strcmp(snaps[1].parent, "one") && snaps[1].depth == 1 &&
                        snaps[1].current && !snaps[0].current &&
                        !strcmp(snaps[1].description, "the second"),
-                   "libvirt: listed as a tree, the newest current (%d)", n);
+                   "libvirt: listed as a tree, the newest current (%d)", total);
   free(snaps);
-  CTUI_TEST_ASSERT(ctui_wm_vms_do(v.conn, uuid, CTUI_WM_VMS_SNAP_REVERT, "one",
-                                  err, sizeof err) == 0,
+  CTUI_TEST_ASSERT(ctui_wm_vms_do(vms.conn, uuid, CTUI_WM_VMS_SNAP_REVERT,
+                                  "one", err, sizeof err) == 0,
                    "libvirt: reverted to one (%s)", err);
-  n = ctui_wm_vms_snapshots(&v, 0, &snaps);
-  CTUI_TEST_ASSERT(n == 2 && snaps[0].current && !snaps[1].current,
+  total = ctui_wm_vms_snapshots(&vms, 0, &snaps);
+  CTUI_TEST_ASSERT(total == 2 && snaps[0].current && !snaps[1].current,
                    "libvirt: one is current now");
   free(snaps);
-  CTUI_TEST_ASSERT(ctui_wm_vms_do(v.conn, uuid, CTUI_WM_VMS_SNAP_REVERT, "nope",
-                                  err, sizeof err) == -1 &&
+  CTUI_TEST_ASSERT(ctui_wm_vms_do(vms.conn, uuid, CTUI_WM_VMS_SNAP_REVERT,
+                                  "nope", err, sizeof err) == -1 &&
                        err[0],
                    "libvirt: an unknown snapshot fails (%s)", err);
-  ctui_wm_vms_do(v.conn, uuid, CTUI_WM_VMS_SNAP_DELETE, "one", err, sizeof err);
-  n = ctui_wm_vms_snapshots(&v, 0, &snaps);
-  CTUI_TEST_ASSERT(n == 1 && !strcmp(snaps[0].name, "two") &&
+  ctui_wm_vms_do(vms.conn, uuid, CTUI_WM_VMS_SNAP_DELETE, "one", err,
+                 sizeof err);
+  total = ctui_wm_vms_snapshots(&vms, 0, &snaps);
+  CTUI_TEST_ASSERT(total == 1 && !strcmp(snaps[0].name, "two") &&
                        !snaps[0].parent[0],
                    "libvirt: one deleted, two stays (a root now)");
   free(snaps);
   /* deleting the current one left none current: back to two, so three
    * comes after it */
-  ctui_wm_vms_do(v.conn, uuid, CTUI_WM_VMS_SNAP_REVERT, "two", err, sizeof err);
-  ctui_wm_vms_snap_xml("three", NULL, sx, sizeof sx);
-  ctui_wm_vms_do(v.conn, uuid, CTUI_WM_VMS_SNAP_TAKE, sx, err, sizeof err);
-  ctui_wm_vms_do(v.conn, uuid, CTUI_WM_VMS_SNAP_DELETE_TREE, "two", err,
+  ctui_wm_vms_do(vms.conn, uuid, CTUI_WM_VMS_SNAP_REVERT, "two", err,
                  sizeof err);
-  n = ctui_wm_vms_snapshots(&v, 0, &snaps);
-  CTUI_TEST_ASSERT(n == 0 && !snaps,
-                   "libvirt: two deleted with what came after (%d)", n);
+  ctui_wm_vms_snap_xml("three", NULL, sx, sizeof sx);
+  ctui_wm_vms_do(vms.conn, uuid, CTUI_WM_VMS_SNAP_TAKE, sx, err, sizeof err);
+  ctui_wm_vms_do(vms.conn, uuid, CTUI_WM_VMS_SNAP_DELETE_TREE, "two", err,
+                 sizeof err);
+  total = ctui_wm_vms_snapshots(&vms, 0, &snaps);
+  CTUI_TEST_ASSERT(total == 0 && !snaps,
+                   "libvirt: two deleted with what came after (%d)", total);
 
   /* the XML, edited: a title added, then a broken one refused */
-  char *xml = ctui_wm_vms_xml(&v, 0);
+  char *xml = ctui_wm_vms_xml(&vms, 0);
   CTUI_TEST_ASSERT(xml && strstr(xml, "<name>test</name>"),
                    "libvirt: its persistent XML");
   char *edited = NULL;
+
   if (xml) {
     char *at = strstr(xml, "</name>");
     at += strlen("</name>");
+
     if (asprintf(&edited, "%.*s<title>Edited</title>%s", (int)(at - xml), xml,
                  at) < 0) {
       edited = NULL;
     }
   }
-  CTUI_TEST_ASSERT(edited && ctui_wm_vms_do(v.conn, uuid, CTUI_WM_VMS_DEFINE,
+
+  CTUI_TEST_ASSERT(edited && ctui_wm_vms_do(vms.conn, uuid, CTUI_WM_VMS_DEFINE,
                                             edited, err, sizeof err) == 0,
                    "libvirt: the edited XML defined (%s)", err);
-  ctui_wm_vms_details(&v, 0, &d);
-  CTUI_TEST_ASSERT(!d.title[0], "libvirt: it runs: the running XML has no "
-                                "title yet");
-  char *saved = ctui_wm_vms_xml(&v, 0);
+  ctui_wm_vms_details(&vms, 0, &details);
+  CTUI_TEST_ASSERT(!details.title[0],
+                   "libvirt: it runs: the running XML has no "
+                   "title yet");
+  char *saved = ctui_wm_vms_xml(&vms, 0);
+
   CTUI_TEST_ASSERT(saved && strstr(saved, "<title>Edited</title>"),
                    "libvirt: the edit is in its persistent XML");
   free(saved);
   free(edited);
   edited = NULL;
+
   if (xml) {
     char *at = strstr(xml, "</name>") + strlen("</name>");
     if (asprintf(&edited, "%.*s<nonsense/>%s", (int)(at - xml), xml, at) < 0) {
       edited = NULL;
     }
   }
+
   CTUI_TEST_ASSERT(edited &&
-                       ctui_wm_vms_do(v.conn, uuid, CTUI_WM_VMS_DEFINE, edited,
-                                      err, sizeof err) == -1 &&
+                       ctui_wm_vms_do(vms.conn, uuid, CTUI_WM_VMS_DEFINE,
+                                      edited, err, sizeof err) == -1 &&
                        err[0],
                    "libvirt: an element the schema doesn't know is refused, "
                    "not dropped (%s)",
@@ -657,52 +704,57 @@ static void test_libvirt(void) {
   free(xml);
 
   /* networks and pools: listed, stopped, started, autostarted, events */
-  CTUI_TEST_ASSERT(ctui_wm_vms_refresh_nets(&v) == 0 && v.net_count == 1 &&
-                       !strcmp(v.nets[0].info.name, "default") &&
-                       v.nets[0].active,
+  CTUI_TEST_ASSERT(ctui_wm_vms_refresh_nets(&vms) == 0 && vms.net_count == 1 &&
+                       !strcmp(vms.nets[0].info.name, "default") &&
+                       vms.nets[0].active,
                    "libvirt: the default network, active");
   char nuuid[VIR_UUID_STRING_BUFLEN];
-  snprintf(nuuid, sizeof nuuid, "%s", v.nets[0].uuid);
-  CTUI_TEST_ASSERT(ctui_wm_vms_net_find(&v, nuuid) == 0,
+
+  snprintf(nuuid, sizeof nuuid, "%s", vms.nets[0].uuid);
+  CTUI_TEST_ASSERT(ctui_wm_vms_net_find(&vms, nuuid) == 0,
                    "libvirt: a network found by uuid");
-  CTUI_TEST_ASSERT(ctui_wm_vms_do(v.conn, nuuid, CTUI_WM_VMS_NET_STOP, NULL,
+  CTUI_TEST_ASSERT(ctui_wm_vms_do(vms.conn, nuuid, CTUI_WM_VMS_NET_STOP, NULL,
                                   err, sizeof err) == 0 &&
                        pump(),
                    "libvirt: network stopped, its event came (%s)", err);
-  ctui_wm_vms_refresh_nets(&v);
-  CTUI_TEST_ASSERT(!v.nets[0].active, "libvirt: refreshed: inactive");
-  ctui_wm_vms_do(v.conn, nuuid, CTUI_WM_VMS_NET_START, NULL, err, sizeof err);
-  ctui_wm_vms_do(v.conn, nuuid, CTUI_WM_VMS_NET_AUTOSTART_ON, NULL, err,
+  ctui_wm_vms_refresh_nets(&vms);
+  CTUI_TEST_ASSERT(!vms.nets[0].active, "libvirt: refreshed: inactive");
+  ctui_wm_vms_do(vms.conn, nuuid, CTUI_WM_VMS_NET_START, NULL, err, sizeof err);
+  ctui_wm_vms_do(vms.conn, nuuid, CTUI_WM_VMS_NET_AUTOSTART_ON, NULL, err,
                  sizeof err);
-  ctui_wm_vms_refresh_nets(&v);
-  CTUI_TEST_ASSERT(v.nets[0].active && v.nets[0].autostart,
+  ctui_wm_vms_refresh_nets(&vms);
+  CTUI_TEST_ASSERT(vms.nets[0].active && vms.nets[0].autostart,
                    "libvirt: started again, autostart on");
-  CTUI_TEST_ASSERT(ctui_wm_vms_refresh_pools(&v) == 0 && v.pool_count == 1 &&
-                       v.pools[0].active && v.pools[0].capacity > 0 &&
-                       !strcmp(v.pools[0].info.type, "dir"),
+  CTUI_TEST_ASSERT(ctui_wm_vms_refresh_pools(&vms) == 0 &&
+                       vms.pool_count == 1 && vms.pools[0].active &&
+                       vms.pools[0].capacity > 0 &&
+                       !strcmp(vms.pools[0].info.type, "dir"),
                    "libvirt: the default pool, active, sized");
   char puuid[VIR_UUID_STRING_BUFLEN];
-  snprintf(puuid, sizeof puuid, "%s", v.pools[0].uuid);
-  CTUI_TEST_ASSERT(ctui_wm_vms_do(v.conn, puuid, CTUI_WM_VMS_POOL_REFRESH, NULL,
-                                  err, sizeof err) == 0,
+
+  snprintf(puuid, sizeof puuid, "%s", vms.pools[0].uuid);
+  CTUI_TEST_ASSERT(ctui_wm_vms_do(vms.conn, puuid, CTUI_WM_VMS_POOL_REFRESH,
+                                  NULL, err, sizeof err) == 0,
                    "libvirt: pool refreshed (%s)", err);
-  CTUI_TEST_ASSERT(ctui_wm_vms_do(v.conn, puuid, CTUI_WM_VMS_POOL_STOP, NULL,
+  CTUI_TEST_ASSERT(ctui_wm_vms_do(vms.conn, puuid, CTUI_WM_VMS_POOL_STOP, NULL,
                                   err, sizeof err) == 0 &&
                        pump(),
                    "libvirt: pool stopped, its event came (%s)", err);
-  ctui_wm_vms_refresh_pools(&v);
-  CTUI_TEST_ASSERT(!v.pools[0].active && v.pools[0].volumes == -1,
+  ctui_wm_vms_refresh_pools(&vms);
+  CTUI_TEST_ASSERT(!vms.pools[0].active && vms.pools[0].volumes == -1,
                    "libvirt: inactive, its volumes unknown");
-  ctui_wm_vms_do(v.conn, puuid, CTUI_WM_VMS_POOL_START, NULL, err, sizeof err);
-  ctui_wm_vms_refresh_pools(&v);
-  CTUI_TEST_ASSERT(v.pools[0].active && v.pools[0].volumes >= 0,
+  ctui_wm_vms_do(vms.conn, puuid, CTUI_WM_VMS_POOL_START, NULL, err,
+                 sizeof err);
+  ctui_wm_vms_refresh_pools(&vms);
+  CTUI_TEST_ASSERT(vms.pools[0].active && vms.pools[0].volumes >= 0,
                    "libvirt: pool started again");
-  CTUI_TEST_ASSERT(ctui_wm_vms_do(v.conn, nuuid, CTUI_WM_VMS_POOL_STOP, NULL,
+  CTUI_TEST_ASSERT(ctui_wm_vms_do(vms.conn, nuuid, CTUI_WM_VMS_POOL_STOP, NULL,
                                   err, sizeof err) == -1,
                    "libvirt: a pool action on a network's uuid fails");
   unsigned long long mem = 0;
   int cpus = 0;
-  CTUI_TEST_ASSERT(ctui_wm_vms_node(&v, &mem, &cpus) == 0 && mem > 0 &&
+
+  CTUI_TEST_ASSERT(ctui_wm_vms_node(&vms, &mem, &cpus) == 0 && mem > 0 &&
                        cpus > 0,
                    "libvirt: the host's memory and CPUs");
 
@@ -711,39 +763,48 @@ static void test_libvirt(void) {
    * they're given, or valgrind speaks for a failed exec */
   if (getenv("CTUI_WM_TEST_VALGRIND")) {
     printf("  --  under valgrind: skipping the jobs and commands\n");
-  } else {
+  }
+
+  else {
     /* a job's child has its own test:///default: only what it says counts */
     CTUI_WM_VMS_JOB j;
     CTUI_TEST_ASSERT(ctui_wm_vms_job_start(&j, "test:///default", uuid, "test",
                                            CTUI_WM_VMS_SUSPEND, NULL,
                                            NULL) == 0,
                      "job: started");
-    struct pollfd pfd = {.fd = j.fd, .events = POLLIN};
+
+    struct pollfd poll_fd = {.fd = j.fd, .events = POLLIN};
     int done = 0;
+
     for (int i = 0; i < 50 && !done; i++) {
-      poll(&pfd, 1, 100);
+      poll(&poll_fd, 1, 100);
       done = ctui_wm_vms_job_read(&j);
     }
+
     CTUI_TEST_ASSERT(done && !j.err[0] && j.fd == -1,
                      "job: done, no error (%s)", j.err);
     ctui_wm_vms_job_start(&j, "test:///default", "nope", "test",
                           CTUI_WM_VMS_START, NULL, NULL);
-    pfd.fd = j.fd;
+    poll_fd.fd = j.fd;
     done = 0;
+
     for (int i = 0; i < 50 && !done; i++) {
-      poll(&pfd, 1, 100);
+      poll(&poll_fd, 1, 100);
       done = ctui_wm_vms_job_read(&j);
     }
+
     CTUI_TEST_ASSERT(done && j.err[0], "job: its error comes back (%s)", j.err);
     ctui_wm_vms_snap_xml("in a child", NULL, sx, sizeof sx);
     ctui_wm_vms_job_start(&j, "test:///default", uuid, "test",
                           CTUI_WM_VMS_SNAP_TAKE, sx, "in a child");
-    pfd.fd = j.fd;
+    poll_fd.fd = j.fd;
     done = 0;
+
     for (int i = 0; i < 50 && !done; i++) {
-      poll(&pfd, 1, 100);
+      poll(&poll_fd, 1, 100);
       done = ctui_wm_vms_job_read(&j);
     }
+
     CTUI_TEST_ASSERT(done && !j.err[0] && !strcmp(j.snap, "in a child"),
                      "job: its argument reaches the child (%s)", j.err);
     ctui_wm_vms_job_start(&j, "test:///default", uuid, "test",
@@ -751,12 +812,14 @@ static void test_libvirt(void) {
                           "<domain type='test'><name>test</name><nonsense/>"
                           "</domain>",
                           NULL);
-    pfd.fd = j.fd;
+    poll_fd.fd = j.fd;
     done = 0;
+
     for (int i = 0; i < 50 && !done; i++) {
-      poll(&pfd, 1, 100);
+      poll(&poll_fd, 1, 100);
       done = ctui_wm_vms_job_read(&j);
     }
+
     CTUI_TEST_ASSERT(
         done && j.err[0] && !strchr(j.err, '\n') && strstr(j.err, "; "),
         "job: a message of several lines comes back as one (%s)", j.err);
@@ -769,34 +832,43 @@ static void test_libvirt(void) {
     CTUI_TEST_ASSERT(ctui_wm_vms_job_run(&j, fails, "x", CTUI_WM_VMS_INSTALL) ==
                          0,
                      "cmd: started");
-    pfd.fd = j.fd;
+    poll_fd.fd = j.fd;
     done = 0;
+
     for (int i = 0; i < 50 && !done; i++) {
-      poll(&pfd, 1, 100);
+      poll(&poll_fd, 1, 100);
       done = ctui_wm_vms_job_read(&j);
     }
+
     CTUI_TEST_ASSERT(done && !strcmp(j.err, "Name is in use"),
                      "cmd: failed: its ERROR line (%s)", j.err);
     char *const talks[] = {"sh", "-c", "seq 1 3000; exit 3", NULL};
+
     ctui_wm_vms_job_run(&j, talks, "x", CTUI_WM_VMS_INSTALL);
-    pfd.fd = j.fd;
+    poll_fd.fd = j.fd;
     done = 0;
+
     for (int i = 0; i < 50 && !done; i++) {
-      poll(&pfd, 1, 100);
+      poll(&poll_fd, 1, 100);
       done = ctui_wm_vms_job_read(&j);
     }
+
     CTUI_TEST_ASSERT(done && !strcmp(j.err, "3000"),
                      "cmd: a long output: its last line kept (%s)", j.err);
     char *const fine[] = {"sh", "-c", "echo all good; exit 0", NULL};
+
     ctui_wm_vms_job_run(&j, fine, "x", CTUI_WM_VMS_INSTALL);
-    pfd.fd = j.fd;
+    poll_fd.fd = j.fd;
     done = 0;
+
     for (int i = 0; i < 50 && !done; i++) {
-      poll(&pfd, 1, 100);
+      poll(&poll_fd, 1, 100);
       done = ctui_wm_vms_job_read(&j);
     }
+
     CTUI_TEST_ASSERT(done && !j.err[0], "cmd: exit 0: nothing to say");
     char *const none[] = {"/nonexistent/virt-install", NULL};
+
     errno = 0;
     CTUI_TEST_ASSERT(ctui_wm_vms_job_run(&j, none, "x", CTUI_WM_VMS_INSTALL) ==
                              -1 &&
@@ -806,94 +878,109 @@ static void test_libvirt(void) {
 
   /* making networks, pools and volumes (the test driver keeps them in
    * memory) */
-  char mk[2048], why[128];
-  CTUI_TEST_ASSERT(ctui_wm_vms_net_new_xml("lab", "10.20.30.0/24", 1, mk,
-                                           sizeof mk, why, sizeof why) == 0 &&
-                       ctui_wm_vms_do(v.conn, "", CTUI_WM_VMS_NET_CREATE, mk,
-                                      err, sizeof err) == 0,
+  char net_xml[2048];
+  char why[128];
+
+  CTUI_TEST_ASSERT(ctui_wm_vms_net_new_xml("lab", "10.20.30.0/24", 1, net_xml,
+                                           sizeof net_xml, why,
+                                           sizeof why) == 0 &&
+                       ctui_wm_vms_do(vms.conn, "", CTUI_WM_VMS_NET_CREATE,
+                                      net_xml, err, sizeof err) == 0,
                    "libvirt: a new network created (%s)", err);
-  ctui_wm_vms_refresh_nets(&v);
+  ctui_wm_vms_refresh_nets(&vms);
   int lab = -1;
-  for (int i = 0; i < v.net_count; i++) {
-    lab = !strcmp(v.nets[i].info.name, "lab") ? i : lab;
+
+  for (int i = 0; i < vms.net_count; i++) {
+    lab = !strcmp(vms.nets[i].info.name, "lab") ? i : lab;
   }
-  CTUI_TEST_ASSERT(lab >= 0 && v.nets[lab].active && v.nets[lab].autostart,
+
+  CTUI_TEST_ASSERT(lab >= 0 && vms.nets[lab].active && vms.nets[lab].autostart,
                    "libvirt: ... running, autostart on");
-  char *nx = lab >= 0 ? ctui_wm_vms_net_xml(&v, lab) : NULL;
-  CTUI_TEST_ASSERT(nx && strstr(nx, "10.20.30.1"), "libvirt: its XML read (%s)",
-                   nx ? nx : v.error);
+  char *next = lab >= 0 ? ctui_wm_vms_net_xml(&vms, lab) : NULL;
+  CTUI_TEST_ASSERT(next && strstr(next, "10.20.30.1"),
+                   "libvirt: its XML read (%s)", next ? next : vms.error);
   char luuid[VIR_UUID_STRING_BUFLEN];
-  snprintf(luuid, sizeof luuid, "%s", lab >= 0 ? v.nets[lab].uuid : "");
-  if (nx) {
-    char *at = strstr(nx, "10.20.30.254");
+
+  snprintf(luuid, sizeof luuid, "%s", lab >= 0 ? vms.nets[lab].uuid : "");
+  if (next) {
+    char *at = strstr(next, "10.20.30.254");
     if (at) {
       memcpy(at, "10.20.30.200", 12);
     }
   }
-  CTUI_TEST_ASSERT(nx && ctui_wm_vms_do(v.conn, luuid, CTUI_WM_VMS_NET_DEFINE,
-                                        nx, err, sizeof err) == 0,
+
+  CTUI_TEST_ASSERT(next &&
+                       ctui_wm_vms_do(vms.conn, luuid, CTUI_WM_VMS_NET_DEFINE,
+                                      next, err, sizeof err) == 0,
                    "libvirt: an edited network XML saved (%s)", err);
-  free(nx);
-  CTUI_TEST_ASSERT(ctui_wm_vms_do(v.conn, luuid, CTUI_WM_VMS_NET_UNDEFINE, NULL,
-                                  err, sizeof err) == 0 &&
-                       ctui_wm_vms_refresh_nets(&v) == 0 &&
-                       ctui_wm_vms_net_find(&v, luuid) == -1,
+  free(next);
+  CTUI_TEST_ASSERT(ctui_wm_vms_do(vms.conn, luuid, CTUI_WM_VMS_NET_UNDEFINE,
+                                  NULL, err, sizeof err) == 0 &&
+                       ctui_wm_vms_refresh_nets(&vms) == 0 &&
+                       ctui_wm_vms_net_find(&vms, luuid) == -1,
                    "libvirt: deleted: stopped and forgotten (%s)", err);
-  CTUI_TEST_ASSERT(ctui_wm_vms_do(v.conn, "", CTUI_WM_VMS_NET_CREATE, "", err,
+  CTUI_TEST_ASSERT(ctui_wm_vms_do(vms.conn, "", CTUI_WM_VMS_NET_CREATE, "", err,
                                   sizeof err) == -1,
                    "libvirt: create without XML refused");
 
   CTUI_TEST_ASSERT(ctui_wm_vms_pool_new_xml("imgs", "/tmp/ctui-vms-test-pool",
-                                            mk, sizeof mk, why,
+                                            net_xml, sizeof net_xml, why,
                                             sizeof why) == 0 &&
-                       ctui_wm_vms_do(v.conn, "", CTUI_WM_VMS_POOL_CREATE, mk,
-                                      err, sizeof err) == 0,
+                       ctui_wm_vms_do(vms.conn, "", CTUI_WM_VMS_POOL_CREATE,
+                                      net_xml, err, sizeof err) == 0,
                    "libvirt: a new pool created (%s)", err);
-  ctui_wm_vms_refresh_pools(&v);
+  ctui_wm_vms_refresh_pools(&vms);
   int imgs = -1;
-  for (int i = 0; i < v.pool_count; i++) {
-    imgs = !strcmp(v.pools[i].name, "imgs") ? i : imgs;
+
+  for (int i = 0; i < vms.pool_count; i++) {
+    imgs = !strcmp(vms.pools[i].name, "imgs") ? i : imgs;
   }
-  CTUI_TEST_ASSERT(imgs >= 0 && v.pools[imgs].active, "libvirt: ... running");
+
+  CTUI_TEST_ASSERT(imgs >= 0 && vms.pools[imgs].active, "libvirt: ... running");
   char iuuid[VIR_UUID_STRING_BUFLEN];
-  snprintf(iuuid, sizeof iuuid, "%s", imgs >= 0 ? v.pools[imgs].uuid : "");
+
+  snprintf(iuuid, sizeof iuuid, "%s", imgs >= 0 ? vms.pools[imgs].uuid : "");
   CTUI_TEST_ASSERT(ctui_wm_vms_vol_new_xml("disk1.qcow2", 1ULL << 30, "qcow2",
-                                           mk, sizeof mk, why,
+                                           net_xml, sizeof net_xml, why,
                                            sizeof why) == 0 &&
-                       ctui_wm_vms_do(v.conn, iuuid, CTUI_WM_VMS_VOL_CREATE, mk,
-                                      err, sizeof err) == 0,
+                       ctui_wm_vms_do(vms.conn, iuuid, CTUI_WM_VMS_VOL_CREATE,
+                                      net_xml, err, sizeof err) == 0,
                    "libvirt: a volume made in it (%s)", err);
   CTUI_WM_VMS_VOL *vols = NULL;
-  int nv = imgs >= 0 ? ctui_wm_vms_volumes(&v, imgs, &vols) : -1;
+  int volume_count = imgs >= 0 ? ctui_wm_vms_volumes(&vms, imgs, &vols) : -1;
   int found = -1;
-  for (int i = 0; i < nv; i++) {
+
+  for (int i = 0; i < volume_count; i++) {
     found = !strcmp(vols[i].name, "disk1.qcow2") ? i : found;
   }
-  CTUI_TEST_ASSERT(found >= 0 && vols[found].capacity == 1ULL << 30 &&
-                       vols[found].path[0],
-                   "libvirt: listed with its size and path (%d volumes)", nv);
+
+  CTUI_TEST_ASSERT(
+      found >= 0 && vols[found].capacity == 1ULL << 30 && vols[found].path[0],
+      "libvirt: listed with its size and path (%d volumes)", volume_count);
   free(vols);
   vols = NULL; /* the delete below may fail before listing again */
-  CTUI_TEST_ASSERT(ctui_wm_vms_do(v.conn, iuuid, CTUI_WM_VMS_VOL_DELETE,
+  CTUI_TEST_ASSERT(ctui_wm_vms_do(vms.conn, iuuid, CTUI_WM_VMS_VOL_DELETE,
                                   "disk1.qcow2", err, sizeof err) == 0 &&
-                       ctui_wm_vms_volumes(&v, imgs, &vols) >= 0,
+                       ctui_wm_vms_volumes(&vms, imgs, &vols) >= 0,
                    "libvirt: the volume deleted (%s)", err);
   free(vols);
-  CTUI_TEST_ASSERT(ctui_wm_vms_do(v.conn, iuuid, CTUI_WM_VMS_POOL_UNDEFINE,
+  CTUI_TEST_ASSERT(ctui_wm_vms_do(vms.conn, iuuid, CTUI_WM_VMS_POOL_UNDEFINE,
                                   NULL, err, sizeof err) == 0 &&
-                       ctui_wm_vms_refresh_pools(&v) == 0 &&
-                       ctui_wm_vms_pool_find(&v, iuuid) == -1,
+                       ctui_wm_vms_refresh_pools(&vms) == 0 &&
+                       ctui_wm_vms_pool_find(&vms, iuuid) == -1,
                    "libvirt: the pool deleted (%s)", err);
 
-  ctui_wm_vms_close(&v);
-  CTUI_TEST_ASSERT(!v.conn && !v.count, "libvirt: closed");
+  ctui_wm_vms_close(&vms);
+  CTUI_TEST_ASSERT(!vms.conn && !vms.count, "libvirt: closed");
   ctui_wm_vms_event_free();
   ctui_app_free(&app);
 }
 
 /* the XML for new networks, pools and volumes */
 static void test_new_xml(void) {
-  char xml[2048], err[128];
+  char xml[2048];
+  char err[128];
+
   CTUI_TEST_ASSERT(
       ctui_wm_vms_net_new_xml("lab", "192.168.150.7/24", 1, xml, sizeof xml,
                               err, sizeof err) == 0 &&
@@ -956,5 +1043,6 @@ int main(void) {
   test_viewer();
   test_config();
   test_libvirt();
+
   return ctui_test_summary();
 }

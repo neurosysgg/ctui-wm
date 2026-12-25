@@ -110,155 +110,182 @@ void ctui_wm_kwin_script(CTUI_BUF *out, const char *service) {
 
 /* --- commands (the long poll) --- */
 
-static void answer_poll(CTUI_WM_KWIN *k, const char *line) {
-  if (!k->poll) {
+static void answer_poll(CTUI_WM_KWIN *kwin, const char *line) {
+  if (!kwin->poll) {
     return;
   }
-  int r = sd_bus_reply_method_return(k->poll, "s", line);
-  if (r < 0) {
-    ctui_logf(E_WRN, "[CTUI_WM:KWIN] - can't answer Poll: %s\n", strerror(-r));
+
+  int rc = sd_bus_reply_method_return(kwin->poll, "s", line);
+  if (rc < 0) {
+    ctui_logf(E_WRN, "[CTUI_WM:KWIN] - can't answer Poll: %s\n", strerror(-rc));
   }
-  k->poll = sd_bus_message_unref(k->poll);
+
+  kwin->poll = sd_bus_message_unref(kwin->poll);
 }
 
 /* hands the next queued command to a waiting Poll() */
-static void pump(CTUI_WM_KWIN *k) {
-  if (!k->poll || k->queued == 0) {
+static void pump(CTUI_WM_KWIN *kwin) {
+  if (!kwin->poll || kwin->queued == 0) {
     return;
   }
-  char *line = k->queue[0];
-  memmove(k->queue, k->queue + 1, (size_t)(k->queued - 1) * sizeof *k->queue);
-  k->queued--;
-  answer_poll(k, line);
+
+  char *line = kwin->queue[0];
+  memmove(kwin->queue, kwin->queue + 1,
+          (size_t)(kwin->queued - 1) * sizeof *kwin->queue);
+  kwin->queued--;
+  answer_poll(kwin, line);
   free(line);
 }
 
 static int kwin_command(void *impl, const char *action, const char *id) {
-  CTUI_WM_KWIN *k = impl;
+  CTUI_WM_KWIN *kwin = impl;
   static const char *const actions[] = {"activate", "toggle", "minimize",
                                         "close"};
   int known = 0;
+
   for (size_t i = 0; i < sizeof actions / sizeof *actions; i++) {
     known |= strcmp(action, actions[i]) == 0;
   }
-  if (!known || !ctui_wm_windows_find(k->ws, id) ||
-      k->queued == CTUI_WM_KWIN_QUEUE) {
+
+  if (!known || !ctui_wm_windows_find(kwin->ws, id) ||
+      kwin->queued == CTUI_WM_KWIN_QUEUE) {
     return -1;
   }
-  CTUI_BUF b = {0};
-  ctui_buf_printf(&b, "{\"action\":\"%s\",\"id\":", action);
-  ctui_json_quote(&b, id);
-  ctui_buf_add(&b, "}", 1);
-  k->queue[k->queued++] = b.s;
+
+  CTUI_BUF buf = {0};
+  ctui_buf_printf(&buf, "{\"action\":\"%s\",\"id\":", action);
+  ctui_json_quote(&buf, id);
+  ctui_buf_add(&buf, "}", 1);
+  kwin->queue[kwin->queued++] = buf.s;
   ctui_logf(E_INF, "[CTUI_WM:KWIN] - %s %s @ tick %d\n", action, id,
             ctui_tick_advance());
-  pump(k);
+  pump(kwin);
+
   return 0;
 }
 
 static int kwin_place(void *impl, const char *id, const char *output, int x,
                       int y, int w, int h) {
-  CTUI_WM_KWIN *k = impl;
-  if (!ctui_wm_windows_find(k->ws, id) || k->queued == CTUI_WM_KWIN_QUEUE) {
+  CTUI_WM_KWIN *kwin = impl;
+  if (!ctui_wm_windows_find(kwin->ws, id) ||
+      kwin->queued == CTUI_WM_KWIN_QUEUE) {
     return -1;
   }
-  CTUI_BUF b = {0};
-  ctui_buf_add(&b, "{\"action\":\"place\",\"id\":", 23);
-  ctui_json_quote(&b, id);
-  ctui_buf_add(&b, ",\"output\":", 10);
-  ctui_json_quote(&b, output);
-  ctui_buf_printf(&b, ",\"x\":%d,\"y\":%d,\"w\":%d,\"h\":%d}", x, y, w, h);
-  k->queue[k->queued++] = b.s;
+
+  CTUI_BUF buf = {0};
+  ctui_buf_add(&buf, "{\"action\":\"place\",\"id\":", 23);
+  ctui_json_quote(&buf, id);
+  ctui_buf_add(&buf, ",\"output\":", 10);
+  ctui_json_quote(&buf, output);
+  ctui_buf_printf(&buf, ",\"x\":%d,\"y\":%d,\"w\":%d,\"h\":%d}", x, y, w, h);
+  kwin->queue[kwin->queued++] = buf.s;
   ctui_logf(E_INF, "[CTUI_WM:KWIN] - place %s at %s %dx%d+%d+%d @ tick %d\n",
             id, output, w, h, x, y, ctui_tick_advance());
-  pump(k);
+  pump(kwin);
+
   return 0;
 }
 
 static long kwin_next_ms(void *impl, long now_ms) {
-  const CTUI_WM_KWIN *k = impl;
-  if (!k->poll) {
+  const CTUI_WM_KWIN *kwin = impl;
+  if (!kwin->poll) {
     return -1;
   }
-  long due = k->poll_since_ms + CTUI_WM_KWIN_POLL_MS - now_ms;
+
+  long due = kwin->poll_since_ms + CTUI_WM_KWIN_POLL_MS - now_ms;
   return due > 0 ? due : 0;
 }
 
 static void kwin_tick(void *impl, long now_ms) {
-  CTUI_WM_KWIN *k = impl;
-  if (k->poll && kwin_next_ms(k, now_ms) == 0) {
-    answer_poll(k, "");
+  CTUI_WM_KWIN *kwin = impl;
+  if (kwin->poll && kwin_next_ms(kwin, now_ms) == 0) {
+    answer_poll(kwin, "");
   }
 }
 
 /* --- the bus side --- */
 
 static long mono_ms(void) {
-  struct timespec ts;
-  clock_gettime(CLOCK_MONOTONIC, &ts);
-  return ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+  struct timespec now;
+  clock_gettime(CLOCK_MONOTONIC, &now);
+  return now.tv_sec * 1000 + now.tv_nsec / 1000000;
 }
 
-/* whether m comes from KWin itself: anyone on the session bus could
+/* whether `msg` comes from KWin itself: anyone on the session bus could
  * otherwise feed us windows, or take the Poll() (and with it the
  * activate/close commands). The owner is asked again only on a mismatch
  * (KWin restarted), synchronously: the bus answers that itself. */
-static int from_kwin(CTUI_WM_KWIN *k, sd_bus_message *m, sd_bus_error *err) {
-  const char *sender = sd_bus_message_get_sender(m);
-  if (sender && k->owner && strcmp(sender, k->owner) == 0) {
+static int from_kwin(CTUI_WM_KWIN *kwin, sd_bus_message *msg,
+                     sd_bus_error *err) {
+  const char *sender = sd_bus_message_get_sender(msg);
+  if (sender && kwin->owner && strcmp(sender, kwin->owner) == 0) {
     return 1;
   }
+
   sd_bus_creds *creds = NULL;
   const char *unique;
-  if (sd_bus_get_name_creds(k->bus, "org.kde.KWin", SD_BUS_CREDS_UNIQUE_NAME,
+
+  if (sd_bus_get_name_creds(kwin->bus, "org.kde.KWin", SD_BUS_CREDS_UNIQUE_NAME,
                             &creds) >= 0 &&
       sd_bus_creds_get_unique_name(creds, &unique) >= 0) {
-    free(k->owner);
-    k->owner = strdup(unique);
+    free(kwin->owner);
+    kwin->owner = strdup(unique);
   }
+
   sd_bus_creds_unref(creds);
-  if (sender && k->owner && strcmp(sender, k->owner) == 0) {
+  if (sender && kwin->owner && strcmp(sender, kwin->owner) == 0) {
     return 1;
   }
+
   ctui_logf(E_WRN,
             "[CTUI_WM:KWIN] - a call from %s, not KWin (%s): "
             "refused\n",
-            sender ? sender : "?", k->owner ? k->owner : "not running");
+            sender ? sender : "?", kwin->owner ? kwin->owner : "not running");
   sd_bus_error_set(err, SD_BUS_ERROR_ACCESS_DENIED, "only KWin may call this");
   return 0;
 }
 
-static int method_event(sd_bus_message *m, void *userdata, sd_bus_error *err) {
-  CTUI_WM_KWIN *k = userdata;
-  if (!from_kwin(k, m, err)) {
+static int method_event(sd_bus_message *msg, void *userdata,
+                        sd_bus_error *err) {
+  CTUI_WM_KWIN *kwin = userdata;
+  if (!from_kwin(kwin, msg, err)) {
     return -EACCES;
   }
+
   const char *line;
-  int r = sd_bus_message_read(m, "s", &line);
-  if (r < 0) {
-    return r;
+  int rc = sd_bus_message_read(msg, "s", &line);
+
+  if (rc < 0) {
+    return rc;
   }
+
   char perr[128];
-  CTUI_JSON *ev = ctui_json_parse(line, perr, sizeof perr);
-  if (ev) {
-    ctui_wm_windows_event(k->ws, ev);
-    ctui_json_free(ev);
-  } else {
+  CTUI_JSON *event = ctui_json_parse(line, perr, sizeof perr);
+
+  if (event) {
+    ctui_wm_windows_event(kwin->ws, event);
+    ctui_json_free(event);
+  }
+
+  else {
     ctui_logf(E_WRN, "[CTUI_WM:KWIN] - bad event from the script: %s\n", perr);
   }
-  return sd_bus_reply_method_return(m, "");
+
+  return sd_bus_reply_method_return(msg, "");
 }
 
-static int method_poll(sd_bus_message *m, void *userdata, sd_bus_error *err) {
-  CTUI_WM_KWIN *k = userdata;
-  if (!from_kwin(k, m, err)) {
+static int method_poll(sd_bus_message *msg, void *userdata, sd_bus_error *err) {
+  CTUI_WM_KWIN *kwin = userdata;
+  if (!from_kwin(kwin, msg, err)) {
     return -EACCES;
   }
+
   /* a second poller (a script we failed to unload) replaces the first */
-  answer_poll(k, "");
-  k->poll = sd_bus_message_ref(m);
-  k->poll_since_ms = mono_ms();
-  pump(k);
+  answer_poll(kwin, "");
+  kwin->poll = sd_bus_message_ref(msg);
+  kwin->poll_since_ms = mono_ms();
+  pump(kwin);
+
   return 1; /* answered later */
 }
 
@@ -268,141 +295,169 @@ static const sd_bus_vtable KWIN_VTABLE[] = {
     SD_BUS_METHOD("Poll", "", "s", method_poll, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_VTABLE_END};
 
-static int run_reply(sd_bus_message *m, void *userdata, sd_bus_error *err) {
+static int run_reply(sd_bus_message *msg, void *userdata, sd_bus_error *err) {
   (void)err;
-  CTUI_WM_KWIN *k = userdata;
-  if (!k->bus) {
+  CTUI_WM_KWIN *kwin = userdata;
+
+  if (!kwin->bus) {
     return 0; /* freed meanwhile */
   }
-  const sd_bus_error *e = sd_bus_message_get_error(m);
-  if (e) {
+
+  const sd_bus_error *bus_err = sd_bus_message_get_error(msg);
+  if (bus_err) {
     ctui_logf(E_WRN, "[CTUI_WM:KWIN] - KWin won't run the script: %s\n",
-              e->message);
+              bus_err->message);
     return 0;
   }
-  k->loaded = 1;
+
+  kwin->loaded = 1;
   ctui_logf(E_INF, "[CTUI_WM:KWIN] - bridge script running @ tick %d\n",
             ctui_tick_advance());
   return 0;
 }
 
-static int load_reply(sd_bus_message *m, void *userdata, sd_bus_error *err) {
+static int load_reply(sd_bus_message *msg, void *userdata, sd_bus_error *err) {
   (void)err;
-  CTUI_WM_KWIN *k = userdata;
-  if (!k->bus) {
+  CTUI_WM_KWIN *kwin = userdata;
+
+  if (!kwin->bus) {
     return 0; /* freed meanwhile */
   }
-  const sd_bus_error *e = sd_bus_message_get_error(m);
+
+  const sd_bus_error *bus_err = sd_bus_message_get_error(msg);
   int id = -1;
-  if (e || sd_bus_message_read(m, "i", &id) < 0 || id < 0) {
+
+  if (bus_err || sd_bus_message_read(msg, "i", &id) < 0 || id < 0) {
     ctui_logf(E_WRN, "[CTUI_WM:KWIN] - KWin won't load %s: %s\n",
-              k->script_path, e ? e->message : "refused");
+              kwin->script_path, bus_err ? bus_err->message : "refused");
     return 0;
   }
+
   char path[64];
   snprintf(path, sizeof path, "/Scripting/Script%d", id);
-  int r =
-      sd_bus_call_method_async(k->bus, NULL, "org.kde.KWin", path,
-                               "org.kde.kwin.Script", "run", run_reply, k, "");
-  if (r < 0) {
+  int rc = sd_bus_call_method_async(kwin->bus, NULL, "org.kde.KWin", path,
+                                    "org.kde.kwin.Script", "run", run_reply,
+                                    kwin, "");
+
+  if (rc < 0) {
     ctui_logf(E_WRN, "[CTUI_WM:KWIN] - can't start the script: %s\n",
-              strerror(-r));
+              strerror(-rc));
   }
+
   return 0;
 }
 
-static int unload_reply(sd_bus_message *m, void *userdata, sd_bus_error *err) {
+static int unload_reply(sd_bus_message *msg, void *userdata,
+                        sd_bus_error *err) {
   (void)err;
-  CTUI_WM_KWIN *k = userdata;
-  if (!k->bus) {
+  CTUI_WM_KWIN *kwin = userdata;
+
+  if (!kwin->bus) {
     return 0; /* freed meanwhile */
   }
-  const sd_bus_error *e = sd_bus_message_get_error(m);
-  if (e) {
+
+  const sd_bus_error *bus_err = sd_bus_message_get_error(msg);
+  if (bus_err) {
     /* most likely no KWin on this bus (dbus-run-session) */
     ctui_logf(E_WRN,
               "[CTUI_WM:KWIN] - no KWin scripting (%s), no window "
               "list\n",
-              e->message);
+              bus_err->message);
     return 0;
   }
-  int r = sd_bus_call_method_async(
-      k->bus, NULL, "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting",
-      "loadScript", load_reply, k, "ss", k->script_path, CTUI_WM_KWIN_PLUGIN);
-  if (r < 0) {
+
+  int rc = sd_bus_call_method_async(kwin->bus, NULL, "org.kde.KWin",
+                                    "/Scripting", "org.kde.kwin.Scripting",
+                                    "loadScript", load_reply, kwin, "ss",
+                                    kwin->script_path, CTUI_WM_KWIN_PLUGIN);
+  if (rc < 0) {
     ctui_logf(E_WRN, "[CTUI_WM:KWIN] - can't load the script: %s\n",
-              strerror(-r));
+              strerror(-rc));
   }
+
   return 0;
 }
 
-int ctui_wm_kwin_bus(CTUI_WM_KWIN *k, sd_bus *bus, const char *dir) {
+int ctui_wm_kwin_bus(CTUI_WM_KWIN *kwin, sd_bus *bus, const char *dir) {
   const char *unique = NULL;
   if (sd_bus_get_unique_name(bus, &unique) < 0) {
     return -1;
   }
-  snprintf(k->script_path, sizeof k->script_path, "%s/kwin-bridge.js", dir);
-  FILE *f = fopen(k->script_path, "w");
-  if (!f) {
-    ctui_logf(E_ERR, "[CTUI_WM:KWIN] - can't write %s: %s\n", k->script_path,
+
+  snprintf(kwin->script_path, sizeof kwin->script_path, "%s/kwin-bridge.js",
+           dir);
+  FILE *file = fopen(kwin->script_path, "w");
+
+  if (!file) {
+    ctui_logf(E_ERR, "[CTUI_WM:KWIN] - can't write %s: %s\n", kwin->script_path,
               strerror(errno));
     return -1;
   }
-  CTUI_BUF b = {0};
-  ctui_wm_kwin_script(&b, unique);
-  fputs(b.s, f);
-  fclose(f);
-  free(b.s);
 
-  int r = sd_bus_add_object_vtable(bus, &k->slot, CTUI_WM_KWIN_PATH,
-                                   CTUI_WM_KWIN_IFACE, KWIN_VTABLE, k);
-  if (r < 0) {
+  CTUI_BUF buf = {0};
+  ctui_wm_kwin_script(&buf, unique);
+  fputs(buf.s, file);
+  fclose(file);
+  free(buf.s);
+
+  int rc = sd_bus_add_object_vtable(bus, &kwin->slot, CTUI_WM_KWIN_PATH,
+                                    CTUI_WM_KWIN_IFACE, KWIN_VTABLE, kwin);
+  if (rc < 0) {
     ctui_logf(E_ERR, "[CTUI_WM:KWIN] - can't export %s: %s\n",
-              CTUI_WM_KWIN_PATH, strerror(-r));
+              CTUI_WM_KWIN_PATH, strerror(-rc));
     return -1;
   }
-  k->bus = sd_bus_ref(bus);
+
+  kwin->bus = sd_bus_ref(bus);
   /* a previous supervisor's script (a crash skips the unload) calls back
    * to a name that's gone: replace it. The async chain continues in
    * unload_reply() -> load_reply() -> run_reply(). The calls hold no slot:
-   * k's storage outlives it (ctui_wm_kwin_attach()), and a reply after a
+   * `kwin`'s storage outlives it (ctui_wm_kwin_attach()), and a reply after a
    * close finds it zeroed and bails. */
-  r = sd_bus_call_method_async(bus, NULL, "org.kde.KWin", "/Scripting",
-                               "org.kde.kwin.Scripting", "unloadScript",
-                               unload_reply, k, "s", CTUI_WM_KWIN_PLUGIN);
-  if (r < 0) {
-    ctui_logf(E_WRN, "[CTUI_WM:KWIN] - can't reach KWin: %s\n", strerror(-r));
+  rc = sd_bus_call_method_async(bus, NULL, "org.kde.KWin", "/Scripting",
+                                "org.kde.kwin.Scripting", "unloadScript",
+                                unload_reply, kwin, "s", CTUI_WM_KWIN_PLUGIN);
+
+  if (rc < 0) {
+    ctui_logf(E_WRN, "[CTUI_WM:KWIN] - can't reach KWin: %s\n", strerror(-rc));
   }
+
   ctui_logf(E_INF, "[CTUI_WM:KWIN] - bridge at %s%s @ tick %d\n", unique,
             CTUI_WM_KWIN_PATH, ctui_tick_advance());
   return 0;
 }
 
 static void kwin_close(void *impl) {
-  CTUI_WM_KWIN *k = impl;
-  if (k->bus) {
-    answer_poll(k, "");
-    if (k->loaded) {
+  CTUI_WM_KWIN *kwin = impl;
+  if (kwin->bus) {
+    answer_poll(kwin, "");
+    if (kwin->loaded) {
       /* synchronous, briefly: the supervisor may be about to exit, and a
        * script left behind would keep calling a dead name */
-      sd_bus_message *call = NULL, *reply = NULL;
-      if (sd_bus_message_new_method_call(k->bus, &call, "org.kde.KWin",
+      sd_bus_message *call = NULL;
+      sd_bus_message *reply = NULL;
+
+      if (sd_bus_message_new_method_call(kwin->bus, &call, "org.kde.KWin",
                                          "/Scripting", "org.kde.kwin.Scripting",
                                          "unloadScript") >= 0 &&
           sd_bus_message_append(call, "s", CTUI_WM_KWIN_PLUGIN) >= 0) {
-        sd_bus_call(k->bus, call, 1000000, NULL, &reply);
+        sd_bus_call(kwin->bus, call, 1000000, NULL, &reply);
       }
+
       sd_bus_message_unref(call);
       sd_bus_message_unref(reply);
     }
-    sd_bus_slot_unref(k->slot);
-    sd_bus_unref(k->bus);
+
+    sd_bus_slot_unref(kwin->slot);
+    sd_bus_unref(kwin->bus);
   }
-  for (int i = 0; i < k->queued; i++) {
-    free(k->queue[i]);
+
+  for (int i = 0; i < kwin->queued; i++) {
+    free(kwin->queue[i]);
   }
-  free(k->owner);
-  *k = (CTUI_WM_KWIN){0};
+
+  free(kwin->owner);
+  *kwin = (CTUI_WM_KWIN){0};
 }
 
 static const CTUI_WM_WINDOWS_BACKEND KWIN_BACKEND = {.name = "kwin",
@@ -412,8 +467,8 @@ static const CTUI_WM_WINDOWS_BACKEND KWIN_BACKEND = {.name = "kwin",
                                                      .tick = kwin_tick,
                                                      .close = kwin_close};
 
-void ctui_wm_kwin_attach(CTUI_WM_KWIN *k, CTUI_WM_WINDOWS *ws) {
-  *k = (CTUI_WM_KWIN){.ws = ws};
-  ws->backend = &KWIN_BACKEND;
-  ws->impl = k;
+void ctui_wm_kwin_attach(CTUI_WM_KWIN *kwin, CTUI_WM_WINDOWS *windows) {
+  *kwin = (CTUI_WM_KWIN){.ws = windows};
+  windows->backend = &KWIN_BACKEND;
+  windows->impl = kwin;
 }

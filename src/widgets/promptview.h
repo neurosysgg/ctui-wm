@@ -73,10 +73,10 @@ CTUI_WM_PROMPTVIEW ctui_wm_promptview_make(void);
 
 /* takes the supervisor's {"prompt": ...}: 1 if it's one (have says
  * whether a prompt is up); a new prompt or round starts with empty input */
-int ctui_wm_promptview_load(CTUI_WM_PROMPTVIEW *pv, const CTUI_JSON *msg);
+int ctui_wm_promptview_load(CTUI_WM_PROMPTVIEW *view, const CTUI_JSON *msg);
 
 /* rows the prompt takes at width w */
-int ctui_wm_promptview_height(const CTUI_WM_PROMPTVIEW *pv, int w);
+int ctui_wm_promptview_height(const CTUI_WM_PROMPTVIEW *view, int w);
 
 void ctui_wm_promptview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 
@@ -84,15 +84,16 @@ void ctui_wm_promptview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
  * with SEND, out (empty) holds the answer or cancel for the hub -- in one
  * allocation, never regrown, so ctui_wm_promptview_wipe_buf() wipes every
  * copy of what was typed */
-int ctui_wm_promptview_key(CTUI_WM_PROMPTVIEW *pv,
-                           const CTUI_KEYPRESS_EVENT_DATA *kp, CTUI_BUF *out);
-int ctui_wm_promptview_click(CTUI_WM_PROMPTVIEW *pv, int row, int col,
+int ctui_wm_promptview_key(CTUI_WM_PROMPTVIEW *view,
+                           const CTUI_KEYPRESS_EVENT_DATA *keypress,
+                           CTUI_BUF *out);
+int ctui_wm_promptview_click(CTUI_WM_PROMPTVIEW *view, int row, int col,
                              CTUI_BUF *out);
 /* wipes and frees such a message */
-void ctui_wm_promptview_wipe_buf(CTUI_BUF *b);
+void ctui_wm_promptview_wipe_buf(CTUI_BUF *buf);
 
 /* wipes every field's input */
-void ctui_wm_promptview_wipe(CTUI_WM_PROMPTVIEW *pv);
+void ctui_wm_promptview_wipe(CTUI_WM_PROMPTVIEW *view);
 
 /* after init: connects to the hub, turns on mouse and focus reports */
 void ctui_wm_promptview_setup(CTUI_WIDGET *self);

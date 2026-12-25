@@ -20,11 +20,14 @@
 #define MAGIC1 "ctui-wm-cache 1\n"
 
 int ctui_wm_cache_dir(char *out, size_t cap) {
-  const char *xdg = getenv("XDG_CACHE_HOME"), *home = getenv("HOME");
-  int n = xdg && xdg[0] == '/' ? snprintf(out, cap, "%s/ctui-wm/web", xdg)
-          : home && home[0] ? snprintf(out, cap, "%s/.cache/ctui-wm/web", home)
-                            : -1;
-  return n > 0 && (size_t)n < cap ? 0 : -1;
+  const char *xdg = getenv("XDG_CACHE_HOME");
+  const char *home = getenv("HOME");
+  int written = xdg && xdg[0] == '/' ? snprintf(out, cap, "%s/ctui-wm/web", xdg)
+                : home && home[0]
+                    ? snprintf(out, cap, "%s/.cache/ctui-wm/web", home)
+                    : -1;
+
+  return written > 0 && (size_t)written < cap ? 0 : -1;
 }
 
 /* url's file in dir: FNV-1a 64 of the URL */
@@ -33,151 +36,185 @@ static int path_of(const char *dir, const char *url, char *out, size_t cap) {
   for (const unsigned char *c = (const unsigned char *)url; *c; c++) {
     h = (h ^ *c) * 0x100000001b3ULL;
   }
-  int n = snprintf(out, cap, "%s/%016llx", dir, (unsigned long long)h);
-  return n > 0 && (size_t)n < cap ? 0 : -1;
+
+  int written = snprintf(out, cap, "%s/%016llx", dir, (unsigned long long)h);
+  return written > 0 && (size_t)written < cap ? 0 : -1;
 }
 
 /* dir and its parents made (0700: what was fetched is the user's) */
 static int mkdirs(const char *dir) {
-  char p[4096];
-  size_t n = strlen(dir);
-  if (n >= sizeof p) {
+  char path[4096];
+  size_t len = strlen(dir);
+
+  if (len >= sizeof path) {
     return -1;
   }
-  memcpy(p, dir, n + 1);
-  for (size_t i = 1; i <= n; i++) {
-    if (p[i] == '/' || p[i] == '\0') {
-      char c = p[i];
-      p[i] = '\0';
-      if (mkdir(p, 0700) != 0 && errno != EEXIST) {
+
+  memcpy(path, dir, len + 1);
+  for (size_t i = 1; i <= len; i++) {
+    if (path[i] == '/' || path[i] == '\0') {
+      char ch = path[i];
+      path[i] = '\0';
+
+      if (mkdir(path, 0700) != 0 && errno != EEXIST) {
         return -1;
       }
-      p[i] = c;
+
+      path[i] = ch;
     }
   }
+
   return 0;
 }
 
-void ctui_wm_cache_cached_free(CTUI_WM_CACHED *c) {
-  free(c->body);
-  free(c->where);
-  memset(c, 0, sizeof *c);
+void ctui_wm_cache_cached_free(CTUI_WM_CACHED *cached) {
+  free(cached->body);
+  free(cached->where);
+  memset(cached, 0, sizeof *cached);
 }
 
 /* the next header line of an entry (up to '\n') copied into out */
-static int field(const char **p, const char *end, char *out, size_t cap) {
-  const char *nl = memchr(*p, '\n', (size_t)(end - *p));
-  if (!nl || (size_t)(nl - *p) >= cap) {
+static int field(const char **cur_at, const char *end, char *out, size_t cap) {
+  const char *newline = memchr(*cur_at, '\n', (size_t)(end - *cur_at));
+  if (!newline || (size_t)(newline - *cur_at) >= cap) {
     return -1;
   }
-  memcpy(out, *p, (size_t)(nl - *p));
-  out[nl - *p] = '\0';
-  *p = nl + 1;
+
+  memcpy(out, *cur_at, (size_t)(newline - *cur_at));
+  out[newline - *cur_at] = '\0';
+  *cur_at = newline + 1;
+
   return 0;
 }
 
-int ctui_wm_cache_get(const char *dir, const char *url, CTUI_WM_CACHED *c) {
-  memset(c, 0, sizeof *c);
+int ctui_wm_cache_get(const char *dir, const char *url,
+                      CTUI_WM_CACHED *cached) {
+  memset(cached, 0, sizeof *cached);
   char path[4200];
+
   if (path_of(dir, url, path, sizeof path) != 0) {
     return 0;
   }
+
   int fd = open(path, O_RDONLY | O_CLOEXEC);
   if (fd < 0) {
     return 0;
   }
-  struct stat st;
+
+  struct stat file_info;
   char *buf = NULL;
-  size_t n = 0;
-  if (fstat(fd, &st) == 0 && st.st_size > 0 &&
-      (buf = malloc((size_t)st.st_size + 1)) != NULL) {
-    ssize_t r;
-    while (n < (size_t)st.st_size &&
-           (r = read(fd, buf + n, (size_t)st.st_size - n)) > 0) {
-      n += (size_t)r;
+  size_t size = 0;
+
+  if (fstat(fd, &file_info) == 0 && file_info.st_size > 0 &&
+      (buf = malloc((size_t)file_info.st_size + 1)) != NULL) {
+    ssize_t got;
+    while (size < (size_t)file_info.st_size &&
+           (got = read(fd, buf + size, (size_t)file_info.st_size - size)) > 0) {
+      size += (size_t)got;
     }
   }
+
   close(fd);
   if (!buf) {
     return 0;
   }
-  const char *p = buf, *end = buf + n;
-  char u[4096 + 256], where[4096 + 256] = "", num[2][32];
-  int v2 = n >= sizeof MAGIC - 1 && memcmp(buf, MAGIC, sizeof MAGIC - 1) == 0;
-  if (n < sizeof MAGIC - 1 ||
-      (!v2 && memcmp(buf, MAGIC1, sizeof MAGIC1 - 1) != 0) ||
-      (p += sizeof MAGIC - 1, field(&p, end, u, sizeof u)) != 0 ||
-      strcmp(u, url) != 0 || field(&p, end, c->etag, sizeof c->etag) ||
-      field(&p, end, c->modified, sizeof c->modified) ||
-      field(&p, end, c->type, sizeof c->type) ||
-      (v2 && field(&p, end, where, sizeof where)) ||
-      field(&p, end, num[0], sizeof num[0]) ||
-      field(&p, end, num[1], sizeof num[1]) || p >= end || *p != '\n') {
+
+  const char *cur = buf;
+  const char *end = buf + size;
+  char entry_url[4096 + 256];
+  char where[4096 + 256] = "";
+  char num[2][32];
+  int is_v2 =
+      size >= sizeof MAGIC - 1 && memcmp(buf, MAGIC, sizeof MAGIC - 1) == 0;
+
+  if (size < sizeof MAGIC - 1 ||
+      (!is_v2 && memcmp(buf, MAGIC1, sizeof MAGIC1 - 1) != 0) ||
+      (cur += sizeof MAGIC - 1,
+       field(&cur, end, entry_url, sizeof entry_url)) != 0 ||
+      strcmp(entry_url, url) != 0 ||
+      field(&cur, end, cached->etag, sizeof cached->etag) ||
+      field(&cur, end, cached->modified, sizeof cached->modified) ||
+      field(&cur, end, cached->type, sizeof cached->type) ||
+      (is_v2 && field(&cur, end, where, sizeof where)) ||
+      field(&cur, end, num[0], sizeof num[0]) ||
+      field(&cur, end, num[1], sizeof num[1]) || cur >= end || *cur != '\n') {
     free(buf);
-    memset(c, 0, sizeof *c);
+    memset(cached, 0, sizeof *cached);
     return 0;
   }
-  p++;
-  if (where[0] && (c->where = strdup(where)) == NULL) {
+
+  cur++;
+  if (where[0] && (cached->where = strdup(where)) == NULL) {
     free(buf);
-    memset(c, 0, sizeof *c);
+    memset(cached, 0, sizeof *cached);
     return 0;
   }
-  c->fetched = strtoll(num[0], NULL, 10);
-  c->max_age = strtoll(num[1], NULL, 10);
+
+  cached->fetched = strtoll(num[0], NULL, 10);
+  cached->max_age = strtoll(num[1], NULL, 10);
   /* the body moved to the buffer's start */
-  c->len = (size_t)(end - p);
-  memmove(buf, p, c->len);
-  buf[c->len] = '\0';
-  c->body = buf;
+  cached->len = (size_t)(end - cur);
+  memmove(buf, cur, cached->len);
+  buf[cached->len] = '\0';
+  cached->body = buf;
   utimensat(AT_FDCWD, path, NULL, 0);
+
   return 1;
 }
 
-static int clean(const char *s) { return !strpbrk(s, "\r\n"); }
+static int clean(const char *text) { return !strpbrk(text, "\r\n"); }
 
 int ctui_wm_cache_put(const char *dir, const char *url,
-                      const CTUI_WM_CACHED *c) {
-  char path[4200], tmp[4200];
-  if (!clean(url) || !clean(c->etag) || !clean(c->modified) ||
-      !clean(c->type) || (c->where && !clean(c->where)) ||
+                      const CTUI_WM_CACHED *cached) {
+  char path[4200];
+  char tmp[4200];
+
+  if (!clean(url) || !clean(cached->etag) || !clean(cached->modified) ||
+      !clean(cached->type) || (cached->where && !clean(cached->where)) ||
       path_of(dir, url, path, sizeof path) != 0 ||
       snprintf(tmp, sizeof tmp, "%s/.put-XXXXXX", dir) >= (int)sizeof tmp) {
     return -1;
   }
+
   if (mkdirs(dir) != 0) {
     ctui_logf(E_WRN, "[CTUI_WM:WEB] - cache: can't make %s: %s\n", dir,
               strerror(errno));
     return -1;
   }
+
   int fd = mkstemp(tmp);
   if (fd < 0) {
     ctui_logf(E_WRN, "[CTUI_WM:WEB] - cache: %s: %s\n", tmp, strerror(errno));
     return -1;
   }
-  FILE *f = fdopen(fd, "wb");
-  if (!f) {
+
+  FILE *file = fdopen(fd, "wb");
+  if (!file) {
     close(fd);
     unlink(tmp);
     return -1;
   }
-  fprintf(f, MAGIC "%s\n%s\n%s\n%s\n%s\n%lld\n%lld\n\n", url, c->etag,
-          c->modified, c->type, c->where ? c->where : "", c->fetched,
-          c->max_age);
-  if (c->len) {
-    fwrite(c->body, 1, c->len, f);
+
+  fprintf(file, MAGIC "%s\n%s\n%s\n%s\n%s\n%lld\n%lld\n\n", url, cached->etag,
+          cached->modified, cached->type, cached->where ? cached->where : "",
+          cached->fetched, cached->max_age);
+  if (cached->len) {
+    fwrite(cached->body, 1, cached->len, file);
   }
-  int bad = ferror(f);
-  if (fclose(f) != 0 || bad || rename(tmp, path) != 0) {
+
+  int bad = ferror(file);
+  if (fclose(file) != 0 || bad || rename(tmp, path) != 0) {
     ctui_logf(E_WRN, "[CTUI_WM:WEB] - cache: writing %s failed\n", path);
     unlink(tmp);
     return -1;
   }
+
   return 0;
 }
 
-int ctui_wm_cache_fresh(const CTUI_WM_CACHED *c, long long now) {
-  return c->max_age > 0 && now >= c->fetched && now - c->fetched < c->max_age;
+int ctui_wm_cache_fresh(const CTUI_WM_CACHED *cached, long long now) {
+  return cached->max_age > 0 && now >= cached->fetched &&
+         now - cached->fetched < cached->max_age;
 }
 
 typedef struct {
@@ -186,57 +223,73 @@ typedef struct {
 } ENTRY;
 
 static int by_use(const void *a, const void *b) {
-  const ENTRY *p = a, *q = b;
-  long long x = p->used, y = q->used;
-  return x != y ? (x < y ? -1 : 1) : strcmp(p->name, q->name);
+  const ENTRY *entry = a;
+  const ENTRY *other = b;
+  long long x = entry->used;
+  long long y = other->used;
+
+  return x != y ? (x < y ? -1 : 1) : strcmp(entry->name, other->name);
 }
 
 int ctui_wm_cache_trim(const char *dir, long long cap) {
-  DIR *d = opendir(dir);
-  int fd = d ? dirfd(d) : -1;
+  DIR *folder = opendir(dir);
+  int fd = folder ? dirfd(folder) : -1;
+
   if (fd < 0) {
-    if (d) {
-      closedir(d);
+    if (folder) {
+      closedir(folder);
     }
+
     return 0;
   }
-  ENTRY *e = NULL;
-  size_t n = 0, ecap = 0;
+
+  ENTRY *entry = NULL;
+  size_t count = 0;
+  size_t ecap = 0;
   long long total = 0;
-  for (struct dirent *de; (de = readdir(d));) {
-    struct stat st;
+
+  for (struct dirent *dir_entry; (dir_entry = readdir(folder));) {
+    struct stat file_info;
     /* entries only: their names are 16 hex digits */
-    if (strlen(de->d_name) != 16 ||
-        strspn(de->d_name, "0123456789abcdef") != 16 ||
-        fstatat(fd, de->d_name, &st, AT_SYMLINK_NOFOLLOW) != 0 ||
-        !S_ISREG(st.st_mode)) {
+    if (strlen(dir_entry->d_name) != 16 ||
+        strspn(dir_entry->d_name, "0123456789abcdef") != 16 ||
+        fstatat(fd, dir_entry->d_name, &file_info, AT_SYMLINK_NOFOLLOW) != 0 ||
+        !S_ISREG(file_info.st_mode)) {
       continue;
     }
-    if (n == ecap) {
+
+    if (count == ecap) {
       ecap = ecap ? ecap * 2 : 64;
-      ENTRY *ne = realloc(e, ecap * sizeof *e);
-      if (!ne) {
+      ENTRY *grown = realloc(entry, ecap * sizeof *entry);
+
+      if (!grown) {
         break;
       }
-      e = ne;
+
+      entry = grown;
     }
-    snprintf(e[n].name, sizeof e[n].name, "%s", de->d_name);
-    e[n].size = (long long)st.st_size;
-    e[n].used = (long long)st.st_mtime;
-    total += e[n].size;
-    n++;
+
+    snprintf(entry[count].name, sizeof entry[count].name, "%s",
+             dir_entry->d_name);
+    entry[count].size = (long long)file_info.st_size;
+    entry[count].used = (long long)file_info.st_mtime;
+    total += entry[count].size;
+    count++;
   }
-  if (n) {
-    qsort(e, n, sizeof *e, by_use);
+
+  if (count) {
+    qsort(entry, count, sizeof *entry, by_use);
   }
+
   int removed = 0;
-  for (size_t i = 0; i < n && total > cap; i++) {
-    if (unlinkat(fd, e[i].name, 0) == 0) {
-      total -= e[i].size;
+  for (size_t i = 0; i < count && total > cap; i++) {
+    if (unlinkat(fd, entry[i].name, 0) == 0) {
+      total -= entry[i].size;
       removed++;
     }
   }
-  closedir(d);
-  free(e);
+
+  closedir(folder);
+  free(entry);
   return removed;
 }

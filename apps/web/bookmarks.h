@@ -27,33 +27,35 @@ typedef struct {
  * into out: 0, or -1 */
 int ctui_wm_bookmarks_path(char *out, size_t cap);
 
-/* s[0..n) (a bookmarks file) read into bm (emptied first; path kept): how
- * many came, -1 without memory */
-int ctui_wm_bookmarks_parse(CTUI_WM_BOOKMARKS *bm, const char *s, size_t n);
-/* bm loaded from path (NULL: memory only; a missing file is none): 0, or
- * -1 without memory */
-int ctui_wm_bookmarks_load(CTUI_WM_BOOKMARKS *bm, const char *path);
-void ctui_wm_bookmarks_free(CTUI_WM_BOOKMARKS *bm);
+/* text[0..len) (a bookmarks file) read into `bookmarks` (emptied first; path
+ * kept): how many came, -1 without memory */
+int ctui_wm_bookmarks_parse(CTUI_WM_BOOKMARKS *bookmarks, const char *text,
+                            size_t len);
+/* `bookmarks` loaded from path (NULL: memory only; a missing file is none):
+ * 0, or -1 without memory */
+int ctui_wm_bookmarks_load(CTUI_WM_BOOKMARKS *bookmarks, const char *path);
+void ctui_wm_bookmarks_free(CTUI_WM_BOOKMARKS *bookmarks);
 
 /* url (title: "" = the URL) added at the end, at the top, and the file
  * written: 1, 0 if it was there already (nothing done), -1 (no memory,
  * the file can't be written: logged) */
-int ctui_wm_bookmarks_add(CTUI_WM_BOOKMARKS *bm, const char *url,
+int ctui_wm_bookmarks_add(CTUI_WM_BOOKMARKS *bookmarks, const char *url,
                           const char *title);
 
-/* bm in Netscape's format into a malloc'd string (*len its length): NULL
- * without memory */
-char *ctui_wm_bookmarks_format(const CTUI_WM_BOOKMARKS *bm, size_t *len);
+/* `bookmarks` in Netscape's format into a malloc'd string (*len its length):
+ * NULL without memory */
+char *ctui_wm_bookmarks_format(const CTUI_WM_BOOKMARKS *bookmarks, size_t *len);
 
 /* the top-level folder titled title (made at the end if there's none)
- * holding in[0..n) -- their depths one deeper -- instead of what it held,
+ * holding in[0..count) -- their depths one deeper -- instead of what it held,
  * the rest as it was, and the file written (an import done again
- * refreshes its folder): 0, or -1 (no memory: bm as it was; the file
+ * refreshes its folder): 0, or -1 (no memory: `bookmarks` as it was; the file
  * can't be written: logged) */
-int ctui_wm_bookmarks_set_folder(CTUI_WM_BOOKMARKS *bm, const char *title,
-                                 const CTUI_WM_BOOKMARK *in, int n);
+int ctui_wm_bookmarks_set_folder(CTUI_WM_BOOKMARKS *bookmarks,
+                                 const char *title, const CTUI_WM_BOOKMARK *in,
+                                 int count);
 
 /* folder's parent folder (an index), -1 the top; -1 for the top itself */
-int ctui_wm_bookmarks_parent(const CTUI_WM_BOOKMARKS *bm, int folder);
+int ctui_wm_bookmarks_parent(const CTUI_WM_BOOKMARKS *bookmarks, int folder);
 
 #endif

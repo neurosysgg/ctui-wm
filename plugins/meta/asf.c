@@ -58,8 +58,8 @@ static const unsigned char EXTSTREAM[16] =
       0x5A);
 #undef G
 
-static unsigned long long le64(const unsigned char *p) {
-  return (unsigned long long)meta_le32(p + 4) << 32 | meta_le32(p);
+static unsigned long long le64(const unsigned char *bytes) {
+  return (unsigned long long)meta_le32(bytes + 4) << 32 | meta_le32(bytes);
 }
 
 typedef struct {
@@ -71,26 +71,30 @@ typedef struct {
 } ASF;
 
 /* UTF-16LE (len bytes) as a field's text */
-static void text16(META_REC *r, int f, const unsigned char *s, size_t len) {
-  char t[1024];
-  meta_utf16_text(t, sizeof t, s, len, 1, 0);
-  ctui_wm_meta_text(r, f, t, strlen(t));
+static void text16(META_REC *record, int field, const unsigned char *bytes,
+                   size_t len) {
+  char text[1024];
+  meta_utf16_text(text, sizeof text, bytes, len, 1, 0);
+  ctui_wm_meta_text(record, field, text, strlen(text));
 }
 
-static void stream_props(META_REC *r, ASF *a, const unsigned char *o,
-                         size_t n) {
-  if (n < 78) {
+static void stream_props(META_REC *record, ASF *asf, const unsigned char *out,
+                         size_t len) {
+  if (len < 78) {
     return;
   }
-  uint32_t tl = meta_le32(o + 64);
-  unsigned num = meta_le16(o + 72) & 0x7F;
-  const unsigned char *t = o + 78;
-  if (tl > n - 78) {
+
+  uint32_t type_len = meta_le32(out + 64);
+  unsigned num = meta_le16(out + 72) & 0x7F;
+  const unsigned char *trie_at = out + 78;
+
+  if (type_len > len - 78) {
     return;
   }
-  if (!memcmp(o + 24, AUDIO, 16) && !a->audio && tl >= 16) {
-    a->audio = 1;
-    int fmt = (int)meta_le16(t);
+
+  if (!memcmp(out + 24, AUDIO, 16) && !asf->audio && type_len >= 16) {
+    asf->audio = 1;
+    int fmt = (int)meta_le16(trie_at);
     const char *codec = fmt == 0x160 || fmt == 0x161 ? "WMA"
                         : fmt == 0x162               ? "WMA Pro"
                         : fmt == 0x163               ? "WMA Lossless"
@@ -99,37 +103,47 @@ static void stream_props(META_REC *r, ASF *a, const unsigned char *o,
                         : fmt == 1                   ? "PCM"
                                                      : NULL;
     int lossless = fmt == 0x163 || fmt == 1;
-    ctui_wm_meta_audio(r, codec, (int)meta_le32(t + 4), (int)meta_le16(t + 2),
-                       lossless ? (int)meta_le16(t + 14) : 0, 0);
-  } else if (!memcmp(o + 24, VIDEO, 16) && !a->video && tl >= 11 + 20) {
-    a->video = 1;
-    a->video_stream = (int)num;
+
+    ctui_wm_meta_audio(record, codec, (int)meta_le32(trie_at + 4),
+                       (int)meta_le16(trie_at + 2),
+                       lossless ? (int)meta_le16(trie_at + 14) : 0, 0);
+  }
+
+  else if (!memcmp(out + 24, VIDEO, 16) && !asf->video && type_len >= 11 + 20) {
+    asf->video = 1;
+    asf->video_stream = (int)num;
     /* width, height, a reserved byte, the format data's size, then a
      * BITMAPINFOHEADER */
-    const unsigned char *bih = t + 11;
+    const unsigned char *bih = trie_at + 11;
     char cc[5] = {0};
+
     memcpy(cc, bih + 16, 4);
     static const struct {
       const char *cc, *codec;
-    } V[] = {{"WMV1", "WMV7"},  {"WMV2", "WMV8"},  {"WMV3", "WMV9"},
-             {"WVC1", "VC-1"},  {"WMVA", "VC-1"},  {"MP43", "MPEG4"},
-             {"MP42", "MPEG4"}, {"MP4S", "MPEG4"}, {"M4S2", "MPEG4"},
-             {"H264", "H264"}};
+    } VIDEO_CODECS[] = {{"WMV1", "WMV7"},  {"WMV2", "WMV8"},  {"WMV3", "WMV9"},
+                        {"WVC1", "VC-1"},  {"WMVA", "VC-1"},  {"MP43", "MPEG4"},
+                        {"MP42", "MPEG4"}, {"MP4S", "MPEG4"}, {"M4S2", "MPEG4"},
+                        {"H264", "H264"}};
     const char *codec = cc;
-    for (size_t i = 0; i < sizeof V / sizeof *V; i++) {
-      if (!memcmp(cc, V[i].cc, 4)) {
-        codec = V[i].codec;
+
+    for (size_t i = 0; i < sizeof VIDEO_CODECS / sizeof *VIDEO_CODECS; i++) {
+      if (!memcmp(cc, VIDEO_CODECS[i].cc, 4)) {
+        codec = VIDEO_CODECS[i].codec;
       }
     }
+
     for (char *c = cc; *c; c++) {
       *c = *c > ' ' && *c < 0x7F ? *c : '\0';
     }
-    ctui_wm_meta_video(r, codec, meta_le32(t), meta_le32(t + 4), 0);
+
+    ctui_wm_meta_video(record, codec, meta_le32(trie_at),
+                       meta_le32(trie_at + 4), 0);
   }
 }
 
 /* WM/... tags: a name (UTF-16LE), a type, a value */
-static void ext_content(META_REC *r, const unsigned char *o, size_t n) {
+static void ext_content(META_REC *record, const unsigned char *out,
+                        size_t text_len) {
   static const struct {
     const char *name;
     int field;
@@ -138,69 +152,94 @@ static void ext_content(META_REC *r, const unsigned char *o, size_t n) {
       {"WM/Genre", META_GENRE},       {"WM/Year", META_DATE},
       {"WM/Composer", META_COMPOSER}, {"WM/TrackNumber", META_TRACK},
       {"WM/PartOfSet", META_DISC},    {"WM/Picture", META_COVER}};
-  if (n < 26) {
+  if (text_len < 26) {
     return;
   }
-  unsigned count = meta_le16(o + 24);
-  size_t p = 26;
-  for (unsigned i = 0; i < count && p + 2 <= n; i++) {
-    size_t nl = meta_le16(o + p);
-    if (p + 2 + nl + 4 > n) {
+
+  unsigned count = meta_le16(out + 24);
+  size_t pos = 26;
+
+  for (unsigned i = 0; i < count && pos + 2 <= text_len; i++) {
+    size_t nl = meta_le16(out + pos);
+    if (pos + 2 + nl + 4 > text_len) {
       return;
     }
+
     char name[64];
-    meta_utf16_text(name, sizeof name, o + p + 2, nl, 1, 0);
-    unsigned type = meta_le16(o + p + 2 + nl);
-    size_t vl = meta_le16(o + p + 4 + nl);
-    const unsigned char *v = o + p + 6 + nl;
-    p += 6 + nl + vl;
-    if (p > n) {
+    meta_utf16_text(name, sizeof name, out + pos + 2, nl, 1, 0);
+    unsigned type = meta_le16(out + pos + 2 + nl);
+    size_t value_len = meta_le16(out + pos + 4 + nl);
+    const unsigned char *value = out + pos + 6 + nl;
+
+    pos += 6 + nl + value_len;
+    if (pos > text_len) {
       return;
     }
+
     for (size_t k = 0; k < sizeof TAGS / sizeof *TAGS; k++) {
       if (strcmp(name, TAGS[k].name)) {
         continue;
       }
-      int f = TAGS[k].field;
-      if (f == META_COVER && type == 1 && vl >= 5) {
+
+      int field = TAGS[k].field;
+      if (field == META_COVER && type == 1 && value_len >= 5) {
         /* a picture: its type (3 a front cover), its size, its MIME type
          * and description as NUL-ended UTF-16, the bytes */
-        uint32_t len = meta_le32(v + 1);
+        uint32_t len = meta_le32(value + 1);
         size_t at = 5;
         char mime[64];
-        size_t m0 = at;
-        while (at + 1 < vl && (v[at] || v[at + 1])) {
+        size_t names_at = at;
+
+        while (at + 1 < value_len && (value[at] || value[at + 1])) {
           at += 2;
         }
-        meta_utf16_text(mime, sizeof mime, v + m0, at - m0, 1, 0);
+
+        meta_utf16_text(mime, sizeof mime, value + names_at, at - names_at, 1,
+                        0);
         at += 2;
-        while (at + 1 < vl && (v[at] || v[at + 1])) {
+
+        while (at + 1 < value_len && (value[at] || value[at + 1])) {
           at += 2;
         }
+
         at += 2;
-        unsigned char *b = NULL;
-        if (at <= vl && len <= vl - at && (r->flags & CTUI_WM_META_COVER)) {
-          b = malloc(len ? len : 1);
-          if (b) {
-            memcpy(b, v + at, len);
+        unsigned char *bytes = NULL;
+
+        if (at <= value_len && len <= value_len - at &&
+            (record->flags & CTUI_WM_META_COVER)) {
+          bytes = malloc(len ? len : 1);
+          if (bytes) {
+            memcpy(bytes, value + at, len);
           }
         }
-        ctui_wm_meta_picture(r, v[0] == 3 ? 2 : 1, b, b ? len : 0, mime);
-      } else if ((f == META_TRACK || f == META_DISC) && type == 3 && vl >= 4) {
-        if (meta_le32(v) > 0) {
-          ctui_wm_meta_num(r, f, meta_le32(v));
+
+        ctui_wm_meta_picture(record, value[0] == 3 ? 2 : 1, bytes,
+                             bytes ? len : 0, mime);
+      }
+
+      else if ((field == META_TRACK || field == META_DISC) && type == 3 &&
+               value_len >= 4) {
+        if (meta_le32(value) > 0) {
+          ctui_wm_meta_num(record, field, meta_le32(value));
         }
-      } else if (type == 0) {
-        char t[1024];
-        meta_utf16_text(t, sizeof t, v, vl, 1, 0);
-        const char *tag = f == META_DATE ? "date" : NULL;
+      }
+
+      else if (type == 0) {
+        char text[1024];
+        meta_utf16_text(text, sizeof text, value, value_len, 1, 0);
+        const char *tag = field == META_DATE ? "date" : NULL;
+
         if (tag) {
-          ctui_wm_meta_tag(r, tag, 4, t, strlen(t));
-        } else if (f == META_TRACK || f == META_DISC) {
-          ctui_wm_meta_tag(r, f == META_TRACK ? "track" : "disc",
-                           f == META_TRACK ? 5 : 4, t, strlen(t));
-        } else {
-          ctui_wm_meta_text_once(r, f, t, strlen(t));
+          ctui_wm_meta_tag(record, tag, 4, text, strlen(text));
+        }
+
+        else if (field == META_TRACK || field == META_DISC) {
+          ctui_wm_meta_tag(record, field == META_TRACK ? "track" : "disc",
+                           field == META_TRACK ? 5 : 4, text, strlen(text));
+        }
+
+        else {
+          ctui_wm_meta_text_once(record, field, text, strlen(text));
         }
       }
     }
@@ -209,79 +248,107 @@ static void ext_content(META_REC *r, const unsigned char *o, size_t n) {
 
 /* the Header Extension's Extended Stream Properties: a stream's frame
  * time */
-static void header_ext(ASF *a, const unsigned char *o, size_t n) {
-  if (n < 46) {
+static void header_ext(ASF *asf, const unsigned char *out, size_t len) {
+  if (len < 46) {
     return;
   }
-  size_t at = 46, end = 46 + meta_le32(o + 42);
-  end = end < n ? end : n;
+
+  size_t at = 46;
+  size_t end = 46 + meta_le32(out + 42);
+
+  end = end < len ? end : len;
   while (at + 24 <= end) {
-    unsigned long long sz = le64(o + at + 16);
-    if (sz < 24 || sz > end - at) {
+    unsigned long long obj_size = le64(out + at + 16);
+    if (obj_size < 24 || obj_size > end - at) {
       return;
     }
-    if (!memcmp(o + at, EXTSTREAM, 16) && sz >= 24 + 64) {
-      const unsigned char *x = o + at + 24;
+
+    if (!memcmp(out + at, EXTSTREAM, 16) && obj_size >= 24 + 64) {
+      const unsigned char *x = out + at + 24;
       unsigned num = meta_le16(x + 48) & 0x7F;
-      a->frame_100ns[num] = (double)le64(x + 52);
+
+      asf->frame_100ns[num] = (double)le64(x + 52);
     }
-    at += sz;
+
+    at += obj_size;
   }
 }
 
-int ctui_wm_meta_asf(META_REC *r, const META_SRC *s) {
+int ctui_wm_meta_asf(META_REC *record, const META_SRC *source) {
   unsigned char h[30];
-  if (ctui_wm_meta_src_read(s, 0, h, 30) != 30 || memcmp(h, HEADER, 16)) {
+  if (ctui_wm_meta_src_read(source, 0, h, 30) != 30 || memcmp(h, HEADER, 16)) {
     return -1;
   }
+
   unsigned long long hsize = le64(h + 16);
   if (hsize < 30 || hsize > META_BLOCK_MAX * 4ULL) {
     hsize = META_BLOCK_MAX; /* a big cover: what's before it */
   }
-  unsigned char *hd = malloc(hsize);
-  size_t n = hd ? ctui_wm_meta_src_read(s, 0, hd, hsize) : 0;
-  if (!hd || n < 30) {
-    free(hd);
+
+  unsigned char *buf = malloc(hsize);
+  size_t got = buf ? ctui_wm_meta_src_read(source, 0, buf, hsize) : 0;
+
+  if (!buf || got < 30) {
+    free(buf);
     return -1;
   }
-  ASF a = {0};
+
+  ASF asf = {0};
   unsigned count = (unsigned)meta_le32(h + 24);
   size_t at = 30;
-  for (unsigned i = 0; i < count && i < 1024 && at + 24 <= n; i++) {
-    unsigned long long sz = le64(hd + at + 16);
-    if (sz < 24 || sz > n - at) {
+
+  for (unsigned i = 0; i < count && i < 1024 && at + 24 <= got; i++) {
+    unsigned long long obj_size = le64(buf + at + 16);
+    if (obj_size < 24 || obj_size > got - at) {
       break;
     }
-    const unsigned char *o = hd + at;
-    if (!memcmp(o, FILEPROPS, 16) && sz >= 88) {
-      double play = (double)le64(o + 64) / 1e7,
-             pre = (double)le64(o + 80) / 1e3;
-      a.secs = play > pre ? play - pre : play;
-    } else if (!memcmp(o, STREAM, 16)) {
-      stream_props(r, &a, o, (size_t)sz);
-    } else if (!memcmp(o, CONTENT, 16) && sz >= 34) {
-      size_t tl = meta_le16(o + 24), al = meta_le16(o + 26);
-      if (34 + tl + al <= sz) {
-        text16(r, META_TITLE, o + 34, tl);
-        text16(r, META_ARTIST, o + 34 + tl, al);
-      }
-    } else if (!memcmp(o, EXTCONTENT, 16)) {
-      ext_content(r, o, (size_t)sz);
-    } else if (!memcmp(o, HEADEREXT, 16)) {
-      header_ext(&a, o, (size_t)sz);
+
+    const unsigned char *out = buf + at;
+    if (!memcmp(out, FILEPROPS, 16) && obj_size >= 88) {
+      double play = (double)le64(out + 64) / 1e7;
+      double pre = (double)le64(out + 80) / 1e3;
+
+      asf.secs = play > pre ? play - pre : play;
     }
-    at += sz;
+
+    else if (!memcmp(out, STREAM, 16)) {
+      stream_props(record, &asf, out, (size_t)obj_size);
+    }
+
+    else if (!memcmp(out, CONTENT, 16) && obj_size >= 34) {
+      size_t text_len = meta_le16(out + 24);
+      size_t args_len = meta_le16(out + 26);
+
+      if (34 + text_len + args_len <= obj_size) {
+        text16(record, META_TITLE, out + 34, text_len);
+        text16(record, META_ARTIST, out + 34 + text_len, args_len);
+      }
+    }
+
+    else if (!memcmp(out, EXTCONTENT, 16)) {
+      ext_content(record, out, (size_t)obj_size);
+    }
+
+    else if (!memcmp(out, HEADEREXT, 16)) {
+      header_ext(&asf, out, (size_t)obj_size);
+    }
+
+    at += obj_size;
   }
-  free(hd);
-  if (!a.audio && !a.video) {
+
+  free(buf);
+  if (!asf.audio && !asf.video) {
     return -1;
   }
-  double frame = a.frame_100ns[a.video_stream & 0x7F];
-  if (a.video && frame > 0) {
-    ctui_wm_meta_video(r, NULL, 0, 0, 1e7 / frame);
+
+  double frame = asf.frame_100ns[asf.video_stream & 0x7F];
+  if (asf.video && frame > 0) {
+    ctui_wm_meta_video(record, NULL, 0, 0, 1e7 / frame);
   }
-  if (a.secs > 0 && a.secs < 1e9) {
-    ctui_wm_meta_num(r, META_LENGTH, (long long)(a.secs + 0.5));
+
+  if (asf.secs > 0 && asf.secs < 1e9) {
+    ctui_wm_meta_num(record, META_LENGTH, (long long)(asf.secs + 0.5));
   }
-  return !strcmp(r->pub.kind, "audio") && !a.audio ? -1 : 0;
+
+  return !strcmp(record->pub.kind, "audio") && !asf.audio ? -1 : 0;
 }

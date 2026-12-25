@@ -41,16 +41,16 @@ typedef struct {
   int adaptive_sync; /* -1 = as it is, 0 off, 1 on */
 } CTUI_WM_OUTPUT_CFG;
 
-/* "outputs" "NAME" o into out (name pointing at name): 0, or -1 with why
+/* "outputs" "NAME" `object` into out (name pointing at name): 0, or -1 with why
  * in err */
-int ctui_wm_output_cfg_parse(const CTUI_JSON *o, const char *name,
+int ctui_wm_output_cfg_parse(const CTUI_JSON *object, const char *name,
                              CTUI_WM_OUTPUT_CFG *out, char *err,
                              size_t err_cap);
 /* wl_output's transform by the config's name ("normal", "90", ...,
  * "flipped-270"): the enum, or -1 */
 int ctui_wm_transform_parse(const char *name);
-/* and back: the config's name for t, "normal" for anything else */
-const char *ctui_wm_transform_name(int t);
+/* and back: the config's name for `transform`, "normal" for anything else */
+const char *ctui_wm_transform_name(int transform);
 
 typedef struct {
   const char *name;
@@ -382,7 +382,7 @@ const char *ctui_wm_zone_namespace(const char *screen, const CTUI_WM_ZONE *z,
                                    char *buf);
 
 /* "#rrggbb" -> rgb; 0, or -1 if it isn't one */
-int ctui_wm_parse_rgb(const char *s, unsigned char rgb[3]);
+int ctui_wm_parse_rgb(const char *text, unsigned char rgb[3]);
 
 /* "red", "cyan", "default", ... -> CTUI_COLOR_* in *out; 0, or -1 for a
  * name that isn't one */
@@ -433,22 +433,22 @@ CTUI_WM_CONFIG *ctui_wm_config_parse(const char *text, const char *path,
                                      char *err, size_t err_cap);
 /* a config file's contents (ctui_wm_file_read() without the length) */
 char *ctui_wm_config_read(const char *path);
-void ctui_wm_config_free(CTUI_WM_CONFIG *cfg);
+void ctui_wm_config_free(CTUI_WM_CONFIG *config);
 
 /* "DP-1/widgets" style lookup; NULL if absent */
-const CTUI_WM_ZONE *ctui_wm_config_find(const CTUI_WM_CONFIG *cfg,
+const CTUI_WM_ZONE *ctui_wm_config_find(const CTUI_WM_CONFIG *config,
                                         const char *screen, const char *zone);
 
-/* the n-th content object (0 = content itself) of a widget tree, counted
+/* content object `nth` (0 = content itself) of a widget tree, counted
  * depth-first in the order ctui_wm_build() builds them (a split, then its
  * "children"); NULL past the end. How a widget in a zone is named from
  * outside (the widget popups: "SCREEN/ZONE/N") */
-const CTUI_JSON *ctui_wm_content_nth(const CTUI_JSON *content, int n);
+const CTUI_JSON *ctui_wm_content_nth(const CTUI_JSON *content, int nth);
 
 /* resolves zone's lengths against an output of out_w x out_h logical px */
 CTUI_WM_RECT ctui_wm_zone_rect(const CTUI_WM_ZONE *zone, int out_w, int out_h);
 
 /* parses a length string/number; 0 on success, -1 if malformed */
-int ctui_wm_len_parse(const CTUI_JSON *v, CTUI_WM_LEN *out);
+int ctui_wm_len_parse(const CTUI_JSON *val, CTUI_WM_LEN *out);
 
 #endif

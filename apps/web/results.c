@@ -19,129 +19,165 @@
 
 /* --- matching a URL to a template --- */
 
-static int hexval(char c) {
-  return c >= '0' && c <= '9'   ? c - '0'
-         : c >= 'a' && c <= 'f' ? c - 'a' + 10
-         : c >= 'A' && c <= 'F' ? c - 'A' + 10
-                                : -1;
+static int hexval(char ch) {
+  return ch >= '0' && ch <= '9'   ? ch - '0'
+         : ch >= 'a' && ch <= 'f' ? ch - 'a' + 10
+         : ch >= 'A' && ch <= 'F' ? ch - 'A' + 10
+                                  : -1;
 }
 
 int ctui_wm_results_match(const char *tmpl, const char *mark,
                           const char *charset, const char *url, char *out,
                           size_t cap) {
-  const char *m = strstr(tmpl, mark);
-  if (!m || !cap) {
+  const char *msg = strstr(tmpl, mark);
+  if (!msg || !cap) {
     return 0;
   }
-  size_t pre = (size_t)(m - tmpl);
-  const char *post = m + strlen(mark);
-  size_t ul = strlen(url), pl = strlen(post);
-  if (strstr(post, mark) || ul <= pre + pl || strncmp(url, tmpl, pre) != 0 ||
-      strcmp(url + ul - pl, post) != 0) {
+
+  size_t pre = (size_t)(msg - tmpl);
+  const char *post = msg + strlen(mark);
+  size_t text_len = strlen(url);
+  size_t prefix_len = strlen(post);
+
+  if (strstr(post, mark) || text_len <= pre + prefix_len ||
+      strncmp(url, tmpl, pre) != 0 ||
+      strcmp(url + text_len - prefix_len, post) != 0) {
     return 0;
   }
+
   int in_query = memchr(tmpl, '?', pre) != NULL;
-  const char *v = url + pre;
-  size_t vn = ul - pre - pl;
-  char *raw = malloc(vn + 1);
+  const char *val = url + pre;
+  size_t value_len = text_len - pre - prefix_len;
+  char *raw = malloc(value_len + 1);
+
   if (!raw) {
     return 0;
   }
-  size_t k = 0;
-  for (size_t i = 0; i < vn; i++) {
-    char c = v[i];
-    if (c == '#' || (in_query ? c == '&' : c == '?')) {
+
+  size_t slot = 0;
+  for (size_t i = 0; i < value_len; i++) {
+    char ch = val[i];
+    if (ch == '#' || (in_query ? ch == '&' : ch == '?')) {
       free(raw);
       return 0;
     }
-    if (c == '%' && i + 2 < vn && hexval(v[i + 1]) >= 0 &&
-        hexval(v[i + 2]) >= 0) {
-      raw[k++] = (char)(hexval(v[i + 1]) * 16 + hexval(v[i + 2]));
+
+    if (ch == '%' && i + 2 < value_len && hexval(val[i + 1]) >= 0 &&
+        hexval(val[i + 2]) >= 0) {
+      raw[slot++] = (char)(hexval(val[i + 1]) * 16 + hexval(val[i + 2]));
       i += 2;
-    } else {
-      raw[k++] = in_query && c == '+' ? ' ' : c;
+    }
+
+    else {
+      raw[slot++] = in_query && ch == '+' ? ' ' : ch;
     }
   }
-  CTUI_BUF u = {0};
-  if (charset && ctui_wm_charset_utf8(charset, raw, k, &u) == 0 && u.s) {
+
+  CTUI_BUF buf = {0};
+  if (charset && ctui_wm_charset_utf8(charset, raw, slot, &buf) == 0 && buf.s) {
     free(raw);
-    raw = u.s;
-    k = u.len;
-  } else {
-    free(u.s);
+    raw = buf.s;
+    slot = buf.len;
   }
-  int fits = k < cap && memchr(raw, '\0', k) == NULL;
+
+  else {
+    free(buf.s);
+  }
+
+  int fits = slot < cap && memchr(raw, '\0', slot) == NULL;
   if (fits) {
-    memcpy(out, raw, k);
-    out[k] = '\0';
+    memcpy(out, raw, slot);
+    out[slot] = '\0';
   }
+
   free(raw);
   return fits;
 }
 
 /* --- a result's fields --- */
 
-static const CTUI_JSON *path_get(const CTUI_JSON *v, const char *path,
-                                 size_t n) {
-  while (v && n) {
+static const CTUI_JSON *path_get(const CTUI_JSON *value, const char *path,
+                                 size_t len) {
+  while (value && len) {
     size_t seg = 0;
-    while (seg < n && path[seg] != '.') {
+    while (seg < len && path[seg] != '.') {
       seg++;
     }
+
     char key[128];
     if (seg >= sizeof key) {
       return NULL;
     }
+
     memcpy(key, path, seg);
     key[seg] = '\0';
-    if (v->type == CTUI_JSON_ARRAY) {
+
+    if (value->type == CTUI_JSON_ARRAY) {
       char *end;
       long i = strtol(key, &end, 10);
-      v = seg && !*end && i >= 0 && i < v->count ? &v->items[i] : NULL;
-    } else {
-      v = ctui_json_get(v, key);
+
+      value =
+          seg && !*end && i >= 0 && i < value->count ? &value->items[i] : NULL;
     }
+
+    else {
+      value = ctui_json_get(value, key);
+    }
+
     path += seg;
-    n -= seg;
-    if (n) {
+    len -= seg;
+
+    if (len) {
       path++;
-      n--;
+      len--;
     }
   }
-  return v;
+
+  return value;
 }
 
-static void scalar(const CTUI_JSON *v, CTUI_BUF *out) {
-  if (v->type == CTUI_JSON_STRING) {
-    ctui_buf_add(out, v->string, strlen(v->string));
-  } else if (v->type == CTUI_JSON_NUMBER) {
-    double d = v->number;
-    if (d == (double)(long long)d && d > -1e15 && d < 1e15) {
-      ctui_buf_printf(out, "%lld", (long long)d);
-    } else {
-      ctui_buf_printf(out, "%g", d);
+static void scalar(const CTUI_JSON *value, CTUI_BUF *out) {
+  if (value->type == CTUI_JSON_STRING) {
+    ctui_buf_add(out, value->string, strlen(value->string));
+  }
+
+  else if (value->type == CTUI_JSON_NUMBER) {
+    double number = value->number;
+    if (number == (double)(long long)number && number > -1e15 &&
+        number < 1e15) {
+      ctui_buf_printf(out, "%lld", (long long)number);
     }
-  } else if (v->type == CTUI_JSON_BOOL) {
-    ctui_buf_printf(out, "%s", v->boolean ? "yes" : "no");
+
+    else {
+      ctui_buf_printf(out, "%g", number);
+    }
+  }
+
+  else if (value->type == CTUI_JSON_BOOL) {
+    ctui_buf_printf(out, "%s", value->boolean ? "yes" : "no");
   }
 }
 
 /* a value as text: a list's scalars joined by ", ", objects nothing */
-static void value(const CTUI_JSON *v, CTUI_BUF *out) {
-  if (!v) {
+static void value(const CTUI_JSON *value, CTUI_BUF *out) {
+  if (!value) {
     return;
   }
-  if (v->type != CTUI_JSON_ARRAY) {
-    scalar(v, out);
+
+  if (value->type != CTUI_JSON_ARRAY) {
+    scalar(value, out);
     return;
   }
-  for (int i = 0; i < v->count; i++) {
+
+  for (int i = 0; i < value->count; i++) {
     size_t before = out->len;
     if (before && i) {
       ctui_buf_add(out, ", ", 2);
     }
+
     size_t mark = out->len;
-    scalar(&v->items[i], out);
+    scalar(&value->items[i], out);
+
     if (out->len == mark) {
       out->len = before; /* nothing of it: its comma goes too */
       if (out->s) {
@@ -151,14 +187,16 @@ static void value(const CTUI_JSON *v, CTUI_BUF *out) {
   }
 }
 
-/* s into a URL: what can't stand in one escaped, the rest as it is */
-static void url_escape(CTUI_BUF *out, const char *s, size_t n) {
-  for (size_t i = 0; i < n; i++) {
-    unsigned char c = (unsigned char)s[i];
-    if (c <= ' ' || c >= 0x7f || strchr("\"<>\\^`{|}", c)) {
-      ctui_buf_printf(out, "%%%02X", c);
-    } else {
-      ctui_buf_add(out, (const char *)&c, 1);
+/* `text` into a URL: what can't stand in one escaped, the rest as it is */
+static void url_escape(CTUI_BUF *out, const char *text, size_t len) {
+  for (size_t i = 0; i < len; i++) {
+    unsigned char ch = (unsigned char)text[i];
+    if (ch <= ' ' || ch >= 0x7f || strchr("\"<>\\^`{|}", ch)) {
+      ctui_buf_printf(out, "%%%02X", ch);
+    }
+
+    else {
+      ctui_buf_add(out, (const char *)&ch, 1);
     }
   }
 }
@@ -168,199 +206,249 @@ void ctui_wm_results_field(const CTUI_JSON *item, const char *field, int escape,
   if (!field || !*field) {
     return;
   }
+
   if (!strchr(field, '{')) {
     value(path_get(item, field, strlen(field)), out);
     return;
   }
+
   size_t start = out->len;
-  for (const char *p = field; *p;) {
-    const char *close = *p == '{' ? strchr(p, '}') : NULL;
+  for (const char *cur = field; *cur;) {
+    const char *close = *cur == '{' ? strchr(cur, '}') : NULL;
     if (!close) {
-      ctui_buf_add(out, p, 1);
-      p++;
+      ctui_buf_add(out, cur, 1);
+      cur++;
       continue;
     }
-    CTUI_BUF v = {0};
-    value(path_get(item, p + 1, (size_t)(close - p - 1)), &v);
-    if (!v.len) {
+
+    CTUI_BUF buf = {0};
+    value(path_get(item, cur + 1, (size_t)(close - cur - 1)), &buf);
+
+    if (!buf.len) {
       /* a value missing: the whole template is */
-      free(v.s);
+      free(buf.s);
       out->len = start;
+
       if (out->s) {
         out->s[start] = '\0';
       }
+
       return;
     }
+
     if (escape) {
-      url_escape(out, v.s, v.len);
-    } else {
-      ctui_buf_add(out, v.s, v.len);
+      url_escape(out, buf.s, buf.len);
     }
-    free(v.s);
-    p = close + 1;
+
+    else {
+      ctui_buf_add(out, buf.s, buf.len);
+    }
+
+    free(buf.s);
+    cur = close + 1;
   }
 }
 
 /* --- the page written --- */
 
-static void esc(CTUI_BUF *b, const char *s, size_t n) {
-  for (size_t i = 0; i < n; i++) {
-    const char *r = s[i] == '&'   ? "&amp;"
-                    : s[i] == '<' ? "&lt;"
-                    : s[i] == '>' ? "&gt;"
-                    : s[i] == '"' ? "&quot;"
-                                  : NULL;
-    if (r) {
-      ctui_buf_add(b, r, strlen(r));
-    } else {
-      ctui_buf_add(b, s + i, 1);
+static void esc(CTUI_BUF *buf, const char *text, size_t len) {
+  for (size_t i = 0; i < len; i++) {
+    const char *rest = text[i] == '&'   ? "&amp;"
+                       : text[i] == '<' ? "&lt;"
+                       : text[i] == '>' ? "&gt;"
+                       : text[i] == '"' ? "&quot;"
+                                        : NULL;
+    if (rest) {
+      ctui_buf_add(buf, rest, strlen(rest));
+    }
+
+    else {
+      ctui_buf_add(buf, text + i, 1);
     }
   }
 }
 
-static void esc_s(CTUI_BUF *b, const char *s) { esc(b, s, strlen(s)); }
+static void esc_s(CTUI_BUF *buf, const char *text) {
+  esc(buf, text, strlen(text));
+}
 
 /* a snippet's HTML kept as text and its highlights (searchmatch spans,
  * em, b, strong) as bold; every other tag dropped, entities left as they
  * are; cut near max bytes of text */
-static void snippet(CTUI_BUF *b, const char *s, size_t max) {
+static void snippet(CTUI_BUF *buf, const char *str, size_t max) {
   int in_mark = 0;
   size_t text = 0;
-  for (const char *p = s; *p && text < max;) {
-    if (*p != '<') {
-      size_t n = strcspn(p, "<");
-      if (text + n > max) {
-        n = max - text;
+
+  for (const char *cur = str; *cur && text < max;) {
+    if (*cur != '<') {
+      size_t len = strcspn(cur, "<");
+      if (text + len > max) {
+        len = max - text;
       }
-      for (size_t i = 0; i < n; i++) {
+
+      for (size_t i = 0; i < len; i++) {
         /* a bare '>' or '"' escaped, a line break a space */
-        char c = p[i] == '\n' ? ' ' : p[i];
-        if (c == '>') {
-          ctui_buf_add(b, "&gt;", 4);
-        } else if (c == '"') {
-          ctui_buf_add(b, "&quot;", 6);
-        } else {
-          ctui_buf_add(b, &c, 1);
+        char ch = cur[i] == '\n' ? ' ' : cur[i];
+        if (ch == '>') {
+          ctui_buf_add(buf, "&gt;", 4);
+        }
+
+        else if (ch == '"') {
+          ctui_buf_add(buf, "&quot;", 6);
+        }
+
+        else {
+          ctui_buf_add(buf, &ch, 1);
         }
       }
-      text += n;
-      p += n;
+
+      text += len;
+      cur += len;
       continue;
     }
-    const char *end = strchr(p, '>');
+
+    const char *end = strchr(cur, '>');
     if (!end) {
       break;
     }
-    int close = p[1] == '/';
-    const char *nm = p + 1 + close;
-    int hl = !strncasecmp(nm, "em>", 3) || !strncasecmp(nm, "b>", 2) ||
-             !strncasecmp(nm, "strong>", 7) ||
-             (!close && !strncasecmp(nm, "span", 4) &&
-              memmem(p, (size_t)(end - p), "searchmatch", 11));
-    if (!close && hl && !in_mark) {
-      ctui_buf_add(b, "<b>", 3);
+
+    int close = cur[1] == '/';
+    const char *name = cur + 1 + close;
+    int is_mark = !strncasecmp(name, "em>", 3) || !strncasecmp(name, "b>", 2) ||
+                  !strncasecmp(name, "strong>", 7) ||
+                  (!close && !strncasecmp(name, "span", 4) &&
+                   memmem(cur, (size_t)(end - cur), "searchmatch", 11));
+
+    if (!close && is_mark && !in_mark) {
+      ctui_buf_add(buf, "<b>", 3);
       in_mark = 1;
-    } else if (close && in_mark && (hl || !strncasecmp(nm, "span>", 5))) {
-      ctui_buf_add(b, "</b>", 4);
+    }
+
+    else if (close && in_mark && (is_mark || !strncasecmp(name, "span>", 5))) {
+      ctui_buf_add(buf, "</b>", 4);
       in_mark = 0;
     }
-    p = end + 1;
+
+    cur = end + 1;
   }
+
   if (in_mark) {
-    ctui_buf_add(b, "</b>", 4);
+    ctui_buf_add(buf, "</b>", 4);
   }
+
   if (text >= max) {
-    ctui_buf_add(b, "…", strlen("…"));
+    ctui_buf_add(buf, "…", strlen("…"));
   }
 }
 
-static void head(CTUI_BUF *b, const char *title) {
-  ctui_buf_printf(b, "<!doctype html><html><head><meta charset=\"utf-8\">"
-                     "<title>");
-  esc_s(b, title);
-  ctui_buf_printf(b, "</title></head><body><article><h1>");
-  esc_s(b, title);
-  ctui_buf_printf(b, "</h1>\n");
+static void head(CTUI_BUF *buf, const char *title) {
+  ctui_buf_printf(buf, "<!doctype html><html><head><meta charset=\"utf-8\">"
+                       "<title>");
+  esc_s(buf, title);
+  ctui_buf_printf(buf, "</title></head><body><article><h1>");
+  esc_s(buf, title);
+  ctui_buf_printf(buf, "</h1>\n");
 }
 
-static void tail(CTUI_BUF *b) {
-  ctui_buf_printf(b, "</article></body></html>\n");
+static void tail(CTUI_BUF *buf) {
+  ctui_buf_printf(buf, "</article></body></html>\n");
 }
 
 /* one result: its title as the link, the link's host and path small, the
  * text, the extras small */
-static void result(CTUI_BUF *b, const char *title, const char *link,
+static void result(CTUI_BUF *buf, const char *title, const char *link,
                    const char *text, int html, const char *extra) {
   if (!*title) {
     title = *link ? link : "(untitled)";
   }
-  ctui_buf_printf(b, "<p>");
+
+  ctui_buf_printf(buf, "<p>");
   if (*link) {
-    ctui_buf_printf(b, "<a href=\"");
-    esc_s(b, link);
-    ctui_buf_printf(b, "\">");
-    esc_s(b, title);
-    ctui_buf_printf(b, "</a><br><small>");
+    ctui_buf_printf(buf, "<a href=\"");
+    esc_s(buf, link);
+    ctui_buf_printf(buf, "\">");
+    esc_s(buf, title);
+    ctui_buf_printf(buf, "</a><br><small>");
     const char *shown = strstr(link, "://");
     shown = shown ? shown + 3 : link;
-    size_t n = strcspn(shown, "?#");
-    esc(b, shown, n > 90 ? 90 : n);
-    ctui_buf_printf(b, "%s</small>", n > 90 ? "…" : "");
-  } else {
-    ctui_buf_printf(b, "<b>");
-    esc_s(b, title);
-    ctui_buf_printf(b, "</b>");
+    size_t len = strcspn(shown, "?#");
+
+    esc(buf, shown, len > 90 ? 90 : len);
+    ctui_buf_printf(buf, "%s</small>", len > 90 ? "…" : "");
   }
+
+  else {
+    ctui_buf_printf(buf, "<b>");
+    esc_s(buf, title);
+    ctui_buf_printf(buf, "</b>");
+  }
+
   if (*text) {
-    ctui_buf_printf(b, "<br>");
+    ctui_buf_printf(buf, "<br>");
     if (html) {
-      snippet(b, text, TEXT_MAX);
-    } else {
-      size_t n = strlen(text);
-      esc(b, text, n > TEXT_MAX ? TEXT_MAX : n);
-      if (n > TEXT_MAX) {
-        ctui_buf_add(b, "…", strlen("…"));
+      snippet(buf, text, TEXT_MAX);
+    }
+
+    else {
+      size_t text_len = strlen(text);
+      esc(buf, text, text_len > TEXT_MAX ? TEXT_MAX : text_len);
+
+      if (text_len > TEXT_MAX) {
+        ctui_buf_add(buf, "…", strlen("…"));
       }
     }
   }
+
   if (*extra) {
-    ctui_buf_printf(b, "<br><small>");
-    esc_s(b, extra);
-    ctui_buf_printf(b, "</small>");
+    ctui_buf_printf(buf, "<br><small>");
+    esc_s(buf, extra);
+    ctui_buf_printf(buf, "</small>");
   }
-  ctui_buf_printf(b, "</p>\n");
+
+  ctui_buf_printf(buf, "</p>\n");
 }
 
-static void count_line(CTUI_BUF *b, int shown, long long total) {
-  ctui_buf_printf(b, "<p><small>");
+static void count_line(CTUI_BUF *buf, int shown, long long total) {
+  ctui_buf_printf(buf, "<p><small>");
   if (total > shown) {
-    ctui_buf_printf(b, "the first %d of %lld results", shown, total);
-  } else {
-    ctui_buf_printf(b, "%d result%s", shown, shown == 1 ? "" : "s");
+    ctui_buf_printf(buf, "the first %d of %lld results", shown, total);
   }
-  ctui_buf_printf(b, " · o opens the site's own page</small></p>\n");
+
+  else {
+    ctui_buf_printf(buf, "%d result%s", shown, shown == 1 ? "" : "s");
+  }
+
+  ctui_buf_printf(buf, " · o opens the site's own page</small></p>\n");
 }
 
 /* --- which page a URL is --- */
 
 enum { K_NONE, K_WIKI_PAGE, K_WIKI_SEARCH, K_RESULTS, K_FEED };
 
-static int kind_of(const CTUI_WM_SITES *s, const char *url,
+static int kind_of(const CTUI_WM_SITES *sites, const char *url,
                    const CTUI_WM_SITE **site, char *val, size_t cap) {
-  for (int i = 0; s && i < s->n; i++) {
-    const CTUI_WM_SITE *e = &s->sites[i];
-    *site = e;
-    if (e->wiki_page &&
-        ctui_wm_results_match(e->wiki_page, "{t}", NULL, url, val, cap)) {
+  for (int i = 0; sites && i < sites->n; i++) {
+    const CTUI_WM_SITE *found_site = &sites->sites[i];
+    *site = found_site;
+
+    if (found_site->wiki_page &&
+        ctui_wm_results_match(found_site->wiki_page, "{t}", NULL, url, val,
+                              cap)) {
       return K_WIKI_PAGE;
     }
-    if (!e->wiki_api && !e->results && !e->feed) {
+
+    if (!found_site->wiki_api && !found_site->results && !found_site->feed) {
       continue;
     }
-    if (ctui_wm_results_match(e->url, "{q}", e->charset, url, val, cap)) {
-      return e->wiki_api ? K_WIKI_SEARCH : e->results ? K_RESULTS : K_FEED;
+
+    if (ctui_wm_results_match(found_site->url, "{q}", found_site->charset, url,
+                              val, cap)) {
+      return found_site->wiki_api  ? K_WIKI_SEARCH
+             : found_site->results ? K_RESULTS
+                                   : K_FEED;
     }
   }
+
   return K_NONE;
 }
 
@@ -371,33 +459,37 @@ static int enc(const char *value, char *out, size_t cap) {
 
 int ctui_wm_results_resolve(void *sites, const char *url, char *out,
                             size_t cap) {
-  const CTUI_WM_SITE *e = NULL;
-  char val[1024], q[3200];
-  int k = kind_of(sites, url, &e, val, sizeof val);
-  if (k == K_NONE || enc(val, q, sizeof q) != 0) {
+  const CTUI_WM_SITE *site = NULL;
+  char val[1024];
+  char query[3200];
+  int result_kind = kind_of(sites, url, &site, val, sizeof val);
+
+  if (result_kind == K_NONE || enc(val, query, sizeof query) != 0) {
     return 0;
   }
-  int n;
-  switch (k) {
+
+  int count;
+  switch (result_kind) {
   case K_WIKI_PAGE:
-    n = snprintf(out, cap,
-                 "%s?action=parse&page=%s&prop=text&format=json&"
-                 "formatversion=2&redirects=1&disableeditsection=1&"
-                 "disabletoc=1",
-                 e->wiki_api, q);
+    count = snprintf(out, cap,
+                     "%s?action=parse&page=%s&prop=text&format=json&"
+                     "formatversion=2&redirects=1&disableeditsection=1&"
+                     "disabletoc=1",
+                     site->wiki_api, query);
     break;
   case K_WIKI_SEARCH:
-    n = snprintf(out, cap,
-                 "%s?action=query&list=search&srsearch=%s&srlimit=" RESULTS
-                 "&srprop=snippet%%7Cwordcount&format=json&formatversion=2",
-                 e->wiki_api, q);
+    count = snprintf(out, cap,
+                     "%s?action=query&list=search&srsearch=%s&srlimit=" RESULTS
+                     "&srprop=snippet%%7Cwordcount&format=json&formatversion=2",
+                     site->wiki_api, query);
     break;
   case K_RESULTS:
-    return ctui_wm_sites_fill(e->results->url, NULL, val, out, cap) == 0;
+    return ctui_wm_sites_fill(site->results->url, NULL, val, out, cap) == 0;
   default:
-    return ctui_wm_sites_fill(e->feed, e->charset, val, out, cap) == 0;
+    return ctui_wm_sites_fill(site->feed, site->charset, val, out, cap) == 0;
   }
-  return n > 0 && (size_t)n < cap;
+
+  return count > 0 && (size_t)count < cap;
 }
 
 /* --- the pages made --- */
@@ -405,10 +497,12 @@ int ctui_wm_results_resolve(void *sites, const char *url, char *out,
 static CTUI_JSON *answer(const char *body, char *err, size_t err_cap) {
   char perr[128];
   CTUI_JSON *doc = ctui_json_parse(body, perr, sizeof perr);
+
   if (!doc) {
     snprintf(err, err_cap, "the answer isn't JSON (%s)", perr);
     return NULL;
   }
+
   /* MediaWiki's {"error": {"info": ...}}, GitHub's {"message": ...} */
   const char *why =
       ctui_json_str(ctui_json_get(ctui_json_get(doc, "error"), "info"), NULL);
@@ -417,36 +511,47 @@ static CTUI_JSON *answer(const char *body, char *err, size_t err_cap) {
     ctui_json_free(doc);
     return NULL;
   }
+
   return doc;
 }
 
 /* a wiki's article URL for title (its spaces as '_') */
-static void wiki_link(const CTUI_WM_SITE *e, const char *title, CTUI_BUF *out) {
-  const char *t = strstr(e->wiki_page, "{t}");
-  ctui_buf_add(out, e->wiki_page, (size_t)(t - e->wiki_page));
-  for (const char *p = title; *p; p++) {
-    if (*p == ' ') {
+static void wiki_link(const CTUI_WM_SITE *site, const char *title,
+                      CTUI_BUF *out) {
+  const char *text = strstr(site->wiki_page, "{t}");
+  ctui_buf_add(out, site->wiki_page, (size_t)(text - site->wiki_page));
+
+  for (const char *cur = title; *cur; cur++) {
+    if (*cur == ' ') {
       ctui_buf_add(out, "_", 1);
-    } else if (strchr("?#&%+", *p)) {
-      ctui_buf_printf(out, "%%%02X", (unsigned char)*p);
-    } else {
-      url_escape(out, p, 1);
+    }
+
+    else if (strchr("?#&%+", *cur)) {
+      ctui_buf_printf(out, "%%%02X", (unsigned char)*cur);
+    }
+
+    else {
+      url_escape(out, cur, 1);
     }
   }
-  ctui_buf_add(out, t + 3, strlen(t + 3));
+
+  ctui_buf_add(out, text + 3, strlen(text + 3));
 }
 
-/* the end of the table opening at t (past its "</table>", nested ones
+/* the end of the table opening at `text` (past its "</table>", nested ones
  * counted), NULL if it doesn't close */
-static const char *table_end(const char *t) {
+static const char *table_end(const char *text) {
   int depth = 0;
-  for (const char *p = t; (p = strchr(p, '<')); p++) {
-    if (!strncasecmp(p, "<table", 6)) {
+  for (const char *cur = text; (cur = strchr(cur, '<')); cur++) {
+    if (!strncasecmp(cur, "<table", 6)) {
       depth++;
-    } else if (!strncasecmp(p, "</table>", 8) && --depth == 0) {
-      return p + 8;
+    }
+
+    else if (!strncasecmp(cur, "</table>", 8) && --depth == 0) {
+      return cur + 8;
     }
   }
+
   return NULL;
 }
 
@@ -454,37 +559,44 @@ static const char *table_end(const char *t) {
  * lead's first paragraph: the article opens on its text, not a screen of
  * table (the user's pick, session 115) */
 static void article(const char *text, CTUI_BUF *out) {
-  const char *box = NULL, *box_end = NULL;
-  for (const char *p = text; (p = strstr(p, "<table")); p += 6) {
-    const char *gt = strchr(p, '>');
-    if (!gt) {
+  const char *box = NULL;
+  const char *box_end = NULL;
+
+  for (const char *cur = text; (cur = strstr(cur, "<table")); cur += 6) {
+    const char *greater = strchr(cur, '>');
+    if (!greater) {
       break;
     }
-    if (memmem(p, (size_t)(gt - p), "infobox", 7)) {
-      box = p;
-      box_end = table_end(p);
+
+    if (memmem(cur, (size_t)(greater - cur), "infobox", 7)) {
+      box = cur;
+      box_end = table_end(cur);
       break;
     }
   }
+
   /* the first paragraph with something in it, before the box's text */
   const char *lead = NULL;
-  for (const char *p = text; box_end && (p = strstr(p, "<p")); p += 2) {
-    const char *gt = strchr(p, '>');
-    if (!gt) {
+  for (const char *at = text; box_end && (at = strstr(at, "<p")); at += 2) {
+    const char *greater = strchr(at, '>');
+    if (!greater) {
       break;
     }
-    if ((p[2] == '>' || p[2] == ' ') &&
-        !memmem(p, (size_t)(gt - p), "mw-empty-elt", 12) &&
-        (p < box || p >= box_end)) {
-      lead = p;
+
+    if ((at[2] == '>' || at[2] == ' ') &&
+        !memmem(at, (size_t)(greater - at), "mw-empty-elt", 12) &&
+        (at < box || at >= box_end)) {
+      lead = at;
       break;
     }
   }
+
   const char *lead_end = lead ? strstr(lead, "</p>") : NULL;
   if (!lead_end || lead < box) {
     ctui_buf_add(out, text, strlen(text));
     return;
   }
+
   lead_end += 4;
   ctui_buf_add(out, text, (size_t)(box - text));
   ctui_buf_add(out, box_end, (size_t)(lead_end - box_end));
@@ -492,116 +604,149 @@ static void article(const char *text, CTUI_BUF *out) {
   ctui_buf_add(out, lead_end, strlen(lead_end));
 }
 
-static int wiki_page(const CTUI_WM_SITE *e, const char *body, CTUI_BUF *out,
+static int wiki_page(const CTUI_WM_SITE *site, const char *body, CTUI_BUF *out,
                      char *err, size_t err_cap) {
-  (void)e;
+  (void)site;
   CTUI_JSON *doc = answer(body, err, err_cap);
+
   if (!doc) {
     return -1;
   }
+
   const CTUI_JSON *parse = ctui_json_get(doc, "parse");
   const char *title = ctui_json_str(ctui_json_get(parse, "title"), "");
   const char *text = ctui_json_str(ctui_json_get(parse, "text"), NULL);
+
   if (!text) {
     snprintf(err, err_cap, "the wiki sent no article");
     ctui_json_free(doc);
     return -1;
   }
+
   head(out, title);
   article(text, out);
   tail(out);
   ctui_json_free(doc);
+
   return 0;
 }
 
-static int wiki_search(const CTUI_WM_SITE *e, const char *q, const char *body,
-                       CTUI_BUF *out, char *err, size_t err_cap) {
+static int wiki_search(const CTUI_WM_SITE *site, const char *quote,
+                       const char *body, CTUI_BUF *out, char *err,
+                       size_t err_cap) {
   CTUI_JSON *doc = answer(body, err, err_cap);
   if (!doc) {
     return -1;
   }
+
   const CTUI_JSON *query = ctui_json_get(doc, "query");
   const CTUI_JSON *list = ctui_json_get(query, "search");
+
   if (!list || list->type != CTUI_JSON_ARRAY) {
     snprintf(err, err_cap, "the wiki sent no results");
     ctui_json_free(doc);
     return -1;
   }
+
   char title[1200];
-  snprintf(title, sizeof title, "%s: %s", e->name, q);
+  snprintf(title, sizeof title, "%s: %s", site->name, quote);
   head(out, title);
   const CTUI_JSON *info = ctui_json_get(query, "searchinfo");
   const char *better = ctui_json_str(ctui_json_get(info, "suggestion"), NULL);
   char url[4096];
-  if (better && ctui_wm_sites_url(e, better, url, sizeof url) == 0) {
+
+  if (better && ctui_wm_sites_url(site, better, url, sizeof url) == 0) {
     ctui_buf_printf(out, "<p>Did you mean <a href=\"");
     esc_s(out, url);
     ctui_buf_printf(out, "\">");
     esc_s(out, better);
     ctui_buf_printf(out, "</a>?</p>\n");
   }
+
   count_line(out, list->count,
              ctui_json_llong(ctui_json_get(info, "totalhits"), 0));
   for (int i = 0; i < list->count; i++) {
-    const CTUI_JSON *it = &list->items[i];
-    const char *t = ctui_json_str(ctui_json_get(it, "title"), "");
-    if (!*t) {
+    const CTUI_JSON *item = &list->items[i];
+    const char *text = ctui_json_str(ctui_json_get(item, "title"), "");
+
+    if (!*text) {
       continue;
     }
-    CTUI_BUF link = {0}, extra = {0};
-    wiki_link(e, t, &link);
-    ctui_wm_results_field(it, "{wordcount} words", 0, &extra);
-    result(out, t, link.s, ctui_json_str(ctui_json_get(it, "snippet"), ""), 1,
-           extra.s ? extra.s : "");
+
+    CTUI_BUF link = {0};
+    CTUI_BUF extra = {0};
+
+    wiki_link(site, text, &link);
+    ctui_wm_results_field(item, "{wordcount} words", 0, &extra);
+    result(out, text, link.s, ctui_json_str(ctui_json_get(item, "snippet"), ""),
+           1, extra.s ? extra.s : "");
     free(link.s);
     free(extra.s);
   }
+
   if (!list->count) {
     ctui_buf_printf(out, "<p>Nothing found.</p>\n");
   }
+
   tail(out);
   ctui_json_free(doc);
   return 0;
 }
 
-static int json_results(const CTUI_WM_SITE *e, const char *q, const char *body,
-                        CTUI_BUF *out, char *err, size_t err_cap) {
-  const CTUI_WM_SITE_RESULTS *r = e->results;
+static int json_results(const CTUI_WM_SITE *site, const char *query,
+                        const char *body, CTUI_BUF *out, char *err,
+                        size_t err_cap) {
+  const CTUI_WM_SITE_RESULTS *site_results = site->results;
   CTUI_JSON *doc = answer(body, err, err_cap);
+
   if (!doc) {
     return -1;
   }
-  const CTUI_JSON *list = path_get(doc, r->list, strlen(r->list));
+
+  const CTUI_JSON *list =
+      path_get(doc, site_results->list, strlen(site_results->list));
   if (!list || list->type != CTUI_JSON_ARRAY) {
     const char *msg = ctui_json_str(ctui_json_get(doc, "message"), NULL);
     if (msg) {
-      snprintf(err, err_cap, "%s: %s", e->name, msg);
-    } else {
-      snprintf(err, err_cap, "%s's answer has no \"%s\" list", e->name,
-               r->list);
+      snprintf(err, err_cap, "%s: %s", site->name, msg);
     }
+
+    else {
+      snprintf(err, err_cap, "%s's answer has no \"%s\" list", site->name,
+               site_results->list);
+    }
+
     ctui_json_free(doc);
     return -1;
   }
+
   char title[1200];
-  snprintf(title, sizeof title, "%s: %s", e->name, q);
+  snprintf(title, sizeof title, "%s: %s", site->name, query);
   head(out, title);
   count_line(out, list->count, 0);
+
   for (int i = 0; i < list->count; i++) {
-    const CTUI_JSON *it = &list->items[i];
-    CTUI_BUF t = {0}, link = {0}, text = {0}, extra = {0};
-    ctui_wm_results_field(it, r->title, 0, &t);
-    for (int k = 0; k < r->nlink && !link.len; k++) {
-      ctui_wm_results_field(it, r->link[k], 1, &link);
+    const CTUI_JSON *item = &list->items[i];
+    CTUI_BUF buf = {0};
+    CTUI_BUF link = {0};
+    CTUI_BUF text = {0};
+    CTUI_BUF extra = {0};
+
+    ctui_wm_results_field(item, site_results->title, 0, &buf);
+    for (int k = 0; k < site_results->nlink && !link.len; k++) {
+      ctui_wm_results_field(item, site_results->link[k], 1, &link);
     }
-    ctui_wm_results_field(it, r->text, 0, &text);
-    for (int k = 0; k < r->nextra; k++) {
+
+    ctui_wm_results_field(item, site_results->text, 0, &text);
+    for (int k = 0; k < site_results->nextra; k++) {
       size_t before = extra.len;
       if (before) {
         ctui_buf_add(&extra, " · ", strlen(" · "));
       }
+
       size_t mark = extra.len;
-      ctui_wm_results_field(it, r->extra[k], 0, &extra);
+      ctui_wm_results_field(item, site_results->extra[k], 0, &extra);
+
       if (extra.len == mark) {
         extra.len = before;
         if (extra.s) {
@@ -609,81 +754,97 @@ static int json_results(const CTUI_WM_SITE *e, const char *q, const char *body,
         }
       }
     }
-    /* a link must be one: http(s), else it's dropped */
-    const char *l = link.s ? link.s : "";
-    if (strncasecmp(l, "https://", 8) && strncasecmp(l, "http://", 7)) {
-      l = "";
+
+    /* a link must be one: http(s), else `item`'s dropped */
+    const char *line = link.s ? link.s : "";
+    if (strncasecmp(line, "https://", 8) && strncasecmp(line, "http://", 7)) {
+      line = "";
     }
-    if (t.len || *l) {
-      result(out, t.s ? t.s : "", l, text.s ? text.s : "", r->html,
-             extra.s ? extra.s : "");
+
+    if (buf.len || *line) {
+      result(out, buf.s ? buf.s : "", line, text.s ? text.s : "",
+             site_results->html, extra.s ? extra.s : "");
     }
-    free(t.s);
+
+    free(buf.s);
     free(link.s);
     free(text.s);
     free(extra.s);
   }
+
   if (!list->count) {
     ctui_buf_printf(out, "<p>Nothing found.</p>\n");
   }
+
   tail(out);
   ctui_json_free(doc);
   return 0;
 }
 
-static int feed_results(const CTUI_WM_SITE *e, const char *q, const char *body,
-                        size_t len, const char *type, CTUI_BUF *out, char *err,
-                        size_t err_cap) {
-  char cs[64];
-  int has_cs = ctui_wm_charset_of_type(type, cs, sizeof cs);
-  CTUI_WM_FEED *f =
-      ctui_wm_feed_parse(body, len, has_cs ? cs : NULL, err, err_cap);
-  if (!f) {
+static int feed_results(const CTUI_WM_SITE *site, const char *query,
+                        const char *body, size_t len, const char *type,
+                        CTUI_BUF *out, char *err, size_t err_cap) {
+  char charset[64];
+  int has_cs = ctui_wm_charset_of_type(type, charset, sizeof charset);
+  CTUI_WM_FEED *feed =
+      ctui_wm_feed_parse(body, len, has_cs ? charset : NULL, err, err_cap);
+
+  if (!feed) {
     return -1;
   }
+
   char title[1200];
-  snprintf(title, sizeof title, "%s: %s", e->name, q);
+  snprintf(title, sizeof title, "%s: %s", site->name, query);
   head(out, title);
-  count_line(out, f->nitems, 0);
-  for (int i = 0; i < f->nitems; i++) {
-    const CTUI_WM_FEED_ITEM *it = &f->items[i];
-    const char *l = it->link ? it->link : "";
-    if (strncasecmp(l, "https://", 8) && strncasecmp(l, "http://", 7)) {
-      l = "";
+  count_line(out, feed->nitems, 0);
+
+  for (int i = 0; i < feed->nitems; i++) {
+    const CTUI_WM_FEED_ITEM *item = &feed->items[i];
+    const char *line = item->link ? item->link : "";
+
+    if (strncasecmp(line, "https://", 8) && strncasecmp(line, "http://", 7)) {
+      line = "";
     }
-    result(out, it->title ? it->title : "", l, it->summary ? it->summary : "",
-           1, it->author ? it->author : "");
+
+    result(out, item->title ? item->title : "", line,
+           item->summary ? item->summary : "", 1,
+           item->author ? item->author : "");
   }
-  if (!f->nitems) {
+
+  if (!feed->nitems) {
     ctui_buf_printf(out, "<p>Nothing found.</p>\n");
   }
+
   tail(out);
-  ctui_wm_feed_free(f);
+  ctui_wm_feed_free(feed);
   return 0;
 }
 
 int ctui_wm_results_article(void *sites, const char *url) {
-  const CTUI_WM_SITE *e = NULL;
+  const CTUI_WM_SITE *site = NULL;
   char val[1024];
-  return kind_of(sites, url, &e, val, sizeof val) == K_WIKI_PAGE;
+  return kind_of(sites, url, &site, val, sizeof val) == K_WIKI_PAGE;
 }
 
 int ctui_wm_results_convert(void *sites, const char *url, const char *body,
                             size_t len, const char *type, CTUI_BUF *out,
                             char *err, size_t err_cap) {
   err[0] = '\0';
-  const CTUI_WM_SITE *e = NULL;
+  const CTUI_WM_SITE *site = NULL;
   char val[1024];
-  switch (kind_of(sites, url, &e, val, sizeof val)) {
+
+  switch (kind_of(sites, url, &site, val, sizeof val)) {
   case K_WIKI_PAGE:
-    return wiki_page(e, body, out, err, err_cap);
+    return wiki_page(site, body, out, err, err_cap);
   case K_WIKI_SEARCH:
-    return wiki_search(e, val, body, out, err, err_cap);
+    return wiki_search(site, val, body, out, err, err_cap);
   case K_RESULTS:
     /* no list: the url was a plainer page, shown as it is */
-    return e->results->list ? json_results(e, val, body, out, err, err_cap) : 1;
+    return site->results->list
+               ? json_results(site, val, body, out, err, err_cap)
+               : 1;
   case K_FEED:
-    return feed_results(e, val, body, len, type, out, err, err_cap);
+    return feed_results(site, val, body, len, type, out, err, err_cap);
   default:
     return 1;
   }

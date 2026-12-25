@@ -28,41 +28,53 @@ static const CTUI_QUERY_FIELD FIELDS[] = {
 };
 #define NFIELDS (int)(sizeof FIELDS / sizeof *FIELDS)
 
-static void get(const void *record, int field, CTUI_QUERY_VALUE *v, char *buf,
-                size_t cap, void *ud) {
-  (void)ud;
-  const REC *r = record;
+static void get(const void *record, int field, CTUI_QUERY_VALUE *value,
+                char *buf, size_t cap, void *ctx) {
+  (void)ctx;
+  const REC *record_at = record;
+
   if (field == 0) {
-    v->s = r->name;
-  } else if (field == 1) {
-    snprintf(buf, cap, "%s", r->text);
-    v->s = buf;
-  } else {
-    v->n = field == 7 ? r->n & 1 : r->n * field;
-    v->has = (r->n & 2) == 0;
+    value->s = record_at->name;
+  }
+
+  else if (field == 1) {
+    snprintf(buf, cap, "%s", record_at->text);
+    value->s = buf;
+  }
+
+  else {
+    value->n = field == 7 ? record_at->n & 1 : record_at->n * field;
+    value->has = (record_at->n & 2) == 0;
   }
 }
 
 static const CTUI_QUERY_SCHEMA SCHEMA = {FIELDS, NFIELDS, get, NULL};
 
-static void exercise(const CTUI_QUERY *q, const void *recs, size_t stride,
-                     int n, int nfields) {
-  for (int i = 0; i < n; i++) {
-    ctui_query_match(q, (const char *)recs + (size_t)i * stride);
+static void exercise(const CTUI_QUERY *query, const void *recs, size_t stride,
+                     int total, int nfields) {
+  for (int i = 0; i < total; i++) {
+    ctui_query_match(query, (const char *)recs + (size_t)i * stride);
   }
+
   int *hits = NULL;
-  int count = ctui_query_run(q, recs, stride, n, &hits);
-  FUZZ_CHECK(count >= 0 && count <= n, "run: %d hits of %d", count, n);
+  int count = ctui_query_run(query, recs, stride, total, &hits);
+
+  FUZZ_CHECK(count >= 0 && count <= total, "run: %d hits of %d", count, total);
   for (int i = 0; i < count; i++) {
-    FUZZ_CHECK(hits[i] >= 0 && hits[i] < n, "run: hit %d is %d", i, hits[i]);
+    FUZZ_CHECK(hits[i] >= 0 && hits[i] < total, "run: hit %d is %d", i,
+               hits[i]);
   }
+
   free(hits);
-  int f[64];
-  int nf = ctui_query_fields(q, f, 64);
-  FUZZ_CHECK(nf >= 0 && nf <= nfields, "fields: %d of %d", nf, nfields);
-  for (int i = 0; i < nf; i++) {
+  int field_ids[64];
+  int field_count = ctui_query_fields(query, field_ids, 64);
+
+  FUZZ_CHECK(field_count >= 0 && field_count <= nfields, "fields: %d of %d",
+             field_count, nfields);
+  for (int i = 0; i < field_count; i++) {
     for (int k = 0; k < i; k++) {
-      FUZZ_CHECK(f[i] != f[k], "fields: %d twice", f[i]);
+      FUZZ_CHECK(field_ids[i] != field_ids[k], "fields: %d twice",
+                 field_ids[i]);
     }
   }
 }
@@ -72,8 +84,10 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   fuzz_split(data, size, part, 1 + NREC);
   const char *src = part[0];
 
-  char fold[64], again[64];
+  char fold[64];
+  char again[64];
   size_t len = ctui_query_fold(src, fold, sizeof fold);
+
   FUZZ_CHECK(len < sizeof fold && fold[len] == '\0', "fold: %zu", len);
   ctui_query_fold(fold, again, sizeof again);
   FUZZ_CHECK(!strcmp(fold, again), "fold isn't idempotent: %s -> %s", fold,
@@ -81,15 +95,19 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
 
   REC recs[NREC];
   CTUI_WM_FILE files[NREC];
+
   for (int i = 0; i < NREC; i++) {
     char *tab = strchr(part[1 + i], '\t');
     char *tab2 = tab ? strchr(tab + 1, '\t') : NULL;
+
     if (tab) {
       *tab = '\0';
     }
+
     if (tab2) {
       *tab2 = '\0';
     }
+
     recs[i] = (REC){part[1 + i], tab ? tab + 1 : "",
                     tab2 ? strtoll(tab2 + 1, NULL, 10) : i * 1000LL};
     files[i] = (CTUI_WM_FILE){.name = part[1 + i],
@@ -102,18 +120,23 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   }
 
   char err[CTUI_QUERY_ERR_MAX];
-  CTUI_QUERY *q = NULL;
-  if (ctui_query_compile(&SCHEMA, src, 1767225600LL, &q, err, sizeof err) ==
+  CTUI_QUERY *query = NULL;
+
+  if (ctui_query_compile(&SCHEMA, src, 1767225600LL, &query, err, sizeof err) ==
       0) {
-    exercise(q, recs, sizeof *recs, NREC, NFIELDS);
-    ctui_query_free(q);
-  } else {
+    exercise(query, recs, sizeof *recs, NREC, NFIELDS);
+    ctui_query_free(query);
+  }
+
+  else {
     FUZZ_CHECK(!strncmp(err, "col ", 4), "an error without a column: %s", err);
   }
-  if (ctui_wm_files_filter_compile(src, NULL, &q, err, sizeof err) == 0) {
-    exercise(q, files, sizeof *files, NREC, CTUI_WM_FILES_F_COUNT);
-    ctui_query_free(q);
+
+  if (ctui_wm_files_filter_compile(src, NULL, &query, err, sizeof err) == 0) {
+    exercise(query, files, sizeof *files, NREC, CTUI_WM_FILES_F_COUNT);
+    ctui_query_free(query);
   }
+
   fuzz_free(part, 1 + NREC);
   return 0;
 }

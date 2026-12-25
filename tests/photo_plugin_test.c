@@ -19,22 +19,27 @@ enum { W = 16, H = 12 };
 static void test_photo(void) {
   char err[256] = "";
   setenv("CTUI_WM_PLUGIN_PATH", "plugins", 1);
-  const CTUI_WM_PLUGIN *p = ctui_wm_plugin_load("photo", NULL, err, sizeof err);
-  CTUI_TEST_ASSERT(p && p->photo, "plugins/photo.so loads, its photo slot (%s)",
-                   err);
-  if (!p || !p->photo) {
+  const CTUI_WM_PLUGIN *plugin =
+      ctui_wm_plugin_load("photo", NULL, err, sizeof err);
+
+  CTUI_TEST_ASSERT(plugin && plugin->photo,
+                   "plugins/photo.so loads, its photo slot (%s)", err);
+  if (!plugin || !plugin->photo) {
     return;
   }
-  const CTUI_WM_PHOTO_OPS *o = p->photo;
+
+  const CTUI_WM_PHOTO_OPS *ops = plugin->photo;
   /* every slot filled: the table is all function pointers */
-  const void *const *slot = (const void *const *)(const void *)o;
+  const void *const *slot = (const void *const *)(const void *)ops;
   int empty = 0;
-  for (size_t i = 0; i < sizeof *o / sizeof(void *); i++) {
+
+  for (size_t i = 0; i < sizeof *ops / sizeof(void *); i++) {
     empty += slot[i] == NULL;
   }
+
   CTUI_TEST_ASSERT(empty == 0, "no slot left NULL (%d)", empty);
-  CTUI_TEST_ASSERT(strstr(o->version(), "ctuirs-photo"), "its version: %s",
-                   o->version());
+  CTUI_TEST_ASSERT(strstr(ops->version(), "ctuirs-photo"), "its version: %s",
+                   ops->version());
 
   unsigned char px[W * H * 4];
   for (int i = 0; i < W * H; i++) {
@@ -43,14 +48,18 @@ static void test_photo(void) {
     px[i * 4 + 2] = 200;
     px[i * 4 + 3] = 255;
   }
-  unsigned char *file = NULL, *back = NULL;
+
+  unsigned char *file = NULL;
+  unsigned char *back = NULL;
   size_t len = 0;
-  int w = 0, h = 0;
+  int w = 0;
+  int h = 0;
+
   CTUI_TEST_ASSERT(
-      o->encode(px, W, H, "png", 90, &file, &len, err, sizeof err) == 0 &&
-          o->kind(file, len) && !strcmp(o->kind(file, len), "png"),
+      ops->encode(px, W, H, "png", 90, &file, &len, err, sizeof err) == 0 &&
+          ops->kind(file, len) && !strcmp(ops->kind(file, len), "png"),
       "a PNG made (%s)", err);
-  CTUI_TEST_ASSERT(o->decode(file, len, 0, &back, &w, &h, err, sizeof err) ==
+  CTUI_TEST_ASSERT(ops->decode(file, len, 0, &back, &w, &h, err, sizeof err) ==
                            0 &&
                        w == W && h == H && !memcmp(back, px, sizeof px),
                    "and read back the same (%s)", err);
@@ -59,36 +68,40 @@ static void test_photo(void) {
 
   unsigned char mask[W * H] = {0};
   mask[W + 1] = 255;
-  unsigned char was0 = px[0], was = px[(W + 1) * 4];
-  CTUI_TEST_ASSERT(o->apply(px, W, H, mask, "{\"adjust\":\"invert\"}", NULL,
-                            NULL, err, sizeof err) == 0 &&
+  unsigned char was0 = px[0];
+  unsigned char was = px[(W + 1) * 4];
+  CTUI_TEST_ASSERT(ops->apply(px, W, H, mask, "{\"adjust\":\"invert\"}", NULL,
+                              NULL, err, sizeof err) == 0 &&
                        px[0] == was0 && px[(W + 1) * 4] == 255 - was,
                    "an adjustment inside the mask only (%s)", err);
-  char *cat = o->catalog();
+  char *cat = ops->catalog();
+
   CTUI_TEST_ASSERT(cat && strstr(cat, "\"menu\":\"Blur\""), "the catalog");
   free(cat);
 
-  CTUI_WM_PHOTO_DEV *d = o->dev_open_rgba(px, W, H, 0, err, sizeof err);
-  CTUI_TEST_ASSERT(d && o->dev_set(d, "light.exposure", 0.5) == 0,
+  CTUI_WM_PHOTO_DEV *dev = ops->dev_open_rgba(px, W, H, 0, err, sizeof err);
+  CTUI_TEST_ASSERT(dev && ops->dev_set(dev, "light.exposure", 0.5) == 0,
                    "a develop session over the picture (%s)", err);
   unsigned char *out = NULL;
-  CTUI_TEST_ASSERT(
-      d &&
-          o->dev_render(d, 8, 8, 1, &out, &w, &h, NULL, err, sizeof err) == 0 &&
-          w == 8 && h == 6,
-      "rendered to fit 8 x 8 (%s)", err);
-  free(out);
-  o->dev_free(d);
 
-  CTUI_WM_PHOTO_BRUSH b = {.size = 3,
-                           .hardness = 1,
-                           .opacity = 1,
-                           .flow = 1,
-                           .spacing = 0.1f,
-                           .color = {0, 0, 0, 1}};
+  CTUI_TEST_ASSERT(dev &&
+                       ops->dev_render(dev, 8, 8, 1, &out, &w, &h, NULL, err,
+                                       sizeof err) == 0 &&
+                       w == 8 && h == 6,
+                   "rendered to fit 8 x 8 (%s)", err);
+  free(out);
+  ops->dev_free(dev);
+
+  CTUI_WM_PHOTO_BRUSH brush = {.size = 3,
+                               .hardness = 1,
+                               .opacity = 1,
+                               .flow = 1,
+                               .spacing = 0.1f,
+                               .color = {0, 0, 0, 1}};
   double line[] = {2, 6, 14, 6};
   int box[4] = {0};
-  CTUI_TEST_ASSERT(o->stroke(px, W, H, &b, line, 2, NULL, box) == 0 &&
+
+  CTUI_TEST_ASSERT(ops->stroke(px, W, H, &brush, line, 2, NULL, box) == 0 &&
                        box[2] > 0 && px[(6 * W + 8) * 4 + 2] < 40,
                    "a brush stroke, through the brush's copy");
 

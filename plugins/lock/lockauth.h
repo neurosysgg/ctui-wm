@@ -32,14 +32,15 @@ int ctui_wm_lockauth_pam(const char *service, const char *user,
 int ctui_wm_lockauth_service_ok(const char *service);
 
 /* forks the checker (check NULL = ctui_wm_lockauth_pam): 0, or -1 */
-int ctui_wm_lockauth_start(CTUI_WM_LOCKAUTH *a, const char *service,
+int ctui_wm_lockauth_start(CTUI_WM_LOCKAUTH *lockauth, const char *service,
                            CTUI_WM_LOCKAUTH_CHECK check);
 /* hands password to the checker: 0, or -1 (it's gone) */
-int ctui_wm_lockauth_send(CTUI_WM_LOCKAUTH *a, const char *password);
+int ctui_wm_lockauth_send(CTUI_WM_LOCKAUTH *lockauth, const char *password);
 /* reads the answer once a->fd is readable: 1 and *ok/msg, or -1 if the
  * checker is gone (reaped; start it again) */
-int ctui_wm_lockauth_read(CTUI_WM_LOCKAUTH *a, int *ok, char *msg, size_t cap);
+int ctui_wm_lockauth_read(CTUI_WM_LOCKAUTH *lockauth, int *ok, char *msg,
+                          size_t cap);
 /* ends the checker and reaps it */
-void ctui_wm_lockauth_stop(CTUI_WM_LOCKAUTH *a);
+void ctui_wm_lockauth_stop(CTUI_WM_LOCKAUTH *lockauth);
 
 #endif

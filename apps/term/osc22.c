@@ -8,39 +8,56 @@
 
 enum { NAME = 5, IN, DROP };
 
-void ctui_wm_term_osc22(CTUI_WM_TERM_OSC22 *s, const uint8_t *p, size_t n,
-                        CTUI_WM_TERM_OSC22_OUT out, void *ctx) {
+void ctui_wm_term_osc22(CTUI_WM_TERM_OSC22 *osc22, const uint8_t *bytes,
+                        size_t len, CTUI_WM_TERM_OSC22_OUT out, void *ctx) {
   static const char lead[] = "\x1b]22;";
   size_t from = 0;
-  for (size_t i = 0; i < n; i++) {
-    uint8_t c = p[i];
-    int at = s->at;
+
+  for (size_t i = 0; i < len; i++) {
+    uint8_t byte = bytes[i];
+    int at = osc22->at;
+
     if (at < NAME) {
-      s->at = c == (uint8_t)lead[at] ? at + 1 : c == 0x1b ? 1 : 0;
+      osc22->at = byte == (uint8_t)lead[at] ? at + 1 : byte == 0x1b ? 1 : 0;
       continue;
     }
-    if (c == 0x1b || c == 0x07) { /* the terminator (or a new sequence) */
-      s->at = c == 0x1b ? 1 : 0;
+
+    if (byte == 0x1b || byte == 0x07) {
+      /* the terminator (or a new sequence) */
+      osc22->at = byte == 0x1b ? 1 : 0;
       continue;
     }
+
     const char *put = NULL;
     int drop = 1;
-    if (at == NAME && (c == '=' || c == '>')) {
+
+    if (at == NAME && (byte == '=' || byte == '>')) {
       /* still at the name's start */
-    } else if (at == NAME && c == '<') {
-      put = "default", s->at = IN;
-    } else if (at == DROP || c == ',') {
-      s->at = DROP;
-    } else {
-      drop = 0, s->at = IN;
     }
+
+    else if (at == NAME && byte == '<') {
+      put = "default";
+      osc22->at = IN;
+    }
+
+    else if (at == DROP || byte == ',') {
+      osc22->at = DROP;
+    }
+
+    else {
+      drop = 0;
+      osc22->at = IN;
+    }
+
     if (drop) {
-      out(ctx, p + from, i - from);
+      out(ctx, bytes + from, i - from);
       if (put) {
         out(ctx, (const uint8_t *)put, strlen(put));
       }
+
       from = i + 1;
     }
   }
-  out(ctx, p + from, n - from);
+
+  out(ctx, bytes + from, len - from);
 }

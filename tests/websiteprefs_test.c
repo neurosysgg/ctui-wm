@@ -21,10 +21,10 @@
 static CTUI_WM_SCRIPT_SITES g_sites;
 
 static void put(const char *path, const char *text) {
-  FILE *fp = fopen(path, "w");
-  if (fp) {
-    fputs(text, fp);
-    fclose(fp);
+  FILE *file = fopen(path, "w");
+  if (file) {
+    fputs(text, file);
+    fclose(file);
   }
 }
 
@@ -34,7 +34,10 @@ static void test_rows(void) {
     CTUI_TEST_ASSERT(0, "a scratch folder");
     return;
   }
-  char scripts[128], filters[128];
+
+  char scripts[128];
+  char filters[128];
+
   snprintf(scripts, sizeof scripts, "%s/script-sites", dir);
   snprintf(filters, sizeof filters, "%s/filters", dir);
   put(scripts, "allow b.example\nnever c.example\n");
@@ -43,19 +46,23 @@ static void test_rows(void) {
   ctui_wm_scripts_sites_decide(&g_sites, "b.example",
                                CTUI_WM_SCRIPT_SITE_SESSION);
   CTUI_WM_COOKIES *jar = ctui_wm_cookies_new(NULL, NULL);
+
   ctui_wm_cookies_decide(jar, "b.example", CTUI_WM_COOKIES_KEEP);
   ctui_wm_cookies_set(jar, "https://b.example/", NULL, "a=1; Max-Age=60", NOW);
   ctui_wm_cookies_set(jar, "https://www.a.example/", NULL, "w=1", NOW);
 
-  CTUI_WM_WEB_SITEPREFS s = {0};
-  CTUI_TEST_ASSERT(
-      ctui_wm_web_siteprefs_load(&s, jar, &g_sites, NULL, filters, NOW) == 0 &&
-          s.nall == 4 && s.nshown == 4,
-      "four sites from three stores, one row each");
-  const CTUI_WM_WEB_SITEPREF *a = ctui_wm_web_siteprefs_row(&s, 0),
-                             *b = ctui_wm_web_siteprefs_row(&s, 1),
-                             *c = ctui_wm_web_siteprefs_row(&s, 2),
-                             *d = ctui_wm_web_siteprefs_row(&s, 3);
+  CTUI_WM_WEB_SITEPREFS siteprefs = {0};
+  CTUI_TEST_ASSERT(ctui_wm_web_siteprefs_load(&siteprefs, jar, &g_sites, NULL,
+                                              filters, NOW) == 0 &&
+                       siteprefs.nall == 4 && siteprefs.nshown == 4,
+                   "four sites from three stores, one row each");
+  const CTUI_WM_WEB_SITEPREF *a = ctui_wm_web_siteprefs_row(&siteprefs, 0);
+  const CTUI_WM_WEB_SITEPREF *b = ctui_wm_web_siteprefs_row(&siteprefs, 1);
+  const CTUI_WM_WEB_SITEPREF *sitepref =
+      ctui_wm_web_siteprefs_row(&siteprefs, 2);
+  const CTUI_WM_WEB_SITEPREF *web_sitepref =
+      ctui_wm_web_siteprefs_row(&siteprefs, 3);
+
   CTUI_TEST_ASSERT(a && !strcmp(a->site, "a.example") && a->wanted &&
                        a->cookies == CTUI_WM_COOKIES_ASK,
                    "a site wanting cookies, by name first");
@@ -65,34 +72,38 @@ static void test_rows(void) {
                        b->scripts == CTUI_WM_SCRIPT_SITE_SESSION &&
                        b->filters == CTUI_WM_WEB_FILTERS_ON,
                    "cookies and scripts on one row (this session's answer)");
-  CTUI_TEST_ASSERT(c && c->scripts == CTUI_WM_SCRIPT_SITE_NEVER &&
-                       c->filters == CTUI_WM_WEB_FILTERS_TRUSTED && d &&
-                       !strcmp(d->site, "d.example") && !d->count,
-                   "the scripts' never and the trust merged; trust alone");
-  CTUI_TEST_ASSERT(!ctui_wm_web_siteprefs_row(&s, 4) &&
-                       ctui_wm_web_siteprefs_find(&s, "c.example") == 2,
+  CTUI_TEST_ASSERT(
+      sitepref && sitepref->scripts == CTUI_WM_SCRIPT_SITE_NEVER &&
+          sitepref->filters == CTUI_WM_WEB_FILTERS_TRUSTED && web_sitepref &&
+          !strcmp(web_sitepref->site, "d.example") && !web_sitepref->count,
+      "the scripts' never and the trust merged; trust alone");
+  CTUI_TEST_ASSERT(!ctui_wm_web_siteprefs_row(&siteprefs, 4) &&
+                       ctui_wm_web_siteprefs_find(&siteprefs, "c.example") == 2,
                    "past the rows: none; a site found");
-  ctui_wm_web_siteprefs_filter(&s, "B.EX");
-  CTUI_TEST_ASSERT(
-      s.nshown == 1 &&
-          !strcmp(ctui_wm_web_siteprefs_row(&s, 0)->site, "b.example") &&
-          ctui_wm_web_siteprefs_find(&s, "c.example") == -1,
-      "narrowed by what's typed, no case");
+  ctui_wm_web_siteprefs_filter(&siteprefs, "B.EX");
+  CTUI_TEST_ASSERT(siteprefs.nshown == 1 &&
+                       !strcmp(ctui_wm_web_siteprefs_row(&siteprefs, 0)->site,
+                               "b.example") &&
+                       ctui_wm_web_siteprefs_find(&siteprefs, "c.example") ==
+                           -1,
+                   "narrowed by what's typed, no case");
   ctui_wm_cookies_decide(jar, "e.example", CTUI_WM_COOKIES_NEVER);
-  CTUI_TEST_ASSERT(
-      ctui_wm_web_siteprefs_load(&s, jar, &g_sites, NULL, filters, NOW) == 0 &&
-          s.nall == 5 && s.nshown == 1 && !strcmp(s.filter, "B.EX"),
-      "read again: the new site in, the filter kept");
-  ctui_wm_web_siteprefs_filter(&s, "");
-  CTUI_TEST_ASSERT(s.nshown == 5, "the filter emptied: all of them");
-  ctui_wm_web_siteprefs_free(&s);
+  CTUI_TEST_ASSERT(ctui_wm_web_siteprefs_load(&siteprefs, jar, &g_sites, NULL,
+                                              filters, NOW) == 0 &&
+                       siteprefs.nall == 5 && siteprefs.nshown == 1 &&
+                       !strcmp(siteprefs.filter, "B.EX"),
+                   "read again: the new site in, the filter kept");
+  ctui_wm_web_siteprefs_filter(&siteprefs, "");
+  CTUI_TEST_ASSERT(siteprefs.nshown == 5, "the filter emptied: all of them");
+  ctui_wm_web_siteprefs_free(&siteprefs);
   ctui_wm_cookies_free(jar);
   ctui_wm_scripts_sites_close(&g_sites);
-  CTUI_TEST_ASSERT(
-      ctui_wm_web_siteprefs_load(&s, NULL, &g_sites, NULL, NULL, NOW) == 0 &&
-          s.nall == 0 && s.nshown == 0 && !ctui_wm_web_siteprefs_row(&s, 0),
-      "nothing known: no rows");
-  ctui_wm_web_siteprefs_free(&s);
+  CTUI_TEST_ASSERT(ctui_wm_web_siteprefs_load(&siteprefs, NULL, &g_sites, NULL,
+                                              NULL, NOW) == 0 &&
+                       siteprefs.nall == 0 && siteprefs.nshown == 0 &&
+                       !ctui_wm_web_siteprefs_row(&siteprefs, 0),
+                   "nothing known: no rows");
+  ctui_wm_web_siteprefs_free(&siteprefs);
   unlink(scripts);
   unlink(filters);
   rmdir(dir);
@@ -123,5 +134,6 @@ int main(void) {
   ctui_log_init(E_ERR);
   test_rows();
   test_words();
+
   return ctui_test_summary();
 }

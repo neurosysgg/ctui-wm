@@ -19,22 +19,22 @@ typedef struct {
 } CTUI_WM_TERM_GLIDE;
 
 /* a wheel's amount (120ths of a click, + down: towards the bottom) at
- * now_ns, a cell ch pixels high, the history most rows deep: the aim
+ * now_ns, a cell `cell_h` pixels high, the history most rows deep: the aim
  * moved, held between the bottom and the top */
-void ctui_wm_term_glide_wheel(CTUI_WM_TERM_GLIDE *g, int amount, int ch,
+void ctui_wm_term_glide_wheel(CTUI_WM_TERM_GLIDE *glide, int amount, int cell_h,
                               int most, uint64_t now_ns);
 
 /* the view put back rows from the bottom by something else (a key, a
  * search, output): settled there, nothing moving */
-void ctui_wm_term_glide_sync(CTUI_WM_TERM_GLIDE *g, int back, int ch);
+void ctui_wm_term_glide_sync(CTUI_WM_TERM_GLIDE *glide, int back, int cell_h);
 
 /* 1 while it moves (the aim not reached) */
-int ctui_wm_term_glide_moving(const CTUI_WM_TERM_GLIDE *g);
+int ctui_wm_term_glide_moving(const CTUI_WM_TERM_GLIDE *glide);
 
 /* a step at now_ns: the view eased towards the aim; *back its whole rows
- * back (g->back from here), *dy the pixels the screen is drawn up by
- * (0 .. ch - 1). 1 while it still moves */
-int ctui_wm_term_glide_step(CTUI_WM_TERM_GLIDE *g, uint64_t now_ns, int ch,
-                            int *back, int *dy);
+ * back (glide->back from here), *dy the pixels the screen is drawn up by
+ * (0 .. cell_h - 1). 1 while it still moves */
+int ctui_wm_term_glide_step(CTUI_WM_TERM_GLIDE *glide, uint64_t now_ns,
+                            int cell_h, int *back, int *dy);
 
 #endif

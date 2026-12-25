@@ -7,317 +7,389 @@
 
 /* --- the outline --- */
 
-static int blank(const CMARKUP_DOM *d, int node) {
-  const CMARKUP_DOM_NODE *n = &d->nodes[node];
-  if (n->type != CMARKUP_DOM_TEXT) {
+static int blank(const CMARKUP_DOM *dom, int node) {
+  const CMARKUP_DOM_NODE *dom_node = &dom->nodes[node];
+  if (dom_node->type != CMARKUP_DOM_TEXT) {
     return 0;
   }
+
   size_t len;
-  const char *s = cmarkup_dom_chars(d, node, &len);
+  const char *text = cmarkup_dom_chars(dom, node, &len);
+
   for (size_t i = 0; i < len; i++) {
-    char c = s[i];
-    if (c != ' ' && c != '\t' && c != '\n' && c != '\r' && c != '\f') {
+    char ch = text[i];
+    if (ch != ' ' && ch != '\t' && ch != '\n' && ch != '\r' && ch != '\f') {
       return 0;
     }
   }
+
   return 1;
 }
 
-int ctui_wm_outline_has_kids(const CTUI_WM_OUTLINE *o, int node) {
-  for (int c = o->d->nodes[node].first; c >= 0; c = o->d->nodes[c].next) {
-    if (!blank(o->d, c)) {
+int ctui_wm_outline_has_kids(const CTUI_WM_OUTLINE *outline, int node) {
+  for (int c = outline->d->nodes[node].first; c >= 0;
+       c = outline->d->nodes[c].next) {
+    if (!blank(outline->d, c)) {
       return 1;
     }
   }
+
   return 0;
 }
 
-static void row_add(CTUI_WM_OUTLINE *o, int node, int depth) {
-  if (o->nrows == o->cap) {
-    int cap = o->cap ? o->cap * 2 : 256;
-    int *r = realloc(o->rows, (size_t)cap * sizeof *r);
-    if (r) {
-      o->rows = r;
+static void row_add(CTUI_WM_OUTLINE *outline, int node, int depth) {
+  if (outline->nrows == outline->cap) {
+    int cap = outline->cap ? outline->cap * 2 : 256;
+    int *grown_rows = realloc(outline->rows, (size_t)cap * sizeof *grown_rows);
+
+    if (grown_rows) {
+      outline->rows = grown_rows;
     }
-    int *dp = r ? realloc(o->depth, (size_t)cap * sizeof *dp) : NULL;
-    if (!dp) {
+
+    int *grown_depth =
+        grown_rows ? realloc(outline->depth, (size_t)cap * sizeof *grown_depth)
+                   : NULL;
+    if (!grown_depth) {
       return;
     }
-    o->depth = dp;
-    o->cap = cap;
+
+    outline->depth = grown_depth;
+    outline->cap = cap;
   }
-  o->rows[o->nrows] = node;
-  o->depth[o->nrows++] = depth;
+
+  outline->rows[outline->nrows] = node;
+  outline->depth[outline->nrows++] = depth;
 }
 
 /* the rows again from what's open, the cursor kept on its node */
-static void build(CTUI_WM_OUTLINE *o) {
-  int keep = ctui_wm_outline_node(o);
-  o->nrows = 0;
-  if (!o->d) {
+static void build(CTUI_WM_OUTLINE *outline) {
+  int keep = ctui_wm_outline_node(outline);
+  outline->nrows = 0;
+
+  if (!outline->d) {
     return;
   }
-  const CMARKUP_DOM *d = o->d;
+
+  const CMARKUP_DOM *dom = outline->d;
   int depth = 0;
-  int n = d->nodes[0].first;
-  while (n >= 0) {
+  int count = dom->nodes[0].first;
+
+  while (count >= 0) {
     int into = 0;
-    if (!blank(d, n)) {
-      row_add(o, n, depth);
-      into = o->open[n] && d->nodes[n].first >= 0;
+    if (!blank(dom, count)) {
+      row_add(outline, count, depth);
+      into = outline->open[count] && dom->nodes[count].first >= 0;
     }
+
     if (into) {
-      n = d->nodes[n].first;
+      count = dom->nodes[count].first;
       depth++;
       continue;
     }
-    while (n > 0 && d->nodes[n].next < 0) {
-      n = d->nodes[n].parent;
+
+    while (count > 0 && dom->nodes[count].next < 0) {
+      count = dom->nodes[count].parent;
       depth--;
     }
-    n = n > 0 ? d->nodes[n].next : -1;
+
+    count = count > 0 ? dom->nodes[count].next : -1;
   }
-  o->cur = 0;
-  for (int r = 0; keep >= 0 && r < o->nrows; r++) {
-    if (o->rows[r] == keep) {
-      o->cur = r;
+
+  outline->cur = 0;
+  for (int r = 0; keep >= 0 && r < outline->nrows; r++) {
+    if (outline->rows[r] == keep) {
+      outline->cur = r;
     }
   }
 }
 
-void ctui_wm_outline_free(CTUI_WM_OUTLINE *o) {
-  free(o->open);
-  free(o->rows);
-  free(o->depth);
-  memset(o, 0, sizeof *o);
+void ctui_wm_outline_free(CTUI_WM_OUTLINE *outline) {
+  free(outline->open);
+  free(outline->rows);
+  free(outline->depth);
+  memset(outline, 0, sizeof *outline);
 }
 
-void ctui_wm_outline_set(CTUI_WM_OUTLINE *o, const CMARKUP_DOM *d) {
-  ctui_wm_outline_free(o);
-  o->d = d;
-  if (!d || !(o->open = calloc((size_t)d->nnodes, 1))) {
-    o->d = NULL;
+void ctui_wm_outline_set(CTUI_WM_OUTLINE *outline, const CMARKUP_DOM *dom) {
+  ctui_wm_outline_free(outline);
+  outline->d = dom;
+
+  if (!dom || !(outline->open = calloc((size_t)dom->nnodes, 1))) {
+    outline->d = NULL;
     return;
   }
-  o->nopen = d->nnodes;
+
+  outline->nopen = dom->nnodes;
   /* the top, html's head and body, and down while there's one child */
-  for (int c = d->nodes[0].first; c >= 0; c = d->nodes[c].next) {
-    if (d->nodes[c].type != CMARKUP_DOM_ELEM || d->nodes[c].raw ||
-        !strcmp(cmarkup_dom_name(d, c), "head")) {
+  for (int c = dom->nodes[0].first; c >= 0; c = dom->nodes[c].next) {
+    if (dom->nodes[c].type != CMARKUP_DOM_ELEM || dom->nodes[c].raw ||
+        !strcmp(cmarkup_dom_name(dom, c), "head")) {
       continue;
     }
-    o->open[c] = 1;
-    for (int k = d->nodes[c].first; k >= 0; k = d->nodes[k].next) {
-      if (!strcmp(cmarkup_dom_name(d, k), "body")) {
-        o->open[k] = 1;
-        int e = k;
+
+    outline->open[c] = 1;
+    for (int k = dom->nodes[c].first; k >= 0; k = dom->nodes[k].next) {
+      if (!strcmp(cmarkup_dom_name(dom, k), "body")) {
+        outline->open[k] = 1;
+        int node_at = k;
+
         for (int depth = 0; depth < 8; depth++) {
-          int only = -1, count = 0;
-          for (int x = d->nodes[e].first; x >= 0; x = d->nodes[x].next) {
-            if (!blank(d, x)) {
+          int only = -1;
+          int count = 0;
+
+          for (int x = dom->nodes[node_at].first; x >= 0;
+               x = dom->nodes[x].next) {
+            if (!blank(dom, x)) {
               only = x;
               count++;
             }
           }
-          if (count != 1 || d->nodes[only].type != CMARKUP_DOM_ELEM) {
+
+          if (count != 1 || dom->nodes[only].type != CMARKUP_DOM_ELEM) {
             break;
           }
-          o->open[only] = 1;
-          e = only;
+
+          outline->open[only] = 1;
+          node_at = only;
         }
       }
     }
   }
-  build(o);
-  o->cur = o->top = 0;
+
+  build(outline);
+  outline->cur = outline->top = 0;
 }
 
-void ctui_wm_outline_refresh(CTUI_WM_OUTLINE *o) {
-  if (!o->d) {
+void ctui_wm_outline_refresh(CTUI_WM_OUTLINE *outline) {
+  if (!outline->d) {
     return;
   }
-  if (o->d->nnodes > o->nopen) {
-    uint8_t *x = realloc(o->open, (size_t)o->d->nnodes);
+
+  if (outline->d->nnodes > outline->nopen) {
+    uint8_t *x = realloc(outline->open, (size_t)outline->d->nnodes);
     if (!x) {
-      ctui_wm_outline_set(o, o->d);
+      ctui_wm_outline_set(outline, outline->d);
       return;
     }
-    memset(x + o->nopen, 0, (size_t)(o->d->nnodes - o->nopen));
-    o->open = x;
-    o->nopen = o->d->nnodes;
+
+    memset(x + outline->nopen, 0,
+           (size_t)(outline->d->nnodes - outline->nopen));
+    outline->open = x;
+    outline->nopen = outline->d->nnodes;
   }
-  int row = o->cur, keep = ctui_wm_outline_node(o);
+
+  int row = outline->cur;
+  int keep = ctui_wm_outline_node(outline);
+
   /* a removed node's row is gone: build() can't keep it */
-  if (keep >= 0 && !cmarkup_dom_attached(o->d, keep)) {
+  if (keep >= 0 && !cmarkup_dom_attached(outline->d, keep)) {
     keep = -1;
   }
-  build(o);
-  if ((keep < 0 || o->cur >= o->nrows || o->rows[o->cur] != keep) && o->nrows) {
-    o->cur = row < o->nrows ? row : o->nrows - 1;
+
+  build(outline);
+  if ((keep < 0 || outline->cur >= outline->nrows ||
+       outline->rows[outline->cur] != keep) &&
+      outline->nrows) {
+    outline->cur = row < outline->nrows ? row : outline->nrows - 1;
   }
 }
 
-int ctui_wm_outline_node(const CTUI_WM_OUTLINE *o) {
-  return o->d && o->cur >= 0 && o->cur < o->nrows ? o->rows[o->cur] : -1;
+int ctui_wm_outline_node(const CTUI_WM_OUTLINE *outline) {
+  return outline->d && outline->cur >= 0 && outline->cur < outline->nrows
+             ? outline->rows[outline->cur]
+             : -1;
 }
 
-int ctui_wm_outline_reveal(CTUI_WM_OUTLINE *o, int node) {
-  if (!o->d || node <= 0 || node >= o->d->nnodes || blank(o->d, node)) {
+int ctui_wm_outline_reveal(CTUI_WM_OUTLINE *outline, int node) {
+  if (!outline->d || node <= 0 || node >= outline->d->nnodes ||
+      blank(outline->d, node)) {
     return 0;
   }
-  for (int p = o->d->nodes[node].parent; p > 0; p = o->d->nodes[p].parent) {
-    o->open[p] = 1;
+
+  for (int parent = outline->d->nodes[node].parent; parent > 0;
+       parent = outline->d->nodes[parent].parent) {
+    outline->open[parent] = 1;
   }
-  build(o);
-  for (int r = 0; r < o->nrows; r++) {
-    if (o->rows[r] == node) {
-      o->cur = r;
+
+  build(outline);
+  for (int r = 0; r < outline->nrows; r++) {
+    if (outline->rows[r] == node) {
+      outline->cur = r;
       return 1;
     }
   }
+
   return 0;
 }
 
-int ctui_wm_outline_fold(CTUI_WM_OUTLINE *o, int open) {
-  int n = ctui_wm_outline_node(o);
-  if (n < 0) {
+int ctui_wm_outline_fold(CTUI_WM_OUTLINE *outline, int open) {
+  int count = ctui_wm_outline_node(outline);
+  if (count < 0) {
     return 0;
   }
-  int kids = ctui_wm_outline_has_kids(o, n);
+
+  int kids = ctui_wm_outline_has_kids(outline, count);
   if (open < 0) {
-    open = !o->open[n];
+    open = !outline->open[count];
   }
-  if (open && kids && !o->open[n]) {
-    o->open[n] = 1;
-    build(o);
+
+  if (open && kids && !outline->open[count]) {
+    outline->open[count] = 1;
+    build(outline);
     return 1;
   }
+
   if (open && kids) {
-    return ctui_wm_outline_move(o, 1);
+    return ctui_wm_outline_move(outline, 1);
   }
-  if (!open && kids && o->open[n]) {
-    o->open[n] = 0;
-    build(o);
+
+  if (!open && kids && outline->open[count]) {
+    outline->open[count] = 0;
+    build(outline);
     return 1;
   }
+
   if (!open) {
-    int p = o->d->nodes[n].parent;
-    return p > 0 && ctui_wm_outline_reveal(o, p);
+    int parent = outline->d->nodes[count].parent;
+    return parent > 0 && ctui_wm_outline_reveal(outline, parent);
   }
+
   return 0;
 }
 
-int ctui_wm_outline_move(CTUI_WM_OUTLINE *o, int n) {
-  int to = o->cur + n;
-  to = to >= o->nrows ? o->nrows - 1 : to;
+int ctui_wm_outline_move(CTUI_WM_OUTLINE *outline, int by) {
+  int to = outline->cur + by;
+  to = to >= outline->nrows ? outline->nrows - 1 : to;
   to = to < 0 ? 0 : to;
-  int moved = to != o->cur;
-  o->cur = to;
+  int moved = to != outline->cur;
+
+  outline->cur = to;
   return moved;
 }
 
-void ctui_wm_inspect_label(const CMARKUP_DOM *d, int node, size_t max,
-                           CTUI_BUF *b) {
-  size_t start = b->len;
-  if (d->nodes[node].type == CMARKUP_DOM_TEXT) {
-    CTUI_BUF t = {0};
-    cmarkup_dom_text(d, node, &t, max);
-    ctui_buf_printf(b, "\"%s%s\"", t.s ? t.s : "", t.len >= max ? "…" : "");
-    free(t.s);
+void ctui_wm_inspect_label(const CMARKUP_DOM *dom, int node, size_t max,
+                           CTUI_BUF *buf) {
+  size_t start = buf->len;
+  if (dom->nodes[node].type == CMARKUP_DOM_TEXT) {
+    CTUI_BUF text_buf = {0};
+    cmarkup_dom_text(dom, node, &text_buf, max);
+    ctui_buf_printf(buf, "\"%s%s\"", text_buf.s ? text_buf.s : "",
+                    text_buf.len >= max ? "…" : "");
+    free(text_buf.s);
+
     return;
   }
-  ctui_buf_printf(b, "%s", cmarkup_dom_name(d, node));
-  const char *id = cmarkup_dom_attr(d, node, "id");
+
+  ctui_buf_printf(buf, "%s", cmarkup_dom_name(dom, node));
+  const char *id = cmarkup_dom_attr(dom, node, "id");
+
   if (id && *id) {
-    ctui_buf_printf(b, "#%s", id);
+    ctui_buf_printf(buf, "#%s", id);
   }
-  const char *cls = cmarkup_dom_attr(d, node, "class");
-  const char *c = cls ? cls : "";
-  while (*c && b->len - start < max) {
-    while (*c == ' ' || *c == '\t' || *c == '\n' || *c == '\r' || *c == '\f') {
-      c++;
+
+  const char *cls = cmarkup_dom_attr(dom, node, "class");
+  const char *cur = cls ? cls : "";
+
+  while (*cur && buf->len - start < max) {
+    while (*cur == ' ' || *cur == '\t' || *cur == '\n' || *cur == '\r' ||
+           *cur == '\f') {
+      cur++;
     }
-    const char *e = c;
-    while (*e && *e != ' ' && *e != '\t' && *e != '\n' && *e != '\r' &&
-           *e != '\f') {
-      e++;
+
+    const char *end = cur;
+    while (*end && *end != ' ' && *end != '\t' && *end != '\n' &&
+           *end != '\r' && *end != '\f') {
+      end++;
     }
-    if (e > c) {
-      ctui_buf_printf(b, ".%.*s", (int)(e - c), c);
+
+    if (end > cur) {
+      ctui_buf_printf(buf, ".%.*s", (int)(end - cur), cur);
     }
-    c = e;
+
+    cur = end;
   }
-  if (b->len - start > max) {
-    b->len = start + max;
-    ctui_buf_add(b, "…", strlen("…"));
+
+  if (buf->len - start > max) {
+    buf->len = start + max;
+    ctui_buf_add(buf, "…", strlen("…"));
   }
-  ctui_buf_add(b, "", 0);
+
+  ctui_buf_add(buf, "", 0);
 }
 
 /* --- queries --- */
 
-static void tree(const CMARKUP_DOM *d, int root, CTUI_BUF *out) {
+static void tree(const CMARKUP_DOM *dom, int root, CTUI_BUF *out) {
   int depth = 0;
-  for (int n = root; n >= 0;) {
-    if (!blank(d, n)) {
+  for (int count = root; count >= 0;) {
+    if (!blank(dom, count)) {
       ctui_buf_printf(out, "%*s", depth * 2, "");
-      ctui_wm_inspect_label(d, n, 72, out);
+      ctui_wm_inspect_label(dom, count, 72, out);
       ctui_buf_add(out, "\n", 1);
     }
-    if (d->nodes[n].first >= 0) {
-      n = d->nodes[n].first;
+
+    if (dom->nodes[count].first >= 0) {
+      count = dom->nodes[count].first;
       depth++;
       continue;
     }
-    while (n != root && d->nodes[n].next < 0) {
-      n = d->nodes[n].parent;
+
+    while (count != root && dom->nodes[count].next < 0) {
+      count = dom->nodes[count].parent;
       depth--;
     }
-    n = n != root ? d->nodes[n].next : -1;
+
+    count = count != root ? dom->nodes[count].next : -1;
   }
 }
 
-int ctui_wm_inspect_query(const CMARKUP_DOM *d, const char *sel, int how,
+int ctui_wm_inspect_query(const CMARKUP_DOM *dom, const char *sel, int how,
                           const char *attr, CTUI_BUF *out, char *err,
                           size_t cap) {
-  CMARKUP_CSS_SEL *s = cmarkup_css_sel_parse(sel, err, cap);
-  if (!s) {
+  CMARKUP_CSS_SEL *css_sel = cmarkup_css_sel_parse(sel, err, cap);
+  if (!css_sel) {
     return -1;
   }
-  int *m;
-  int n = cmarkup_css_select(s, d, 0, &m);
-  cmarkup_css_sel_free(s);
-  if (n < 0) {
+
+  int *matched;
+  int count = cmarkup_css_select(css_sel, dom, 0, &matched);
+
+  cmarkup_css_sel_free(css_sel);
+  if (count < 0) {
     snprintf(err, cap, "out of memory");
     return -1;
   }
+
   ctui_buf_add(out, "", 0);
-  for (int i = 0; i < n; i++) {
-    const CMARKUP_DOM_NODE *x = &d->nodes[m[i]];
+  for (int i = 0; i < count; i++) {
+    const CMARKUP_DOM_NODE *x = &dom->nodes[matched[i]];
     switch (how) {
     case CTUI_WM_QUERY_HTML:
-      ctui_buf_add(out, d->src + x->off, x->len);
+      ctui_buf_add(out, dom->src + x->off, x->len);
       ctui_buf_add(out, "\n", 1);
       break;
     case CTUI_WM_QUERY_ATTR: {
-      const char *v = cmarkup_dom_attr(d, m[i], attr);
-      if (v) {
-        ctui_buf_printf(out, "%s\n", v);
+      const char *value = cmarkup_dom_attr(dom, matched[i], attr);
+      if (value) {
+        ctui_buf_printf(out, "%s\n", value);
       }
+
       break;
     }
+
     case CTUI_WM_QUERY_PATH:
-      cmarkup_dom_path(d, m[i], out);
+      cmarkup_dom_path(dom, matched[i], out);
       ctui_buf_add(out, "\n", 1);
       break;
     case CTUI_WM_QUERY_TREE:
-      tree(d, m[i], out);
+      tree(dom, matched[i], out);
       break;
     default:
-      cmarkup_dom_text(d, m[i], out, 0);
+      cmarkup_dom_text(dom, matched[i], out, 0);
       ctui_buf_add(out, "\n", 1);
     }
   }
-  free(m);
-  return n;
+
+  free(matched);
+  return count;
 }

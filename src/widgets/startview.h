@@ -31,13 +31,13 @@ typedef struct {
 CTUI_WM_STARTVIEW ctui_wm_startview_make(void);
 
 /* takes a {"start": {...}} message; 1 if it was one */
-int ctui_wm_startview_load(CTUI_WM_STARTVIEW *sv, const CTUI_JSON *msg);
+int ctui_wm_startview_load(CTUI_WM_STARTVIEW *view, const CTUI_JSON *msg);
 
 void ctui_wm_startview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 
 /* the hub command a left click at widget-relative col asks for, into out;
  * 0 if none (past the button). Uses the last render's width. */
-int ctui_wm_startview_click(const CTUI_WM_STARTVIEW *sv, int col, char *out,
+int ctui_wm_startview_click(const CTUI_WM_STARTVIEW *view, int col, char *out,
                             size_t cap);
 
 /* registers the hub connection and mouse handling; run after

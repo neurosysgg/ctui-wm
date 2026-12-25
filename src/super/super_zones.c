@@ -22,21 +22,23 @@
 #define CTUI_WM_MAX_OUTPUTS 16
 
 long ctui_wm_super_now_ms(void) {
-  struct timespec ts;
-  clock_gettime(CLOCK_MONOTONIC, &ts);
-  return (long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+  struct timespec now;
+  clock_gettime(CLOCK_MONOTONIC, &now);
+  return (long)now.tv_sec * 1000 + now.tv_nsec / 1000000;
 }
 
 void ctui_wm_super_mkdir_p(const char *path) {
   char tmp[4096];
   snprintf(tmp, sizeof tmp, "%s", path);
-  for (char *p = tmp + 1; *p; p++) {
-    if (*p == '/') {
-      *p = '\0';
+
+  for (char *cur = tmp + 1; *cur; cur++) {
+    if (*cur == '/') {
+      *cur = '\0';
       mkdir(tmp, 0700);
-      *p = '/';
+      *cur = '/';
     }
   }
+
   mkdir(tmp, 0700);
 }
 
@@ -44,35 +46,43 @@ void ctui_wm_super_mkdir_p(const char *path) {
  * none of the signals we block for the signalfd. The pid, -1 on failure;
  * ctui_wm_super_reap() collects it like any other child. */
 pid_t ctui_wm_super_spawn_detached(const char *const *argv) {
-  CTUI_WM_SPAWN s = {.argv = argv,
-                     .cwd = "~",
-                     .out = CTUI_WM_SPAWN_INHERIT,
-                     .err = CTUI_WM_SPAWN_INHERIT,
-                     .flags = CTUI_WM_SPAWN_SESSION};
-  CTUI_WM_PROC p;
-  pid_t pid = ctui_wm_spawn(&s, &p) == 0 ? p.pid : -1;
+  CTUI_WM_SPAWN spawn = {.argv = argv,
+                         .cwd = "~",
+                         .out = CTUI_WM_SPAWN_INHERIT,
+                         .err = CTUI_WM_SPAWN_INHERIT,
+                         .flags = CTUI_WM_SPAWN_SESSION};
+  CTUI_WM_PROC proc;
+  pid_t pid = ctui_wm_spawn(&spawn, &proc) == 0 ? proc.pid : -1;
+
   ctui_logf(pid > 0 ? E_INF : E_ERR,
             "[CTUI_WM:SUPER] - started %s (pid %d) @ tick %d\n", argv[0],
             (int)pid, ctui_tick_advance());
   return pid;
 }
 
-void ctui_wm_super_init_dirs(SUPER *sv) {
-  snprintf(sv->runtime_dir, sizeof sv->runtime_dir, "%s",
+void ctui_wm_super_init_dirs(SUPER *super) {
+  snprintf(super->runtime_dir, sizeof super->runtime_dir, "%s",
            ctui_wm_runtime_dir());
   const char *st = getenv("XDG_STATE_HOME");
   const char *home = getenv("HOME");
+
   if (st && *st) {
-    snprintf(sv->state_dir, sizeof sv->state_dir, "%s/ctui-wm", st);
-  } else {
-    snprintf(sv->state_dir, sizeof sv->state_dir, "%s/.local/state/ctui-wm",
-             home ? home : "/tmp");
+    snprintf(super->state_dir, sizeof super->state_dir, "%s/ctui-wm", st);
   }
-  ctui_wm_super_mkdir_p(sv->runtime_dir);
-  ctui_wm_super_mkdir_p(sv->state_dir);
-  snprintf(sv->watcher, sizeof sv->watcher, "%s/watcher.py", sv->runtime_dir);
-  ssize_t n = readlink("/proc/self/exe", sv->self_exe, sizeof sv->self_exe - 1);
-  sv->self_exe[n > 0 ? n : 0] = '\0';
+
+  else {
+    snprintf(super->state_dir, sizeof super->state_dir,
+             "%s/.local/state/ctui-wm", home ? home : "/tmp");
+  }
+
+  ctui_wm_super_mkdir_p(super->runtime_dir);
+  ctui_wm_super_mkdir_p(super->state_dir);
+  snprintf(super->watcher, sizeof super->watcher, "%s/watcher.py",
+           super->runtime_dir);
+  ssize_t got =
+      readlink("/proc/self/exe", super->self_exe, sizeof super->self_exe - 1);
+
+  super->self_exe[got > 0 ? got : 0] = '\0';
 }
 
 /* loaded into every terminal zone's kitty (-o watcher=...): tells tab
@@ -243,21 +253,23 @@ const char *ctui_wm_super_atexit_watcher(char *out, size_t cap) {
 }
 
 static void write_file(const char *path, const char *head, const char *body) {
-  FILE *f = fopen(path, "w");
-  if (!f || fputs(head, f) < 0 || fputs(body, f) < 0) {
+  FILE *file = fopen(path, "w");
+  if (!file || fputs(head, file) < 0 || fputs(body, file) < 0) {
     ctui_logf(E_ERR, "[CTUI_WM:SUPER] - can't write %s: %s\n", path,
               strerror(errno));
   }
-  if (f) {
-    fclose(f);
+
+  if (file) {
+    fclose(file);
   }
 }
 
-void ctui_wm_super_write_watcher(const SUPER *sv) {
+void ctui_wm_super_write_watcher(const SUPER *super) {
   char hub[4096 + 16];
   snprintf(hub, sizeof hub, "_HUB = '%s'\n", ctui_wm_hub_socket());
-  write_file(sv->watcher, hub, WATCHER_PY);
+  write_file(super->watcher, hub, WATCHER_PY);
   char ax[CTUI_WM_SUPER_PATH_CAP];
+
   write_file(ctui_wm_super_atexit_watcher(ax, sizeof ax), "", ATEXIT_PY);
 }
 
@@ -268,28 +280,36 @@ void ctui_wm_super_kitty_leftovers(pid_t pid) {
   const char *dir = getenv("KITTY_CACHE_DIRECTORY");
   const char *xdg = getenv("XDG_CACHE_HOME");
   const char *home = getenv("HOME");
+
   if (dir && *dir) {
     snprintf(path, sizeof path, "%s/effective-config/%d", dir, (int)pid);
-  } else if (xdg && *xdg) {
+  }
+
+  else if (xdg && *xdg) {
     snprintf(path, sizeof path, "%s/kitty/effective-config/%d", xdg, (int)pid);
-  } else {
+  }
+
+  else {
     snprintf(path, sizeof path, "%s/.cache/kitty/effective-config/%d",
              home ? home : "/", (int)pid);
   }
+
   unlink(path);
 }
 
 /* remembers what outputs looked like (for parking, see CHILD) */
-void ctui_wm_super_remember_outputs(SUPER *sv, const CTUI_WM_OUTPUT *outs,
-                                    int n) {
-  for (int o = 0; o < n; o++) {
-    int k = 0;
-    while (k < sv->known_count && strcmp(sv->known[k].name, outs[o].name)) {
-      k++;
+void ctui_wm_super_remember_outputs(SUPER *super, const CTUI_WM_OUTPUT *outs,
+                                    int count) {
+  for (int out_at = 0; out_at < count; out_at++) {
+    int slot = 0;
+    while (slot < super->known_count &&
+           strcmp(super->known[slot].name, outs[out_at].name)) {
+      slot++;
     }
-    if (k < (int)(sizeof sv->known / sizeof *sv->known)) {
-      sv->known[k] = outs[o];
-      sv->known_count += k == sv->known_count;
+
+    if (slot < (int)(sizeof super->known / sizeof *super->known)) {
+      super->known[slot] = outs[out_at];
+      super->known_count += slot == super->known_count;
     }
   }
 }
@@ -302,116 +322,133 @@ static int is_terminal(const CTUI_WM_ZONE *z) { return z->terminal; }
  * connected; screens with an explicit "size" skip the compositor query. A
  * screen that was connected earlier but isn't now keeps its terminal
  * zones, parked */
-int ctui_wm_super_plan_children(SUPER *sv, CTUI_WM_CONFIG *cfg, CHILD **out) {
+int ctui_wm_super_plan_children(SUPER *super, CTUI_WM_CONFIG *config,
+                                CHILD **out) {
   CTUI_WM_OUTPUT outputs[CTUI_WM_MAX_OUTPUTS];
   int output_count = -2; /* not queried yet */
   int total = 0;
-  for (int s = 0; s < cfg->screen_count; s++) {
-    total += cfg->screens[s].zone_count;
-  }
-  CHILD *children = calloc((size_t)(total ? total : 1), sizeof(*children));
-  int n = 0;
 
-  for (int s = 0; s < cfg->screen_count; s++) {
-    const CTUI_WM_SCREEN *scr = &cfg->screens[s];
-    int w = scr->width, h = scr->height;
+  for (int screen_at = 0; screen_at < config->screen_count; screen_at++) {
+    total += config->screens[screen_at].zone_count;
+  }
+
+  CHILD *children = calloc((size_t)(total ? total : 1), sizeof(*children));
+  int count = 0;
+
+  for (int screen_at = 0; screen_at < config->screen_count; screen_at++) {
+    const CTUI_WM_SCREEN *screen = &config->screens[screen_at];
+    int w = screen->width;
+    int h = screen->height;
     double scale = 1.0;
+
     if (!w || !h) {
       if (output_count == -2) {
         output_count = ctui_wm_outputs_query(outputs, CTUI_WM_MAX_OUTPUTS);
-        ctui_wm_super_remember_outputs(sv, outputs, output_count);
+        ctui_wm_super_remember_outputs(super, outputs, output_count);
       }
-      for (int o = 0; o < output_count; o++) {
-        if (strcmp(outputs[o].name, scr->name) == 0) {
-          w = outputs[o].width;
-          h = outputs[o].height;
-          scale = outputs[o].scale;
+
+      for (int out_at = 0; out_at < output_count; out_at++) {
+        if (strcmp(outputs[out_at].name, screen->name) == 0) {
+          w = outputs[out_at].width;
+          h = outputs[out_at].height;
+          scale = outputs[out_at].scale;
         }
       }
     }
+
     int parked = 0;
-    for (int k = 0; (!w || !h) && output_count >= 0 && k < sv->known_count;
+    for (int k = 0; (!w || !h) && output_count >= 0 && k < super->known_count;
          k++) {
-      if (strcmp(sv->known[k].name, scr->name) == 0) {
-        w = sv->known[k].width;
-        h = sv->known[k].height;
-        scale = sv->known[k].scale;
+      if (strcmp(super->known[k].name, screen->name) == 0) {
+        w = super->known[k].width;
+        h = super->known[k].height;
+        scale = super->known[k].scale;
         parked = 1;
       }
     }
+
     if (!w || !h) {
       ctui_logf(E_WRN,
                 "[CTUI_WM:SUPER] - screen %s not connected (or size "
                 "unknown), skipping its %d zone(s)\n",
-                scr->name, scr->zone_count);
+                screen->name, screen->zone_count);
       continue;
     }
+
     if (parked) {
       ctui_logf(E_WRN,
                 "[CTUI_WM:SUPER] - screen %s disconnected: parking its "
                 "terminal zone(s), stopping the rest\n",
-                scr->name);
+                screen->name);
     }
-    for (int z = 0; z < scr->zone_count; z++) {
-      if (parked && !is_terminal(&scr->zones[z])) {
+
+    for (int z = 0; z < screen->zone_count; z++) {
+      if (parked && !is_terminal(&screen->zones[z])) {
         continue;
       }
-      CHILD *c = &children[n++];
-      c->parked = parked;
-      snprintf(c->screen, sizeof c->screen, "%s", scr->name);
-      snprintf(c->zone, sizeof c->zone, "%s", scr->zones[z].name);
-      c->cfg = &scr->zones[z];
-      c->dial = cfg->dial.enabled;
-      c->dial_on_exit = cfg->dial.on_exit_dial;
-      c->rect = ctui_wm_zone_rect(c->cfg, w, h);
-      c->out_w = w;
-      c->out_h = h;
-      c->out_scale = scale;
-      c->pidfd = -1;
-      c->host = -1;
+
+      CHILD *child = &children[count++];
+      child->parked = parked;
+      snprintf(child->screen, sizeof child->screen, "%s", screen->name);
+      snprintf(child->zone, sizeof child->zone, "%s", screen->zones[z].name);
+      child->cfg = &screen->zones[z];
+      child->dial = config->dial.enabled;
+      child->dial_on_exit = config->dial.on_exit_dial;
+      child->rect = ctui_wm_zone_rect(child->cfg, w, h);
+      child->out_w = w;
+      child->out_h = h;
+      child->out_scale = scale;
+      child->pidfd = -1;
+      child->host = -1;
     }
   }
+
   *out = children;
-  return n;
+  return count;
 }
 
-void ctui_wm_super_argv_reset(ARGV *a) {
-  a->argc = 0;
-  a->used = 0;
-  a->overflow = 0;
-  a->argv[0] = NULL;
+void ctui_wm_super_argv_reset(ARGV *args) {
+  args->argc = 0;
+  args->used = 0;
+  args->overflow = 0;
+  args->argv[0] = NULL;
 }
 
 /* an argument that doesn't fit marks the whole argv overflowed rather than
  * going missing: a dropped value after `-o` would shift every later pair */
-void ctui_wm_super_arg(ARGV *a, const char *fmt, ...) {
-  if (a->overflow || a->argc >= CTUI_WM_MAX_ARGS - 1) {
-    a->overflow = 1;
+void ctui_wm_super_arg(ARGV *args, const char *fmt, ...) {
+  if (args->overflow || args->argc >= CTUI_WM_MAX_ARGS - 1) {
+    args->overflow = 1;
     return;
   }
+
   va_list ap;
   va_start(ap, fmt);
-  char *dst = a->arena + a->used;
-  int n = vsnprintf(dst, sizeof a->arena - a->used, fmt, ap);
+  char *dst = args->arena + args->used;
+  int written = vsnprintf(dst, sizeof args->arena - args->used, fmt, ap);
+
   va_end(ap);
-  if (n < 0 || a->used + (size_t)n + 1 > sizeof a->arena) {
-    a->overflow = 1;
+  if (written < 0 || args->used + (size_t)written + 1 > sizeof args->arena) {
+    args->overflow = 1;
     return;
   }
-  a->used += (size_t)n + 1;
-  a->argv[a->argc++] = dst;
-  a->argv[a->argc] = NULL;
+
+  args->used += (size_t)written + 1;
+  args->argv[args->argc++] = dst;
+  args->argv[args->argc] = NULL;
 }
 
 int ctui_wm_super_argv_same(const ARGV *a, const ARGV *b) {
   if (a->argc != b->argc) {
     return 0;
   }
+
   for (int i = 0; i < a->argc; i++) {
     if (strcmp(a->argv[i], b->argv[i]) != 0) {
       return 0;
     }
   }
+
   return 1;
 }
 
@@ -448,36 +485,43 @@ static const char *const DEFAULT_KEYS[][2] = {
     {"super+ctrl+9", "tab 9"},
 };
 
-/* s as one word for kitty's shlex split of a `launch` line: as is if it
+/* `text` as one word for kitty's shlex split of a `launch` line: as is if it
  * has nothing to split on, else single-quoted ('\'' for a quote) */
-static void kitty_word(CTUI_BUF *b, const char *s) {
-  if (!s[strcspn(s, " \t\n'\"\\")]) {
-    ctui_buf_add(b, s, strlen(s));
+static void kitty_word(CTUI_BUF *buf, const char *text) {
+  if (!text[strcspn(text, " \t\n'\"\\")]) {
+    ctui_buf_add(buf, text, strlen(text));
     return;
   }
-  ctui_buf_add(b, "'", 1);
-  for (; *s; s++) {
-    if (*s == '\'') {
-      ctui_buf_add(b, "'\\''", 4);
-    } else {
-      ctui_buf_add(b, s, 1);
+
+  ctui_buf_add(buf, "'", 1);
+  for (; *text; text++) {
+    if (*text == '\'') {
+      ctui_buf_add(buf, "'\\''", 4);
+    }
+
+    else {
+      ctui_buf_add(buf, text, 1);
     }
   }
-  ctui_buf_add(b, "'", 1);
+
+  ctui_buf_add(buf, "'", 1);
 }
 
 /* the ctl words stay unquoted: they're meant to split ("layout halves") */
-static void map_key(const SUPER *sv, const CHILD *c, ARGV *a, const char *key,
-                    const char *ctl) {
+static void map_key(const SUPER *super, const CHILD *child, ARGV *args,
+                    const char *key, const char *ctl) {
   if (!*ctl) {
     return;
   }
-  CTUI_BUF exe = {0}, to = {0};
-  kitty_word(&exe, sv->self_exe);
+
+  CTUI_BUF exe = {0};
+  CTUI_BUF to = {0};
+
+  kitty_word(&exe, super->self_exe);
   ctui_buf_add(&to, "--to=unix:", 10);
-  kitty_word(&to, ctui_wm_zone_socket(c->screen, c->zone));
-  ctui_wm_super_arg(a, "-o");
-  ctui_wm_super_arg(a, "map=%s launch --type=background %s ctl %s %s", key,
+  kitty_word(&to, ctui_wm_zone_socket(child->screen, child->zone));
+  ctui_wm_super_arg(args, "-o");
+  ctui_wm_super_arg(args, "map=%s launch --type=background %s ctl %s %s", key,
                     exe.s, to.s, ctl);
   free(exe.s);
   free(to.s);
@@ -485,373 +529,436 @@ static void map_key(const SUPER *sv, const CHILD *c, ARGV *a, const char *key,
 
 /* the kitty side of mux.h: splits only, no native tab bar (the strips are
  * the tab bar), the watcher, and the keybindings */
-static void terminal_args(const SUPER *sv, const CHILD *c, ARGV *a) {
-  ctui_wm_super_arg(a, "-o");
-  ctui_wm_super_arg(a, "enabled_layouts=splits");
-  ctui_wm_super_arg(a, "-o");
-  ctui_wm_super_arg(a, "tab_bar_style=hidden");
-  ctui_wm_super_arg(a, "-o");
-  ctui_wm_super_arg(a, "watcher=%s", sv->watcher);
-  const CTUI_JSON *keys = ctui_json_get(c->cfg->content, "keys");
+static void terminal_args(const SUPER *super, const CHILD *child, ARGV *args) {
+  ctui_wm_super_arg(args, "-o");
+  ctui_wm_super_arg(args, "enabled_layouts=splits");
+  ctui_wm_super_arg(args, "-o");
+  ctui_wm_super_arg(args, "tab_bar_style=hidden");
+  ctui_wm_super_arg(args, "-o");
+  ctui_wm_super_arg(args, "watcher=%s", super->watcher);
+  const CTUI_JSON *keys = ctui_json_get(child->cfg->content, "keys");
+
   for (size_t i = 0; i < sizeof DEFAULT_KEYS / sizeof *DEFAULT_KEYS; i++) {
     if (!ctui_json_get(keys, DEFAULT_KEYS[i][0])) {
-      map_key(sv, c, a, DEFAULT_KEYS[i][0], DEFAULT_KEYS[i][1]);
+      map_key(super, child, args, DEFAULT_KEYS[i][0], DEFAULT_KEYS[i][1]);
     }
   }
+
   for (int i = 0; keys && keys->type == CTUI_JSON_OBJECT && i < keys->count;
        i++) {
-    map_key(sv, c, a, keys->keys[i], ctui_json_str(&keys->items[i], ""));
+    map_key(super, child, args, keys->keys[i],
+            ctui_json_str(&keys->items[i], ""));
   }
 }
 
 /* a "renderer": "ctui" terminal: ctui-term beside our own binary, its
  * control socket where a kitty terminal's remote control would be (the
  * supervisor's move-pane goes there), its name for the focus it reports */
-static void term_cmd(const SUPER *sv, const CHILD *c, ARGV *a) {
-  char exe[sizeof sv->self_exe];
-  snprintf(exe, sizeof exe, "%s", sv->self_exe);
-  char *slash = strrchr(exe, '/');
+static void term_cmd(const SUPER *super, const CHILD *child, ARGV *args) {
+  char exe_path[sizeof super->self_exe];
+  snprintf(exe_path, sizeof exe_path, "%s", super->self_exe);
+  char *slash = strrchr(exe_path, '/');
+
   if (slash) {
     slash[1] = '\0';
-  } else {
-    exe[0] = '\0';
   }
-  ctui_wm_super_arg(a, "%sctui-term", exe);
-  if (sv->verbosity & E_INF) {
-    ctui_wm_super_arg(a, "-v");
+
+  else {
+    exe_path[0] = '\0';
   }
-  ctui_wm_super_arg(a, "--listen=%s", ctui_wm_zone_socket(c->screen, c->zone));
-  ctui_wm_super_arg(a, "--zone=%s/%s", c->screen, c->zone);
+
+  ctui_wm_super_arg(args, "%sctui-term", exe_path);
+  if (super->verbosity & E_INF) {
+    ctui_wm_super_arg(args, "-v");
+  }
+
+  ctui_wm_super_arg(args, "--listen=%s",
+                    ctui_wm_zone_socket(child->screen, child->zone));
+  ctui_wm_super_arg(args, "--zone=%s/%s", child->screen, child->zone);
+
   /* a "dial" object: blank tabs (and the first pane) open on ctui-dial,
    * beside our binary (notes/dial.md) */
-  if (c->dial) {
-    ctui_wm_super_arg(a, "--blank=%sctui-dial", exe);
-    if (c->dial_on_exit) {
-      ctui_wm_super_arg(a, "--on-exit=blank");
+  if (child->dial) {
+    ctui_wm_super_arg(args, "--blank=%sctui-dial", exe_path);
+    if (child->dial_on_exit) {
+      ctui_wm_super_arg(args, "--on-exit=blank");
     }
   }
+
   /* the keys as kitty's maps (terminal_args()): the defaults the zone's
    * "keys" leaves alone, then those ("" unbinds: not passed); with a
    * dial, super+d brings it into an idle pane */
-  const CTUI_JSON *keys = ctui_json_get(c->cfg->content, "keys");
+  const CTUI_JSON *keys = ctui_json_get(child->cfg->content, "keys");
   for (size_t i = 0; i < sizeof DEFAULT_KEYS / sizeof *DEFAULT_KEYS; i++) {
     if (!ctui_json_get(keys, DEFAULT_KEYS[i][0])) {
-      ctui_wm_super_arg(a, "--key=%s %s", DEFAULT_KEYS[i][0],
+      ctui_wm_super_arg(args, "--key=%s %s", DEFAULT_KEYS[i][0],
                         DEFAULT_KEYS[i][1]);
     }
   }
-  if (c->dial && !ctui_json_get(keys, "super+d")) {
-    ctui_wm_super_arg(a, "--key=super+d dial");
+
+  if (child->dial && !ctui_json_get(keys, "super+d")) {
+    ctui_wm_super_arg(args, "--key=super+d dial");
   }
+
   for (int i = 0; keys && keys->type == CTUI_JSON_OBJECT && i < keys->count;
        i++) {
     const char *ctl = ctui_json_str(&keys->items[i], "");
     if (*ctl) {
-      ctui_wm_super_arg(a, "--key=%s %s", keys->keys[i], ctl);
+      ctui_wm_super_arg(args, "--key=%s %s", keys->keys[i], ctl);
     }
   }
 }
 
 /* the zone's "kitty" option overrides, as `-o name=value` pairs */
-void ctui_wm_super_kitty_opt(const char *key, const CTUI_JSON *v, char sep,
+void ctui_wm_super_kitty_opt(const char *key, const CTUI_JSON *value, char sep,
                              char *out, size_t cap) {
-  if (v->type == CTUI_JSON_NUMBER) {
-    snprintf(out, cap, "%s%c%g", key, sep, v->number);
-  } else if (v->type == CTUI_JSON_BOOL) {
-    snprintf(out, cap, "%s%c%s", key, sep, v->boolean ? "yes" : "no");
-  } else {
-    snprintf(out, cap, "%s%c%s", key, sep, ctui_json_str(v, ""));
+  if (value->type == CTUI_JSON_NUMBER) {
+    snprintf(out, cap, "%s%c%g", key, sep, value->number);
+  }
+
+  else if (value->type == CTUI_JSON_BOOL) {
+    snprintf(out, cap, "%s%c%s", key, sep, value->boolean ? "yes" : "no");
+  }
+
+  else {
+    snprintf(out, cap, "%s%c%s", key, sep, ctui_json_str(value, ""));
   }
 }
 
-static void kitty_opts(const CTUI_WM_ZONE *z, ARGV *a) {
+static void kitty_opts(const CTUI_WM_ZONE *z, ARGV *args) {
   for (int i = 0; z->kitty && i < z->kitty->count; i++) {
     char opt[1024];
     ctui_wm_super_kitty_opt(z->kitty->keys[i], &z->kitty->items[i], '=', opt,
                             sizeof opt);
-    ctui_wm_super_arg(a, "-o");
-    ctui_wm_super_arg(a, "%s", opt);
+    ctui_wm_super_arg(args, "-o");
+    ctui_wm_super_arg(args, "%s", opt);
   }
 }
 
-int ctui_wm_super_kitty_check(const CTUI_WM_CONFIG *cfg, CTUI_BUF *report) {
-  int n = 0, cap = 0;
+int ctui_wm_super_kitty_check(const CTUI_WM_CONFIG *config, CTUI_BUF *report) {
+  int total = 0;
+  int cap = 0;
   char **lines = NULL;
   const char **names = NULL; /* "screen/zone" per line */
-  for (int s = 0; s < cfg->screen_count; s++) {
-    const CTUI_WM_SCREEN *scr = &cfg->screens[s];
-    for (int z = 0; z < scr->zone_count; z++) {
-      const CTUI_JSON *k = scr->zones[z].kitty;
-      for (int i = 0; k && i < k->count; i++) {
-        if (n == cap) {
+
+  for (int screen_at = 0; screen_at < config->screen_count; screen_at++) {
+    const CTUI_WM_SCREEN *screen = &config->screens[screen_at];
+    for (int z = 0; z < screen->zone_count; z++) {
+      const CTUI_JSON *key = screen->zones[z].kitty;
+      for (int i = 0; key && i < key->count; i++) {
+        if (total == cap) {
           cap = cap ? cap * 2 : 16;
           lines = realloc(lines, (size_t)cap * sizeof *lines);
           names = realloc(names, (size_t)cap * 2 * sizeof *names);
         }
+
         char line[1024];
-        ctui_wm_super_kitty_opt(k->keys[i], &k->items[i], ' ', line,
+        ctui_wm_super_kitty_opt(key->keys[i], &key->items[i], ' ', line,
                                 sizeof line);
-        lines[n] = strdup(line);
-        names[2 * n] = scr->name;
-        names[2 * n + 1] = scr->zones[z].name;
-        n++;
+        lines[total] = strdup(line);
+        names[2 * total] = screen->name;
+        names[2 * total + 1] = screen->zones[z].name;
+        total++;
       }
     }
   }
+
   int bad = 0;
-  if (n > 0) {
-    char **why = calloc((size_t)n, sizeof *why);
-    if (ctui_wm_kitty_conf_check((const char *const *)lines, n, why) != 0) {
+  if (total > 0) {
+    char **why = calloc((size_t)total, sizeof *why);
+    if (ctui_wm_kitty_conf_check((const char *const *)lines, total, why) != 0) {
       bad = -1;
     }
-    for (int i = 0; i < n; i++) {
+
+    for (int i = 0; i < total; i++) {
       if (why[i]) {
         ctui_buf_printf(report, "%s/%s: kitty option \"%s\": %s\n",
                         names[2 * i], names[2 * i + 1], lines[i], why[i]);
         bad++;
       }
+
       free(why[i]);
       free(lines[i]);
     }
+
     free(why);
   }
+
   free(lines);
   free(names);
   return bad;
 }
 
-void ctui_wm_super_kitty_warn(SUPER *sv, const CTUI_WM_CONFIG *cfg) {
+void ctui_wm_super_kitty_warn(SUPER *super, const CTUI_WM_CONFIG *config) {
   CTUI_BUF report = {0};
-  if (ctui_wm_super_kitty_check(cfg, &report) > 0) {
+  if (ctui_wm_super_kitty_check(config, &report) > 0) {
     ctui_logf(E_ERR,
               "[CTUI_WM:SUPER] - kitty refuses zone options (those zones "
               "show kitty's error window):\n%s",
               report.s);
-    if (sv->notify_on) {
+    if (super->notify_on) {
       CTUI_WM_NOTE_SPEC spec = {.app = "ctui-wm",
                                 .icon = "dialog-warning",
                                 .summary = "kitty refuses a zone option",
                                 .body = report.s,
-                                .replaces_id = sv->kitty_note,
+                                .replaces_id = super->kitty_note,
                                 .urgency = 1,
                                 .timeout_ms = -1};
-      sv->kitty_note =
-          ctui_wm_notify_add(&sv->notify, &spec, ctui_wm_super_now_ms());
+      super->kitty_note =
+          ctui_wm_notify_add(&super->notify, &spec, ctui_wm_super_now_ms());
     }
   }
+
   free(report.s);
 }
 
-/* where c's surface goes, as `kitten panel` settings without the dashes
+/* where `child`'s surface goes, as `kitten panel` settings without the dashes
  * ("edge=none", ...) -- the same for a panel of its own and an os-panel */
-void ctui_wm_super_panel_settings(const CHILD *c, ARGV *a) {
-  const CTUI_WM_ZONE *z = c->cfg;
-  ctui_wm_super_argv_reset(a);
-  ctui_wm_super_arg(a, "output-name=%s", c->screen);
-  ctui_wm_super_arg(a, "focus-policy=on-demand");
-  ctui_wm_super_arg(a, "layer=%s", z->layer);
+void ctui_wm_super_panel_settings(const CHILD *child, ARGV *args) {
+  const CTUI_WM_ZONE *z = child->cfg;
+  ctui_wm_super_argv_reset(args);
+  ctui_wm_super_arg(args, "output-name=%s", child->screen);
+  ctui_wm_super_arg(args, "focus-policy=on-demand");
+  ctui_wm_super_arg(args, "layer=%s", z->layer);
 
   static const char *edge_names[] = {"none", "top", "bottom", "left", "right"};
-  ctui_wm_super_arg(a, "edge=%s", edge_names[z->edge]);
+  ctui_wm_super_arg(args, "edge=%s", edge_names[z->edge]);
+
   switch (z->edge) {
   case CTUI_WM_EDGE_TOP:
   case CTUI_WM_EDGE_BOTTOM:
-    ctui_wm_super_arg(a, "lines=%dpx", c->rect.h);
+    ctui_wm_super_arg(args, "lines=%dpx", child->rect.h);
     break;
   case CTUI_WM_EDGE_LEFT:
   case CTUI_WM_EDGE_RIGHT:
-    ctui_wm_super_arg(a, "columns=%dpx", c->rect.w);
+    ctui_wm_super_arg(args, "columns=%dpx", child->rect.w);
     break;
   case CTUI_WM_EDGE_NONE:
     /* kitty anchors a background-layer panel to every edge whatever
      * edge says, so columns/lines alone don't hold its size: pin all four
      * margins too */
-    ctui_wm_super_arg(a, "margin-left=%d", c->rect.x);
-    ctui_wm_super_arg(a, "margin-top=%d", c->rect.y);
-    ctui_wm_super_arg(a, "margin-right=%d", c->out_w - c->rect.x - c->rect.w);
-    ctui_wm_super_arg(a, "margin-bottom=%d", c->out_h - c->rect.y - c->rect.h);
-    ctui_wm_super_arg(a, "columns=%dpx", c->rect.w);
-    ctui_wm_super_arg(a, "lines=%dpx", c->rect.h);
+    ctui_wm_super_arg(args, "margin-left=%d", child->rect.x);
+    ctui_wm_super_arg(args, "margin-top=%d", child->rect.y);
+    ctui_wm_super_arg(args, "margin-right=%d",
+                      child->out_w - child->rect.x - child->rect.w);
+    ctui_wm_super_arg(args, "margin-bottom=%d",
+                      child->out_h - child->rect.y - child->rect.h);
+    ctui_wm_super_arg(args, "columns=%dpx", child->rect.w);
+    ctui_wm_super_arg(args, "lines=%dpx", child->rect.h);
     break;
   }
+
   /* edge panels reserve their size by default; a non-reserving one has
    * to say so explicitly */
   if (z->edge != CTUI_WM_EDGE_NONE && !z->reserve) {
-    ctui_wm_super_arg(a, "override-exclusive-zone=yes");
-    ctui_wm_super_arg(a, "exclusive-zone=0");
+    ctui_wm_super_arg(args, "override-exclusive-zone=yes");
+    ctui_wm_super_arg(args, "exclusive-zone=0");
   }
 }
 
-/* what runs in c's window: `ctui-wm zone ... <screen>/<zone>` */
-void ctui_wm_super_zone_cmd(const SUPER *sv, const CHILD *c, ARGV *a) {
-  ctui_wm_super_arg(a, "%s", sv->self_exe);
-  ctui_wm_super_arg(a, "zone");
-  ctui_wm_super_arg(a, "--config=%s", sv->config_path);
-  if (sv->verbosity & E_INF) {
-    ctui_wm_super_arg(a, "-v");
+/* what runs in `child`'s window: `ctui-wm zone ... <screen>/<zone>` */
+void ctui_wm_super_zone_cmd(const SUPER *super, const CHILD *child,
+                            ARGV *args) {
+  ctui_wm_super_arg(args, "%s", super->self_exe);
+  ctui_wm_super_arg(args, "zone");
+  ctui_wm_super_arg(args, "--config=%s", super->config_path);
+
+  if (super->verbosity & E_INF) {
+    ctui_wm_super_arg(args, "-v");
   }
+
   /* its surface to the pixel: what a bar in the look covers (zone.h) */
-  ctui_wm_super_arg(a, "--box=%dx%d@%g", c->rect.w, c->rect.h, c->out_scale);
-  ctui_wm_super_arg(a, "%s/%s", c->screen, c->zone);
+  ctui_wm_super_arg(args, "--box=%dx%d@%g", child->rect.w, child->rect.h,
+                    child->out_scale);
+  ctui_wm_super_arg(args, "%s/%s", child->screen, child->zone);
 }
 
-void ctui_wm_super_box_write(const CHILD *c) {
+void ctui_wm_super_box_write(const CHILD *child) {
   char tmp[4096 + 272];
-  const char *path = ctui_wm_zone_box_path(c->screen, c->zone);
+  const char *path = ctui_wm_zone_box_path(child->screen, child->zone);
   snprintf(tmp, sizeof tmp, "%s.tmp", path);
-  FILE *f = fopen(tmp, "w");
-  int ok =
-      f && fprintf(f, "%dx%d@%g\n", c->rect.w, c->rect.h, c->out_scale) > 0;
-  ok = f && fclose(f) == 0 && ok;
+  FILE *file = fopen(tmp, "w");
+  int ok = file && fprintf(file, "%dx%d@%g\n", child->rect.w, child->rect.h,
+                           child->out_scale) > 0;
+
+  ok = file && fclose(file) == 0 && ok;
   if (!ok || rename(tmp, path) != 0) {
-    ctui_logf(E_WRN, "[CTUI_WM:SUPER] - %s/%s: can't write %s\n", c->screen,
-              c->zone, path);
+    ctui_logf(E_WRN, "[CTUI_WM:SUPER] - %s/%s: can't write %s\n", child->screen,
+              child->zone, path);
     unlink(tmp);
   }
 }
 
 /* the socket of the host kitty for these options: named by their hash, so
  * it stays the same across reloads */
-static void host_socket(const SUPER *sv, const ARGV *opts, char *out,
+static void host_socket(const SUPER *super, const ARGV *opts, char *out,
                         size_t cap) {
   unsigned h = 2166136261u; /* FNV-1a, each string with its NUL */
   for (int i = 0; i < opts->argc; i++) {
-    const char *p = opts->argv[i];
+    const char *cur = opts->argv[i];
     do {
-      h = (h ^ (unsigned char)*p) * 16777619u;
-    } while (*p++);
+      h = (h ^ (unsigned char)*cur) * 16777619u;
+    } while (*cur++);
   }
-  snprintf(out, cap, "%s/host-%08x.sock", sv->runtime_dir, h);
+
+  snprintf(out, cap, "%s/host-%08x.sock", super->runtime_dir, h);
 }
 
-const char *ctui_wm_super_child_socket(const SUPER *sv, const CHILD *c) {
-  if (c->host >= 0 && c->host < sv->host_count) {
-    return sv->hosts[c->host].sock;
+const char *ctui_wm_super_child_socket(const SUPER *super, const CHILD *child) {
+  if (child->host >= 0 && child->host < super->host_count) {
+    return super->hosts[child->host].sock;
   }
-  return ctui_wm_zone_socket(c->screen, c->zone);
+
+  return ctui_wm_zone_socket(child->screen, child->zone);
 }
 
-void ctui_wm_super_build_argv(const SUPER *sv, const CHILD *c, ARGV *a) {
-  const CTUI_WM_ZONE *z = c->cfg;
+void ctui_wm_super_build_argv(const SUPER *super, const CHILD *child,
+                              ARGV *args) {
+  const CTUI_WM_ZONE *z = child->cfg;
   ARGV set;
-  ctui_wm_super_panel_settings(c, &set);
-  ctui_wm_super_argv_reset(a);
+  ctui_wm_super_panel_settings(child, &set);
+  ctui_wm_super_argv_reset(args);
   char ns[CTUI_WM_ZONE_NAMESPACE_CAP];
-  if (c->host >= 0 && c->host < sv->host_count && sv->hosts[c->host].ctui) {
+
+  if (child->host >= 0 && child->host < super->host_count &&
+      super->hosts[child->host].ctui) {
     /* the zone itself, its link on fd 3 (super_spawn.c) */
     if (z->terminal) {
-      term_cmd(sv, c, a);
-    } else {
-      ctui_wm_super_zone_cmd(sv, c, a);
+      term_cmd(super, child, args);
     }
-    ctui_wm_super_arg(a, "--link=3");
-    a->overflow |= set.overflow;
-    return;
-  }
-  if (z->shared) {
-    ctui_wm_super_arg(a, "launch");
-    ctui_wm_super_arg(a, "--type=os-panel");
-    ctui_wm_super_arg(a, "--os-window-class=%s",
-                      ctui_wm_zone_namespace(c->screen, z, ns));
-    ctui_wm_super_arg(a, "--var=" CTUI_WM_ZONE_VAR "=%s/%s", c->screen,
-                      c->zone);
-    for (int i = 0; i < set.argc; i++) {
-      ctui_wm_super_arg(a, "--os-panel");
-      ctui_wm_super_arg(a, "%s", set.argv[i]);
+
+    else {
+      ctui_wm_super_zone_cmd(super, child, args);
     }
-    ctui_wm_super_zone_cmd(sv, c, a);
-    a->overflow |= set.overflow;
+
+    ctui_wm_super_arg(args, "--link=3");
+    args->overflow |= set.overflow;
     return;
   }
 
-  ctui_wm_super_arg(a, "kitten");
-  ctui_wm_super_arg(a, "panel");
-  ctui_wm_super_arg(a, "--app-id=%s", ctui_wm_zone_namespace(c->screen, z, ns));
+  if (z->shared) {
+    ctui_wm_super_arg(args, "launch");
+    ctui_wm_super_arg(args, "--type=os-panel");
+    ctui_wm_super_arg(args, "--os-window-class=%s",
+                      ctui_wm_zone_namespace(child->screen, z, ns));
+    ctui_wm_super_arg(args, "--var=" CTUI_WM_ZONE_VAR "=%s/%s", child->screen,
+                      child->zone);
+
+    for (int i = 0; i < set.argc; i++) {
+      ctui_wm_super_arg(args, "--os-panel");
+      ctui_wm_super_arg(args, "%s", set.argv[i]);
+    }
+
+    ctui_wm_super_zone_cmd(super, child, args);
+    args->overflow |= set.overflow;
+    return;
+  }
+
+  ctui_wm_super_arg(args, "kitten");
+  ctui_wm_super_arg(args, "panel");
+  ctui_wm_super_arg(args, "--app-id=%s",
+                    ctui_wm_zone_namespace(child->screen, z, ns));
+
   for (int i = 0; i < set.argc; i++) {
     if (strcmp(set.argv[i], "override-exclusive-zone=yes") == 0) {
-      ctui_wm_super_arg(a, "--override-exclusive-zone");
-    } else {
-      ctui_wm_super_arg(a, "--%s", set.argv[i]);
+      ctui_wm_super_arg(args, "--override-exclusive-zone");
+    }
+
+    else {
+      ctui_wm_super_arg(args, "--%s", set.argv[i]);
     }
   }
-  ctui_wm_super_arg(a, "--listen-on=unix:%s",
-                    ctui_wm_zone_socket(c->screen, c->zone));
-  ctui_wm_super_arg(a, "-o");
-  ctui_wm_super_arg(a, "allow_remote_control=socket-only");
+
+  ctui_wm_super_arg(args, "--listen-on=unix:%s",
+                    ctui_wm_zone_socket(child->screen, child->zone));
+  ctui_wm_super_arg(args, "-o");
+  ctui_wm_super_arg(args, "allow_remote_control=socket-only");
   /* kitty's config hot-reload is a ~16 MB helper process per panel; zones
    * get restarted by the supervisor instead */
-  ctui_wm_super_arg(a, "-o");
-  ctui_wm_super_arg(a, "auto_reload_config=-1");
-  ctui_wm_super_arg(a, "-o");
+  ctui_wm_super_arg(args, "-o");
+  ctui_wm_super_arg(args, "auto_reload_config=-1");
+  ctui_wm_super_arg(args, "-o");
   char ax[CTUI_WM_SUPER_PATH_CAP];
-  ctui_wm_super_arg(a, "watcher=%s",
+
+  ctui_wm_super_arg(args, "watcher=%s",
                     ctui_wm_super_atexit_watcher(ax, sizeof ax));
   if (strcmp(ctui_json_str(ctui_json_get(z->content, "widget"), ""),
              "terminal") == 0) {
-    terminal_args(sv, c, a);
+    terminal_args(super, child, args);
   }
-  kitty_opts(z, a);
-  ctui_wm_super_zone_cmd(sv, c, a);
-  a->overflow |= set.overflow;
+
+  kitty_opts(z, args);
+  ctui_wm_super_zone_cmd(super, child, args);
+  args->overflow |= set.overflow;
 }
 
 /* a hidden panel (it only exists to host the zones' os-panels) whose own
  * window just sleeps */
 /* ctui-host beside our own binary */
-static void ctui_host_argv(const SUPER *sv, const HOST *h, ARGV *a) {
-  char exe[sizeof sv->self_exe];
-  snprintf(exe, sizeof exe, "%s", sv->self_exe);
-  char *slash = strrchr(exe, '/');
+static void ctui_host_argv(const SUPER *super, const HOST *host, ARGV *args) {
+  char exe_path[sizeof super->self_exe];
+  snprintf(exe_path, sizeof exe_path, "%s", super->self_exe);
+  char *slash = strrchr(exe_path, '/');
+
   if (slash) {
     slash[1] = '\0';
-  } else {
-    exe[0] = '\0';
   }
-  ctui_wm_super_arg(a, "%sctui-host", exe);
-  ctui_wm_super_arg(a, "--socket=%s", h->sock);
-  if (sv->verbosity & E_INF) {
-    ctui_wm_super_arg(a, "-v");
+
+  else {
+    exe_path[0] = '\0';
+  }
+
+  ctui_wm_super_arg(args, "%sctui-host", exe_path);
+  ctui_wm_super_arg(args, "--socket=%s", host->sock);
+
+  if (super->verbosity & E_INF) {
+    ctui_wm_super_arg(args, "-v");
   }
 }
 
-void ctui_wm_super_build_host_argv(const SUPER *sv, const HOST *h, ARGV *a) {
-  ctui_wm_super_argv_reset(a);
-  if (h->ctui) {
-    ctui_host_argv(sv, h, a);
+void ctui_wm_super_build_host_argv(const SUPER *super, const HOST *host,
+                                   ARGV *args) {
+  ctui_wm_super_argv_reset(args);
+  if (host->ctui) {
+    ctui_host_argv(super, host, args);
     return;
   }
-  ctui_wm_super_arg(a, "kitten");
-  ctui_wm_super_arg(a, "panel");
-  ctui_wm_super_arg(a, "--start-as-hidden");
-  ctui_wm_super_arg(a, "--app-id=ctui-wm-host");
-  ctui_wm_super_arg(a, "--layer=background");
-  ctui_wm_super_arg(a, "--edge=none");
-  ctui_wm_super_arg(a, "--columns=1");
-  ctui_wm_super_arg(a, "--lines=1");
-  ctui_wm_super_arg(a, "--listen-on=unix:%s", h->sock);
-  ctui_wm_super_arg(a, "-o");
-  ctui_wm_super_arg(a, "allow_remote_control=socket-only");
-  ctui_wm_super_arg(a, "-o");
-  ctui_wm_super_arg(a, "auto_reload_config=-1");
-  ctui_wm_super_arg(a, "-o");
+
+  ctui_wm_super_arg(args, "kitten");
+  ctui_wm_super_arg(args, "panel");
+  ctui_wm_super_arg(args, "--start-as-hidden");
+  ctui_wm_super_arg(args, "--app-id=ctui-wm-host");
+  ctui_wm_super_arg(args, "--layer=background");
+  ctui_wm_super_arg(args, "--edge=none");
+  ctui_wm_super_arg(args, "--columns=1");
+  ctui_wm_super_arg(args, "--lines=1");
+  ctui_wm_super_arg(args, "--listen-on=unix:%s", host->sock);
+  ctui_wm_super_arg(args, "-o");
+  ctui_wm_super_arg(args, "allow_remote_control=socket-only");
+  ctui_wm_super_arg(args, "-o");
+  ctui_wm_super_arg(args, "auto_reload_config=-1");
+  ctui_wm_super_arg(args, "-o");
   char ax[CTUI_WM_SUPER_PATH_CAP];
-  ctui_wm_super_arg(a, "watcher=%s",
+
+  ctui_wm_super_arg(args, "watcher=%s",
                     ctui_wm_super_atexit_watcher(ax, sizeof ax));
   /* the cell grid from the window's top-left pixel, not centered in it:
    * the screenshot popup lays its capture over the screen pixel for pixel
    * from there (a zone's "kitty" options, after this, still win) */
-  ctui_wm_super_arg(a, "-o");
-  ctui_wm_super_arg(a, "placement_strategy=top-left");
+  ctui_wm_super_arg(args, "-o");
+  ctui_wm_super_arg(args, "placement_strategy=top-left");
   /* and it turns its window's background see-through, so what the grid
    * leaves at the right and bottom edges shows the screen, not a bar */
-  ctui_wm_super_arg(a, "-o");
-  ctui_wm_super_arg(a, "dynamic_background_opacity=yes");
-  for (int i = 0; i < h->opts.argc; i++) {
-    ctui_wm_super_arg(a, "%s", h->opts.argv[i]);
+  ctui_wm_super_arg(args, "-o");
+  ctui_wm_super_arg(args, "dynamic_background_opacity=yes");
+
+  for (int i = 0; i < host->opts.argc; i++) {
+    ctui_wm_super_arg(args, "%s", host->opts.argv[i]);
   }
-  ctui_wm_super_arg(a, "sleep");
-  ctui_wm_super_arg(a, "infinity");
-  a->overflow |= h->opts.overflow;
+
+  ctui_wm_super_arg(args, "sleep");
+  ctui_wm_super_arg(args, "infinity");
+  args->overflow |= host->opts.overflow;
 }
 
 /* the -o pair of opts (`-o`, `name=value`, ...) that sets name=value's
@@ -864,54 +971,66 @@ static int opt_find(const ARGV *opts, const char *name_value) {
       return i;
     }
   }
+
   return -1;
 }
 
-int ctui_wm_super_plan_hosts(const SUPER *sv, CHILD *children, int n,
+int ctui_wm_super_plan_hosts(const SUPER *super, CHILD *children, int total,
                              HOST **out) {
-  HOST *hosts = calloc((size_t)(n ? n : 1), sizeof(*hosts));
+  HOST *hosts = calloc((size_t)(total ? total : 1), sizeof(*hosts));
   int count = 0;
   /* the "renderer": "ctui" zones: one ctui-host for them all */
   int ctui = -1;
-  for (int i = 0; i < n; i++) {
-    CHILD *c = &children[i];
-    if (!c->cfg->ctui) {
+
+  for (int i = 0; i < total; i++) {
+    CHILD *child = &children[i];
+    if (!child->cfg->ctui) {
       continue;
     }
+
     if (ctui < 0) {
       ctui = count++;
       ctui_wm_super_argv_reset(&hosts[ctui].opts);
       ctui_wm_super_arg(&hosts[ctui].opts, "ctui");
       hosts[ctui].ctui = 1;
     }
-    c->host = ctui;
+
+    child->host = ctui;
   }
-  for (int i = 0; i < n; i++) {
-    CHILD *c = &children[i];
-    if (!c->cfg->shared || c->cfg->ctui) {
+
+  for (int i = 0; i < total; i++) {
+    CHILD *child = &children[i];
+    if (!child->cfg->shared || child->cfg->ctui) {
       continue;
     }
+
     /* a zone's options apply to its whole kitty: it joins the first one
      * none of whose options it sets to something else, adding its own */
     ARGV opts;
     ctui_wm_super_argv_reset(&opts);
-    kitty_opts(c->cfg, &opts);
-    for (c->host = 0; c->host < count; c->host++) {
-      const ARGV *h = &hosts[c->host].opts;
-      int fits = !hosts[c->host].ctui;
+    kitty_opts(child->cfg, &opts);
+
+    for (child->host = 0; child->host < count; child->host++) {
+      const ARGV *h = &hosts[child->host].opts;
+      int fits = !hosts[child->host].ctui;
+
       for (int k = 1; fits && k < opts.argc; k += 2) {
         int at = opt_find(h, opts.argv[k]);
         fits = at < 0 || strcmp(h->argv[at], opts.argv[k]) == 0;
       }
+
       if (fits) {
         break;
       }
     }
-    if (c->host == count) {
+
+    if (child->host == count) {
       ctui_wm_super_argv_reset(&hosts[count++].opts);
     }
-    ARGV *h = &hosts[c->host].opts;
+
+    ARGV *h = &hosts[child->host].opts;
     h->overflow |= opts.overflow;
+
     for (int k = 1; k < opts.argc; k += 2) {
       if (opt_find(h, opts.argv[k]) < 0) {
         ctui_wm_super_arg(h, "-o");
@@ -919,63 +1038,76 @@ int ctui_wm_super_plan_hosts(const SUPER *sv, CHILD *children, int n,
       }
     }
   }
+
   for (int i = 0; i < count; i++) {
     if (hosts[i].ctui) {
       snprintf(hosts[i].sock, sizeof hosts[i].sock, "%s/ctui-host.sock",
-               sv->runtime_dir);
-    } else {
-      host_socket(sv, &hosts[i].opts, hosts[i].sock, sizeof hosts[i].sock);
+               super->runtime_dir);
+    }
+
+    else {
+      host_socket(super, &hosts[i].opts, hosts[i].sock, sizeof hosts[i].sock);
     }
   }
+
   *out = hosts;
   return count;
 }
 
 #define STRIP_REPAIR_GAP_MS 3000
 
-void ctui_wm_super_strip_repair(SUPER *sv, const CTUI_JSON *msg) {
+void ctui_wm_super_strip_repair(SUPER *super, const CTUI_JSON *msg) {
   const char *on = ctui_json_str(ctui_json_get(msg, "listen_on"), "");
   if (strncmp(on, "unix:", 5) == 0) {
     on += 5;
   }
-  CHILD *c = NULL;
-  for (int i = 0; i < sv->child_count; i++) {
-    CHILD *ci = &sv->children[i];
-    if (ci->pid > 0 && ci->cfg && is_terminal(ci->cfg) &&
-        strcmp(ctui_wm_zone_socket(ci->screen, ci->zone), on) == 0) {
-      c = ci;
+
+  CHILD *child = NULL;
+  for (int i = 0; i < super->child_count; i++) {
+    CHILD *candidate = &super->children[i];
+    if (candidate->pid > 0 && candidate->cfg && is_terminal(candidate->cfg) &&
+        strcmp(ctui_wm_zone_socket(candidate->screen, candidate->zone), on) ==
+            0) {
+      child = candidate;
     }
   }
+
   long now = ctui_wm_super_now_ms();
   /* a strip that dies at start mustn't make this a loop */
-  if (!c ||
-      (c->strip_repair_ms && now - c->strip_repair_ms < STRIP_REPAIR_GAP_MS)) {
+  if (!child || (child->strip_repair_ms &&
+                 now - child->strip_repair_ms < STRIP_REPAIR_GAP_MS)) {
     return;
   }
-  c->strip_repair_ms = now;
-  CTUI_WM_KITTY k = {0};
-  snprintf(k.path, sizeof k.path, "%s", on);
+
+  child->strip_repair_ms = now;
+  CTUI_WM_KITTY kitty = {0};
+  snprintf(kitty.path, sizeof kitty.path, "%s", on);
   CTUI_WM_MUX mux;
-  if (ctui_wm_mux_load(&mux, &k) != 0) {
+
+  if (ctui_wm_mux_load(&mux, &kitty) != 0) {
     return;
   }
+
   /* the tab on screen only: the new strip moves itself to the top with a
    * layout action, which needs its tab shown; it then repairs the others
    * as they're switched to */
-  CTUI_WM_MUX_TAB *t = ctui_wm_mux_active_tab(&mux);
-  if (t && !t->strip && t->last && !mux.strip_argv) {
-    ARGV a;
-    ctui_wm_super_argv_reset(&a);
-    ctui_wm_super_zone_cmd(sv, c, &a);
-    mux.strip_argv = calloc((size_t)a.argc + 1, sizeof *mux.strip_argv);
-    for (int i = 0; mux.strip_argv && i < a.argc; i++) {
-      mux.strip_argv[i] = strdup(a.argv[i]);
+  CTUI_WM_MUX_TAB *tab = ctui_wm_mux_active_tab(&mux);
+  if (tab && !tab->strip && tab->last && !mux.strip_argv) {
+    ARGV args;
+    ctui_wm_super_argv_reset(&args);
+    ctui_wm_super_zone_cmd(super, child, &args);
+    mux.strip_argv = calloc((size_t)args.argc + 1, sizeof *mux.strip_argv);
+
+    for (int i = 0; mux.strip_argv && i < args.argc; i++) {
+      mux.strip_argv[i] = strdup(args.argv[i]);
     }
-    int id = ctui_wm_mux_add_strip(&k, &mux, t->id, t->last);
+
+    int id = ctui_wm_mux_add_strip(&kitty, &mux, tab->id, tab->last);
     ctui_logf(id > 0 ? E_INF : E_WRN,
               "[CTUI_WM:SUPER] - %s/%s had no strip left: %s @ tick %d\n",
-              c->screen, c->zone, id > 0 ? "added one" : "can't add one",
-              ctui_tick_advance());
+              child->screen, child->zone,
+              id > 0 ? "added one" : "can't add one", ctui_tick_advance());
   }
+
   ctui_wm_mux_free(&mux);
 }

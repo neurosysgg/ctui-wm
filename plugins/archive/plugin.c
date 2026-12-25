@@ -7,8 +7,8 @@
 
 #include "base/plugin.h"
 
-static int archive_init(const CTUI_WM_CONFIG *cfg) {
-  (void)cfg;
+static int archive_init(const CTUI_WM_CONFIG *config) {
+  (void)config;
   return 0;
 }
 

@@ -28,133 +28,160 @@ int ctui_wm_audio_format_for(const char *path) {
   if (dot && !strchr(dot, '/') && !strcasecmp(dot, ".flac")) {
     return CTUI_WM_AUDIO_FLAC_24;
   }
+
   return CTUI_WM_AUDIO_WAV_24;
 }
 
-static void finish(CTUI_WM_AUDIO_EXPORT *e, int state, const char *err) {
+static void finish(CTUI_WM_AUDIO_EXPORT *export, int state, const char *err) {
   if (err) {
-    snprintf(e->err, sizeof e->err, "%s", err);
+    snprintf(export->err, sizeof export->err, "%s", err);
   }
-  atomic_store_explicit(&e->state, state, memory_order_release);
+
+  atomic_store_explicit(&export->state, state, memory_order_release);
 }
 
 static void *work(void *arg) {
-  CTUI_WM_AUDIO_EXPORT *e = arg;
+  CTUI_WM_AUDIO_EXPORT *export = arg;
   char part[4200];
-  snprintf(part, sizeof part, "%s.part", e->path);
-  SF_INFO info = {.samplerate = e->rate,
-                  .channels = e->channels,
-                  .format = sf_formats[e->format]};
-  SNDFILE *sf = sf_open(part, SFM_WRITE, &info);
-  if (!sf) {
+  snprintf(part, sizeof part, "%s.part", export->path);
+  SF_INFO info = {.samplerate = export->rate,
+                  .channels = export->channels,
+                  .format = sf_formats[export->format]};
+  SNDFILE *sound = sf_open(part, SFM_WRITE, &info);
+
+  if (!sound) {
     char why[256];
     snprintf(why, sizeof why, "%s", sf_strerror(NULL));
-    finish(e, CTUI_WM_AUDIO_JOB_FAILED, why);
+    finish(export, CTUI_WM_AUDIO_JOB_FAILED, why);
+
     return NULL;
   }
-  sf_command(sf, SFC_SET_CLIPPING, NULL, SF_TRUE);
-  float *buf = malloc((size_t)ROUND * (size_t)e->channels * sizeof *buf);
+
+  sf_command(sound, SFC_SET_CLIPPING, NULL, SF_TRUE);
+  float *buf = malloc((size_t)ROUND * (size_t)export->channels * sizeof *buf);
   const char *why = buf ? NULL : "out of memory";
   int state = CTUI_WM_AUDIO_JOB_DONE;
-  for (size_t at = 0; buf && at < e->total;) {
-    if (atomic_load_explicit(&e->cancel, memory_order_relaxed)) {
+
+  for (size_t at = 0; buf && at < export->total;) {
+    if (atomic_load_explicit(&export->cancel, memory_order_relaxed)) {
       state = CTUI_WM_AUDIO_JOB_CANCELLED;
       break;
     }
-    size_t n = e->total - at < ROUND ? e->total - at : ROUND;
-    ctui_wm_audio_render(&e->pieces, e->src, e->channels, at, buf, n);
-    if (sf_writef_float(sf, buf, (sf_count_t)n) != (sf_count_t)n) {
-      why = sf_strerror(sf);
+
+    size_t len = export->total - at < ROUND ? export->total - at : ROUND;
+    ctui_wm_audio_render(&export->pieces, export->src, export->channels, at,
+                         buf, len);
+
+    if (sf_writef_float(sound, buf, (sf_count_t)len) != (sf_count_t)len) {
+      why = sf_strerror(sound);
       break;
     }
-    at += n;
-    atomic_store_explicit(&e->done, at, memory_order_relaxed);
+
+    at += len;
+    atomic_store_explicit(&export->done, at, memory_order_relaxed);
   }
+
   free(buf);
   char msg[256] = "";
+
   if (why) {
     snprintf(msg, sizeof msg, "%s", why);
   }
-  if (sf_close(sf) != 0 && !why) {
+
+  if (sf_close(sound) != 0 && !why) {
     snprintf(msg, sizeof msg, "can't finish the file");
     why = msg;
   }
+
   if (why || state != CTUI_WM_AUDIO_JOB_DONE) {
     unlink(part);
-    finish(e, why ? CTUI_WM_AUDIO_JOB_FAILED : state, why ? msg : NULL);
+    finish(export, why ? CTUI_WM_AUDIO_JOB_FAILED : state, why ? msg : NULL);
     return NULL;
   }
-  if (rename(part, e->path) != 0) {
+
+  if (rename(part, export->path) != 0) {
     snprintf(msg, sizeof msg, "can't put it in place: %s", strerror(errno));
     unlink(part);
-    finish(e, CTUI_WM_AUDIO_JOB_FAILED, msg);
+    finish(export, CTUI_WM_AUDIO_JOB_FAILED, msg);
+
     return NULL;
   }
-  finish(e, CTUI_WM_AUDIO_JOB_DONE, NULL);
+
+  finish(export, CTUI_WM_AUDIO_JOB_DONE, NULL);
   return NULL;
 }
 
-static int setup(CTUI_WM_AUDIO_EXPORT *e, const CTUI_WM_AUDIO_PIECES *pieces,
+static int setup(CTUI_WM_AUDIO_EXPORT *export,
+                 const CTUI_WM_AUDIO_PIECES *pieces,
                  CTUI_WM_AUDIO_SOURCE *const *src, int rate, int channels,
                  int format, const char *path) {
-  memset(e, 0, sizeof *e);
+  memset(export, 0, sizeof *export);
   if (format < 0 || format >= CTUI_WM_AUDIO_FORMATS || channels < 1 ||
       channels > 2 || rate <= 0) {
-    snprintf(e->err, sizeof e->err, "bad format");
+    snprintf(export->err, sizeof export->err, "bad format");
     return -1;
   }
-  if (strlen(path) >= sizeof e->path) {
-    snprintf(e->err, sizeof e->err, "name too long");
+
+  if (strlen(path) >= sizeof export->path) {
+    snprintf(export->err, sizeof export->err, "name too long");
     return -1;
   }
-  if (ctui_wm_audio_pieces_copy(&e->pieces, pieces) != 0) {
-    snprintf(e->err, sizeof e->err, "out of memory");
+
+  if (ctui_wm_audio_pieces_copy(&export->pieces, pieces) != 0) {
+    snprintf(export->err, sizeof export->err, "out of memory");
     return -1;
   }
-  e->src = src;
-  e->rate = rate;
-  e->channels = channels;
-  e->format = format;
-  snprintf(e->path, sizeof e->path, "%s", path);
-  e->total = ctui_wm_audio_pieces_frames(pieces);
+
+  export->src = src;
+  export->rate = rate;
+  export->channels = channels;
+  export->format = format;
+  snprintf(export->path, sizeof export->path, "%s", path);
+  export->total = ctui_wm_audio_pieces_frames(pieces);
+
   return 0;
 }
 
-int ctui_wm_audio_export_start(CTUI_WM_AUDIO_EXPORT *e,
+int ctui_wm_audio_export_start(CTUI_WM_AUDIO_EXPORT *export,
                                const CTUI_WM_AUDIO_PIECES *pieces,
                                CTUI_WM_AUDIO_SOURCE *const *src, int rate,
                                int channels, int format, const char *path) {
-  if (setup(e, pieces, src, rate, channels, format, path) != 0) {
+  if (setup(export, pieces, src, rate, channels, format, path) != 0) {
     return -1;
   }
-  if (pthread_create(&e->th, NULL, work, e) != 0) {
-    snprintf(e->err, sizeof e->err, "can't start a thread");
-    ctui_wm_audio_pieces_free(&e->pieces);
+
+  if (pthread_create(&export->th, NULL, work, export) != 0) {
+    snprintf(export->err, sizeof export->err, "can't start a thread");
+    ctui_wm_audio_pieces_free(&export->pieces);
     return -1;
   }
-  e->started = 1;
+
+  export->started = 1;
   return 0;
 }
 
-int ctui_wm_audio_export_run(CTUI_WM_AUDIO_EXPORT *e,
+int ctui_wm_audio_export_run(CTUI_WM_AUDIO_EXPORT *export,
                              const CTUI_WM_AUDIO_PIECES *pieces,
                              CTUI_WM_AUDIO_SOURCE *const *src, int rate,
                              int channels, int format, const char *path) {
-  if (setup(e, pieces, src, rate, channels, format, path) != 0) {
+  if (setup(export, pieces, src, rate, channels, format, path) != 0) {
     return -1;
   }
-  work(e);
-  ctui_wm_audio_pieces_free(&e->pieces);
-  return atomic_load(&e->state) == CTUI_WM_AUDIO_JOB_DONE ? 0 : -1;
+
+  work(export);
+  ctui_wm_audio_pieces_free(&export->pieces);
+  return atomic_load(&export->state) == CTUI_WM_AUDIO_JOB_DONE ? 0 : -1;
 }
 
-void ctui_wm_audio_export_join(CTUI_WM_AUDIO_EXPORT *e, int cancel) {
-  if (e->started) {
+void ctui_wm_audio_export_join(CTUI_WM_AUDIO_EXPORT *export, int cancel) {
+  if (export->started) {
     if (cancel) {
-      atomic_store_explicit(&e->cancel, 1, memory_order_relaxed);
+      atomic_store_explicit(&export->cancel, 1, memory_order_relaxed);
     }
-    pthread_join(e->th, NULL);
-    e->started = 0;
+
+    pthread_join(export->th, NULL);
+    export->started = 0;
   }
-  ctui_wm_audio_pieces_free(&e->pieces);
+
+  ctui_wm_audio_pieces_free(&export->pieces);
 }

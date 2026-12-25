@@ -81,11 +81,11 @@ struct CTUI_WM_BATTERY {
   int blocker_count;
   CTUI_WM_BRIGHTNESS brightness; /* the monitors, on the session bus */
   /* the "extras" array (plugin services': plugin.h), each after a ','
-   * when *n is non-zero (counted up); NULL = none */
-  void (*extras)(CTUI_BUF *out, int *n, void *userdata);
+   * when *count_out is non-zero (counted up); NULL = none */
+  void (*extras)(CTUI_BUF *out, int *count_out, void *userdata);
   void *extras_data;
   /* called after every change, e.g. to push the new state to the hub */
-  void (*changed)(CTUI_WM_BATTERY *b, void *userdata);
+  void (*changed)(CTUI_WM_BATTERY *battery, void *userdata);
   void *userdata;
   /* set by ctui_wm_battery_bus() */
   sd_bus *bus;
@@ -97,20 +97,20 @@ struct CTUI_WM_BATTERY {
   sd_bus_slot *session_slots[2];
 };
 
-void ctui_wm_battery_init(CTUI_WM_BATTERY *b);
+void ctui_wm_battery_init(CTUI_WM_BATTERY *battery);
 /* drops the matches (if any) and all state, silently */
-void ctui_wm_battery_free(CTUI_WM_BATTERY *b);
+void ctui_wm_battery_free(CTUI_WM_BATTERY *battery);
 
 /* the device at path, created empty if missing */
-CTUI_WM_BATTERY_DEV *ctui_wm_battery_device(CTUI_WM_BATTERY *b,
+CTUI_WM_BATTERY_DEV *ctui_wm_battery_device(CTUI_WM_BATTERY *battery,
                                             const char *path);
 /* -1 if there's no such device */
-int ctui_wm_battery_remove(CTUI_WM_BATTERY *b, const char *path);
+int ctui_wm_battery_remove(CTUI_WM_BATTERY *battery, const char *path);
 /* adds someone else's block (deduplicated by app and reason) */
-void ctui_wm_battery_add_blocker(CTUI_WM_BATTERY *b, const char *app,
+void ctui_wm_battery_add_blocker(CTUI_WM_BATTERY *battery, const char *app,
                                  const char *reason);
 /* replaces the power profile choices (NULL-terminated) */
-void ctui_wm_battery_set_profiles(CTUI_WM_BATTERY *b,
+void ctui_wm_battery_set_profiles(CTUI_WM_BATTERY *battery,
                                   const char *const *profiles);
 
 /* the state as one JSON object for the hub:
@@ -129,23 +129,23 @@ void ctui_wm_battery_set_profiles(CTUI_WM_BATTERY *b,
  * "action". profile: "" without power-profiles-daemon. block.available:
  * powerdevil's PolicyAgent is there, or known missing (logind then); on:
  * the user wants ours. */
-void ctui_wm_battery_json(const CTUI_WM_BATTERY *b, CTUI_BUF *out);
+void ctui_wm_battery_json(const CTUI_WM_BATTERY *battery, CTUI_BUF *out);
 
 /* follows UPower and power-profiles-daemon on bus. 0 on success. */
-int ctui_wm_battery_bus(CTUI_WM_BATTERY *b, sd_bus *bus);
+int ctui_wm_battery_bus(CTUI_WM_BATTERY *battery, sd_bus *bus);
 
 /* follows powerdevil on the session bus: its PolicyAgent for the
  * sleep/lock block, its ScreenBrightness for the monitors. 0 on success. */
-int ctui_wm_battery_session(CTUI_WM_BATTERY *b, sd_bus *bus);
+int ctui_wm_battery_session(CTUI_WM_BATTERY *battery, sd_bus *bus);
 
 /* the user switched the sleep/lock block on (1) or off (0). Async; -1
  * while it's not known yet whether powerdevil is there. */
-int ctui_wm_battery_set_block(CTUI_WM_BATTERY *b, int on);
+int ctui_wm_battery_set_block(CTUI_WM_BATTERY *battery, int on);
 
 /* the block, wanted before it's known where it's held (a restart taking
  * it back): taken as soon as powerdevil or logind turns out to be there,
  * right away if that's known already */
-void ctui_wm_battery_want_block(CTUI_WM_BATTERY *b);
+void ctui_wm_battery_want_block(CTUI_WM_BATTERY *battery);
 
 /* the block across supervisor restarts: a state file saying it's on
  * during boot (the kernel's boot_id), so a restart or re-exec takes it
@@ -157,11 +157,11 @@ int ctui_wm_battery_block_load(const char *path, const char *boot);
 /* without powerdevil, the other blockers come from polling logind, and the
  * displays' brightness is driven locally (brightness.h): ms until one of
  * them is due (-1: never), and doing it */
-long ctui_wm_battery_next_ms(const CTUI_WM_BATTERY *b, long now_ms);
-void ctui_wm_battery_tick(CTUI_WM_BATTERY *b, long now_ms);
+long ctui_wm_battery_next_ms(const CTUI_WM_BATTERY *battery, long now_ms);
+void ctui_wm_battery_tick(CTUI_WM_BATTERY *battery, long now_ms);
 
 /* the user picked a power profile. Async; -1 if it isn't one of the
  * choices or there's no daemon. */
-int ctui_wm_battery_set_profile(CTUI_WM_BATTERY *b, const char *profile);
+int ctui_wm_battery_set_profile(CTUI_WM_BATTERY *battery, const char *profile);
 
 #endif

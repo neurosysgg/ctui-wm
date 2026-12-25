@@ -21,112 +21,134 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   if (size < 1) {
     return 0;
   }
+
   char *part[5];
   fuzz_split(data + 1, size - 1, part, 5);
-  const char *s = part[0];
+  const char *text = part[0];
+
   switch (data[0] % 11) {
   case 0: {
     CTUI_WM_ART art = {.fg = CTUI_COLOR_DEFAULT, .bg = CTUI_COLOR_DEFAULT};
-    ctui_wm_art_parse(&art, s);
+    ctui_wm_art_parse(&art, text);
     free(art.cells);
     break;
   }
+
   case 1: {
-    CTUI_WM_MUX_GROUP *g = NULL;
-    int depth = ctui_wm_mux_groups_parse(s, &g);
-    char *back = ctui_wm_mux_groups_format(g, depth);
-    CTUI_WM_MUX_GROUP *g2 = NULL;
-    int depth2 = ctui_wm_mux_groups_parse(back, &g2);
-    FUZZ_CHECK(depth2 == depth, "groups var %s -> %s: depth %d -> %d", s, back,
-               depth, depth2);
-    ctui_wm_mux_groups_free(g2, depth2);
+    CTUI_WM_MUX_GROUP *group = NULL;
+    int depth = ctui_wm_mux_groups_parse(text, &group);
+    char *back = ctui_wm_mux_groups_format(group, depth);
+    CTUI_WM_MUX_GROUP *second_groups = NULL;
+    int depth2 = ctui_wm_mux_groups_parse(back, &second_groups);
+
+    FUZZ_CHECK(depth2 == depth, "groups var %s -> %s: depth %d -> %d", text,
+               back, depth, depth2);
+    ctui_wm_mux_groups_free(second_groups, depth2);
     free(back);
-    ctui_wm_mux_groups_free(g, depth);
+    ctui_wm_mux_groups_free(group, depth);
     break;
   }
+
   case 2: {
-    CTUI_WM_PALETTE p;
-    ctui_wm_palette_default(&p);
-    ctui_wm_palette_parse(&p, s);
+    CTUI_WM_PALETTE palette;
+    ctui_wm_palette_default(&palette);
+    ctui_wm_palette_parse(&palette, text);
     break;
   }
+
   case 3: {
-    CTUI_WM_RWM_KEY k = {0};
-    ctui_wm_rwm_key_parse(s, &k);
-    ctui_wm_rwm_action_parse(part[1], &k);
+    CTUI_WM_RWM_KEY key = {0};
+    ctui_wm_rwm_key_parse(text, &key);
+    ctui_wm_rwm_action_parse(part[1], &key);
     break;
   }
+
   case 4: {
-    CTUI_WM_RWM_MEMORY m = {0};
-    ctui_wm_rwm_mem_parse(s, part[1], &m);
-    char *json = ctui_wm_rwm_mem_json(&m);
+    CTUI_WM_RWM_MEMORY memory = {0};
+    ctui_wm_rwm_mem_parse(text, part[1], &memory);
+    char *json = ctui_wm_rwm_mem_json(&memory);
+
     free(json);
-    ctui_wm_rwm_mem_clear(&m);
+    ctui_wm_rwm_mem_clear(&memory);
     break;
   }
+
   case 5: {
-    CTUI_WM_TIMEINFO t;
-    ctui_wm_time_parse(s, &t);
+    CTUI_WM_TIMEINFO timeinfo;
+    ctui_wm_time_parse(text, &timeinfo);
     break;
   }
+
   case 6: {
-    CTUI_WM_VOLUME v;
-    ctui_wm_volume_init(&v);
-    ctui_wm_volume_parse(&v, s, part[1], part[2], part[3]);
-    CTUI_BUF b = {0};
-    ctui_wm_volume_json(&v, &b);
-    free(b.s);
-    ctui_wm_volume_free(&v);
+    CTUI_WM_VOLUME volume;
+    ctui_wm_volume_init(&volume);
+    ctui_wm_volume_parse(&volume, text, part[1], part[2], part[3]);
+    CTUI_BUF buf = {0};
+
+    ctui_wm_volume_json(&volume, &buf);
+    free(buf.s);
+    ctui_wm_volume_free(&volume);
     break;
   }
+
   case 7: {
-    CTUI_WM_BRIGHTNESS br;
-    ctui_wm_brightness_init(&br);
-    ctui_wm_brightness_parse_detect(&br, s);
-    CTUI_WM_DISPLAY d = {0};
-    ctui_wm_brightness_parse_vcp(&d, part[1]);
-    CTUI_BUF b = {0};
-    ctui_wm_brightness_json(&br, &b);
-    free(b.s);
-    ctui_wm_brightness_free(&br);
+    CTUI_WM_BRIGHTNESS brightness;
+    ctui_wm_brightness_init(&brightness);
+    ctui_wm_brightness_parse_detect(&brightness, text);
+    CTUI_WM_DISPLAY display = {0};
+    ctui_wm_brightness_parse_vcp(&display, part[1]);
+    CTUI_BUF buf = {0};
+
+    ctui_wm_brightness_json(&brightness, &buf);
+    free(buf.s);
+    ctui_wm_brightness_free(&brightness);
     break;
   }
+
   case 8: {
     char out[256];
-    ctui_wm_launcher_unescape(s, out, sizeof out);
-    ctui_wm_launcher_unescape(s, out, 3);
+    ctui_wm_launcher_unescape(text, out, sizeof out);
+    ctui_wm_launcher_unescape(text, out, 3);
     break;
   }
+
   case 9: {
     /* status lines (one per line of the first part), then relay text */
-    CTUI_WM_VPN v;
-    ctui_wm_vpn_init(&v);
-    for (char *line = part[0], *nl; line; line = nl ? nl + 1 : NULL) {
-      nl = strchr(line, '\n');
-      if (nl) {
-        *nl = '\0';
+    CTUI_WM_VPN vpn;
+    ctui_wm_vpn_init(&vpn);
+
+    for (char *line = part[0], *newline; line;
+         line = newline ? newline + 1 : NULL) {
+      newline = strchr(line, '\n');
+      if (newline) {
+        *newline = '\0';
       }
-      ctui_wm_vpn_status(&v, line);
+
+      ctui_wm_vpn_status(&vpn, line);
     }
-    ctui_wm_vpn_relays(&v, part[1]);
-    ctui_wm_vpn_daemon(&v, "active", 0); /* nothing runs: not started */
-    ctui_wm_vpn_command(&v, "location", part[2], part[3], part[4]);
-    CTUI_BUF b = {0};
-    ctui_wm_vpn_json(&v, &b);
+
+    ctui_wm_vpn_relays(&vpn, part[1]);
+    ctui_wm_vpn_daemon(&vpn, "active", 0); /* nothing runs: not started */
+    ctui_wm_vpn_command(&vpn, "location", part[2], part[3], part[4]);
+    CTUI_BUF buf = {0};
+    ctui_wm_vpn_json(&vpn, &buf);
     char err[128];
-    CTUI_JSON *back = ctui_json_parse(b.s, err, sizeof err);
+    CTUI_JSON *back = ctui_json_parse(buf.s, err, sizeof err);
+
     FUZZ_CHECK(back != NULL, "vpn: its JSON parses back (%s)", err);
     ctui_json_free(back);
-    free(b.s);
-    ctui_wm_vpn_free(&v);
+    free(buf.s);
+    ctui_wm_vpn_free(&vpn);
     break;
   }
+
   default: {
-    char *t = strdup(s);
-    ctui_wm_pkagent_unescape(t);
-    free(t);
+    char *copy = strdup(text);
+    ctui_wm_pkagent_unescape(copy);
+    free(copy);
   }
   }
+
   fuzz_free(part, 5);
   return 0;
 }

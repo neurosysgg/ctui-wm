@@ -17,17 +17,18 @@
  * (logged) if it can't be had */
 CTUI_WM_FETCH *ctui_wm_feeds_fetcher(const CTUI_WM_NET_OPS *net);
 
-/* url's request queued on fx with ctx (the caller's: feeds move when
+/* url's request queued on `fetch` with ctx (the caller's: feeds move when
  * the subscriptions change, so keep ids, not pointers): its id, 0
  * without memory */
-unsigned ctui_wm_feeds_ask(CTUI_WM_FETCH *fx, const char *url, void *ctx);
+unsigned ctui_wm_feeds_ask(CTUI_WM_FETCH *fetch, const char *url, void *ctx);
 
-/* a result for feed f (its url) merged in at now, its next fetch
+/* a result for feed `feeds_feed` (its url) merged in at now, its next fetch
  * scheduled (below), saved: how many items were new, or -1 if it failed
- * (f->err says why; saved too). A stale copy (the net failed, the cache
- * answered) merges, and keeps the failure in err. */
-int ctui_wm_feeds_took(const CTUI_WM_FEEDS *s, CTUI_WM_FEEDS_FEED *f,
-                       const CTUI_WM_FETCHED *r, long long now);
+ * (feeds_feed->err says why; saved too). A stale copy (the net failed, the
+ * cache answered) merges, and keeps the failure in err. */
+int ctui_wm_feeds_took(const CTUI_WM_FEEDS *feeds,
+                       CTUI_WM_FEEDS_FEED *feeds_feed,
+                       const CTUI_WM_FETCHED *fetched, long long now);
 
 /* How often a feed is fetched: every CTUI_WM_FEEDS_EVERY seconds while it
  * works (a server's max-age longer than that is the cache's to honour: a
@@ -38,16 +39,16 @@ int ctui_wm_feeds_took(const CTUI_WM_FEEDS *s, CTUI_WM_FEEDS_FEED *f,
  * out, a week at most. */
 #define CTUI_WM_FEEDS_EVERY (30 * 60)
 
-/* f->fails and f->next after a fetch at now: status the HTTP one (0: the
+/* feed->fails and feed->next after a fetch at now: status the HTTP one (0: the
  * net failed), failed whether it brought no feed */
-void ctui_wm_feeds_schedule(CTUI_WM_FEEDS_FEED *f, int status,
+void ctui_wm_feeds_schedule(CTUI_WM_FEEDS_FEED *feed, int status,
                             long long retry_after, int failed, long long now);
-/* seconds until feed f is due (<= 0: it is) */
-long long ctui_wm_feeds_due_in(const CTUI_WM_FEEDS_FEED *f, long long now);
+/* seconds until `feed` is due (<= 0: it is) */
+long long ctui_wm_feeds_due_in(const CTUI_WM_FEEDS_FEED *feed, long long now);
 
 /* the result of request id waited for up to ms (others that come
  * meanwhile are dropped): 1 with out filled, 0 timed out */
-int ctui_wm_feeds_wait(CTUI_WM_FETCH *fx, unsigned id, int ms,
+int ctui_wm_feeds_wait(CTUI_WM_FETCH *fetch, unsigned id, int ms,
                        CTUI_WM_FETCHED *out);
 
 /* what the user typed to add a feed, as a URL to fetch: "@user@host"
@@ -66,7 +67,7 @@ int ctui_wm_feeds_add_step(const char *url, const char *body, size_t len,
  * URL fetched, a page's feed link followed (twice at most); subscribed in
  * folder (NULL none), merged and saved -- blocking, for the command line.
  * The feed's index, or -1 with why in err. */
-int ctui_wm_feeds_add_now(CTUI_WM_FEEDS *s, CTUI_WM_FETCH *fx,
+int ctui_wm_feeds_add_now(CTUI_WM_FEEDS *feeds, CTUI_WM_FETCH *fetch,
                           const char *typed, const char *folder, char *err,
                           size_t err_cap);
 

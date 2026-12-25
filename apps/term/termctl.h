@@ -16,17 +16,17 @@
 #define CTUI_WM_TERM_PANE_ENV "CTUI_WM_TERM_PANE"
 
 typedef struct {
-  /* a shell in the mux's new pane p; 0, or -1 (p is closed again) */
-  int (*spawn)(void *ctx, CTUI_WM_TERM_PANE *p);
+  /* a shell in the mux's new `pane`; 0, or -1 (`pane` is closed again) */
+  int (*spawn)(void *ctx, CTUI_WM_TERM_PANE *pane);
   /* the same running line first, in an interactive shell that stays
    * (`launch`); NULL: `launch` with a line fails */
-  int (*spawn_line)(void *ctx, CTUI_WM_TERM_PANE *p, const char *line);
-  /* a blank tab's program in p (`new-tab`: ctui-dial, notes/dial.md);
+  int (*spawn_line)(void *ctx, CTUI_WM_TERM_PANE *pane, const char *line);
+  /* a blank tab's program in `pane` (`new-tab`: ctui-dial, notes/dial.md);
    * NULL: spawn's shell */
-  int (*spawn_blank)(void *ctx, CTUI_WM_TERM_PANE *p);
+  int (*spawn_blank)(void *ctx, CTUI_WM_TERM_PANE *pane);
   /* `dial`: the blank program in place of p's idle shell; 0, or -1 with
    * why in why. NULL: `dial` fails */
-  int (*redial)(void *ctx, CTUI_WM_TERM_PANE *p, char *why, size_t cap);
+  int (*redial)(void *ctx, CTUI_WM_TERM_PANE *pane, char *why, size_t cap);
   /* "arrange-menu", "rename", "rename-group" with no name: the screen's
    * own menu or prompt; 0/-1. NULL: those fail */
   int (*ask)(void *ctx, const char *what);
@@ -49,10 +49,10 @@ enum {
  * focused again */
 #define CTUI_WM_TERM_LAUNCH_SEP '\t'
 
-/* line (words, a newline or not) done on m; the reply's text appended to
+/* line (words, a newline or not) done on `mux`; the reply's text appended to
  * reply ("ok", the state for `ls`, else why). CTUI_WM_TERM_CTL_* */
-int ctui_wm_term_ctl(CTUI_WM_TERM_MUX *m, const char *line,
-                     const CTUI_WM_TERM_CTL *c, CTUI_BUF *reply);
+int ctui_wm_term_ctl(CTUI_WM_TERM_MUX *mux, const char *line,
+                     const CTUI_WM_TERM_CTL *ctl, CTUI_BUF *reply);
 
 /* --- a zone's keys: chords run as verbs --- */
 
@@ -71,10 +71,10 @@ typedef struct {
 
 /* spec "CHORD VERB..." (`--key=`): a binding, replacing the chord's
  * earlier one; "CHORD" alone unbinds it. 0, or -1 (no such chord) */
-int ctui_wm_term_keys_add(CTUI_WM_TERM_KEYS *ks, const char *spec);
-/* the verb line k is bound to, NULL if none */
-const char *ctui_wm_term_keys_find(const CTUI_WM_TERM_KEYS *ks,
-                                   const CTUI_KEYPRESS_EVENT_DATA *k);
-void ctui_wm_term_keys_free(CTUI_WM_TERM_KEYS *ks);
+int ctui_wm_term_keys_add(CTUI_WM_TERM_KEYS *term_keys, const char *spec);
+/* the verb line `data` is bound to, NULL if none */
+const char *ctui_wm_term_keys_find(const CTUI_WM_TERM_KEYS *term_keys,
+                                   const CTUI_KEYPRESS_EVENT_DATA *data);
+void ctui_wm_term_keys_free(CTUI_WM_TERM_KEYS *term_keys);
 
 #endif

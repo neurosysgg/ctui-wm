@@ -20,41 +20,43 @@
 #define CTUI_WM_FEEDS_LIST_EVERY (24 * 3600)
 
 /* lists.json read again (another process wrote it): 0, or -1 with why */
-int ctui_wm_feeds_lists_reload(CTUI_WM_FEEDS *s, char *err, size_t err_cap);
+int ctui_wm_feeds_lists_reload(CTUI_WM_FEEDS *feeds, char *err, size_t err_cap);
 
 /* the list (service, kind, account), or -1 */
-int ctui_wm_feeds_list_find(const CTUI_WM_FEEDS *s, const char *service,
+int ctui_wm_feeds_list_find(const CTUI_WM_FEEDS *feeds, const char *service,
                             const char *kind, const char *account);
 /* what to call it: "GitHub starred: octocat" */
-void ctui_wm_feeds_list_label(const CTUI_WM_FEEDS_LIST *l, char *out,
+void ctui_wm_feeds_list_label(const CTUI_WM_FEEDS_LIST *list, char *out,
                               size_t cap);
-/* members of l in state (CTUI_WM_FEEDS_FOLLOWED, ...) */
-int ctui_wm_feeds_list_count(const CTUI_WM_FEEDS_LIST *l, int state);
-/* seconds until l is due (<= 0: it is) */
-long long ctui_wm_feeds_list_due_in(const CTUI_WM_FEEDS_LIST *l, long long now);
+/* members of `list` in state (CTUI_WM_FEEDS_FOLLOWED, ...) */
+int ctui_wm_feeds_list_count(const CTUI_WM_FEEDS_LIST *list, int state);
+/* seconds until `list` is due (<= 0: it is) */
+long long ctui_wm_feeds_list_due_in(const CTUI_WM_FEEDS_LIST *list,
+                                    long long now);
 
-/* a list added, synced at now with follows f[0..n): pick[k] (NULL: all)
- * whether f[k] is wanted -- the others dismissed; the wanted ones
- * subscribed into folder (NULL: none). How many were subscribed, or -1
- * with why in err (the list there already, ...) */
-int ctui_wm_feeds_list_add(CTUI_WM_FEEDS *s, const char *service,
+/* a list added, synced at now with follows follow[0..count): pick[k] (NULL:
+ * all) whether follow[k] is wanted -- the others dismissed; the wanted ones
+ * subscribed into folder (NULL: none). How many were subscribed, or -1 with
+ * why in err (the list there already, ...) */
+int ctui_wm_feeds_list_add(CTUI_WM_FEEDS *feeds, const char *service,
                            const char *kind, const char *account,
-                           const char *folder, const CTUI_WM_FEEDS_FOLLOW *f,
-                           int n, const unsigned char *pick, long long now,
-                           char *err, size_t err_cap);
+                           const char *folder,
+                           const CTUI_WM_FEEDS_FOLLOW *follow, int count,
+                           const unsigned char *pick, long long now, char *err,
+                           size_t err_cap);
 
-/* list i's sync at now: follows f[0..n) (fail NULL), or it failed (fail
- * says why: noted, backed off). New members subscribed into its folder
- * (their names appended to names, ", " between, if names isn't NULL),
- * members no longer there marked gone. How many were subscribed; -1 for
- * a failed sync, or with why in err */
-int ctui_wm_feeds_list_synced(CTUI_WM_FEEDS *s, int i,
-                              const CTUI_WM_FEEDS_FOLLOW *f, int n,
+/* list i's sync at now: follows follow[0..count) (fail NULL), or it failed
+ * (fail says why: noted, backed off). New members subscribed into its folder
+ * (their names appended to names, ", " between, if names isn't NULL), members
+ * no longer there marked gone. How many were subscribed; -1 for a failed
+ * sync, or with why in err */
+int ctui_wm_feeds_list_synced(CTUI_WM_FEEDS *feeds, int i,
+                              const CTUI_WM_FEEDS_FOLLOW *follow, int count,
                               const char *fail, long long now, CTUI_BUF *names,
                               char *err, size_t err_cap);
 
 /* list i no longer kept (its feeds stay subscribed): 0, or -1 */
-int ctui_wm_feeds_list_remove(CTUI_WM_FEEDS *s, int i, char *err,
+int ctui_wm_feeds_list_remove(CTUI_WM_FEEDS *feeds, int i, char *err,
                               size_t err_cap);
 
 #endif

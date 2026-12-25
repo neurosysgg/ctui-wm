@@ -15,21 +15,26 @@ void ctui_wm_winsize_set(int rows, int cols) {
   g_cols = rows > 0 && cols > 0 ? cols : 0;
 }
 
-int ctui_wm_winsize(struct winsize *ws) {
-  memset(ws, 0, sizeof *ws);
+int ctui_wm_winsize(struct winsize *size) {
+  memset(size, 0, sizeof *size);
   if (!g_rows) {
-    if (ioctl(STDOUT_FILENO, TIOCGWINSZ, ws) == 0) {
+    if (ioctl(STDOUT_FILENO, TIOCGWINSZ, size) == 0) {
       return 0;
     }
-    memset(ws, 0, sizeof *ws);
+
+    memset(size, 0, sizeof *size);
     return -1;
   }
-  ws->ws_row = (unsigned short)g_rows;
-  ws->ws_col = (unsigned short)g_cols;
-  int cw, ch;
-  if (ctui_cell_px(&cw, &ch) == 0) {
-    ws->ws_xpixel = (unsigned short)(cw * g_cols);
-    ws->ws_ypixel = (unsigned short)(ch * g_rows);
+
+  size->ws_row = (unsigned short)g_rows;
+  size->ws_col = (unsigned short)g_cols;
+  int cell_w;
+  int cell_h;
+
+  if (ctui_cell_px(&cell_w, &cell_h) == 0) {
+    size->ws_xpixel = (unsigned short)(cell_w * g_cols);
+    size->ws_ypixel = (unsigned short)(cell_h * g_rows);
   }
+
   return 0;
 }

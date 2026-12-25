@@ -33,9 +33,9 @@ apps/settings/ui/page_displays.c: Array access (via field 'model') results in a 
 # MAX returns; k < count; win is non-NULL whenever app is NULL); hidpp's
 # count >= cap is a redundant belt
 plugins/hidpp/hidpp.c: Opposite inner 'if' condition leads to a dead code block. [cppcheck:oppositeInnerCondition]
-plugins/viz/pwgraph.c: Either the condition 'slot==64' is redundant or the array 'g->nodes[64]' is accessed at index 64, which is out of bounds. [cppcheck:arrayIndexOutOfBoundsCond]
-src/super/super_devices.c: Either the condition 'k==(int)(sizeof(sv->dev_notes)/sizeof(sv->dev_notes[0]))' is redundant or the array 'sv->dev_notes[8]' is accessed at index 8, which is out of bounds. [cppcheck:arrayIndexOutOfBoundsCond]
-src/super/super_devices.c: Either the condition 'k==(int)(sizeof(sv->dev_notes)/sizeof(sv->dev_notes[0]))' is redundant or the array 'sv->dev_notes[8]' is accessed at index 8, which is out of bounds. [cppcheck:arrayIndexOutOfBoundsCond]
+plugins/viz/pwgraph.c: Either the condition 'slot==64' is redundant or the array 'graph->nodes[64]' is accessed at index 64, which is out of bounds. [cppcheck:arrayIndexOutOfBoundsCond]
+src/super/super_devices.c: Either the condition 'slot==(int)(sizeof(super->dev_notes)/sizeof(super->dev_notes[0]))' is redundant or the array 'super->dev_notes[8]' is accessed at index 8, which is out of bounds. [cppcheck:arrayIndexOutOfBoundsCond]
+src/super/super_devices.c: Either the condition 'slot==(int)(sizeof(super->dev_notes)/sizeof(super->dev_notes[0]))' is redundant or the array 'super->dev_notes[8]' is accessed at index 8, which is out of bounds. [cppcheck:arrayIndexOutOfBoundsCond]
 src/super/super_launcher.c: Either the condition '!win' is redundant or there is possible null pointer dereference: win. [cppcheck:nullPointerRedundantCheck]
 src/super/super_launcher.c: Either the condition 'win' is redundant or there is possible null pointer dereference: win. [cppcheck:nullPointerRedundantCheck]
 src/super/super_launcher.c: Either the condition 'win' is redundant or there is possible null pointer dereference: win. [cppcheck:nullPointerRedundantCheck]
@@ -58,11 +58,11 @@ src/xdg/icontheme.c: Potential memory leak [unix.Malloc]
 
 # tests: an index from a lookup that is -1 only when the assertion
 # before it already failed
-tests/mux_test.c: Array 'ts.hits[64]' accessed at index -1, which is out of bounds. [cppcheck:negativeIndex]
+tests/mux_test.c: Array 'tabstrip.hits[64]' accessed at index -1, which is out of bounds. [cppcheck:negativeIndex]
 tests/settings_test.c: Array 'ctui_wm_settings_pages[0]' accessed at index -1, which is out of bounds. [cppcheck:negativeIndex]
-tests/settings_test.c: Array 'r.rows[64]' accessed at index -1, which is out of bounds. [cppcheck:negativeIndex]
-tests/settings_test.c: Array 'r.rows[64]' accessed at index -1, which is out of bounds. [cppcheck:negativeIndex]
-tests/settings_test.c: Array 'r.texts[64][256]' accessed at index -1, which is out of bounds. [cppcheck:negativeIndex]
+tests/settings_test.c: Array 'rows.rows[64]' accessed at index -1, which is out of bounds. [cppcheck:negativeIndex]
+tests/settings_test.c: Array 'rows.rows[64]' accessed at index -1, which is out of bounds. [cppcheck:negativeIndex]
+tests/settings_test.c: Array 'rows.texts[64][256]' accessed at index -1, which is out of bounds. [cppcheck:negativeIndex]
 
 # ctui_wm_fetch_take drains its pipe under the lock on purpose: the fd is
 # O_NONBLOCK (the read never waits), and draining only while no result

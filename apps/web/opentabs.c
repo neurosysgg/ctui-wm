@@ -14,264 +14,321 @@
 #define FIRST "ctui-web tabs 1"
 
 int ctui_wm_web_opentabs_path(char *out, size_t cap) {
-  const char *xdg = getenv("XDG_STATE_HOME"), *home = getenv("HOME");
-  int n = xdg && xdg[0] == '/' ? snprintf(out, cap, "%s/ctui-web/tabs", xdg)
-          : home && home[0]
-              ? snprintf(out, cap, "%s/.local/state/ctui-web/tabs", home)
-              : -1;
-  return n > 0 && (size_t)n < cap ? 0 : -1;
+  const char *xdg = getenv("XDG_STATE_HOME");
+  const char *home = getenv("HOME");
+  int written = xdg && xdg[0] == '/'
+                    ? snprintf(out, cap, "%s/ctui-web/tabs", xdg)
+                : home && home[0]
+                    ? snprintf(out, cap, "%s/.local/state/ctui-web/tabs", home)
+                    : -1;
+
+  return written > 0 && (size_t)written < cap ? 0 : -1;
 }
 
-/* s as a field: tabs and line breaks (and other controls) as spaces */
-static void put_field(CTUI_BUF *b, const char *s) {
-  char t[512];
-  size_t k = 0;
-  for (; s && *s; s++) {
-    if (k + 1 == sizeof t) {
-      ctui_buf_add(b, t, k);
-      k = 0;
+/* `text` as a field: tabs and line breaks (and other controls) as spaces */
+static void put_field(CTUI_BUF *buf, const char *text) {
+  char title[512];
+  size_t field_len = 0;
+
+  for (; text && *text; text++) {
+    if (field_len + 1 == sizeof title) {
+      ctui_buf_add(buf, title, field_len);
+      field_len = 0;
     }
-    t[k++] = (unsigned char)*s < 0x20 ? ' ' : *s;
+
+    title[field_len++] = (unsigned char)*text < 0x20 ? ' ' : *text;
   }
-  if (k) {
-    ctui_buf_add(b, t, k);
+
+  if (field_len) {
+    ctui_buf_add(buf, title, field_len);
   }
 }
 
-void ctui_wm_web_opentabs_begin(CTUI_BUF *b) {
-  ctui_buf_add(b, FIRST "\n", sizeof FIRST);
+void ctui_wm_web_opentabs_begin(CTUI_BUF *buf) {
+  ctui_buf_add(buf, FIRST "\n", sizeof FIRST);
 }
 
-void ctui_wm_web_opentabs_tab(CTUI_BUF *b, int shown, const char *name) {
-  ctui_buf_printf(b, "tab\t%d\t", shown ? 1 : 0);
-  put_field(b, name);
-  ctui_buf_add(b, "\n", 1);
+void ctui_wm_web_opentabs_tab(CTUI_BUF *buf, int shown, const char *name) {
+  ctui_buf_printf(buf, "tab\t%d\t", shown ? 1 : 0);
+  put_field(buf, name);
+  ctui_buf_add(buf, "\n", 1);
 }
 
-void ctui_wm_web_opentabs_page(CTUI_BUF *b, int where, const char *url,
+void ctui_wm_web_opentabs_page(CTUI_BUF *buf, int where, const char *url,
                                const char *title, int top, int sel) {
-  ctui_buf_printf(b, "%s\t%d\t%d\t",
+  ctui_buf_printf(buf, "%s\t%d\t%d\t",
                   where < 0   ? "back"
                   : where > 0 ? "fwd"
                               : "here",
                   top, sel);
-  put_field(b, url);
-  ctui_buf_add(b, "\t", 1);
-  put_field(b, title);
-  ctui_buf_add(b, "\n", 1);
+  put_field(buf, url);
+  ctui_buf_add(buf, "\t", 1);
+  put_field(buf, title);
+  ctui_buf_add(buf, "\n", 1);
 }
 
-static void tab_free(CTUI_WM_WEB_OPENTAB *t) {
-  for (int i = 0; i < t->n; i++) {
-    free(t->pages[i].url);
-    free(t->pages[i].title);
+static void tab_free(CTUI_WM_WEB_OPENTAB *opentab) {
+  for (int i = 0; i < opentab->n; i++) {
+    free(opentab->pages[i].url);
+    free(opentab->pages[i].title);
   }
-  free(t->pages);
-  memset(t, 0, sizeof *t);
+
+  free(opentab->pages);
+  memset(opentab, 0, sizeof *opentab);
 }
 
-void ctui_wm_web_opentabs_free(CTUI_WM_WEB_OPENTABS *t) {
-  for (int i = 0; i < t->n; i++) {
-    tab_free(&t->tabs[i]);
+void ctui_wm_web_opentabs_free(CTUI_WM_WEB_OPENTABS *opentabs) {
+  for (int i = 0; i < opentabs->n; i++) {
+    tab_free(&opentabs->tabs[i]);
   }
-  t->n = 0;
-  t->shown = 0;
+
+  opentabs->n = 0;
+  opentabs->shown = 0;
 }
 
-/* the line's fields split at its tabs into f (in place: l is ours), how
- * many */
-static int split(char *l, char **f, int max) {
-  int n = 0;
-  f[n++] = l;
-  for (char *c = l; *c && n < max; c++) {
+/* the line's fields split at its tabs into `fields` (in place: `line` is
+ * ours), how many */
+static int split(char *line, char **fields, int max) {
+  int count = 0;
+  fields[count++] = line;
+
+  for (char *c = line; *c && count < max; c++) {
     if (*c == '\t') {
       *c = '\0';
-      f[n++] = c + 1;
+      fields[count++] = c + 1;
     }
   }
-  return n;
+
+  return count;
 }
 
 /* a number's field: -1 up to a million, else bad (*ok 0) */
-static int num(const char *s, int *ok) {
-  char *e;
-  long v = strtol(s, &e, 10);
-  if (e == s || *e || v < -1 || v > 1000000) {
+static int num(const char *text, int *ok) {
+  char *end;
+  long number = strtol(text, &end, 10);
+
+  if (end == text || *end || number < -1 || number > 1000000) {
     *ok = 0;
     return -1;
   }
-  return (int)v;
+
+  return (int)number;
 }
 
 /* the last tab read done: kept if it shows a page, its pages each way cut
  * to the most */
-static void tab_end(CTUI_WM_WEB_OPENTABS *t) {
-  CTUI_WM_WEB_OPENTAB *b = t->n ? &t->tabs[t->n - 1] : NULL;
-  if (!b) {
+static void tab_end(CTUI_WM_WEB_OPENTABS *opentabs) {
+  CTUI_WM_WEB_OPENTAB *opentab =
+      opentabs->n ? &opentabs->tabs[opentabs->n - 1] : NULL;
+  if (!opentab) {
     return;
   }
-  if (b->here < 0) {
-    tab_free(b);
-    if (t->shown == t->n - 1) {
-      t->shown = 0;
+
+  if (opentab->here < 0) {
+    tab_free(opentab);
+    if (opentabs->shown == opentabs->n - 1) {
+      opentabs->shown = 0;
     }
-    t->n--;
+
+    opentabs->n--;
     return;
   }
-  int over = b->here - CTUI_WM_WEB_OPENTABS_STOPS;
+
+  int over = opentab->here - CTUI_WM_WEB_OPENTABS_STOPS;
   for (int i = 0; i < over; i++) {
-    free(b->pages[i].url);
-    free(b->pages[i].title);
+    free(opentab->pages[i].url);
+    free(opentab->pages[i].title);
   }
+
   if (over > 0) {
-    memmove(b->pages, b->pages + over,
-            (size_t)(b->n - over) * sizeof *b->pages);
-    b->n -= over;
-    b->here -= over;
+    memmove(opentab->pages, opentab->pages + over,
+            (size_t)(opentab->n - over) * sizeof *opentab->pages);
+    opentab->n -= over;
+    opentab->here -= over;
   }
 }
 
-static void parse_line(CTUI_WM_WEB_OPENTABS *t, char *l) {
-  char *f[6];
-  int nf = split(l, f, 6), ok = 1;
-  if (!strcmp(f[0], "tab") && nf >= 2) {
-    tab_end(t);
-    if (t->n == CTUI_WM_WEB_OPENTABS_MAX) {
+static void parse_line(CTUI_WM_WEB_OPENTABS *opentabs, char *line) {
+  char *fields[6];
+  int field_count = split(line, fields, 6);
+  int ok = 1;
+
+  if (!strcmp(fields[0], "tab") && field_count >= 2) {
+    tab_end(opentabs);
+    if (opentabs->n == CTUI_WM_WEB_OPENTABS_MAX) {
       return;
     }
-    CTUI_WM_WEB_OPENTAB *b = &t->tabs[t->n++];
-    memset(b, 0, sizeof *b);
-    b->here = -1;
-    snprintf(b->name, sizeof b->name, "%s", nf >= 3 ? f[2] : "");
-    if (!strcmp(f[1], "1")) {
-      t->shown = t->n - 1;
+
+    CTUI_WM_WEB_OPENTAB *tab = &opentabs->tabs[opentabs->n++];
+    memset(tab, 0, sizeof *tab);
+    tab->here = -1;
+    snprintf(tab->name, sizeof tab->name, "%s",
+             field_count >= 3 ? fields[2] : "");
+
+    if (!strcmp(fields[1], "1")) {
+      opentabs->shown = opentabs->n - 1;
     }
+
     return;
   }
-  int where = !strcmp(f[0], "back")   ? -1
-              : !strcmp(f[0], "here") ? 0
-              : !strcmp(f[0], "fwd")  ? 1
-                                      : 2;
-  CTUI_WM_WEB_OPENTAB *b = t->n ? &t->tabs[t->n - 1] : NULL;
-  if (where == 2 || nf < 4 || !b || !*f[3]) {
+
+  int where = !strcmp(fields[0], "back")   ? -1
+              : !strcmp(fields[0], "here") ? 0
+              : !strcmp(fields[0], "fwd")  ? 1
+                                           : 2;
+  CTUI_WM_WEB_OPENTAB *opentab =
+      opentabs->n ? &opentabs->tabs[opentabs->n - 1] : NULL;
+
+  if (where == 2 || field_count < 4 || !opentab || !*fields[3]) {
     return;
   }
-  int top = num(f[1], &ok), sel = num(f[2], &ok);
+
+  int top = num(fields[1], &ok);
+  int sel = num(fields[2], &ok);
+
   /* back pages before the one shown, forward ones after it, one shown */
-  if (!ok || (where < 0 && b->here >= 0) || (where == 0 && b->here >= 0) ||
-      (where > 0 && b->here < 0) ||
-      (where > 0 && b->n - b->here > CTUI_WM_WEB_OPENTABS_STOPS)) {
+  if (!ok || (where < 0 && opentab->here >= 0) ||
+      (where == 0 && opentab->here >= 0) || (where > 0 && opentab->here < 0) ||
+      (where > 0 && opentab->n - opentab->here > CTUI_WM_WEB_OPENTABS_STOPS)) {
     return;
   }
-  CTUI_WM_WEB_OPENPAGE *g =
-      realloc(b->pages, (size_t)(b->n + 1) * sizeof *b->pages);
-  if (!g) {
+
+  CTUI_WM_WEB_OPENPAGE *openpage = realloc(
+      opentab->pages, (size_t)(opentab->n + 1) * sizeof *opentab->pages);
+  if (!openpage) {
     return;
   }
-  b->pages = g;
-  CTUI_WM_WEB_OPENPAGE *pg = &b->pages[b->n];
-  pg->url = strdup(f[3]);
-  pg->title = strdup(nf >= 5 ? f[4] : "");
-  pg->top = top;
-  pg->sel = sel;
-  if (!pg->url || !pg->title) {
-    free(pg->url);
-    free(pg->title);
+
+  opentab->pages = openpage;
+  CTUI_WM_WEB_OPENPAGE *page = &opentab->pages[opentab->n];
+
+  page->url = strdup(fields[3]);
+  page->title = strdup(field_count >= 5 ? fields[4] : "");
+  page->top = top;
+  page->sel = sel;
+
+  if (!page->url || !page->title) {
+    free(page->url);
+    free(page->title);
     return;
   }
+
   if (where == 0) {
-    b->here = b->n;
+    opentab->here = opentab->n;
   }
-  b->n++;
+
+  opentab->n++;
 }
 
-void ctui_wm_web_opentabs_parse(CTUI_WM_WEB_OPENTABS *t, const char *s,
-                                size_t n) {
-  ctui_wm_web_opentabs_free(t);
-  size_t fl = strlen(FIRST);
-  if (n < fl + 1 || memcmp(s, FIRST, fl) || s[fl] != '\n') {
+void ctui_wm_web_opentabs_parse(CTUI_WM_WEB_OPENTABS *opentabs,
+                                const char *text, size_t len) {
+  ctui_wm_web_opentabs_free(opentabs);
+  size_t text_len = strlen(FIRST);
+
+  if (len < text_len + 1 || memcmp(text, FIRST, text_len) ||
+      text[text_len] != '\n') {
     return;
   }
+
   char *line = NULL;
-  for (size_t i = fl + 1; i < n;) {
-    const char *nl = memchr(s + i, '\n', n - i);
-    size_t ll = nl ? (size_t)(nl - (s + i)) : n - i;
-    char *l = realloc(line, ll + 1);
-    if (!l) {
+  for (size_t i = text_len + 1; i < len;) {
+    const char *newline = memchr(text + i, '\n', len - i);
+    size_t line_len = newline ? (size_t)(newline - (text + i)) : len - i;
+    char *buf = realloc(line, line_len + 1);
+
+    if (!buf) {
       break;
     }
-    line = l;
-    memcpy(line, s + i, ll);
-    line[ll] = '\0';
-    i += ll + 1;
+
+    line = buf;
+    memcpy(line, text + i, line_len);
+    line[line_len] = '\0';
+    i += line_len + 1;
     /* a NUL inside ends the line there: a field can't hold one */
-    parse_line(t, line);
+    parse_line(opentabs, line);
   }
+
   free(line);
-  tab_end(t);
-  if (t->shown >= t->n) {
-    t->shown = 0;
+  tab_end(opentabs);
+
+  if (opentabs->shown >= opentabs->n) {
+    opentabs->shown = 0;
   }
 }
 
-void ctui_wm_web_opentabs_load(CTUI_WM_WEB_OPENTABS *t, const char *path) {
-  ctui_wm_web_opentabs_free(t);
-  FILE *f = path ? fopen(path, "r") : NULL;
-  if (!f) {
+void ctui_wm_web_opentabs_load(CTUI_WM_WEB_OPENTABS *opentabs,
+                               const char *path) {
+  ctui_wm_web_opentabs_free(opentabs);
+  FILE *file = path ? fopen(path, "r") : NULL;
+
+  if (!file) {
     return;
   }
+
   char *buf = malloc(FILE_MAX);
-  size_t n = buf ? fread(buf, 1, FILE_MAX, f) : 0;
-  fclose(f);
+  size_t got = buf ? fread(buf, 1, FILE_MAX, file) : 0;
+
+  fclose(file);
   if (buf) {
-    ctui_wm_web_opentabs_parse(t, buf, n);
+    ctui_wm_web_opentabs_parse(opentabs, buf, got);
   }
+
   free(buf);
 }
 
 /* path's folder and its parents made (0700) */
 static int mkdirs(const char *path) {
-  char p[4096];
-  snprintf(p, sizeof p, "%s", path);
-  char *slash = strrchr(p, '/');
-  if (!slash || slash == p) {
+  char file_path[4096];
+  snprintf(file_path, sizeof file_path, "%s", path);
+  char *slash = strrchr(file_path, '/');
+
+  if (!slash || slash == file_path) {
     return 0;
   }
+
   *slash = '\0';
-  for (char *c = p + 1;; c++) {
+  for (char *c = file_path + 1;; c++) {
     if (*c == '/' || *c == '\0') {
-      char k = *c;
+      char key = *c;
       *c = '\0';
-      if (mkdir(p, 0700) != 0 && errno != EEXIST) {
+
+      if (mkdir(file_path, 0700) != 0 && errno != EEXIST) {
         return -1;
       }
-      if (!k) {
+
+      if (!key) {
         return 0;
       }
-      *c = k;
+
+      *c = key;
     }
   }
 }
 
-int ctui_wm_web_opentabs_save(const char *path, const char *text, size_t n) {
+int ctui_wm_web_opentabs_save(const char *path, const char *text, size_t len) {
   char tmp[4096 + 16];
   if (!path ||
       snprintf(tmp, sizeof tmp, "%s.XXXXXX", path) >= (int)sizeof tmp) {
     return -1;
   }
+
   int fd = mkdirs(path) == 0 ? mkstemp(tmp) : -1;
-  FILE *f = fd >= 0 ? fdopen(fd, "w") : NULL;
-  if (!f) {
+  FILE *file = fd >= 0 ? fdopen(fd, "w") : NULL;
+
+  if (!file) {
     if (fd >= 0) {
       close(fd);
       unlink(tmp);
     }
+
     return -1;
   }
-  int ok = fwrite(text, 1, n, f) == n;
-  if (fclose(f) != 0 || !ok || rename(tmp, path) != 0) {
+
+  int ok = fwrite(text, 1, len, file) == len;
+  if (fclose(file) != 0 || !ok || rename(tmp, path) != 0) {
     unlink(tmp);
     return -1;
   }
+
   return 0;
 }

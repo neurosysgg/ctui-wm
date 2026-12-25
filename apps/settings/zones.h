@@ -26,7 +26,7 @@ typedef struct {
 
 /* doc's zones, screen by screen, in the config's order. 0 or -1 */
 int ctui_wm_zones_load(const CTUI_JSON *doc, CTUI_WM_ZONE_LIST *out);
-void ctui_wm_zones_free(CTUI_WM_ZONE_LIST *l);
+void ctui_wm_zones_free(CTUI_WM_ZONE_LIST *list);
 
 /* a path into the config (jsonedit.h's: keys and "[N]" items), held
  * whole, so it copies */
@@ -62,7 +62,7 @@ typedef struct {
  * column's children, else that one widget. 0, or -1 if at isn't a widget */
 int ctui_wm_widgets_load(const CTUI_JSON *doc, const CTUI_WM_ZPATH *at,
                          CTUI_WM_WIDGET_LIST *out);
-void ctui_wm_widgets_free(CTUI_WM_WIDGET_LIST *l);
+void ctui_wm_widgets_free(CTUI_WM_WIDGET_LIST *list);
 
 /* edits of the container at's children: a new string, or NULL with err */
 char *ctui_wm_widgets_insert(const char *text, const CTUI_WM_ZPATH *at, int i,

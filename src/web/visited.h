@@ -27,15 +27,16 @@ typedef struct {
  * out: 0, or -1 if it doesn't fit (or there's no home) */
 int ctui_wm_visited_path(char *out, size_t cap);
 
-/* v loaded from path (NULL: memory only; a missing file is an empty set,
- * its folder made on the first add): 0, or -1 without memory */
-int ctui_wm_visited_open(CTUI_WM_VISITED *v, const char *path);
-void ctui_wm_visited_free(CTUI_WM_VISITED *v);
+/* `visited` loaded from path (NULL: memory only; a missing file is an empty
+ * set, its folder made on the first add): 0, or -1 without memory */
+int ctui_wm_visited_open(CTUI_WM_VISITED *visited, const char *path);
+void ctui_wm_visited_free(CTUI_WM_VISITED *visited);
 
 /* url visited at now (Unix seconds): written when it's new or last seen
  * a day or more before. 1 if it was new, 0 if not, -1 (no memory) */
-int ctui_wm_visited_add(CTUI_WM_VISITED *v, const char *url, long long now);
+int ctui_wm_visited_add(CTUI_WM_VISITED *visited, const char *url,
+                        long long now);
 /* 1 if url was visited */
-int ctui_wm_visited_has(const CTUI_WM_VISITED *v, const char *url);
+int ctui_wm_visited_has(const CTUI_WM_VISITED *visited, const char *url);
 
 #endif

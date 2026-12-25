@@ -40,20 +40,20 @@ typedef struct {
   int started;
 } CTUI_WM_AUDIO_EXPORT;
 
-/* starts saving pieces (copied) to path: 0, or -1 with e->err set */
-int ctui_wm_audio_export_start(CTUI_WM_AUDIO_EXPORT *e,
+/* starts saving pieces (copied) to path: 0, or -1 with export->err set */
+int ctui_wm_audio_export_start(CTUI_WM_AUDIO_EXPORT *export,
                                const CTUI_WM_AUDIO_PIECES *pieces,
                                CTUI_WM_AUDIO_SOURCE *const *src, int rate,
                                int channels, int format, const char *path);
 
-/* the same on the calling thread (the tests): 0, or -1 with e->err set */
-int ctui_wm_audio_export_run(CTUI_WM_AUDIO_EXPORT *e,
+/* the same on the calling thread (the tests): 0, or -1 with export->err set */
+int ctui_wm_audio_export_run(CTUI_WM_AUDIO_EXPORT *export,
                              const CTUI_WM_AUDIO_PIECES *pieces,
                              CTUI_WM_AUDIO_SOURCE *const *src, int rate,
                              int channels, int format, const char *path);
 
 /* waits for it (cancel: asks it to stop first; the .part is removed) and
  * frees the snapshot */
-void ctui_wm_audio_export_join(CTUI_WM_AUDIO_EXPORT *e, int cancel);
+void ctui_wm_audio_export_join(CTUI_WM_AUDIO_EXPORT *export, int cancel);
 
 #endif

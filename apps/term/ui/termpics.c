@@ -26,118 +26,141 @@ struct TERM_PIC {
 };
 
 static unsigned next_id(void) {
-  static unsigned n;
-  return TERM_PIC_ID_BASE + (n++ % TERM_PIC_ID_SPAN);
+  static unsigned count;
+  return TERM_PIC_ID_BASE + (count++ % TERM_PIC_ID_SPAN);
 }
 
-static int same(const struct TERM_PIC *p, const CTUI_WM_TERM_VT_IMAGE *im,
+static int same(const struct TERM_PIC *pic, const CTUI_WM_TERM_VT_IMAGE *image,
                 int row0, int col0) {
-  const CTUI_WM_TERM_VT_IMAGE *a = &p->im;
-  return p->row0 == row0 && p->col0 == col0 && a->id == im->id &&
-         a->placement == im->placement && a->gen == im->gen &&
-         a->sx == im->sx && a->sy == im->sy && a->sw == im->sw &&
-         a->sh == im->sh && a->row == im->row && a->col == im->col &&
-         a->cols == im->cols && a->rows == im->rows && a->x == im->x &&
-         a->y == im->y && a->w == im->w && a->h == im->h && a->z == im->z;
+  const CTUI_WM_TERM_VT_IMAGE *vt_image = &pic->im;
+  return pic->row0 == row0 && pic->col0 == col0 && vt_image->id == image->id &&
+         vt_image->placement == image->placement &&
+         vt_image->gen == image->gen && vt_image->sx == image->sx &&
+         vt_image->sy == image->sy && vt_image->sw == image->sw &&
+         vt_image->sh == image->sh && vt_image->row == image->row &&
+         vt_image->col == image->col && vt_image->cols == image->cols &&
+         vt_image->rows == image->rows && vt_image->x == image->x &&
+         vt_image->y == image->y && vt_image->w == image->w &&
+         vt_image->h == image->h && vt_image->z == image->z;
 }
 
-void term_pics_drop(TERM_PANE *tp) {
-  for (int i = 0; i < tp->npics; i++) {
-    ctui_gfx_kitty_delete(tp->pics[i].id);
+void term_pics_drop(TERM_PANE *pane) {
+  for (int i = 0; i < pane->npics; i++) {
+    ctui_gfx_kitty_delete(pane->pics[i].id);
   }
-  free(tp->pics);
-  tp->pics = NULL;
-  tp->npics = 0;
+
+  free(pane->pics);
+  pane->pics = NULL;
+  pane->npics = 0;
 }
 
-static void draw_list(TERM_PANE *tp, int row0, int col0,
-                      const CTUI_WM_TERM_VT_IMAGE *ims, int n, int changed) {
+static void draw_list(TERM_PANE *pane, int row0, int col0,
+                      const CTUI_WM_TERM_VT_IMAGE *ims, int count,
+                      int changed) {
   int moved =
-      tp->npics && (tp->pics[0].row0 != row0 || tp->pics[0].col0 != col0);
-  tp->pics_frame = tp->ui->frame;
-  if (!changed && !moved && n == tp->npics) {
+      pane->npics && (pane->pics[0].row0 != row0 || pane->pics[0].col0 != col0);
+  pane->pics_frame = pane->ui->frame;
+
+  if (!changed && !moved && count == pane->npics) {
     return;
   }
-  struct TERM_PIC *now = n ? calloc((size_t)n, sizeof *now) : NULL;
-  if (n && !now) {
+
+  struct TERM_PIC *now = count ? calloc((size_t)count, sizeof *now) : NULL;
+  if (count && !now) {
     return;
   }
+
   /* the old ones still shown keep their ids; the rest go */
-  char *kept = tp->npics ? calloc((size_t)tp->npics, 1) : NULL;
-  for (int i = 0; i < n; i++) {
+  char *kept = pane->npics ? calloc((size_t)pane->npics, 1) : NULL;
+  for (int i = 0; i < count; i++) {
     now[i] = (struct TERM_PIC){.im = ims[i], .row0 = row0, .col0 = col0};
-    for (int j = 0; kept && j < tp->npics; j++) {
-      if (!kept[j] && same(&tp->pics[j], &ims[i], row0, col0)) {
+    for (int j = 0; kept && j < pane->npics; j++) {
+      if (!kept[j] && same(&pane->pics[j], &ims[i], row0, col0)) {
         kept[j] = 1;
-        now[i].id = tp->pics[j].id;
+        now[i].id = pane->pics[j].id;
         break;
       }
     }
   }
-  for (int j = 0; j < tp->npics; j++) {
+
+  for (int j = 0; j < pane->npics; j++) {
     if (!kept || !kept[j]) {
-      ctui_gfx_kitty_delete(tp->pics[j].id);
+      ctui_gfx_kitty_delete(pane->pics[j].id);
     }
   }
+
   free(kept);
-  for (int i = 0; i < n; i++) {
+  for (int i = 0; i < count; i++) {
     if (now[i].id) {
       continue;
     }
-    const CTUI_WM_TERM_VT_IMAGE *im = &now[i].im;
-    int w = 0, h = 0;
-    unsigned char *px = ctui_wm_term_vt_image_rgba(tp->vt, im, &w, &h);
+
+    const CTUI_WM_TERM_VT_IMAGE *image = &now[i].im;
+    int w = 0;
+    int h = 0;
+    unsigned char *px = ctui_wm_term_vt_image_rgba(pane->vt, image, &w, &h);
+
     if (!px) {
       continue; /* its pixels not there yet: the next change sends it */
     }
+
     now[i].id = next_id();
     /* 1-based screen cells, as ctui's graphics calls take them */
-    ctui_gfx_display_px(row0 + im->row + 1, col0 + im->col + 1, im->cols,
-                        im->rows, im->x, im->y, im->w, im->h, px, w, h,
-                        now[i].id, im->z);
+    ctui_gfx_display_px(row0 + image->row + 1, col0 + image->col + 1,
+                        image->cols, image->rows, image->x, image->y, image->w,
+                        image->h, px, w, h, now[i].id, image->z);
     free(px);
   }
+
   /* those that didn't go (no pixels yet) are left out, to come later */
-  int m = 0;
-  for (int i = 0; i < n; i++) {
+  int mark_at = 0;
+  for (int i = 0; i < count; i++) {
     if (now[i].id) {
-      now[m++] = now[i];
+      now[mark_at++] = now[i];
     }
   }
-  free(tp->pics);
-  tp->pics = now;
-  tp->npics = m;
+
+  free(pane->pics);
+  pane->pics = now;
+  pane->npics = mark_at;
 }
 
-void term_pics_draw(TERM_PANE *tp, int row0, int col0) {
+void term_pics_draw(TERM_PANE *pane, int row0, int col0) {
   CTUI_WM_TERM_VT_IMAGE stack[TERM_PICS_STACK];
   int changed = 0;
-  int n = ctui_wm_term_vt_images(tp->vt, stack, TERM_PICS_STACK, &changed);
-  if (n <= TERM_PICS_STACK) {
-    draw_list(tp, row0, col0, stack, n, changed);
+  int count =
+      ctui_wm_term_vt_images(pane->vt, stack, TERM_PICS_STACK, &changed);
+
+  if (count <= TERM_PICS_STACK) {
+    draw_list(pane, row0, col0, stack, count, changed);
     return;
   }
+
   /* the list is the same until the terminal next changes: read it whole
    * (this call's changed is 0, the first one's counts) */
-  CTUI_WM_TERM_VT_IMAGE *ims = malloc((size_t)n * sizeof *ims);
+  CTUI_WM_TERM_VT_IMAGE *ims = malloc((size_t)count * sizeof *ims);
   if (!ims) {
-    draw_list(tp, row0, col0, stack, TERM_PICS_STACK, changed);
+    draw_list(pane, row0, col0, stack, TERM_PICS_STACK, changed);
     return;
   }
+
   int again = 0;
-  int m = ctui_wm_term_vt_images(tp->vt, ims, n, &again);
-  draw_list(tp, row0, col0, ims, m < n ? m : n, changed);
+  int total = ctui_wm_term_vt_images(pane->vt, ims, count, &again);
+
+  draw_list(pane, row0, col0, ims, total < count ? total : count, changed);
   free(ims);
 }
 
 void term_pics_hide(TERM_UI *ui) {
-  for (int t = 0; t < ui->mux.tab_count; t++) {
-    CTUI_WM_TERM_PANE *ps[TERM_MAX_PLACES];
-    int n = ctui_wm_term_mux_panes(ui->mux.tabs[t], ps, TERM_MAX_PLACES);
-    for (int i = 0; i < n && i < TERM_MAX_PLACES; i++) {
-      TERM_PANE *tp = ps[i]->data;
-      if (tp && tp->npics && tp->pics_frame != ui->frame) {
-        term_pics_drop(tp);
+  for (int tab_at = 0; tab_at < ui->mux.tab_count; tab_at++) {
+    CTUI_WM_TERM_PANE *panes[TERM_MAX_PLACES];
+    int count =
+        ctui_wm_term_mux_panes(ui->mux.tabs[tab_at], panes, TERM_MAX_PLACES);
+
+    for (int i = 0; i < count && i < TERM_MAX_PLACES; i++) {
+      TERM_PANE *pane = panes[i]->data;
+      if (pane && pane->npics && pane->pics_frame != ui->frame) {
+        term_pics_drop(pane);
       }
     }
   }

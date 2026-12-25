@@ -47,11 +47,11 @@ typedef struct {
                              * account's \Sent folder */
 } CTUI_WM_MAIL_ACCOUNT;
 
-/* p's accounts, malloc'd into *out, count in *n: 0, or -1 out of memory */
-int ctui_wm_mail_accounts(const CTUI_WM_PREFS *p, CTUI_WM_MAIL_ACCOUNT **out,
-                          int *n);
+/* p's accounts, malloc'd into *out, count in *count: 0, or -1 out of memory */
+int ctui_wm_mail_accounts(const CTUI_WM_PREFS *prefs,
+                          CTUI_WM_MAIL_ACCOUNT **out, int *count);
 
-const char *ctui_wm_mail_tls_name(CTUI_WM_MAIL_TLS t);
-const char *ctui_wm_mail_auth_name(CTUI_WM_MAIL_AUTH a);
+const char *ctui_wm_mail_tls_name(CTUI_WM_MAIL_TLS mail_tls);
+const char *ctui_wm_mail_auth_name(CTUI_WM_MAIL_AUTH mail_auth);
 
 #endif

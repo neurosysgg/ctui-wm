@@ -15,162 +15,192 @@
 #include <unistd.h>
 
 int ctui_wm_mail_drafts_dir(char *out, size_t cap) {
-  const char *st = getenv("XDG_STATE_HOME"), *home = getenv("HOME");
+  const char *st = getenv("XDG_STATE_HOME");
+  const char *home = getenv("HOME");
   char base[4096];
+
   if (st && *st) {
     snprintf(base, sizeof base, "%s", st);
-  } else if (home && *home) {
+  }
+
+  else if (home && *home) {
     snprintf(base, sizeof base, "%s/.local/state", home);
-  } else {
+  }
+
+  else {
     return -1;
   }
-  for (char *p = base + 1; *p; p++) {
-    if (*p == '/') {
-      *p = '\0';
+
+  for (char *cur = base + 1; *cur; cur++) {
+    if (*cur == '/') {
+      *cur = '\0';
       mkdir(base, 0700);
-      *p = '/';
+      *cur = '/';
     }
   }
+
   mkdir(base, 0700);
   char mail[4200];
+
   snprintf(mail, sizeof mail, "%s/ctui-mail", base);
   mkdir(mail, 0700);
+
   if ((size_t)snprintf(out, cap, "%s/drafts", mail) >= cap) {
     return -1;
   }
+
   return mkdir(out, 0700) == 0 || errno == EEXIST ? 0 : -1;
 }
 
 void ctui_wm_mail_draft_path(const char *dir, char *out, size_t cap) {
-  static unsigned n; /* the drafts this process named: never twice (a
+  static unsigned count; /* the drafts this process named: never twice (a
                       * global on purpose: the process is what it counts) */
   snprintf(out, cap, "%s/%lld-%d-%u.json", dir, (long long)time(NULL),
-           (int)getpid(), ++n);
+           (int)getpid(), ++count);
 }
 
-static void field(CTUI_BUF *b, const char *key, const char *v, int last) {
-  ctui_buf_printf(b, "  \"%s\": ", key);
-  ctui_json_quote(b, v ? v : "");
-  ctui_buf_add(b, last ? "\n" : ",\n", last ? 1 : 2);
+static void field(CTUI_BUF *buf, const char *key, const char *value, int last) {
+  ctui_buf_printf(buf, "  \"%s\": ", key);
+  ctui_json_quote(buf, value ? value : "");
+  ctui_buf_add(buf, last ? "\n" : ",\n", last ? 1 : 2);
 }
 
-int ctui_wm_mail_draft_save(const char *path, const CTUI_WM_MAIL_UNSENT *d) {
-  CTUI_BUF b = {0};
-  ctui_buf_printf(&b,
+int ctui_wm_mail_draft_save(const char *path,
+                            const CTUI_WM_MAIL_UNSENT *unsent) {
+  CTUI_BUF buf = {0};
+  ctui_buf_printf(&buf,
                   "{\n  \"kind\": %d,\n  \"orig_uid\": %u,\n"
                   "  \"saved\": %lld,\n",
-                  d->kind, d->orig_uid,
-                  d->saved ? d->saved : (long long)time(NULL));
-  field(&b, "account", d->account, 0);
-  field(&b, "orig_box", d->orig_box, 0);
-  field(&b, "to", d->to, 0);
-  field(&b, "cc", d->cc, 0);
-  field(&b, "bcc", d->bcc, 0);
-  field(&b, "subject", d->subject, 0);
-  field(&b, "in_reply_to", d->in_reply_to, 0);
-  field(&b, "references", d->references, 0);
-  field(&b, "body", d->body, 1);
-  ctui_buf_add(&b, "}\n", 2);
-  if (!b.s) {
+                  unsent->kind, unsent->orig_uid,
+                  unsent->saved ? unsent->saved : (long long)time(NULL));
+  field(&buf, "account", unsent->account, 0);
+  field(&buf, "orig_box", unsent->orig_box, 0);
+  field(&buf, "to", unsent->to, 0);
+  field(&buf, "cc", unsent->cc, 0);
+  field(&buf, "bcc", unsent->bcc, 0);
+  field(&buf, "subject", unsent->subject, 0);
+  field(&buf, "in_reply_to", unsent->in_reply_to, 0);
+  field(&buf, "references", unsent->references, 0);
+  field(&buf, "body", unsent->body, 1);
+  ctui_buf_add(&buf, "}\n", 2);
+
+  if (!buf.s) {
     return -1;
   }
+
   char tmp[4200];
   snprintf(tmp, sizeof tmp, "%s.tmp", path);
   int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
   int ok = fd >= 0;
-  for (size_t off = 0; ok && off < b.len;) {
-    ssize_t w = write(fd, b.s + off, b.len - off);
+
+  for (size_t off = 0; ok && off < buf.len;) {
+    ssize_t w = write(fd, buf.s + off, buf.len - off);
     if (w < 0 && errno == EINTR) {
       continue;
     }
+
     ok = w > 0;
     off += w > 0 ? (size_t)w : 0;
   }
+
   if (fd >= 0) {
     ok &= fsync(fd) == 0;
     close(fd);
   }
-  free(b.s);
+
+  free(buf.s);
   if (!ok || rename(tmp, path) != 0) {
     unlink(tmp);
     return -1;
   }
+
   return 0;
 }
 
-static char *str(const CTUI_JSON *j, const char *key) {
-  return strdup(ctui_json_str(ctui_json_get(j, key), ""));
+static char *str(const CTUI_JSON *json, const char *key) {
+  return strdup(ctui_json_str(ctui_json_get(json, key), ""));
 }
 
-int ctui_wm_mail_draft_load(const char *path, CTUI_WM_MAIL_UNSENT *d) {
-  memset(d, 0, sizeof *d);
+int ctui_wm_mail_draft_load(const char *path, CTUI_WM_MAIL_UNSENT *unsent) {
+  memset(unsent, 0, sizeof *unsent);
   char *text = ctui_wm_config_read(path);
   char err[128];
-  CTUI_JSON *j = text ? ctui_json_parse(text, err, sizeof err) : NULL;
+  CTUI_JSON *json = text ? ctui_json_parse(text, err, sizeof err) : NULL;
+
   free(text);
-  if (!j) {
+  if (!json) {
     return -1;
   }
-  snprintf(d->account, sizeof d->account, "%s",
-           ctui_json_str(ctui_json_get(j, "account"), ""));
-  snprintf(d->orig_box, sizeof d->orig_box, "%s",
-           ctui_json_str(ctui_json_get(j, "orig_box"), ""));
-  d->kind = ctui_json_int(ctui_json_get(j, "kind"), 0);
-  d->orig_uid = ctui_json_uint(ctui_json_get(j, "orig_uid"), 0);
-  d->saved = ctui_json_llong(ctui_json_get(j, "saved"), 0);
-  d->to = str(j, "to");
-  d->cc = str(j, "cc");
-  d->bcc = str(j, "bcc");
-  d->subject = str(j, "subject");
-  d->body = str(j, "body");
-  d->in_reply_to = str(j, "in_reply_to");
-  d->references = str(j, "references");
-  ctui_json_free(j);
-  if (!d->to || !d->cc || !d->bcc || !d->subject || !d->body ||
-      !d->in_reply_to || !d->references) {
-    ctui_wm_mail_draft_free(d);
+
+  snprintf(unsent->account, sizeof unsent->account, "%s",
+           ctui_json_str(ctui_json_get(json, "account"), ""));
+  snprintf(unsent->orig_box, sizeof unsent->orig_box, "%s",
+           ctui_json_str(ctui_json_get(json, "orig_box"), ""));
+  unsent->kind = ctui_json_int(ctui_json_get(json, "kind"), 0);
+  unsent->orig_uid = ctui_json_uint(ctui_json_get(json, "orig_uid"), 0);
+  unsent->saved = ctui_json_llong(ctui_json_get(json, "saved"), 0);
+  unsent->to = str(json, "to");
+  unsent->cc = str(json, "cc");
+  unsent->bcc = str(json, "bcc");
+  unsent->subject = str(json, "subject");
+  unsent->body = str(json, "body");
+  unsent->in_reply_to = str(json, "in_reply_to");
+  unsent->references = str(json, "references");
+  ctui_json_free(json);
+
+  if (!unsent->to || !unsent->cc || !unsent->bcc || !unsent->subject ||
+      !unsent->body || !unsent->in_reply_to || !unsent->references) {
+    ctui_wm_mail_draft_free(unsent);
     return -1;
   }
+
   return 0;
 }
 
-void ctui_wm_mail_draft_free(CTUI_WM_MAIL_UNSENT *d) {
-  free(d->to);
-  free(d->cc);
-  free(d->bcc);
-  free(d->subject);
-  free(d->body);
-  free(d->in_reply_to);
-  free(d->references);
-  memset(d, 0, sizeof *d);
+void ctui_wm_mail_draft_free(CTUI_WM_MAIL_UNSENT *unsent) {
+  free(unsent->to);
+  free(unsent->cc);
+  free(unsent->bcc);
+  free(unsent->subject);
+  free(unsent->body);
+  free(unsent->in_reply_to);
+  free(unsent->references);
+  memset(unsent, 0, sizeof *unsent);
 }
 
 int ctui_wm_mail_drafts_newest(const char *dir, char *out, size_t cap) {
   out[0] = '\0';
-  DIR *d = opendir(dir);
-  if (!d) {
+  DIR *folder = opendir(dir);
+
+  if (!folder) {
     return 0;
   }
-  int n = 0;
+
+  int count = 0;
   time_t best = 0;
-  struct dirent *de;
-  while ((de = readdir(d))) {
-    size_t l = strlen(de->d_name);
-    if (l < 6 || strcmp(de->d_name + l - 5, ".json") != 0) {
+  struct dirent *entry;
+
+  while ((entry = readdir(folder))) {
+    size_t len = strlen(entry->d_name);
+    if (len < 6 || strcmp(entry->d_name + len - 5, ".json") != 0) {
       continue;
     }
+
     char path[4400];
-    snprintf(path, sizeof path, "%s/%s", dir, de->d_name);
-    struct stat st;
-    if (stat(path, &st) != 0 || !S_ISREG(st.st_mode)) {
+    snprintf(path, sizeof path, "%s/%s", dir, entry->d_name);
+    struct stat file_info;
+
+    if (stat(path, &file_info) != 0 || !S_ISREG(file_info.st_mode)) {
       continue;
     }
-    n++;
-    if (!out[0] || st.st_mtime > best) {
-      best = st.st_mtime;
+
+    count++;
+    if (!out[0] || file_info.st_mtime > best) {
+      best = file_info.st_mtime;
       snprintf(out, cap, "%s", path);
     }
   }
-  closedir(d);
-  return n;
+
+  closedir(folder);
+  return count;
 }

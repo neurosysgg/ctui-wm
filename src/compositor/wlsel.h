@@ -28,7 +28,7 @@ int ctui_wm_wlsel_get(const char *const *want, int nwant, int timeout_ms,
 
 /* makes items the selection, served by a detached child until something
  * else takes it; 0 once the child holds it, else -1 */
-int ctui_wm_wlsel_serve(const CTUI_WM_WLSEL_ITEM *items, int n);
+int ctui_wm_wlsel_serve(const CTUI_WM_WLSEL_ITEM *items, int count);
 
 /* empties the selection: 0, or -1 */
 int ctui_wm_wlsel_clear(void);

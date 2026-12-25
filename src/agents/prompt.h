@@ -31,7 +31,7 @@ typedef struct CTUI_WM_PROMPTS CTUI_WM_PROMPTS;
 /* the user answered prompt id (values: one per field, in order) or
  * cancelled it (values == NULL). Don't keep the values: they're wiped
  * after this returns. */
-typedef void (*CTUI_WM_PROMPT_FN)(CTUI_WM_PROMPTS *p, unsigned id,
+typedef void (*CTUI_WM_PROMPT_FN)(CTUI_WM_PROMPTS *prompts, unsigned id,
                                   const char *const *values, void *userdata);
 
 typedef struct {
@@ -54,56 +54,56 @@ struct CTUI_WM_PROMPTS {
   int count;
   unsigned next_id;
   /* after every change, e.g. to push the new state to the hub */
-  void (*changed)(CTUI_WM_PROMPTS *p, void *userdata);
+  void (*changed)(CTUI_WM_PROMPTS *prompts, void *userdata);
   void *userdata;
 };
 
-void ctui_wm_prompts_init(CTUI_WM_PROMPTS *p);
+void ctui_wm_prompts_init(CTUI_WM_PROMPTS *prompts);
 /* drops every prompt without calling done */
-void ctui_wm_prompts_free(CTUI_WM_PROMPTS *p);
+void ctui_wm_prompts_free(CTUI_WM_PROMPTS *prompts);
 
 /* queues a prompt (strings copied; accept NULL = "OK") and returns its id
  * (never 0). Fields are added with ctui_wm_prompts_field() before the next
  * change goes out -- or call ctui_wm_prompts_touch() after. */
-unsigned ctui_wm_prompts_add(CTUI_WM_PROMPTS *p, const char *title,
+unsigned ctui_wm_prompts_add(CTUI_WM_PROMPTS *prompts, const char *title,
                              const char *text, const char *accept,
                              CTUI_WM_PROMPT_FN done, void *userdata);
 /* appends a field to prompt id; -1 if it's gone or full */
-int ctui_wm_prompts_field(CTUI_WM_PROMPTS *p, unsigned id, const char *label,
-                          const char *value, int secret);
+int ctui_wm_prompts_field(CTUI_WM_PROMPTS *prompts, unsigned id,
+                          const char *label, const char *value, int secret);
 /* drops prompt id's fields (a new set of questions comes next) */
-void ctui_wm_prompts_clear_fields(CTUI_WM_PROMPTS *p, unsigned id);
-CTUI_WM_PROMPT *ctui_wm_prompts_find(CTUI_WM_PROMPTS *p, unsigned id);
+void ctui_wm_prompts_clear_fields(CTUI_WM_PROMPTS *prompts, unsigned id);
+CTUI_WM_PROMPT *ctui_wm_prompts_find(CTUI_WM_PROMPTS *prompts, unsigned id);
 /* sets prompt id's text */
-void ctui_wm_prompts_set_text(CTUI_WM_PROMPTS *p, unsigned id,
+void ctui_wm_prompts_set_text(CTUI_WM_PROMPTS *prompts, unsigned id,
                               const char *text);
 /* sets prompt id's accept button label (NULL = "OK") */
-void ctui_wm_prompts_set_accept(CTUI_WM_PROMPTS *p, unsigned id,
+void ctui_wm_prompts_set_accept(CTUI_WM_PROMPTS *prompts, unsigned id,
                                 const char *accept);
 /* sets prompt id's error line (NULL clears it) / busy flag; new_round
  * bumps its round */
-void ctui_wm_prompts_set_error(CTUI_WM_PROMPTS *p, unsigned id,
+void ctui_wm_prompts_set_error(CTUI_WM_PROMPTS *prompts, unsigned id,
                                const char *error);
-void ctui_wm_prompts_set_busy(CTUI_WM_PROMPTS *p, unsigned id, int busy);
-void ctui_wm_prompts_new_round(CTUI_WM_PROMPTS *p, unsigned id);
+void ctui_wm_prompts_set_busy(CTUI_WM_PROMPTS *prompts, unsigned id, int busy);
+void ctui_wm_prompts_new_round(CTUI_WM_PROMPTS *prompts, unsigned id);
 /* announces a change made directly to a prompt's fields */
-void ctui_wm_prompts_touch(CTUI_WM_PROMPTS *p);
+void ctui_wm_prompts_touch(CTUI_WM_PROMPTS *prompts);
 /* drops prompt id without calling done (its owner is done with it) */
-void ctui_wm_prompts_remove(CTUI_WM_PROMPTS *p, unsigned id);
+void ctui_wm_prompts_remove(CTUI_WM_PROMPTS *prompts, unsigned id);
 
 /* the popup's answer to prompt id in round `round` (values: count of
  * them, one per field) / its cancel: calls done. A stale answer (another
  * round, a prompt that's gone, the wrong number of values, a busy prompt)
  * is ignored: 0; 1 when done ran. */
-int ctui_wm_prompts_answer(CTUI_WM_PROMPTS *p, unsigned id, int round,
+int ctui_wm_prompts_answer(CTUI_WM_PROMPTS *prompts, unsigned id, int round,
                            const char *const *values, int count);
-int ctui_wm_prompts_cancel(CTUI_WM_PROMPTS *p, unsigned id);
+int ctui_wm_prompts_cancel(CTUI_WM_PROMPTS *prompts, unsigned id);
 
 /* the one shown, for the popup: {"prompt":{"id","round","title","text",
  * "error","accept","busy","fields":[{"label","value","secret"}]},
  * "queued":N} or {"prompt":null,"queued":0}. Secret fields' values are
  * never in it. */
-void ctui_wm_prompts_json(const CTUI_WM_PROMPTS *p, CTUI_BUF *out);
+void ctui_wm_prompts_json(const CTUI_WM_PROMPTS *prompts, CTUI_BUF *out);
 
 /* untrusted text for a prompt's text: a device's name, a command line,
  * an SSID. Control characters (C0, DEL, C1: a newline could push the

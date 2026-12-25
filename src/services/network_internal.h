@@ -22,24 +22,26 @@ typedef struct {
 } CTUI_WM_NET_CALL;
 
 /* the changed callback, as the store calls it */
-void ctui_wm_network_changed(CTUI_WM_NETWORK *n);
+void ctui_wm_network_changed(CTUI_WM_NETWORK *network);
 
 /* a method call on NM that may ask polkit (and its agent) for permission;
  * NULL on failure */
-sd_bus_message *ctui_wm_network_method(CTUI_WM_NETWORK *n, const char *path,
-                                       const char *iface, const char *member);
-/* sends m (unref'd; r: how building it went), what for the log; 0 or -1 */
-int ctui_wm_network_send(CTUI_WM_NETWORK *n, sd_bus_message *m, int r,
-                         const char *what, int wg);
+sd_bus_message *ctui_wm_network_method(CTUI_WM_NETWORK *network,
+                                       const char *path, const char *iface,
+                                       const char *member);
+/* sends `msg` (unref'd; `result`: how building it went), what for the log; 0
+ * or -1 */
+int ctui_wm_network_send(CTUI_WM_NETWORK *network, sd_bus_message *msg,
+                         int result, const char *what, int wg_kind);
 
 /* network_wg.c: a saved connection's WireGuard fields forgotten (before
  * GetSettings is read again), one setting read from it (1 if it was one,
  * 0 not ours, < 0 malformed; the variant consumed when > 0), a call refused */
-void ctui_wm_network_wg_reset(CTUI_WM_NET_SAVED *s);
-int ctui_wm_network_wg_setting(CTUI_WM_NET_SAVED *s, const char *group,
+void ctui_wm_network_wg_reset(CTUI_WM_NET_SAVED *saved);
+int ctui_wm_network_wg_setting(CTUI_WM_NET_SAVED *saved, const char *group,
                                const char *key, const char *type,
                                sd_bus_message *msg);
-void ctui_wm_network_wg_refused(CTUI_WM_NETWORK *n, const char *what,
-                                const sd_bus_error *e);
+void ctui_wm_network_wg_refused(CTUI_WM_NETWORK *network, const char *what,
+                                const sd_bus_error *err);
 
 #endif

@@ -321,12 +321,13 @@ const CTUI_LOOK_MASK *ctui_wm_photo_icon(int tool) {
   if (tool < 0 || tool >= (int)(sizeof MASKS / sizeof *MASKS)) {
     return NULL;
   }
+
   return &MASKS[tool];
 }
 
 const CTUI_LOOK_MASK *ctui_wm_photo_icon_swap(void) {
-  static const CTUI_LOOK_MASK m = {8, 8, SWAP};
-  return &m;
+  static const CTUI_LOOK_MASK mask = {8, 8, SWAP};
+  return &mask;
 }
 
 int ctui_wm_photo_icons(void) { return (int)(sizeof MASKS / sizeof *MASKS); }

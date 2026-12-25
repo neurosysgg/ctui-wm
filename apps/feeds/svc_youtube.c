@@ -30,95 +30,111 @@ static const CTUI_WM_FEEDS_SVC_KIND SINGLES[] = {
     {"playlist", "A playlist's videos", "playlist: its URL or its id"},
 };
 
-/* s[0..n) is a channel id: UC and 22 of [A-Za-z0-9_-] */
-static int channel_id(const char *s, size_t n) {
-  if (n != 24 || s[0] != 'U' || s[1] != 'C') {
+/* text[0..len) is a channel id: UC and 22 of [A-Za-z0-9_-] */
+static int channel_id(const char *text, size_t len) {
+  if (len != 24 || text[0] != 'U' || text[1] != 'C') {
     return 0;
   }
-  for (size_t i = 2; i < n; i++) {
-    if (!isalnum((unsigned char)s[i]) && s[i] != '_' && s[i] != '-') {
+
+  for (size_t i = 2; i < len; i++) {
+    if (!isalnum((unsigned char)text[i]) && text[i] != '_' && text[i] != '-') {
       return 0;
     }
   }
+
   return 1;
 }
 
-/* s[0..n) is a playlist id: 10 to 64 of [A-Za-z0-9_-] */
-static int playlist_id(const char *s, size_t n) {
-  if (n < 10 || n > 64) {
+/* text[0..len) is a playlist id: 10 to 64 of [A-Za-z0-9_-] */
+static int playlist_id(const char *text, size_t len) {
+  if (len < 10 || len > 64) {
     return 0;
   }
-  for (size_t i = 0; i < n; i++) {
-    if (!isalnum((unsigned char)s[i]) && s[i] != '_' && s[i] != '-') {
+
+  for (size_t i = 0; i < len; i++) {
+    if (!isalnum((unsigned char)text[i]) && text[i] != '_' && text[i] != '-') {
       return 0;
     }
   }
+
   return 1;
 }
 
-/* s[0..n) is a handle or a legacy name: letters (any script), digits,
+/* text[0..len) is a handle or a legacy name: letters (any script), digits,
  * . _ - */
-static int handle_ok(const char *s, size_t n) {
-  if (n == 0 || n > 100) {
+static int handle_ok(const char *text, size_t len) {
+  if (len == 0 || len > 100) {
     return 0;
   }
-  for (size_t i = 0; i < n; i++) {
-    unsigned char c = (unsigned char)s[i];
-    if (!isalnum(c) && c != '.' && c != '_' && c != '-' && c < 0x80) {
+
+  for (size_t i = 0; i < len; i++) {
+    unsigned char ch = (unsigned char)text[i];
+    if (!isalnum(ch) && ch != '.' && ch != '_' && ch != '-' && ch < 0x80) {
       return 0;
     }
   }
+
   return 1;
 }
 
-/* the page of pre (the path so far: "@", "c/", "user/") + name[0..n),
+/* the page of pre (the path so far: "@", "c/", "user/") + name[0..len),
  * a handle's letters beyond ASCII percent-encoded, into out */
 static void page_url(char *out, size_t cap, const char *pre, const char *name,
-                     size_t n) {
+                     size_t len) {
   int w = snprintf(out, cap, "https://www.youtube.com/%s", pre);
-  size_t o = w > 0 ? (size_t)w : 0;
-  for (size_t i = 0; i < n && o + 4 < cap; i++) {
-    unsigned char c = (unsigned char)name[i];
-    if (c < 0x80) {
-      out[o++] = (char)c;
-    } else {
-      o += (size_t)snprintf(out + o, cap - o, "%%%02X", c);
+  size_t off = w > 0 ? (size_t)w : 0;
+
+  for (size_t i = 0; i < len && off + 4 < cap; i++) {
+    unsigned char ch = (unsigned char)name[i];
+    if (ch < 0x80) {
+      out[off++] = (char)ch;
+    }
+
+    else {
+      off += (size_t)snprintf(out + off, cap - off, "%%%02X", ch);
     }
   }
-  out[o < cap ? o : cap - 1] = '\0';
+
+  out[off < cap ? off : cap - 1] = '\0';
 }
 
 /* typed's path on YouTube (after the host's "/"), NULL if it isn't one */
 static const char *path_of(const char *typed) {
-  const char *p = typed;
-  if (!strncasecmp(p, "https://", 8)) {
-    p += 8;
-  } else if (!strncasecmp(p, "http://", 7)) {
-    p += 7;
+  const char *cur = typed;
+  if (!strncasecmp(cur, "https://", 8)) {
+    cur += 8;
   }
+
+  else if (!strncasecmp(cur, "http://", 7)) {
+    cur += 7;
+  }
+
   static const char *const hosts[] = {"www.youtube.com/", "m.youtube.com/",
                                       "music.youtube.com/", "youtube.com/"};
   for (size_t i = 0; i < sizeof hosts / sizeof *hosts; i++) {
-    size_t n = strlen(hosts[i]);
-    if (!strncasecmp(p, hosts[i], n)) {
-      return p + n;
+    size_t len = strlen(hosts[i]);
+    if (!strncasecmp(cur, hosts[i], len)) {
+      return cur + len;
     }
   }
+
   return NULL;
 }
 
-/* query's parameter name's value (up to & or #): its length, *v at it;
+/* query's parameter name's value (up to & or #): its length, *values at it;
  * 0 if none */
-static size_t param(const char *query, const char *name, const char **v) {
+static size_t param(const char *query, const char *name, const char **values) {
   size_t nl = strlen(name);
-  for (const char *p = query; p && *p && *p != '#';) {
-    if (!strncmp(p, name, nl) && p[nl] == '=') {
-      *v = p + nl + 1;
-      return strcspn(*v, "&#");
+  for (const char *cur = query; cur && *cur && *cur != '#';) {
+    if (!strncmp(cur, name, nl) && cur[nl] == '=') {
+      *values = cur + nl + 1;
+      return strcspn(*values, "&#");
     }
-    p = strchr(p, '&');
-    p = p ? p + 1 : NULL;
+
+    cur = strchr(cur, '&');
+    cur = cur ? cur + 1 : NULL;
   }
+
   return 0;
 }
 
@@ -130,180 +146,229 @@ enum { NONE, FEED_KNOWN, PAGE };
 static int classify(const char *typed, const char *single, char *feed,
                     size_t fcap, char *page, size_t pcap) {
   const char *path = path_of(typed);
-  const char *v;
-  size_t n;
+  const char *value;
+  size_t len;
+
   if (!path) {
     /* not a URL: an id, @handle, or (a channel single) a bare handle */
-    n = strlen(typed);
-    int pl = single && !strcmp(single, "playlist");
-    if (pl && playlist_id(typed, n)) {
+    len = strlen(typed);
+    int is_playlist = single && !strcmp(single, "playlist");
+
+    if (is_playlist && playlist_id(typed, len)) {
       snprintf(feed, fcap, FEED "playlist_id=%s", typed);
       return FEED_KNOWN;
     }
-    if (pl) {
+
+    if (is_playlist) {
       return NONE;
     }
-    if (channel_id(typed, n)) {
+
+    if (channel_id(typed, len)) {
       snprintf(feed, fcap, FEED "channel_id=%s", typed);
       return FEED_KNOWN;
     }
+
     int at = typed[0] == '@';
-    if ((at || single) && handle_ok(typed + at, n - (size_t)at)) {
-      page_url(page, pcap, "@", typed + at, n - (size_t)at);
+    if ((at || single) && handle_ok(typed + at, len - (size_t)at)) {
+      page_url(page, pcap, "@", typed + at, len - (size_t)at);
       return PAGE;
     }
+
     return NONE;
   }
-  const char *q = strchr(path, '?');
-  if ((n = q ? param(q + 1, "list", &v) : 0) && playlist_id(v, n) &&
+
+  const char *found = strchr(path, '?');
+  if ((len = found ? param(found + 1, "list", &value) : 0) &&
+      playlist_id(value, len) &&
       (!strncmp(path, "playlist", 8) || !strncmp(path, "watch", 5))) {
-    snprintf(feed, fcap, FEED "playlist_id=%.*s", (int)n, v);
+    snprintf(feed, fcap, FEED "playlist_id=%.*s", (int)len, value);
     return FEED_KNOWN;
   }
+
   if (single && !strcmp(single, "playlist")) {
     return NONE;
   }
+
   if (!strncmp(path, "channel/", 8)) {
-    n = strcspn(path + 8, "/?#");
-    if (!channel_id(path + 8, n)) {
+    len = strcspn(path + 8, "/?#");
+    if (!channel_id(path + 8, len)) {
       return NONE;
     }
-    snprintf(feed, fcap, FEED "channel_id=%.*s", (int)n, path + 8);
+
+    snprintf(feed, fcap, FEED "channel_id=%.*s", (int)len, path + 8);
     return FEED_KNOWN;
   }
+
   if (path[0] == '@') {
-    n = strcspn(path + 1, "/?#");
-    if (!handle_ok(path + 1, n)) {
+    len = strcspn(path + 1, "/?#");
+    if (!handle_ok(path + 1, len)) {
       return NONE;
     }
-    page_url(page, pcap, "@", path + 1, n);
+
+    page_url(page, pcap, "@", path + 1, len);
     return PAGE;
   }
+
   const char *legacy = !strncmp(path, "c/", 2)      ? "c/"
                        : !strncmp(path, "user/", 5) ? "user/"
                                                     : NULL;
   if (legacy) {
-    size_t l = strlen(legacy);
-    n = strcspn(path + l, "/?#");
-    if (!handle_ok(path + l, n)) {
+    size_t text_len = strlen(legacy);
+    len = strcspn(path + text_len, "/?#");
+
+    if (!handle_ok(path + text_len, len)) {
       return NONE;
     }
-    page_url(page, pcap, legacy, path + l, n);
+
+    page_url(page, pcap, legacy, path + text_len, len);
     return PAGE;
   }
+
   return NONE;
 }
 
 static int match(const char *typed) {
-  char feed[512], page[512];
+  char feed[512];
+  char page[512];
   return classify(typed, NULL, feed, sizeof feed, page, sizeof page) != NONE;
 }
 
 /* the channel's page: its feed and name from it */
-static int from_page(CTUI_WM_FEEDS_SVC_JOB *j, const CTUI_WM_FETCHED *r) {
-  if (r->status == 404) {
-    snprintf(j->err, sizeof j->err, "YouTube has no channel %s", j->in);
+static int from_page(CTUI_WM_FEEDS_SVC_JOB *job,
+                     const CTUI_WM_FETCHED *fetched) {
+  if (fetched->status == 404) {
+    snprintf(job->err, sizeof job->err, "YouTube has no channel %s", job->in);
     return CTUI_WM_FEEDS_SVC_FAIL;
   }
-  if (r->status != 200) {
-    return ctui_wm_feeds_svc_failed(j, r);
+
+  if (fetched->status != 200) {
+    return ctui_wm_feeds_svc_failed(job, fetched);
   }
-  const char *body = r->body ? r->body : "";
+
+  const char *body = fetched->body ? fetched->body : "";
   char href[512];
-  if (!ctui_wm_feeds_svc_tag(body, r->len, "link", "type",
+
+  if (!ctui_wm_feeds_svc_tag(body, fetched->len, "link", "type",
                              "application/rss+xml", "href", href,
                              sizeof href) ||
       strncmp(href, FEED "channel_id=", strlen(FEED "channel_id=")) != 0 ||
       !channel_id(href + strlen(FEED "channel_id="),
                   strlen(href + strlen(FEED "channel_id=")))) {
-    snprintf(j->err, sizeof j->err, "YouTube's page names no channel: %s",
-             j->in);
+    snprintf(job->err, sizeof job->err, "YouTube's page names no channel: %s",
+             job->in);
     return CTUI_WM_FEEDS_SVC_FAIL;
   }
-  snprintf(j->feed, sizeof j->feed, "%s", href);
-  if (!ctui_wm_feeds_svc_tag(body, r->len, "meta", "property", "og:title",
-                             "content", j->title, sizeof j->title)) {
-    j->title[0] = '\0';
+
+  snprintf(job->feed, sizeof job->feed, "%s", href);
+  if (!ctui_wm_feeds_svc_tag(body, fetched->len, "meta", "property", "og:title",
+                             "content", job->title, sizeof job->title)) {
+    job->title[0] = '\0';
   }
+
   return CTUI_WM_FEEDS_SVC_DONE;
 }
 
 /* --- Takeout's subscriptions.csv --- */
 
-/* a CSV field from *p (quoted or not) into out; *p past it and its comma.
- * 1 if the line goes on after it */
-static int field(const char **p, const char *end, char *out, size_t cap) {
-  const char *s = *p;
-  size_t o = 0;
-  int quoted = s < end && *s == '"';
-  s += quoted;
-  while (s < end) {
-    char c = *s;
-    if (quoted && c == '"') {
-      if (s + 1 < end && s[1] == '"') {
-        s++;
-      } else {
+/* a CSV field from *cur_at (quoted or not) into out; *cur_at past it and its
+ * comma. 1 if the line goes on after it */
+static int field(const char **cur_at, const char *end, char *out, size_t cap) {
+  const char *text = *cur_at;
+  size_t off = 0;
+  int quoted = text < end && *text == '"';
+
+  text += quoted;
+  while (text < end) {
+    char ch = *text;
+    if (quoted && ch == '"') {
+      if (text + 1 < end && text[1] == '"') {
+        text++;
+      }
+
+      else {
         quoted = 0;
-        s++;
+        text++;
         continue;
       }
-    } else if (!quoted && (c == ',' || c == '\n' || c == '\r')) {
+    }
+
+    else if (!quoted && (ch == ',' || ch == '\n' || ch == '\r')) {
       break;
     }
-    if (o + 1 < cap) {
-      out[o++] = c;
+
+    if (off + 1 < cap) {
+      out[off++] = ch;
     }
-    s++;
+
+    text++;
   }
-  out[o] = '\0';
-  int more = s < end && *s == ',';
-  *p = s + more;
+
+  out[off] = '\0';
+  int more = text < end && *text == ',';
+
+  *cur_at = text + more;
   return more;
 }
 
 /* the file's channels (id, url, title by position: the header's names
  * are in the account's language) followed; lines without an id skipped */
-static int takeout(CTUI_WM_FEEDS_SVC_JOB *j, const CTUI_WM_FETCHED *r) {
-  if (r->status == 404) {
-    snprintf(j->err, sizeof j->err,
+static int takeout(CTUI_WM_FEEDS_SVC_JOB *job, const CTUI_WM_FETCHED *fetched) {
+  if (fetched->status == 404) {
+    snprintf(job->err, sizeof job->err,
              "no file %s (a new Takeout export saved there syncs the list)",
-             j->account);
+             job->account);
     return CTUI_WM_FEEDS_SVC_FAIL;
   }
-  if (r->status != 200) {
-    return ctui_wm_feeds_svc_failed(j, r);
+
+  if (fetched->status != 200) {
+    return ctui_wm_feeds_svc_failed(job, fetched);
   }
-  const char *p = r->body ? r->body : "", *end = p + r->len;
-  if (r->len >= 3 && !memcmp(p, "\xef\xbb\xbf", 3)) {
-    p += 3;
+
+  const char *cur = fetched->body ? fetched->body : "";
+  const char *end = cur + fetched->len;
+
+  if (fetched->len >= 3 && !memcmp(cur, "\xef\xbb\xbf", 3)) {
+    cur += 3;
   }
+
   int lines = 0;
-  while (p < end) {
-    char id[64], url[512], title[256];
+  while (cur < end) {
+    char id[64];
+    char url[512];
+    char title[256];
+
     title[0] = url[0] = '\0';
-    if (field(&p, end, id, sizeof id) && field(&p, end, url, sizeof url)) {
-      field(&p, end, title, sizeof title);
+    if (field(&cur, end, id, sizeof id) && field(&cur, end, url, sizeof url)) {
+      field(&cur, end, title, sizeof title);
     }
+
     /* the rest of the line */
-    while (p < end && *p != '\n') {
-      p++;
+    while (cur < end && *cur != '\n') {
+      cur++;
     }
-    p += p < end;
+
+    cur += cur < end;
     lines++;
+
     if (!channel_id(id, strlen(id))) {
       continue;
     }
+
     char feed[128];
     snprintf(feed, sizeof feed, FEED "channel_id=%s", id);
-    if (ctui_wm_feeds_svc_follow(j, feed, title[0] ? title : id) != 0) {
+
+    if (ctui_wm_feeds_svc_follow(job, feed, title[0] ? title : id) != 0) {
       return CTUI_WM_FEEDS_SVC_FAIL;
     }
   }
-  if (!j->nfollows && lines > 1) {
-    snprintf(j->err, sizeof j->err,
-             "%s: not a subscriptions.csv (no channel ids in it)", j->account);
+
+  if (!job->nfollows && lines > 1) {
+    snprintf(job->err, sizeof job->err,
+             "%s: not a subscriptions.csv (no channel ids in it)",
+             job->account);
     return CTUI_WM_FEEDS_SVC_FAIL;
   }
+
   return CTUI_WM_FEEDS_SVC_DONE;
 }
 
@@ -312,49 +377,60 @@ static int takeout(CTUI_WM_FEEDS_SVC_JOB *j, const CTUI_WM_FETCHED *r) {
 static int abs_path(const char *in, char *out, size_t cap) {
   const char *home = getenv("HOME");
   int w;
+
   if (in[0] == '/') {
     w = snprintf(out, cap, "%s", in);
-  } else if (in[0] == '~' && in[1] == '/' && home && home[0]) {
+  }
+
+  else if (in[0] == '~' && in[1] == '/' && home && home[0]) {
     w = snprintf(out, cap, "%s%s", home, in + 1);
-  } else {
+  }
+
+  else {
     char cwd[2048];
     if (!getcwd(cwd, sizeof cwd)) {
       return -1;
     }
+
     w = snprintf(out, cap, "%s/%s", strcmp(cwd, "/") ? cwd : "", in);
   }
+
   return w > 0 && (size_t)w < cap ? 0 : -1;
 }
 
-static int step(CTUI_WM_FEEDS_SVC_JOB *j, const CTUI_WM_FETCHED *r) {
-  if (j->kind) {
-    if (r) {
-      return takeout(j, r);
+static int step(CTUI_WM_FEEDS_SVC_JOB *job, const CTUI_WM_FETCHED *fetched) {
+  if (job->kind) {
+    if (fetched) {
+      return takeout(job, fetched);
     }
-    if (abs_path(j->in, j->account, sizeof j->account) != 0) {
-      snprintf(j->err, sizeof j->err, "the path is too long");
+
+    if (abs_path(job->in, job->account, sizeof job->account) != 0) {
+      snprintf(job->err, sizeof job->err, "the path is too long");
       return CTUI_WM_FEEDS_SVC_FAIL;
     }
-    snprintf(j->url, sizeof j->url, "file://%s", j->account);
+
+    snprintf(job->url, sizeof job->url, "file://%s", job->account);
     return CTUI_WM_FEEDS_SVC_FETCH;
   }
-  if (r) {
-    return from_page(j, r);
+
+  if (fetched) {
+    return from_page(job, fetched);
   }
-  switch (classify(j->in, j->single, j->feed, sizeof j->feed, j->scratch,
-                   sizeof j->scratch)) {
+
+  switch (classify(job->in, job->single, job->feed, sizeof job->feed,
+                   job->scratch, sizeof job->scratch)) {
   case FEED_KNOWN:
-    j->title[0] = '\0'; /* the feed's own */
+    job->title[0] = '\0'; /* the feed's own */
     return CTUI_WM_FEEDS_SVC_DONE;
   case PAGE:
-    snprintf(j->url, sizeof j->url, "%s", j->scratch);
-    j->header = CONSENT;
+    snprintf(job->url, sizeof job->url, "%s", job->scratch);
+    job->header = CONSENT;
     return CTUI_WM_FEEDS_SVC_FETCH;
   default:
-    snprintf(j->err, sizeof j->err, "not a YouTube %s: %s",
-             j->single && !strcmp(j->single, "playlist") ? "playlist"
-                                                         : "channel",
-             j->in);
+    snprintf(job->err, sizeof job->err, "not a YouTube %s: %s",
+             job->single && !strcmp(job->single, "playlist") ? "playlist"
+                                                             : "channel",
+             job->in);
     return CTUI_WM_FEEDS_SVC_FAIL;
   }
 }

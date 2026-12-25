@@ -31,12 +31,13 @@ int ctui_wm_zone_kitty(void);
 /* "red", "cyan", "default", ... -> CTUI_COLOR_*; fallback if absent.
  * An unknown name also gives fallback, and ctui_wm_build() then fails
  * with it */
-unsigned char ctui_wm_color(const CTUI_JSON *v, unsigned char fallback);
+unsigned char ctui_wm_color(const CTUI_JSON *value, unsigned char fallback);
 
-/* word wrap, one line per call: sets *line and *len to the next line of *p
+/* word wrap, one line per call: sets *line and *len to the next line of *cur_at
  * that fits width columns (breaking at \n, else at the last space that
- * fits) and advances *p past it. Returns 0 once the text is used up. */
-int ctui_wm_wrap(const char **p, int width, const char **line, size_t *len);
+ * fits) and advances *cur_at past it. Returns 0 once the text is used up. */
+int ctui_wm_wrap(const char **cur_at, int width, const char **line,
+                 size_t *len);
 
 /* the zone process's side: sets what ctui_wm_zone_kitty() answers */
 void ctui_wm_zone_kitty_set(int on);

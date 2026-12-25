@@ -55,7 +55,7 @@ typedef struct {
  * (a body before it, or a frameset only inside <noframes> / a body) --
  * out freed either way by ctui_wm_frames_free() */
 int ctui_wm_frames_parse(const char *html, size_t len, CTUI_WM_FRAMES *out);
-void ctui_wm_frames_free(CTUI_WM_FRAMES *f);
+void ctui_wm_frames_free(CTUI_WM_FRAMES *frames);
 
 /* a string of f's (its pool's offset) */
 static inline const char *ctui_wm_frames_str(const CTUI_WM_FRAMES *f,
@@ -73,10 +73,10 @@ typedef struct {
  * then percentages, the shares of what's left; too many, all scaled
  * down), a cell between two with a border, every one at least a cell
  * while there's room */
-int ctui_wm_frames_place(const CTUI_WM_FRAMES *f, int w, int h,
+int ctui_wm_frames_place(const CTUI_WM_FRAMES *frames, int w, int h,
                          CTUI_WM_FRAME_PANE_AT *out, int cap);
 
 /* the frame named name (target=), -1 if none */
-int ctui_wm_frames_named(const CTUI_WM_FRAMES *f, const char *name);
+int ctui_wm_frames_named(const CTUI_WM_FRAMES *frames, const char *name);
 
 #endif

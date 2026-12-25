@@ -57,7 +57,7 @@ struct CTUI_WM_WIZ {
   int poll_ms;
   int temp_min, temp_max; /* K, what the bulbs take: 2200-6500 */
 
-  void (*changed)(CTUI_WM_WIZ *w, void *userdata);
+  void (*changed)(CTUI_WM_WIZ *wiz, void *userdata);
   void *userdata;
 
   /* the socket (-1: none) and when to poll / discover next */
@@ -66,28 +66,28 @@ struct CTUI_WM_WIZ {
 };
 
 /* the store from a "lights" config object; -1 with why in err */
-int ctui_wm_wiz_init(CTUI_WM_WIZ *w, const CTUI_JSON *settings, char *err,
+int ctui_wm_wiz_init(CTUI_WM_WIZ *wiz, const CTUI_JSON *settings, char *err,
                      size_t cap);
-void ctui_wm_wiz_free(CTUI_WM_WIZ *w);
+void ctui_wm_wiz_free(CTUI_WM_WIZ *wiz);
 
 /* the light with this id ("wiz:<mac>" or the bare MAC), or NULL */
-CTUI_WM_WIZ_LIGHT *ctui_wm_wiz_find(CTUI_WM_WIZ *w, const char *id);
+CTUI_WM_WIZ_LIGHT *ctui_wm_wiz_find(CTUI_WM_WIZ *wiz, const char *id);
 
 /* a datagram from host: a getPilot reply adds or updates its light (1 if
  * anything shown changed), anything else is ignored (0) */
-int ctui_wm_wiz_reply(CTUI_WM_WIZ *w, const char *host, const char *text);
+int ctui_wm_wiz_reply(CTUI_WM_WIZ *wiz, const char *host, const char *text);
 
 /* the light's colour as "#rrggbb": its r/g/b, or its white's temperature
  * as an approximate RGB, or dark grey when off */
-void ctui_wm_wiz_rgb(const CTUI_WM_WIZ_LIGHT *l, char out[8]);
+void ctui_wm_wiz_rgb(const CTUI_WM_WIZ_LIGHT *light, char out[8]);
 
 /* a white's temperature (K) as an approximate RGB */
 void ctui_wm_wiz_kelvin_rgb(int kelvin, unsigned char rgb[3]);
 
 /* the brightness rows: {"name":"wiz:<mac>","label","percent","kind":
  * "light","on","online","rgb","temp","scene"} per light, each after a ','
- * when *n is non-zero (counted up) */
-void ctui_wm_wiz_displays(const CTUI_WM_WIZ *w, CTUI_BUF *out, int *n);
+ * when *total is non-zero (counted up) */
+void ctui_wm_wiz_displays(const CTUI_WM_WIZ *wiz, CTUI_BUF *out, int *total);
 
 /* a widget's command about a light: {"cmd":"battery","action":
  * "brightness","display","value"|"delta"} (a brightness row's) or
@@ -95,8 +95,8 @@ void ctui_wm_wiz_displays(const CTUI_WM_WIZ *w, CTUI_BUF *out, int *n);
  * "temp"?, "rgb"? "#rrggbb", "scene"?}. Applied to the store at once and
  * the setPilot for it written into out (cap bytes), with the light's
  * host in *host; 1 if it was one of ours (and 0 if not, or a no-op). */
-int ctui_wm_wiz_command(CTUI_WM_WIZ *w, const CTUI_JSON *msg, const char **host,
-                        char *out, size_t cap);
+int ctui_wm_wiz_command(CTUI_WM_WIZ *wiz, const CTUI_JSON *msg,
+                        const char **host, char *out, size_t cap);
 
 /* the scene's name (1-32), or NULL */
 const char *ctui_wm_wiz_scene_name(int scene);
@@ -104,13 +104,13 @@ const char *ctui_wm_wiz_scene_name(int scene);
 /* --- the socket --- */
 
 /* opens the UDP socket and sends the first round; 0, or -1 */
-int ctui_wm_wiz_open(CTUI_WM_WIZ *w, long now_ms);
-int ctui_wm_wiz_prepare(CTUI_WM_WIZ *w, struct pollfd *pfd);
-void ctui_wm_wiz_dispatch(CTUI_WM_WIZ *w, const struct pollfd *pfd,
+int ctui_wm_wiz_open(CTUI_WM_WIZ *wiz, long now_ms);
+int ctui_wm_wiz_prepare(CTUI_WM_WIZ *wiz, struct pollfd *poll_fds);
+void ctui_wm_wiz_dispatch(CTUI_WM_WIZ *wiz, const struct pollfd *poll_fds,
                           long now_ms);
-long ctui_wm_wiz_next_ms(const CTUI_WM_WIZ *w, long now_ms);
-void ctui_wm_wiz_tick(CTUI_WM_WIZ *w, long now_ms);
+long ctui_wm_wiz_next_ms(const CTUI_WM_WIZ *wiz, long now_ms);
+void ctui_wm_wiz_tick(CTUI_WM_WIZ *wiz, long now_ms);
 /* a command (as ctui_wm_wiz_command) sent right away; 1 if ours */
-int ctui_wm_wiz_send_command(CTUI_WM_WIZ *w, const CTUI_JSON *msg);
+int ctui_wm_wiz_send_command(CTUI_WM_WIZ *wiz, const CTUI_JSON *msg);
 
 #endif

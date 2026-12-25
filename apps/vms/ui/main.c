@@ -63,10 +63,10 @@ static const CTUI_TABLE_COLUMN VOL_COLUMNS[] = {
 
 /* a table over cols (copied into to), its callbacks handed ui */
 static CTUI_TABLE table_make(VMS_UI *ui, CTUI_TABLE_COLUMN *to,
-                             const CTUI_TABLE_COLUMN *cols, int n) {
-  memcpy(to, cols, (size_t)n * sizeof *cols);
+                             const CTUI_TABLE_COLUMN *cols, int count) {
+  memcpy(to, cols, (size_t)count * sizeof *cols);
   return (CTUI_TABLE){.columns = to,
-                      .column_count = n,
+                      .column_count = count,
                       .header = 1,
                       .sort_col = -1,
                       .ctx = ui,
@@ -119,9 +119,9 @@ static void ui_init(VMS_UI *ui) {
 }
 
 long long ctui_wm_vms_now_ms(void) {
-  struct timespec ts;
-  clock_gettime(CLOCK_MONOTONIC, &ts);
-  return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+  struct timespec now;
+  clock_gettime(CLOCK_MONOTONIC, &now);
+  return (long long)now.tv_sec * 1000 + now.tv_nsec / 1000000;
 }
 
 void ctui_wm_vms_status(VMS_UI *ui, int error, const char *fmt, ...) {
@@ -154,6 +154,7 @@ const CTUI_WM_VMS_JOB *ctui_wm_vms_job_for(VMS_UI *ui, const char *uuid) {
       return &ui->jobs[i];
     }
   }
+
   return NULL;
 }
 
@@ -161,25 +162,28 @@ const CTUI_WM_VMS_JOB *ctui_wm_vms_job_for(VMS_UI *ui, const char *uuid) {
  * "1.2 GiB", "340 MiB", "0 B" */
 void ctui_wm_vms_human(double bytes, int spelled, char *out, size_t cap) {
   static const char units[] = "BKMGTP";
-  int u = 0;
-  while (bytes >= 1000 && u < 5) {
+  int unit = 0;
+
+  while (bytes >= 1000 && unit < 5) {
     bytes /= 1024;
-    u++;
+    unit++;
   }
-  const char *fmt = u == 0 || bytes >= 10 ? "%.0f%s%c%s" : "%.1f%s%c%s";
-  if (u == 0 && !spelled) {
+
+  const char *fmt = unit == 0 || bytes >= 10 ? "%.0f%s%c%s" : "%.1f%s%c%s";
+  if (unit == 0 && !spelled) {
     snprintf(out, cap, "%.0f", bytes);
     return;
   }
-  snprintf(out, cap, fmt, bytes, spelled ? " " : "", units[u],
-           spelled && u ? "iB" : "");
+
+  snprintf(out, cap, fmt, bytes, spelled ? " " : "", units[unit],
+           spelled && unit ? "iB" : "");
 }
 
 /* --- setup --- */
 
-static void usage(FILE *f) {
+static void usage(FILE *file) {
   fprintf(
-      f,
+      file,
       "usage: ctui-vms [--config=PATH] [-c URI | --connect=URI]\n"
       "libvirt's virtual machines: their state and load, start, shut "
       "down,\npause, force off, autostart, snapshots, the XML in "
@@ -196,45 +200,58 @@ static int vms_busy(void *user) {
       return 1;
     }
   }
+
   return 0;
 }
 
 int main(int argc, char **argv) {
   static VMS_UI state;
   VMS_UI *ui = &state;
+
   ui_init(ui);
   if (ctui_wm_appshell_init(&ui->sh, "vms", &argc, argv) != 0) {
     return 2;
   }
+
   const char *uri = NULL;
   for (int i = 1; i < argc; i++) {
-    const char *a = argv[i];
-    if (!strcmp(a, "-h") || !strcmp(a, "--help")) {
+    const char *arg = argv[i];
+    if (!strcmp(arg, "-h") || !strcmp(arg, "--help")) {
       usage(stdout);
       return 0;
     }
-    if (!strcmp(a, "-c") && i + 1 < argc) {
+
+    if (!strcmp(arg, "-c") && i + 1 < argc) {
       uri = argv[++i];
-    } else if (!strncmp(a, "--connect=", 10)) {
-      uri = a + 10;
-    } else {
+    }
+
+    else if (!strncmp(arg, "--connect=", 10)) {
+      uri = arg + 10;
+    }
+
+    else {
       usage(stderr);
       return 2;
     }
   }
+
   char err[512] = "";
   ui->cfg = ctui_wm_config_load(ui->sh.config, err, sizeof err);
   const char *cfg_uri =
       ctui_json_str(ctui_json_get(ui->cfg ? ui->cfg->vms : NULL, "uri"), NULL);
   ui->uri = uri ? uri : cfg_uri ? cfg_uri : DEFAULT_URI;
 
-  CTUI_GFX_MODE gfx = CTUI_GFX_ANSI16;
-  int rows, cols;
+  CTUI_GFX_MODE mode = CTUI_GFX_ANSI16;
+  int rows;
+  int cols;
+
   /* a ctui-term pane's link when there's one, else the terminal */
-  if (ctui_wm_appshell_start(&ui->sh, E_WRN | E_ERR, &gfx, &rows, &cols) != 0) {
+  if (ctui_wm_appshell_start(&ui->sh, E_WRN | E_ERR, &mode, &rows, &cols) !=
+      0) {
     fprintf(stderr, "ctui-vms: can't set up the terminal\n");
     return 1;
   }
+
   CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
 
   ui->header_w = ctui_widget_make(0, 0, 0, 0, ui, ctui_wm_vms_header_render,
@@ -253,11 +270,13 @@ int main(int argc, char **argv) {
   /* the header first: it sets the panes' columns */
   CTUI_WIDGET *widgets[] = {&ui->header_w, &ui->rules_w,  &ui->table_w,
                             &ui->pv_w,     &ui->status_w, &ui->dlg_w};
+
   if (ctui_app_init(&ui->app, widgets, 6, rows, cols) != 0) {
     ctui_shutdown();
     fprintf(stderr, "ctui-vms: can't set up the app\n");
     return 1;
   }
+
   ctui_wm_appshell_setup(&ui->sh, &ui->app, &ui->header_w);
   ctui_ui_busy(ui->sh.ui, vms_busy, ui);
   /* the selectors a test reads (node/ui.h; nothing without ui/) */
@@ -275,9 +294,11 @@ int main(int argc, char **argv) {
   ctui_ui_name(ui->sh.ui, &ui->inst.form, "install", CTUI_UI_RDONLY, NULL,
                NULL);
   ctui_ui_name(ui->sh.ui, &ui->dlg.box, "dialog", CTUI_UI_RDONLY, NULL, NULL);
+
   if (ctui_drawn_on()) {
     ui->columns[1].width += CTUI_DRAWN_PICTO_COLS + 1; /* its light */
   }
+
   ctui_wm_appshell_title("Virtual Machines");
   ctui_event_register("input", CTUI_KEYPRESS_EVENT, &ui->header_w,
                       ctui_wm_vms_on_key);
@@ -296,21 +317,26 @@ int main(int argc, char **argv) {
 
   ctui_wm_vms_edit_clear(ui); /* a save still running has the text already */
   ctui_wm_vms_snaps_close(ui);
+
   for (int i = 0; i < ui->inst.iso_count; i++) {
     free(ui->inst.isos[i]);
   }
+
   ctui_wm_vms_close(&ui->v);
   ctui_wm_vms_event_free();
+
   for (int i = 0; i < JOBS; i++) {
     if (ui->jobs[i].pid > 0) {
       close(ui->jobs[i].fd); /* it finishes on its own; nobody waits */
     }
   }
+
   ctui_drawn_live_free(&ui->cpu_graph);
   ctui_app_free(&ui->app);
   ctui_wm_appshell_stop(&ui->sh); /* the link gives the screen its sink back */
   ctui_screen_free(screen);
   ctui_shutdown();
   ctui_wm_config_free(ui->cfg);
+
   return 0;
 }

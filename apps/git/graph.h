@@ -50,12 +50,12 @@ typedef struct {
   unsigned char next_color;
 } CTUI_WM_GIT_GRAPH;
 
-/* lays out the next commit: *cells (malloc'd, the caller's) gets *n
- * cells, one per lane up to the last one in use on this row; *col = the
+/* lays out the next commit: *cells (malloc'd, the caller's) gets *total
+ * cells, one per lane up to the last one in use on this row; *col_out = the
  * commit's lane. 0, or -1 without memory. */
-int ctui_wm_git_graph_add(CTUI_WM_GIT_GRAPH *g, const char *hash,
+int ctui_wm_git_graph_add(CTUI_WM_GIT_GRAPH *graph, const char *hash,
                           const char *const *parents, int parent_count,
-                          CTUI_WM_GIT_GCELL **cells, int *n, int *col);
-void ctui_wm_git_graph_free(CTUI_WM_GIT_GRAPH *g);
+                          CTUI_WM_GIT_GCELL **cells, int *total, int *col_out);
+void ctui_wm_git_graph_free(CTUI_WM_GIT_GRAPH *graph);
 
 #endif

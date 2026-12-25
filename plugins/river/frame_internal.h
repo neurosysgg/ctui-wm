@@ -121,21 +121,21 @@ struct CTUI_WM_RWM_FRAMES {
 
 /* --- frame_draw.c --- */
 
-void ctui_wm_rwm_frame_buf_free(BUF *b);
+void ctui_wm_rwm_frame_buf_free(BUF *buf);
 /* the icon's pixels for the frame's scale, (re)loaded when that changed */
-void ctui_wm_rwm_frame_icon_load(CTUI_WM_RWM_FRAME *fr);
+void ctui_wm_rwm_frame_icon_load(CTUI_WM_RWM_FRAME *frame);
 /* the bar's height: the caption, and in a look the frame's top above it */
-int ctui_wm_rwm_frame_bar_h(const CTUI_WM_RWM_FRAME *fr);
+int ctui_wm_rwm_frame_bar_h(const CTUI_WM_RWM_FRAME *frame);
 /* logical px at the frame's scale, whole device px */
-int ctui_wm_rwm_frame_dev(const CTUI_WM_RWM_FRAME *fr, int v);
+int ctui_wm_rwm_frame_dev(const CTUI_WM_RWM_FRAME *frame, int value);
 /* draws the bar at its size and scale and commits it (sync: as part of
  * the render sequence under way): 0, or -1 when it couldn't */
-int ctui_wm_rwm_frame_bar_draw(CTUI_WM_RWM_FRAME *fr, int sync);
-void ctui_wm_rwm_frame_ring_size(CTUI_WM_RWM_FRAME *fr, int sync);
+int ctui_wm_rwm_frame_bar_draw(CTUI_WM_RWM_FRAME *frame, int sync);
+void ctui_wm_rwm_frame_ring_size(CTUI_WM_RWM_FRAME *frame, int sync);
 /* the frame's sides in a look: placed (moved), drawn (sized, or not yet) */
-void ctui_wm_rwm_frame_strips_render(CTUI_WM_RWM_FRAME *fr, int sync, int moved,
-                                     int sized);
-void ctui_wm_rwm_frame_strips_hide(CTUI_WM_RWM_FRAME *fr);
-void ctui_wm_rwm_frame_strips_free(CTUI_WM_RWM_FRAME *fr);
+void ctui_wm_rwm_frame_strips_render(CTUI_WM_RWM_FRAME *frame, int sync,
+                                     int moved, int sized);
+void ctui_wm_rwm_frame_strips_hide(CTUI_WM_RWM_FRAME *frame);
+void ctui_wm_rwm_frame_strips_free(CTUI_WM_RWM_FRAME *frame);
 
 #endif

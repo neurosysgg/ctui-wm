@@ -4,94 +4,122 @@
 #include <stdio.h>
 #include <string.h>
 
-void ctui_wm_top_ring_push(CTUI_WM_TOP_RING *r, double pct) {
+void ctui_wm_top_ring_push(CTUI_WM_TOP_RING *ring, double pct) {
   if (pct < 0) {
     return;
   }
-  if (r->count == CTUI_WM_TOP_HIST) {
-    memmove(r->v, r->v + 1, CTUI_WM_TOP_HIST - 1);
-    r->count--;
+
+  if (ring->count == CTUI_WM_TOP_HIST) {
+    memmove(ring->v, ring->v + 1, CTUI_WM_TOP_HIST - 1);
+    ring->count--;
   }
-  r->v[r->count++] = (unsigned char)(pct > 100 ? 100 : pct + 0.5);
+
+  ring->v[ring->count++] = (unsigned char)(pct > 100 ? 100 : pct + 0.5);
 }
 
-void ctui_wm_top_rates_push(CTUI_WM_TOP_RATES *r, double rate) {
+void ctui_wm_top_rates_push(CTUI_WM_TOP_RATES *rates, double rate) {
   if (rate < 0) {
     return;
   }
-  if (r->count == CTUI_WM_TOP_HIST) {
-    memmove(r->v, r->v + 1, (CTUI_WM_TOP_HIST - 1) * sizeof *r->v);
-    r->count--;
+
+  if (rates->count == CTUI_WM_TOP_HIST) {
+    memmove(rates->v, rates->v + 1, (CTUI_WM_TOP_HIST - 1) * sizeof *rates->v);
+    rates->count--;
   }
-  r->v[r->count++] = rate;
+
+  rates->v[rates->count++] = rate;
 }
 
-static void scaled(const CTUI_WM_TOP_RATES *r, int from, int n, double scale,
-                   unsigned char *out) {
-  for (int i = 0; i < n; i++) {
-    double v = from + i >= 0 ? r->v[from + i] * 100.0 / scale : 0;
-    out[i] = (unsigned char)(v > 100 ? 100 : v + 0.5);
+static void scaled(const CTUI_WM_TOP_RATES *rates, int from, int count,
+                   double scale, unsigned char *out) {
+  for (int i = 0; i < count; i++) {
+    double value = from + i >= 0 ? rates->v[from + i] * 100.0 / scale : 0;
+    out[i] = (unsigned char)(value > 100 ? 100 : value + 0.5);
   }
 }
 
 double ctui_wm_top_scale(const CTUI_WM_TOP_RATES *a, const CTUI_WM_TOP_RATES *b,
-                         int n, double floor, unsigned char *oa,
-                         unsigned char *ob, int *shown) {
+                         int total, double floor, unsigned char *a_out,
+                         unsigned char *b_out, int *shown) {
   int count = a->count;
   if (b && b->count > count) {
     count = b->count;
   }
-  if (n > count) {
-    n = count;
+
+  if (total > count) {
+    total = count;
   }
+
   double peak = 0;
-  for (int i = 0; i < n; i++) {
-    int ia = a->count - n + i, ib = b ? b->count - n + i : -1;
-    if (ia >= 0 && a->v[ia] > peak) {
-      peak = a->v[ia];
+  for (int i = 0; i < total; i++) {
+    int a_at = a->count - total + i;
+    int b_at = b ? b->count - total + i : -1;
+
+    if (a_at >= 0 && a->v[a_at] > peak) {
+      peak = a->v[a_at];
     }
-    if (ib >= 0 && b->v[ib] > peak) {
-      peak = b->v[ib];
+
+    if (b_at >= 0 && b->v[b_at] > peak) {
+      peak = b->v[b_at];
     }
   }
+
   double scale = floor > 0 ? floor : 1;
   for (int k = 0; scale < peak; k++) {
     scale *= k % 3 == 1 ? 2.5 : 2; /* 1, 2, 5, 10, 20, 50, ... */
   }
-  scaled(a, a->count - n, n, scale, oa);
-  if (b && ob) {
-    scaled(b, b->count - n, n, scale, ob);
+
+  scaled(a, a->count - total, total, scale, a_out);
+  if (b && b_out) {
+    scaled(b, b->count - total, total, scale, b_out);
   }
-  *shown = n;
+
+  *shown = total;
   return scale;
 }
 
-void ctui_wm_top_bytes(double b, char *out, size_t cap) {
+void ctui_wm_top_bytes(double byte_count, char *out, size_t cap) {
   static const char units[] = "BKMGTP";
-  int u = 0;
-  while (b >= 1000 && u < 5) {
-    b /= 1024;
-    u++;
+  int unit = 0;
+
+  while (byte_count >= 1000 && unit < 5) {
+    byte_count /= 1024;
+    unit++;
   }
-  if (b < 0.5 && u == 0) {
+
+  if (byte_count < 0.5 && unit == 0) {
     snprintf(out, cap, "0");
-  } else if (u == 0 || b >= 10) {
-    snprintf(out, cap, "%.0f%c", b, units[u]);
-  } else {
-    snprintf(out, cap, "%.1f%c", b, units[u]);
+  }
+
+  else if (unit == 0 || byte_count >= 10) {
+    snprintf(out, cap, "%.0f%c", byte_count, units[unit]);
+  }
+
+  else {
+    snprintf(out, cap, "%.1f%c", byte_count, units[unit]);
   }
 }
 
-void ctui_wm_top_uptime(double s, char *out, size_t cap) {
-  long t = s > 0 ? (long)s : 0;
-  long d = t / 86400, h = t / 3600 % 24, m = t / 60 % 60, sec = t % 60;
-  if (d) {
-    snprintf(out, cap, "%ldd %ld:%02ld", d, h, m);
-  } else if (h) {
-    snprintf(out, cap, "%ld:%02ld:%02ld", h, m, sec);
-  } else if (m) {
-    snprintf(out, cap, "%ld:%02ld", m, sec);
-  } else {
+void ctui_wm_top_uptime(double scale, char *out, size_t cap) {
+  long when = scale > 0 ? (long)scale : 0;
+  long days = when / 86400;
+  long h = when / 3600 % 24;
+  long mins = when / 60 % 60;
+  long sec = when % 60;
+
+  if (days) {
+    snprintf(out, cap, "%ldd %ld:%02ld", days, h, mins);
+  }
+
+  else if (h) {
+    snprintf(out, cap, "%ld:%02ld:%02ld", h, mins, sec);
+  }
+
+  else if (mins) {
+    snprintf(out, cap, "%ld:%02ld", mins, sec);
+  }
+
+  else {
     snprintf(out, cap, "%lds", sec);
   }
 }

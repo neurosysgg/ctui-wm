@@ -28,16 +28,16 @@ typedef struct {
  * home trash's files/ folder, listed last under Places (NULL: not), then
  * "Trash on NAME" for every mounted file system whose own trash (for
  * our uid: .Trash-UID or .Trash/UID at its top) holds something */
-void ctui_wm_files_places_load(CTUI_WM_FILES_PLACES *pl, const char *home,
+void ctui_wm_files_places_load(CTUI_WM_FILES_PLACES *places, const char *home,
                                const char *config, const char *mounts,
                                const char *trash);
 
 /* the "Searches" group (s's, none when empty) in place of the one there,
  * last */
-void ctui_wm_files_places_searches(CTUI_WM_FILES_PLACES *pl,
-                                   const CTUI_WM_FILES_SAVED *s);
+void ctui_wm_files_places_searches(CTUI_WM_FILES_PLACES *places,
+                                   const CTUI_WM_FILES_SAVED *saved);
 
 /* "%20" and friends decoded in place (a bookmark's file:// URL) */
-void ctui_wm_files_url_decode(char *s);
+void ctui_wm_files_url_decode(char *text);
 
 #endif

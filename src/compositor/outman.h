@@ -41,21 +41,21 @@ typedef struct CTUI_WM_OUTMAN CTUI_WM_OUTMAN;
 /* a connection of its own to the compositor ($WAYLAND_DISPLAY), with its
  * heads read: NULL with why in err (no Wayland, no wlr-output-management) */
 CTUI_WM_OUTMAN *ctui_wm_outman_open(char *err, size_t err_cap);
-void ctui_wm_outman_close(CTUI_WM_OUTMAN *m);
+void ctui_wm_outman_close(CTUI_WM_OUTMAN *outman);
 
-/* the heads as the compositor last told them; the array is m's (valid
- * until the next call on m) */
-int ctui_wm_outman_heads(CTUI_WM_OUTMAN *m, const CTUI_WM_OUTHEAD **heads);
+/* the heads as the compositor last told them; the array is `outman`'s (valid
+ * until the next call on `outman`) */
+int ctui_wm_outman_heads(CTUI_WM_OUTMAN *outman, const CTUI_WM_OUTHEAD **heads);
 
 /* re-reads the heads (after something else changed them) */
-int ctui_wm_outman_refresh(CTUI_WM_OUTMAN *m);
+int ctui_wm_outman_refresh(CTUI_WM_OUTMAN *outman);
 
-/* sets[0..n) over the heads as they are: a head named in none stays as it
+/* sets[0..count) over the heads as they are: a head named in none stays as it
  * is. test: only asks whether it would work. 0 = done (or would work),
  * -1 with why in err (refused, the heads changed meanwhile: try again,
  * or the connection's gone) */
-int ctui_wm_outman_apply(CTUI_WM_OUTMAN *m, const CTUI_WM_OUTPUT_CFG *sets,
-                         int n, int test, char *err, size_t err_cap);
+int ctui_wm_outman_apply(CTUI_WM_OUTMAN *outman, const CTUI_WM_OUTPUT_CFG *sets,
+                         int count, int test, char *err, size_t err_cap);
 
 /* --- without a connection (the tests' too) --- */
 
@@ -65,9 +65,10 @@ int ctui_wm_outman_apply(CTUI_WM_OUTMAN *m, const CTUI_WM_OUTPUT_CFG *sets,
 int ctui_wm_outman_match(const CTUI_WM_OUTHEAD *h, int width, int height,
                          int refresh);
 
-/* 1 if applying c would change h (what c leaves out counts as the same) */
+/* 1 if applying `config` would change h (what `config` leaves out counts as
+ * the same) */
 int ctui_wm_outman_differs(const CTUI_WM_OUTHEAD *h,
-                           const CTUI_WM_OUTPUT_CFG *c);
+                           const CTUI_WM_OUTPUT_CFG *config);
 
 /* h as it is, as a config would say it (name pointing into h) */
 void ctui_wm_outman_state(const CTUI_WM_OUTHEAD *h, CTUI_WM_OUTPUT_CFG *out);

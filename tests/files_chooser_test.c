@@ -24,29 +24,33 @@ int main(void) {
           ctui_wm_files_choose_mode("nope") == CTUI_WM_FILES_CHOOSE_NONE,
       "modes by name");
 
-  CTUI_WM_FILES_FILTER f;
-  CTUI_TEST_ASSERT(ctui_wm_files_filter_parse(
-                       &f, "Images\tmime:image/*\tglob:*.webp", GLOBS2) == 0 &&
-                       !strcmp(f.name, "Images") && f.nglobs == 4,
-                   "a MIME glob becomes its globs, plus a glob (%d)", f.nglobs);
-  CTUI_TEST_ASSERT(ctui_wm_files_filter_match(&f, "a.png") &&
-                       ctui_wm_files_filter_match(&f, "B.JPG") &&
-                       ctui_wm_files_filter_match(&f, "x.webp") &&
-                       !ctui_wm_files_filter_match(&f, "notes.txt") &&
-                       !ctui_wm_files_filter_match(&f, ".hidden.png"),
-                   "matching: any case, not dotfiles, not other types");
-  ctui_wm_files_filter_free(&f);
+  CTUI_WM_FILES_FILTER filter;
   CTUI_TEST_ASSERT(
-      ctui_wm_files_filter_parse(
-          &f, "Archives\tmime:application/x-compressed-tar", GLOBS2) == 0 &&
-          f.nglobs == 1 && ctui_wm_files_filter_match(&f, "x.tar.gz"),
+      ctui_wm_files_filter_parse(&filter, "Images\tmime:image/*\tglob:*.webp",
+                                 GLOBS2) == 0 &&
+          !strcmp(filter.name, "Images") && filter.nglobs == 4,
+      "a MIME glob becomes its globs, plus a glob (%d)", filter.nglobs);
+  CTUI_TEST_ASSERT(ctui_wm_files_filter_match(&filter, "a.png") &&
+                       ctui_wm_files_filter_match(&filter, "B.JPG") &&
+                       ctui_wm_files_filter_match(&filter, "x.webp") &&
+                       !ctui_wm_files_filter_match(&filter, "notes.txt") &&
+                       !ctui_wm_files_filter_match(&filter, ".hidden.png"),
+                   "matching: any case, not dotfiles, not other types");
+  ctui_wm_files_filter_free(&filter);
+  CTUI_TEST_ASSERT(
+      ctui_wm_files_filter_parse(&filter,
+                                 "Archives\tmime:application/x-compressed-tar",
+                                 GLOBS2) == 0 &&
+          filter.nglobs == 1 && ctui_wm_files_filter_match(&filter, "x.tar.gz"),
       "a glob with flags after it");
-  ctui_wm_files_filter_free(&f);
-  CTUI_TEST_ASSERT(ctui_wm_files_filter_parse(&f, "\tglob:*", GLOBS2) == -1,
+  ctui_wm_files_filter_free(&filter);
+  CTUI_TEST_ASSERT(ctui_wm_files_filter_parse(&filter, "\tglob:*", GLOBS2) ==
+                       -1,
                    "a filter needs a name");
 
   char *paths[] = {"/tmp/a b.txt", "/tmp/\xc3\xbc\"q"};
   char *msg = ctui_wm_files_choose_msg(7, paths, 2);
+
   CTUI_TEST_ASSERT(!strcmp(msg, "{\"cmd\":\"chooser\",\"id\":7,\"paths\":["
                                 "\"/tmp/a b.txt\",\"/tmp/\\u00fc\\\"q\"]}"),
                    "the answer: %s", msg);
@@ -55,5 +59,6 @@ int main(void) {
   CTUI_TEST_ASSERT(!strcmp(msg, "{\"cmd\":\"chooser\",\"id\":8,\"paths\":[]}"),
                    "a cancel: no paths");
   free(msg);
+
   return ctui_test_summary();
 }

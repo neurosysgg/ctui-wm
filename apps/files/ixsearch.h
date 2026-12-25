@@ -74,19 +74,20 @@ typedef struct {
  * its folders takes ~5 ms, a walk of ~2700 entries */
 #define CTUI_WM_FILES_IX_FLOOR 2048
 
-/* x over ix (its folders read) and ff (meta set before, if wanted): 0, or
- * -1 (no memory, or the index is broken) */
+/* x over `index` (its folders read) and `files_fields` (meta set before, if
+ * wanted): 0, or -1 (no memory, or the index is broken) */
 int ctui_wm_files_ixsearch_init(CTUI_WM_FILES_IXSEARCH *x,
-                                CTUI_WM_FILES_INDEX *ix,
-                                CTUI_WM_FILES_FIELDS *ff, int cache);
+                                CTUI_WM_FILES_INDEX *index,
+                                CTUI_WM_FILES_FIELDS *files_fields, int cache);
 void ctui_wm_files_ixsearch_fini(CTUI_WM_FILES_IXSEARCH *x);
 
-/* the walk's work below dir from the index, q compiled over x->schema:
+/* the walk's work below dir from the index, `query` compiled over x->schema:
  * found() and progress() as ctui_wm_files_walk calls them. 0 done, 1
  * stopped by found(), -1 the index doesn't hold dir, or too little below
  * it (walk it) */
 int ctui_wm_files_ixsearch_run(CTUI_WM_FILES_IXSEARCH *x, const char *dir,
-                               const CTUI_QUERY *q, const CTUI_WM_FILES_WALK *w,
+                               const CTUI_QUERY *query,
+                               const CTUI_WM_FILES_WALK *w,
                                CTUI_WM_FILES_WALK_STATS *st);
 
 #endif

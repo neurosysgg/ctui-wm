@@ -19,7 +19,9 @@ static const uint32_t K256[64] = {
     0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
     0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2};
 
-static uint32_t ror32(uint32_t x, int n) { return x >> n | x << (32 - n); }
+static uint32_t ror32(uint32_t x, int count) {
+  return x >> count | x << (32 - count);
+}
 
 static void block256(uint32_t h[8], const unsigned char *b) {
   uint32_t w[64];
@@ -27,33 +29,45 @@ static void block256(uint32_t h[8], const unsigned char *b) {
     w[i] = (uint32_t)b[4 * i] << 24 | (uint32_t)b[4 * i + 1] << 16 |
            (uint32_t)b[4 * i + 2] << 8 | b[4 * i + 3];
   }
+
   for (int i = 16; i < 64; i++) {
     uint32_t s0 = ror32(w[i - 15], 7) ^ ror32(w[i - 15], 18) ^ w[i - 15] >> 3;
     uint32_t s1 = ror32(w[i - 2], 17) ^ ror32(w[i - 2], 19) ^ w[i - 2] >> 10;
+
     w[i] = w[i - 16] + s0 + w[i - 7] + s1;
   }
-  uint32_t a = h[0], c1 = h[1], c2 = h[2], d = h[3], e = h[4], f = h[5],
-           g = h[6], k = h[7];
+
+  uint32_t a = h[0];
+  uint32_t c1 = h[1];
+  uint32_t c2 = h[2];
+  uint32_t d = h[3];
+  uint32_t e = h[4];
+  uint32_t flags = h[5];
+  uint32_t g = h[6];
+  uint32_t k = h[7];
+
   for (int i = 0; i < 64; i++) {
     uint32_t t1 = k + (ror32(e, 6) ^ ror32(e, 11) ^ ror32(e, 25)) +
-                  ((e & f) ^ (~e & g)) + K256[i] + w[i];
+                  ((e & flags) ^ (~e & g)) + K256[i] + w[i];
     uint32_t t2 = (ror32(a, 2) ^ ror32(a, 13) ^ ror32(a, 22)) +
                   ((a & c1) ^ (a & c2) ^ (c1 & c2));
+
     k = g;
-    g = f;
-    f = e;
+    g = flags;
+    flags = e;
     e = d + t1;
     d = c2;
     c2 = c1;
     c1 = a;
     a = t1 + t2;
   }
+
   h[0] += a;
   h[1] += c1;
   h[2] += c2;
   h[3] += d;
   h[4] += e;
-  h[5] += f;
+  h[5] += flags;
   h[6] += g;
   h[7] += k;
 }
@@ -61,24 +75,29 @@ static void block256(uint32_t h[8], const unsigned char *b) {
 void ctui_wm_sha256(const void *data, size_t len, unsigned char out[32]) {
   uint32_t h[8] = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
                    0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
-  const unsigned char *p = data;
-  size_t n = len;
-  for (; n >= 64; p += 64, n -= 64) {
-    block256(h, p);
+  const unsigned char *bytes = data;
+  size_t size = len;
+
+  for (; size >= 64; bytes += 64, size -= 64) {
+    block256(h, bytes);
   }
+
   /* the tail, 0x80, zeros and the length in bits: one block or two */
   unsigned char last[128] = {0};
-  memcpy(last, p, n);
-  last[n] = 0x80;
-  size_t end = n < 56 ? 64 : 128;
+  memcpy(last, bytes, size);
+  last[size] = 0x80;
+  size_t end = size < 56 ? 64 : 128;
   uint64_t bits = (uint64_t)len * 8;
+
   for (int i = 0; i < 8; i++) {
     last[end - 1 - i] = (unsigned char)(bits >> (8 * i));
   }
+
   block256(h, last);
   if (end == 128) {
     block256(h, last + 64);
   }
+
   for (int i = 0; i < 8; i++) {
     out[4 * i] = (unsigned char)(h[i] >> 24);
     out[4 * i + 1] = (unsigned char)(h[i] >> 16);
@@ -118,7 +137,9 @@ static const uint64_t K512[80] = {
     0x431d67c49c100d4c, 0x4cc5d4becb3e42b6, 0x597f299cfc657e2a,
     0x5fcb6fab3ad6faec, 0x6c44198c4a475817};
 
-static uint64_t ror64(uint64_t x, int n) { return x >> n | x << (64 - n); }
+static uint64_t ror64(uint64_t x, int count) {
+  return x >> count | x << (64 - count);
+}
 
 static void block512(uint64_t h[8], const unsigned char *b) {
   uint64_t w[80];
@@ -128,18 +149,29 @@ static void block512(uint64_t h[8], const unsigned char *b) {
       w[i] = w[i] << 8 | b[8 * i + j];
     }
   }
+
   for (int i = 16; i < 80; i++) {
     uint64_t s0 = ror64(w[i - 15], 1) ^ ror64(w[i - 15], 8) ^ w[i - 15] >> 7;
     uint64_t s1 = ror64(w[i - 2], 19) ^ ror64(w[i - 2], 61) ^ w[i - 2] >> 6;
+
     w[i] = w[i - 16] + s0 + w[i - 7] + s1;
   }
-  uint64_t a = h[0], c1 = h[1], c2 = h[2], d = h[3], e = h[4], f = h[5],
-           g = h[6], k = h[7];
+
+  uint64_t a = h[0];
+  uint64_t c1 = h[1];
+  uint64_t c2 = h[2];
+  uint64_t d = h[3];
+  uint64_t e = h[4];
+  uint64_t f = h[5];
+  uint64_t g = h[6];
+  uint64_t k = h[7];
+
   for (int i = 0; i < 80; i++) {
     uint64_t t1 = k + (ror64(e, 14) ^ ror64(e, 18) ^ ror64(e, 41)) +
                   ((e & f) ^ (~e & g)) + K512[i] + w[i];
     uint64_t t2 = (ror64(a, 28) ^ ror64(a, 34) ^ ror64(a, 39)) +
                   ((a & c1) ^ (a & c2) ^ (c1 & c2));
+
     k = g;
     g = f;
     f = e;
@@ -149,6 +181,7 @@ static void block512(uint64_t h[8], const unsigned char *b) {
     c1 = a;
     a = t1 + t2;
   }
+
   h[0] += a;
   h[1] += c1;
   h[2] += c2;
@@ -159,30 +192,36 @@ static void block512(uint64_t h[8], const unsigned char *b) {
   h[7] += k;
 }
 
-/* SHA-512's rounds from the starting values h, the first n bytes of the
- * digest into out */
+/* SHA-512's rounds from the starting values h, the first `digest_len` bytes
+ * of the digest into out */
 static void sha512_from(uint64_t h[8], const void *data, size_t len,
-                        unsigned char *out, int n) {
-  const unsigned char *p = data;
+                        unsigned char *out, int digest_len) {
+  const unsigned char *bytes = data;
   size_t left = len;
-  for (; left >= 128; p += 128, left -= 128) {
-    block512(h, p);
+
+  for (; left >= 128; bytes += 128, left -= 128) {
+    block512(h, bytes);
   }
+
   unsigned char last[256] = {0};
-  memcpy(last, p, left);
+  memcpy(last, bytes, left);
   last[left] = 0x80;
   size_t end = left < 112 ? 128 : 256;
   /* the length is 128 bits; a size_t's fits in the low 64 */
   uint64_t bits = (uint64_t)len * 8;
+
   for (int i = 0; i < 8; i++) {
     last[end - 1 - i] = (unsigned char)(bits >> (8 * i));
   }
+
   last[end - 9] = (unsigned char)((uint64_t)len >> 61);
   block512(h, last);
+
   if (end == 256) {
     block512(h, last + 128);
   }
-  for (int i = 0; i < n; i++) {
+
+  for (int i = 0; i < digest_len; i++) {
     out[i] = (unsigned char)(h[i / 8] >> (56 - 8 * (i % 8)));
   }
 }

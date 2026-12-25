@@ -33,19 +33,20 @@ typedef struct {
   int n;
 } CTUI_WM_TOP_GRAPH_SET;
 
-/* g remembered (the ones past the set's room aren't) */
-void ctui_wm_top_graphs_add(CTUI_WM_TOP_GRAPH_SET *s,
-                            const CTUI_WM_TOP_GRAPH *g);
+/* `graph` remembered (the ones past the set's room aren't) */
+void ctui_wm_top_graphs_add(CTUI_WM_TOP_GRAPH_SET *set,
+                            const CTUI_WM_TOP_GRAPH *graph);
 /* the graph drawn last over cell (row, col), or NULL; with big_only
  * only the big window's */
-const CTUI_WM_TOP_GRAPH *ctui_wm_top_graphs_at(const CTUI_WM_TOP_GRAPH_SET *s,
+const CTUI_WM_TOP_GRAPH *ctui_wm_top_graphs_at(const CTUI_WM_TOP_GRAPH_SET *set,
                                                int row, int col, int big_only);
 
-/* the index of g's sample under the pointer in column col (a cell of
- * g), pixel column px of the window (-1 unknown: the cell's middle),
- * cells cw x ch px (0: unknown, as text); -1 when there's none there */
-int ctui_wm_top_graph_sample(const CTUI_WM_TOP_GRAPH *g, int col, int px,
-                             int cw, int ch);
+/* the index of `graph`'s sample under the pointer in column col (a cell of
+ * `graph`), pixel column px of the window (-1 unknown: the cell's middle),
+ * cells `cell_w` x `cell_h` px (0: unknown, as text); -1 when there's none
+ * there */
+int ctui_wm_top_graph_sample(const CTUI_WM_TOP_GRAPH *graph, int col, int px,
+                             int cell_w, int cell_h);
 
 /* "now", "18 s ago", "2:04 ago": back samples before the newest, one
  * every every_ms */

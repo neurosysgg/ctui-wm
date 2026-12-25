@@ -72,8 +72,8 @@ const char *ctui_wm_live_role(CTUI_WM_LIVE_PAGE page);
 const char *ctui_wm_live_service(CTUI_WM_LIVE_PAGE page);
 
 /* msg (a hub message) taken in if it's page's state: 1, else 0 */
-int ctui_wm_live_take(CTUI_WM_LIVE *l, const CTUI_JSON *msg);
-void ctui_wm_live_clear(CTUI_WM_LIVE *l);
+int ctui_wm_live_take(CTUI_WM_LIVE *live, const CTUI_JSON *msg);
+void ctui_wm_live_clear(CTUI_WM_LIVE *live);
 
 /* What a cell's text starts with, for a screen that draws controls (the
  * look): the first `cells` columns of the text are that control showing
@@ -87,11 +87,11 @@ typedef enum {
   CTUI_WM_LIVE_CTL_LOCK,   /* 🔒: a secured network */
 } CTUI_WM_LIVE_CTL;
 
-CTUI_WM_LIVE_CTL ctui_wm_live_control(const CTUI_WM_LIVE *l, int i, int col,
+CTUI_WM_LIVE_CTL ctui_wm_live_control(const CTUI_WM_LIVE *live, int i, int col,
                                       int *cells, int *value, int *max);
 
 /* row i's text in column col (0: what, 1: its state, 2: more) */
-void ctui_wm_live_cell(const CTUI_WM_LIVE *l, int i, int col, char *out,
+void ctui_wm_live_cell(const CTUI_WM_LIVE *live, int i, int col, char *out,
                        size_t cap);
 
 /* the command for row i: "enter" (make default / connect / disconnect /
@@ -101,24 +101,25 @@ void ctui_wm_live_cell(const CTUI_WM_LIVE *l, int i, int col, char *out,
  * switch), "scan", "forget", "power", "remove". A JSON line in out: 0, or
  * -1 when it doesn't apply to that row. what (may be NULL) gets what it
  * does, for the status line */
-int ctui_wm_live_command(const CTUI_WM_LIVE *l, int i, const char *verb,
+int ctui_wm_live_command(const CTUI_WM_LIVE *live, int i, const char *verb,
                          char *out, size_t cap, char *what, size_t what_cap);
 
 /* a mouse's button row i set to want ("default", "left", ...,
  * "key:ctrl+c"), or its level row i to dpi (0: the factory's): the
  * command in out, 0; -1 if row i isn't one. what as above */
-int ctui_wm_live_mouse_button(const CTUI_WM_LIVE *l, int i, const char *want,
+int ctui_wm_live_mouse_button(const CTUI_WM_LIVE *live, int i, const char *want,
                               char *out, size_t cap, char *what,
                               size_t what_cap);
-int ctui_wm_live_mouse_level(const CTUI_WM_LIVE *l, int i, int dpi, char *out,
-                             size_t cap, char *what, size_t what_cap);
+int ctui_wm_live_mouse_level(const CTUI_WM_LIVE *live, int i, int dpi,
+                             char *out, size_t cap, char *what,
+                             size_t what_cap);
 /* row i's button: what it does now, its factory binding and the want
  * (names as the service gives them; "" if row i isn't a button) */
-void ctui_wm_live_mouse_binding(const CTUI_WM_LIVE *l, int i, char *now,
+void ctui_wm_live_mouse_binding(const CTUI_WM_LIVE *live, int i, char *now,
                                 char *factory, char *want, size_t cap);
 
 /* the first row the cursor can be on at or after i (dir 1) or before
  * (dir -1): headings are skipped; -1 if none */
-int ctui_wm_live_next(const CTUI_WM_LIVE *l, int i, int dir);
+int ctui_wm_live_next(const CTUI_WM_LIVE *live, int i, int dir);
 
 #endif

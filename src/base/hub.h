@@ -39,7 +39,8 @@ void ctui_wm_hub_close(CTUI_WM_HUB *hub);
  * many */
 int ctui_wm_hub_prepare(CTUI_WM_HUB *hub, struct pollfd *pfds, int cap);
 /* handles whatever poll() reported on the pollfds prepare() filled */
-void ctui_wm_hub_dispatch(CTUI_WM_HUB *hub, const struct pollfd *pfds, int n);
+void ctui_wm_hub_dispatch(CTUI_WM_HUB *hub, const struct pollfd *pfds,
+                          int count);
 
 /* sends line (without the newline) to one client / every client that
  * said hello as role (NULL = everyone). What its socket won't take yet

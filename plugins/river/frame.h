@@ -31,27 +31,27 @@ typedef struct {
 } CTUI_WM_RWM_FRAME_CB;
 
 /* the font: kitty's (family, points) unless given; NULL if no font */
-CTUI_WM_RWM_FRAMES *ctui_wm_rwm_frames_new(struct wl_display *display,
-                                           const CTUI_WM_RWM_FRAME_CB *cb,
-                                           void *ctx);
-void ctui_wm_rwm_frames_free(CTUI_WM_RWM_FRAMES *f);
+CTUI_WM_RWM_FRAMES *
+ctui_wm_rwm_frames_new(struct wl_display *display,
+                       const CTUI_WM_RWM_FRAME_CB *callbacks, void *ctx);
+void ctui_wm_rwm_frames_free(CTUI_WM_RWM_FRAMES *frames);
 /* offered every registry global; binds the ones frames need */
-void ctui_wm_rwm_frames_global(CTUI_WM_RWM_FRAMES *f, struct wl_registry *reg,
-                               uint32_t name, const char *iface,
-                               uint32_t version);
+void ctui_wm_rwm_frames_global(CTUI_WM_RWM_FRAMES *frames,
+                               struct wl_registry *registry, uint32_t name,
+                               const char *iface, uint32_t version);
 /* frames can be drawn (the globals they need are there) */
-int ctui_wm_rwm_frames_ready(const CTUI_WM_RWM_FRAMES *f);
+int ctui_wm_rwm_frames_ready(const CTUI_WM_RWM_FRAMES *frames);
 /* the title bar's height, logical px */
-int ctui_wm_rwm_frames_title_h(const CTUI_WM_RWM_FRAMES *f);
+int ctui_wm_rwm_frames_title_h(const CTUI_WM_RWM_FRAMES *frames);
 
 /* win: the window's river object; user: handed to the callbacks */
-CTUI_WM_RWM_FRAME *ctui_wm_rwm_frame_new(CTUI_WM_RWM_FRAMES *f,
+CTUI_WM_RWM_FRAME *ctui_wm_rwm_frame_new(CTUI_WM_RWM_FRAMES *frames,
                                          struct river_window_v1 *win,
                                          void *user);
-void ctui_wm_rwm_frame_free(CTUI_WM_RWM_FRAME *fr);
+void ctui_wm_rwm_frame_free(CTUI_WM_RWM_FRAME *frame);
 /* in a render sequence: the frame around a w x h window with a border
  * px wide, looking like bar (show 0: none) */
-void ctui_wm_rwm_frame_render(CTUI_WM_RWM_FRAME *fr, int show, int w, int h,
+void ctui_wm_rwm_frame_render(CTUI_WM_RWM_FRAME *frame, int show, int w, int h,
                               int border, const CTUI_WM_RWM_TITLEBAR *bar);
 
 /* The box a Super+middle drag sweeps (rwm_seat.c): a tint with an outline in
@@ -60,11 +60,13 @@ void ctui_wm_rwm_frame_render(CTUI_WM_RWM_FRAME *fr, int show, int w, int h,
 typedef struct CTUI_WM_RWM_SWEEP CTUI_WM_RWM_SWEEP;
 struct river_window_manager_v1;
 
-CTUI_WM_RWM_SWEEP *ctui_wm_rwm_sweep_new(CTUI_WM_RWM_FRAMES *f,
-                                         struct river_window_manager_v1 *wm,
-                                         const uint8_t rgb[3], int line);
-void ctui_wm_rwm_sweep_free(CTUI_WM_RWM_SWEEP *s);
+CTUI_WM_RWM_SWEEP *
+ctui_wm_rwm_sweep_new(CTUI_WM_RWM_FRAMES *frames,
+                      struct river_window_manager_v1 *manager,
+                      const uint8_t rgb[3], int line);
+void ctui_wm_rwm_sweep_free(CTUI_WM_RWM_SWEEP *sweep);
 /* in a render sequence: the box at x, y (layout px), on top */
-void ctui_wm_rwm_sweep_render(CTUI_WM_RWM_SWEEP *s, int x, int y, int w, int h);
+void ctui_wm_rwm_sweep_render(CTUI_WM_RWM_SWEEP *sweep, int x, int y, int w,
+                              int h);
 
 #endif

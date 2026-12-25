@@ -156,23 +156,26 @@ static const SCREENS_CASE cases[] = {{"start", start_, 30, 100, NULL},
                                      {"resize", resize_, 30, 100, NULL},
                                      {0}};
 
-static int prepare(const SCREENS_CASE *c, SCREENS_RUN *run) {
-  (void)c;
-  const char *s = run->scratch;
-  if (screens_sh("rm -rf '%s/frun' && cp -a '%s/fstate' '%s/frun'", s, s, s) !=
-      0) {
+static int prepare(const SCREENS_CASE *test_case, SCREENS_RUN *run) {
+  (void)test_case;
+  const char *text = run->scratch;
+
+  if (screens_sh("rm -rf '%s/frun' && cp -a '%s/fstate' '%s/frun'", text, text,
+                 text) != 0) {
     return -1;
   }
-  screens_env(run, "XDG_STATE_HOME=%s/frun/state", s);
-  screens_env(run, "XDG_RUNTIME_DIR=%s/frun/run", s);
-  screens_env(run, "HOME=%s/frun", s);
-  screens_env(run, "XDG_CACHE_HOME=%s/frun/cache", s);
+
+  screens_env(run, "XDG_STATE_HOME=%s/frun/state", text);
+  screens_env(run, "XDG_RUNTIME_DIR=%s/frun/run", text);
+  screens_env(run, "HOME=%s/frun", text);
+  screens_env(run, "XDG_CACHE_HOME=%s/frun/cache", text);
   screens_env(run, "TERM=xterm-256color");
   screens_env(run, "COLORTERM=truecolor");
   static const char *const unset[] = {"WAYLAND_DISPLAY", "DISPLAY",
                                       "KITTY_WINDOW_ID", NULL};
+
   run->spawn.unset = unset;
-  run->spawn.cwd = screens_fmt(run, "%s/frun", s);
+  run->spawn.cwd = screens_fmt(run, "%s/frun", text);
   return 0;
 }
 

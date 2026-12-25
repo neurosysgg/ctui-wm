@@ -32,18 +32,20 @@ CTUI_WM_VMS_POOL *ctui_wm_vms_pool_selected(VMS_UI *ui) {
 void ctui_wm_vms_net_users(VMS_UI *ui) {
   ui->net.users[0] = '\0';
   ui->net.user_count = 0;
-  const CTUI_WM_VMS_NET *n = ctui_wm_vms_net_selected(ui);
-  for (int i = 0; n && i < ui->v.count; i++) {
-    CTUI_WM_VMS_DETAILS d;
+  const CTUI_WM_VMS_NET *vms_net = ctui_wm_vms_net_selected(ui);
+
+  for (int i = 0; vms_net && i < ui->v.count; i++) {
+    CTUI_WM_VMS_DETAILS details;
     if (!ctui_wm_vms_active(&ui->v.vms[i]) ||
-        ctui_wm_vms_details(&ui->v, i, &d) != 0) {
+        ctui_wm_vms_details(&ui->v, i, &details) != 0) {
       continue;
     }
-    for (int k = 0; k < d.nic_count && k < CTUI_WM_VMS_NICS; k++) {
-      if (!strcmp(d.nics[k].source, n->info.name)) {
-        size_t l = strlen(ui->net.users);
-        snprintf(ui->net.users + l, sizeof ui->net.users - l, "%s%s",
-                 l ? ", " : "", ui->v.vms[i].name);
+
+    for (int k = 0; k < details.nic_count && k < CTUI_WM_VMS_NICS; k++) {
+      if (!strcmp(details.nics[k].source, vms_net->info.name)) {
+        size_t len = strlen(ui->net.users);
+        snprintf(ui->net.users + len, sizeof ui->net.users - len, "%s%s",
+                 len ? ", " : "", ui->v.vms[i].name);
         ui->net.user_count++;
         break;
       }
@@ -55,8 +57,9 @@ void ctui_wm_vms_nets_sync(VMS_UI *ui) {
   ui->net.table.count = ui->v.net_count;
   int at = ui->net.sel[0] ? ctui_wm_vms_net_find(&ui->v, ui->net.sel) : -1;
   ctui_table_select(&ui->net.table, at >= 0 ? at : ui->net.table.selected);
-  CTUI_WM_VMS_NET *n = ctui_wm_vms_net_selected(ui);
-  snprintf(ui->net.sel, sizeof ui->net.sel, "%s", n ? n->uuid : "");
+  CTUI_WM_VMS_NET *vms_net = ctui_wm_vms_net_selected(ui);
+
+  snprintf(ui->net.sel, sizeof ui->net.sel, "%s", vms_net ? vms_net->uuid : "");
   ctui_wm_vms_net_users(ui);
 }
 
@@ -64,8 +67,10 @@ void ctui_wm_vms_pools_sync(VMS_UI *ui) {
   ui->pool.table.count = ui->v.pool_count;
   int at = ui->pool.sel[0] ? ctui_wm_vms_pool_find(&ui->v, ui->pool.sel) : -1;
   ctui_table_select(&ui->pool.table, at >= 0 ? at : ui->pool.table.selected);
-  CTUI_WM_VMS_POOL *p = ctui_wm_vms_pool_selected(ui);
-  snprintf(ui->pool.sel, sizeof ui->pool.sel, "%s", p ? p->uuid : "");
+  CTUI_WM_VMS_POOL *vms_pool = ctui_wm_vms_pool_selected(ui);
+
+  snprintf(ui->pool.sel, sizeof ui->pool.sel, "%s",
+           vms_pool ? vms_pool->uuid : "");
 }
 
 void ctui_wm_vms_page_set(VMS_UI *ui, int page) {
@@ -79,51 +84,65 @@ void ctui_wm_vms_page_set(VMS_UI *ui, int page) {
 /* the page's object: its uuid and name, 0; -1 if none is selected */
 int ctui_wm_vms_obj_selected(VMS_UI *ui, const char **uuid, const char **name,
                              int *active_, int *autostart) {
-  CTUI_WM_VMS_NET *n = ctui_wm_vms_net_selected(ui);
-  CTUI_WM_VMS_POOL *p = ctui_wm_vms_pool_selected(ui);
-  if (n) {
-    *uuid = n->uuid;
-    *name = n->info.name;
-    *active_ = n->active;
-    *autostart = n->autostart;
+  CTUI_WM_VMS_NET *net = ctui_wm_vms_net_selected(ui);
+  CTUI_WM_VMS_POOL *pool = ctui_wm_vms_pool_selected(ui);
+
+  if (net) {
+    *uuid = net->uuid;
+    *name = net->info.name;
+    *active_ = net->active;
+    *autostart = net->autostart;
+
     return 0;
   }
-  if (p) {
-    *uuid = p->uuid;
-    *name = p->name;
-    *active_ = p->active;
-    *autostart = p->autostart;
+
+  if (pool) {
+    *uuid = pool->uuid;
+    *name = pool->name;
+    *active_ = pool->active;
+    *autostart = pool->autostart;
+
     return 0;
   }
+
   return -1;
 }
 
 /* start, stop, autostart, refresh on the page's object (a network's action,
  * shifted to the pool's on the storage page) */
 void ctui_wm_vms_obj_act(VMS_UI *ui, CTUI_WM_VMS_ACTION net_action) {
-  const char *uuid, *name;
-  int on, autostart;
+  const char *uuid;
+  const char *name;
+  int on;
+  int autostart;
+
   if (ctui_wm_vms_obj_selected(ui, &uuid, &name, &on, &autostart) != 0) {
     return;
   }
-  CTUI_WM_VMS_ACTION a =
+
+  CTUI_WM_VMS_ACTION action =
       ui->page == PAGE_POOLS
           ? (CTUI_WM_VMS_ACTION)(net_action - CTUI_WM_VMS_NET_START +
                                  CTUI_WM_VMS_POOL_START)
           : net_action;
-  ctui_wm_vms_job_go(ui, uuid, name, a, NULL, NULL);
+  ctui_wm_vms_job_go(ui, uuid, name, action, NULL, NULL);
 }
 
 void ctui_wm_vms_obj_stop_ask(VMS_UI *ui) {
-  const char *uuid, *name;
-  int on, autostart;
+  const char *uuid;
+  const char *name;
+  int on;
+  int autostart;
+
   if (ctui_wm_vms_obj_selected(ui, &uuid, &name, &on, &autostart) != 0) {
     return;
   }
+
   if (!on) {
     ctui_wm_vms_status(ui, 1, "%s isn't running", name);
     return;
   }
+
   if (ui->page == PAGE_NETS) {
     snprintf(ui->dlg.title, sizeof ui->dlg.title, "Stop network %s?", name);
     if (ui->net.user_count) {
@@ -132,17 +151,22 @@ void ctui_wm_vms_obj_stop_ask(VMS_UI *ui) {
                "cut off until they restart).",
                ui->net.users, ui->net.user_count == 1 ? "runs" : "run",
                ui->net.user_count == 1 ? "s" : "");
-    } else {
+    }
+
+    else {
       snprintf(ui->dlg.text, sizeof ui->dlg.text,
                "No running machine uses it. Machines on it can't start "
                "until it runs again.");
     }
-  } else {
+  }
+
+  else {
     snprintf(ui->dlg.title, sizeof ui->dlg.title, "Stop pool %s?", name);
     snprintf(ui->dlg.text, sizeof ui->dlg.text,
              "Its volumes can't be listed or made while it's stopped; "
              "machines using its files keep running.");
   }
+
   ui->dlg.box.buttons[0] = "Stop";
   ui->dlg.box.buttons[1] = "Cancel";
   ui->dlg.box.button_count = 2;
@@ -151,11 +175,15 @@ void ctui_wm_vms_obj_stop_ask(VMS_UI *ui) {
 }
 
 void ctui_wm_vms_obj_menu_open(VMS_UI *ui) {
-  const char *uuid, *name;
-  int on, autostart;
+  const char *uuid;
+  const char *name;
+  int on;
+  int autostart;
+
   if (ctui_wm_vms_obj_selected(ui, &uuid, &name, &on, &autostart) != 0) {
     return;
   }
+
   snprintf(ui->dlg.title, sizeof ui->dlg.title, "%s %s \xc2\xb7 %s",
            ui->page == PAGE_NETS ? "network" : "pool", name,
            on ? "active" : "inactive");
@@ -166,9 +194,11 @@ void ctui_wm_vms_obj_menu_open(VMS_UI *ui) {
   ctui_wm_vms_menu_add(ui, autostart ? "Autostart off" : "Autostart on",
                        autostart ? CTUI_WM_VMS_NET_AUTOSTART_OFF
                                  : CTUI_WM_VMS_NET_AUTOSTART_ON);
+
   if (ui->page == PAGE_POOLS && on) {
     ctui_wm_vms_menu_add(ui, "Volumes", ACT_VOLS);
   }
+
   ctui_wm_vms_menu_add(ui, "Edit XML", ACT_EDIT);
   ctui_wm_vms_menu_add(ui, "Delete", ACT_OBJ_DELETE);
   ctui_wm_vms_menu_add(ui, "Cancel", ACT_CANCEL);
@@ -180,15 +210,21 @@ void ctui_wm_vms_obj_dialog_done(VMS_UI *ui, int pick) {
   if (pick < 0) {
     return;
   }
+
   if (ui->dlg.mode == DLG_OBJ_STOP) {
     if (pick == 0) {
       ctui_wm_vms_obj_act(ui, CTUI_WM_VMS_NET_STOP);
     }
+
     return;
   }
+
   if (ui->dlg.mode == DLG_OBJ_DELETE) {
-    const char *uuid, *name;
-    int on, autostart;
+    const char *uuid;
+    const char *name;
+    int on;
+    int autostart;
+
     if (pick == 0 &&
         ctui_wm_vms_obj_selected(ui, &uuid, &name, &on, &autostart) == 0) {
       ctui_wm_vms_job_go(ui, uuid, name,
@@ -196,33 +232,50 @@ void ctui_wm_vms_obj_dialog_done(VMS_UI *ui, int pick) {
                                                : CTUI_WM_VMS_POOL_UNDEFINE,
                          NULL, NULL);
     }
+
     return;
   }
+
   if (ui->dlg.mode == DLG_VOL_DELETE) {
-    const CTUI_WM_VMS_POOL *p = ctui_wm_vms_vol_pool(ui);
-    if (pick == 0 && p) {
-      ctui_wm_vms_job_go(ui, p->uuid, p->name, CTUI_WM_VMS_VOL_DELETE,
+    const CTUI_WM_VMS_POOL *pool = ctui_wm_vms_vol_pool(ui);
+    if (pick == 0 && pool) {
+      ctui_wm_vms_job_go(ui, pool->uuid, pool->name, CTUI_WM_VMS_VOL_DELETE,
                          ui->dlg.about, ui->dlg.about);
     }
+
     return;
   }
-  int a = ui->dlg.menu[pick];
-  if (a == ACT_VOLS) {
+
+  int action = ui->dlg.menu[pick];
+  if (action == ACT_VOLS) {
     ctui_wm_vms_vols_open(ui);
-  } else if (a == ACT_EDIT) {
+  }
+
+  else if (action == ACT_EDIT) {
     ctui_wm_vms_obj_edit(ui);
-  } else if (a == ACT_OBJ_DELETE) {
+  }
+
+  else if (action == ACT_OBJ_DELETE) {
     ctui_wm_vms_obj_delete_ask(ui);
-  } else if (a == CTUI_WM_VMS_NET_STOP) {
+  }
+
+  else if (action == CTUI_WM_VMS_NET_STOP) {
     ctui_wm_vms_obj_stop_ask(ui);
-  } else if (a == CTUI_WM_VMS_POOL_REFRESH) {
-    const char *uuid, *name;
-    int on, autostart;
+  }
+
+  else if (action == CTUI_WM_VMS_POOL_REFRESH) {
+    const char *uuid;
+    const char *name;
+    int on;
+    int autostart;
+
     if (ctui_wm_vms_obj_selected(ui, &uuid, &name, &on, &autostart) == 0) {
       ctui_wm_vms_job_go(ui, uuid, name, CTUI_WM_VMS_POOL_REFRESH, NULL, NULL);
     }
-  } else if (a != ACT_CANCEL) {
-    ctui_wm_vms_obj_act(ui, (CTUI_WM_VMS_ACTION)a);
+  }
+
+  else if (action != ACT_CANCEL) {
+    ctui_wm_vms_obj_act(ui, (CTUI_WM_VMS_ACTION)action);
   }
 }
 
@@ -247,33 +300,41 @@ void ctui_wm_vms_vols_load(VMS_UI *ui) {
   ui->vol.list = NULL;
   ui->vol.count = 0;
   int i = ctui_wm_vms_pool_find(&ui->v, ui->vol.pool);
+
   if (i >= 0 && ui->v.pools[i].active) {
-    int n = ctui_wm_vms_volumes(&ui->v, i, &ui->vol.list);
-    ui->vol.count = n > 0 ? n : 0;
-    if (n < 0) {
+    int total = ctui_wm_vms_volumes(&ui->v, i, &ui->vol.list);
+    ui->vol.count = total > 0 ? total : 0;
+
+    if (total < 0) {
       ctui_wm_vms_status(ui, 1, "%s", ui->v.error);
     }
   }
+
   ui->vol.table.count = ui->vol.count;
   int at = -1;
+
   for (int k = 0; k < ui->vol.count; k++) {
     at = !strcmp(ui->vol.list[k].name, ui->vol.sel) ? k : at;
   }
+
   ctui_table_select(&ui->vol.table, at >= 0 ? at : ui->vol.table.selected);
-  CTUI_WM_VMS_VOL *v = ctui_wm_vms_vol_selected(ui);
-  snprintf(ui->vol.sel, sizeof ui->vol.sel, "%s", v ? v->name : "");
+  CTUI_WM_VMS_VOL *vms_vol = ctui_wm_vms_vol_selected(ui);
+
+  snprintf(ui->vol.sel, sizeof ui->vol.sel, "%s", vms_vol ? vms_vol->name : "");
 }
 
 void ctui_wm_vms_vols_open(VMS_UI *ui) {
-  CTUI_WM_VMS_POOL *p = ctui_wm_vms_pool_selected(ui);
-  if (!p) {
+  CTUI_WM_VMS_POOL *vms_pool = ctui_wm_vms_pool_selected(ui);
+  if (!vms_pool) {
     return;
   }
-  if (!p->active) {
-    ctui_wm_vms_status(ui, 1, "%s isn't running: s starts it", p->name);
+
+  if (!vms_pool->active) {
+    ctui_wm_vms_status(ui, 1, "%s isn't running: s starts it", vms_pool->name);
     return;
   }
-  snprintf(ui->vol.pool, sizeof ui->vol.pool, "%s", p->uuid);
+
+  snprintf(ui->vol.pool, sizeof ui->vol.pool, "%s", vms_pool->uuid);
   ui->vol.sel[0] = '\0';
   ui->vol.table.selected = 0;
   ui->vol.table.scroll = 0;
@@ -293,14 +354,17 @@ static void free_subnet(VMS_UI *ui, char *out, size_t cap) {
     char prefix[24];
     snprintf(prefix, sizeof prefix, "192.168.%d.", k);
     int taken = 0;
+
     for (int i = 0; i < ui->v.net_count && !taken; i++) {
       taken = !strncmp(ui->v.nets[i].info.ip, prefix, strlen(prefix));
     }
+
     if (!taken) {
       snprintf(out, cap, "192.168.%d.0/24", k);
       return;
     }
   }
+
   snprintf(out, cap, "10.77.0.0/24");
 }
 
@@ -314,9 +378,11 @@ void ctui_wm_vms_oform_open(VMS_UI *ui, int kind) {
   ctui_entry_set(&ui->oform.name_e, kind == OFORM_VOL ? "disk.qcow2" : "");
   ui->oform.rows[OF_NAME] = (CTUI_FORM_ROW){
       .kind = CTUI_FORM_ENTRY, .label = "Name", .entry = &ui->oform.name_e};
+
   for (int r = OF_TEXT; r <= OF_GAP; r++) {
     ui->oform.rows[r] = (CTUI_FORM_ROW){.kind = CTUI_FORM_HEADING, .label = ""};
   }
+
   char text[1024] = "";
   if (kind == OFORM_NET) {
     free_subnet(ui, text, sizeof text);
@@ -326,21 +392,28 @@ void ctui_wm_vms_oform_open(VMS_UI *ui, int kind) {
                                                 .label = "Mode",
                                                 .options = NET_MODES,
                                                 .option_count = 2};
-  } else if (kind == OFORM_POOL) {
+  }
+
+  else if (kind == OFORM_POOL) {
     const char *home = getenv("HOME");
     snprintf(text, sizeof text, "%s",
              strstr(ui->v.uri, "session") && home ? home
                                                   : "/var/lib/libvirt/images/");
+
     if (strstr(ui->v.uri, "session") && home) {
       snprintf(text, sizeof text, "%s/VMs", home);
     }
+
     ui->oform.rows[OF_TEXT] = (CTUI_FORM_ROW){.kind = CTUI_FORM_ENTRY,
                                               .label = "Folder",
                                               .hint = "made if it isn't there",
                                               .entry = &ui->oform.text_e};
-  } else {
-    const CTUI_WM_VMS_POOL *p = ctui_wm_vms_vol_pool(ui);
-    int max = p && p->available ? (int)(p->available >> 30) : 64;
+  }
+
+  else {
+    const CTUI_WM_VMS_POOL *pool = ctui_wm_vms_vol_pool(ui);
+    int max = pool && pool->available ? (int)(pool->available >> 30) : 64;
+
     max = max < 1 ? 1 : max > 16384 ? 16384 : max;
     ui->oform.rows[OF_CHOICE] = (CTUI_FORM_ROW){.kind = CTUI_FORM_CHOICE,
                                                 .label = "Format",
@@ -353,6 +426,7 @@ void ctui_wm_vms_oform_open(VMS_UI *ui, int kind) {
                                               .min = 1,
                                               .max = max};
   }
+
   ctui_entry_set(&ui->oform.text_e, text);
   ui->oform.rows[OF_CREATE] =
       (CTUI_FORM_ROW){.kind = CTUI_FORM_BUTTON, .label = "Create"};
@@ -366,15 +440,18 @@ void ctui_wm_vms_oform_open(VMS_UI *ui, int kind) {
 static void oform_close(VMS_UI *ui) {
   ui->oview = ui->oform.back;
   ctui_wm_vms_table_bind(ui);
+
   if (ui->oview == OVIEW_VOLS) {
     ctui_wm_vms_vols_load(ui);
   }
 }
 
 static void oform_create(VMS_UI *ui) {
-  char xml[8192], err[200] = "";
+  char xml[8192];
+  char err[200] = "";
   const char *name = ui->oform.name;
   int rc = -1;
+
   if (ui->oform.kind == OFORM_NET) {
     rc = ctui_wm_vms_net_new_xml(name, ui->oform.text,
                                  ui->oform.rows[OF_CHOICE].value == 0, xml,
@@ -385,21 +462,29 @@ static void oform_create(VMS_UI *ui) {
         rc = -1;
       }
     }
+
     rc = rc == 0 ? ctui_wm_vms_job_go(ui, "", name, CTUI_WM_VMS_NET_CREATE, xml,
                                       NULL)
                  : -1;
-  } else if (ui->oform.kind == OFORM_POOL) {
+  }
+
+  else if (ui->oform.kind == OFORM_POOL) {
     char dir[1100];
     const char *home = getenv("HOME");
+
     if (ui->oform.text[0] == '~' && home) {
       snprintf(dir, sizeof dir, "%s%s", home, ui->oform.text + 1);
-    } else {
+    }
+
+    else {
       snprintf(dir, sizeof dir, "%s", ui->oform.text);
     }
-    size_t dl = strlen(dir);
-    while (dl > 1 && dir[dl - 1] == '/') {
-      dir[--dl] = '\0';
+
+    size_t len = strlen(dir);
+    while (len > 1 && dir[len - 1] == '/') {
+      dir[--len] = '\0';
     }
+
     rc = ctui_wm_vms_pool_new_xml(name, dir, xml, sizeof xml, err, sizeof err);
     for (int i = 0; rc == 0 && i < ui->v.pool_count; i++) {
       if (!strcmp(ui->v.pools[i].name, name)) {
@@ -407,35 +492,44 @@ static void oform_create(VMS_UI *ui) {
         rc = -1;
       }
     }
+
     rc = rc == 0 ? ctui_wm_vms_job_go(ui, "", name, CTUI_WM_VMS_POOL_CREATE,
                                       xml, NULL)
                  : -1;
-  } else {
-    const CTUI_WM_VMS_POOL *p = ctui_wm_vms_vol_pool(ui);
-    rc = p ? ctui_wm_vms_vol_new_xml(
-                 name, (unsigned long long)ui->oform.rows[OF_SIZE].value << 30,
-                 VOL_FORMATS[ui->oform.rows[OF_CHOICE].value], xml, sizeof xml,
-                 err, sizeof err)
-           : -1;
+  }
+
+  else {
+    const CTUI_WM_VMS_POOL *pool = ctui_wm_vms_vol_pool(ui);
+    rc = pool ? ctui_wm_vms_vol_new_xml(
+                    name,
+                    (unsigned long long)ui->oform.rows[OF_SIZE].value << 30,
+                    VOL_FORMATS[ui->oform.rows[OF_CHOICE].value], xml,
+                    sizeof xml, err, sizeof err)
+              : -1;
+
     for (int i = 0; rc == 0 && i < ui->vol.count; i++) {
       if (!strcmp(ui->vol.list[i].name, name)) {
         snprintf(err, sizeof err, "there's a volume called %s", name);
         rc = -1;
       }
     }
+
     if (rc == 0) {
       snprintf(ui->vol.sel, sizeof ui->vol.sel, "%s", name);
-      rc = ctui_wm_vms_job_go(ui, p->uuid, p->name, CTUI_WM_VMS_VOL_CREATE, xml,
-                              name);
+      rc = ctui_wm_vms_job_go(ui, pool->uuid, pool->name,
+                              CTUI_WM_VMS_VOL_CREATE, xml, name);
     }
   }
+
   if (rc != 0) {
     if (err[0]) {
       snprintf(ui->oform.err, sizeof ui->oform.err, "%s", err);
       ctui_wm_vms_status(ui, 1, "can't create it: %s", err);
     }
+
     return;
   }
+
   oform_close(ui);
   ctui_wm_vms_status(ui, 0, "creating %s\xe2\x80\xa6", name);
 }
@@ -445,57 +539,76 @@ void ctui_wm_vms_oform_did(VMS_UI *ui, int what) {
   int row = ui->oform.form.focus;
   if (what == CTUI_FORM_CHANGED) {
     ui->oform.err[0] = '\0';
-  } else if (what == CTUI_FORM_PRESSED) {
+  }
+
+  else if (what == CTUI_FORM_PRESSED) {
     if (row == OF_CREATE) {
       oform_create(ui);
-    } else if (row == OF_CANCEL) {
+    }
+
+    else if (row == OF_CANCEL) {
       oform_close(ui);
-    } else {
+    }
+
+    else {
       ctui_form_focus(&ui->oform.form,
                       row + 1); /* Enter in an entry: the next */
     }
   }
 }
 
-int ctui_wm_vms_oform_key(VMS_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp) {
-  if (kp->type == CTUI_KEY_ESC && !ctui_form_list_open(&ui->oform.form)) {
+int ctui_wm_vms_oform_key(VMS_UI *ui,
+                          const CTUI_KEYPRESS_EVENT_DATA *keypress) {
+  if (keypress->type == CTUI_KEY_ESC && !ctui_form_list_open(&ui->oform.form)) {
     oform_close(ui);
     return 1;
   }
-  ctui_wm_vms_oform_did(ui, ctui_form_key(&ui->oform.form, kp));
+
+  ctui_wm_vms_oform_did(ui, ctui_form_key(&ui->oform.form, keypress));
   return 1;
 }
 
 /* the page's network or pool: its XML in $EDITOR */
 void ctui_wm_vms_obj_edit(VMS_UI *ui) {
-  const char *uuid, *name;
-  int on, autostart;
+  const char *uuid;
+  const char *name;
+  int on;
+  int autostart;
+
   if (ctui_wm_vms_obj_selected(ui, &uuid, &name, &on, &autostart) != 0) {
     return;
   }
+
   if (ctui_wm_vms_job_for(ui, uuid)) {
     ctui_wm_vms_status(ui, 1, "%s is busy: wait for it", name);
     return;
   }
+
   int net = ui->page == PAGE_NETS;
   int i = net ? ctui_wm_vms_net_find(&ui->v, uuid)
               : ctui_wm_vms_pool_find(&ui->v, uuid);
   char *xml = i < 0 ? NULL
               : net ? ctui_wm_vms_net_xml(&ui->v, i)
                     : ctui_wm_vms_pool_xml(&ui->v, i);
+
   if (!xml) {
     ctui_wm_vms_status(ui, 1, "%s", ui->v.error);
     return;
   }
+
   ctui_wm_vms_edit_begin(ui, net ? EDIT_NET : EDIT_POOL, uuid, name, xml);
 }
 
 void ctui_wm_vms_obj_delete_ask(VMS_UI *ui) {
-  const char *uuid, *name;
-  int on, autostart;
+  const char *uuid;
+  const char *name;
+  int on;
+  int autostart;
+
   if (ctui_wm_vms_obj_selected(ui, &uuid, &name, &on, &autostart) != 0) {
     return;
   }
+
   if (ui->page == PAGE_NETS) {
     snprintf(ui->dlg.title, sizeof ui->dlg.title, "Delete network %s?", name);
     if (ui->net.user_count) {
@@ -504,20 +617,25 @@ void ctui_wm_vms_obj_delete_ask(VMS_UI *ui) {
                "start until they get another network.",
                ui->net.users, ui->net.user_count == 1 ? "runs" : "run",
                ui->net.user_count == 1 ? "s" : "");
-    } else {
+    }
+
+    else {
       snprintf(ui->dlg.text, sizeof ui->dlg.text,
                "It stops and is forgotten; machines set up for it won't "
                "start until they get another network.");
     }
-  } else {
-    const CTUI_WM_VMS_POOL *p = ctui_wm_vms_pool_selected(ui);
+  }
+
+  else {
+    const CTUI_WM_VMS_POOL *pool = ctui_wm_vms_pool_selected(ui);
     snprintf(ui->dlg.title, sizeof ui->dlg.title, "Delete pool %s?", name);
     snprintf(ui->dlg.text, sizeof ui->dlg.text,
              "It stops and is forgotten. Its files stay%s%s, volumes and "
              "all.",
-             p && p->info.path[0] ? " in " : "",
-             p && p->info.path[0] ? p->info.path : "");
+             pool && pool->info.path[0] ? " in " : "",
+             pool && pool->info.path[0] ? pool->info.path : "");
   }
+
   ui->dlg.box.buttons[0] = "Delete";
   ui->dlg.box.buttons[1] = "Cancel";
   ui->dlg.box.button_count = 2;
@@ -526,46 +644,54 @@ void ctui_wm_vms_obj_delete_ask(VMS_UI *ui) {
 }
 
 void ctui_wm_vms_vol_delete_ask(VMS_UI *ui) {
-  const CTUI_WM_VMS_VOL *v = ctui_wm_vms_vol_selected(ui);
-  const CTUI_WM_VMS_POOL *p = ctui_wm_vms_vol_pool(ui);
-  if (!v || !p) {
+  const CTUI_WM_VMS_VOL *vol = ctui_wm_vms_vol_selected(ui);
+  const CTUI_WM_VMS_POOL *pool = ctui_wm_vms_vol_pool(ui);
+
+  if (!vol || !pool) {
     return;
   }
-  snprintf(ui->dlg.title, sizeof ui->dlg.title, "Delete volume %s?", v->name);
+
+  snprintf(ui->dlg.title, sizeof ui->dlg.title, "Delete volume %s?", vol->name);
   snprintf(ui->dlg.text, sizeof ui->dlg.text,
            "Its data is gone for good: a machine using it loses that disk.");
-  snprintf(ui->dlg.about, sizeof ui->dlg.about, "%s", v->name);
+  snprintf(ui->dlg.about, sizeof ui->dlg.about, "%s", vol->name);
   ui->dlg.box.buttons[0] = "Delete";
   ui->dlg.box.buttons[1] = "Cancel";
   ui->dlg.box.button_count = 2;
   ui->dlg.box.width = 0;
-  ctui_wm_vms_dialog_open(ui, DLG_VOL_DELETE, p->uuid, 1);
+  ctui_wm_vms_dialog_open(ui, DLG_VOL_DELETE, pool->uuid, 1);
 }
 
 /* the volumes view's keys */
-int ctui_wm_vms_vol_key(VMS_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp) {
-  uint32_t ch = kp->type == CTUI_KEY_CHAR ? kp->ch : 0;
-  if (kp->type == CTUI_KEY_ESC || kp->type == CTUI_KEY_LEFT) {
+int ctui_wm_vms_vol_key(VMS_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *keypress) {
+  uint32_t ch = keypress->type == CTUI_KEY_CHAR ? keypress->ch : 0;
+  if (keypress->type == CTUI_KEY_ESC || keypress->type == CTUI_KEY_LEFT) {
     vols_close(ui);
     return 1;
   }
+
   if (ch == 'n') {
     ctui_wm_vms_oform_open(ui, OFORM_VOL);
     return 1;
   }
-  if (ch == 'D' || kp->type == CTUI_KEY_DELETE) {
+
+  if (ch == 'D' || keypress->type == CTUI_KEY_DELETE) {
     ctui_wm_vms_vol_delete_ask(ui);
     return 1;
   }
+
   if (ch == 'r') {
     ctui_wm_vms_vols_load(ui);
     ctui_wm_vms_status(ui, 0, "read again");
     return 1;
   }
-  int what = ctui_table_key(&ui->vol.table, kp);
+
+  int what = ctui_table_key(&ui->vol.table, keypress);
   if (what == CTUI_TABLE_MOVED) {
-    CTUI_WM_VMS_VOL *v = ctui_wm_vms_vol_selected(ui);
-    snprintf(ui->vol.sel, sizeof ui->vol.sel, "%s", v ? v->name : "");
+    CTUI_WM_VMS_VOL *vms_vol = ctui_wm_vms_vol_selected(ui);
+    snprintf(ui->vol.sel, sizeof ui->vol.sel, "%s",
+             vms_vol ? vms_vol->name : "");
   }
+
   return what != CTUI_TABLE_NONE;
 }

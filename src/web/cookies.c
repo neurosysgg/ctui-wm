@@ -54,12 +54,15 @@ struct CTUI_WM_COOKIES {
 };
 
 int ctui_wm_cookies_path(const char *name, char *out, size_t cap) {
-  const char *xdg = getenv("XDG_STATE_HOME"), *home = getenv("HOME");
-  int n = xdg && xdg[0] == '/' ? snprintf(out, cap, "%s/ctui-web/%s", xdg, name)
-          : home && home[0]
-              ? snprintf(out, cap, "%s/.local/state/ctui-web/%s", home, name)
-              : -1;
-  return n > 0 && (size_t)n < cap ? 0 : -1;
+  const char *xdg = getenv("XDG_STATE_HOME");
+  const char *home = getenv("HOME");
+  int written =
+      xdg && xdg[0] == '/' ? snprintf(out, cap, "%s/ctui-web/%s", xdg, name)
+      : home && home[0]
+          ? snprintf(out, cap, "%s/.local/state/ctui-web/%s", home, name)
+          : -1;
+
+  return written > 0 && (size_t)written < cap ? 0 : -1;
 }
 
 /* --- sites --- */
@@ -84,67 +87,83 @@ static int is_ip(const char *h) {
   if (strchr(h, ':') || h[0] == '[') {
     return 1;
   }
+
   for (const char *c = h; *c; c++) {
     if (!isdigit((unsigned char)*c) && *c != '.') {
       return 0;
     }
   }
+
   return 1;
 }
 
-/* where h's last k labels start (h itself when it has no more) */
-static const char *labels(const char *h, int k) {
-  const char *p = h + strlen(h);
-  while (p > h) {
-    p--;
-    if (*p == '.' && --k == 0) {
-      return p + 1;
+/* where h's last `label_count` labels start (h itself when it has no more) */
+static const char *labels(const char *h, int label_count) {
+  const char *cur = h + strlen(h);
+  while (cur > h) {
+    cur--;
+    if (*cur == '.' && --label_count == 0) {
+      return cur + 1;
     }
   }
+
   return h;
 }
 
-static int has_suffix(const char *h, const char *s) {
-  size_t hl = strlen(h), sl = strlen(s);
-  return hl > sl && h[hl - sl - 1] == '.' && !strcmp(h + hl - sl, s);
+static int has_suffix(const char *h, const char *text) {
+  size_t len = strlen(h);
+  size_t text_len = strlen(text);
+  return len > text_len && h[len - text_len - 1] == '.' &&
+         !strcmp(h + len - text_len, text);
 }
 
 int ctui_wm_cookies_site(const char *host, char *out, size_t cap) {
   char h[HOST_MAX];
-  size_t n = strlen(host);
-  while (n && host[n - 1] == '.') {
-    n--;
+  size_t len = strlen(host);
+
+  while (len && host[len - 1] == '.') {
+    len--;
   }
-  if (n == 0 || n >= sizeof h) {
+
+  if (len == 0 || len >= sizeof h) {
     return -1;
   }
-  for (size_t i = 0; i < n; i++) {
+
+  for (size_t i = 0; i < len; i++) {
     h[i] = (char)tolower((unsigned char)host[i]);
   }
-  h[n] = '\0';
-  const char *s = h;
+
+  h[len] = '\0';
+  const char *text = h;
+
   if (!is_ip(h)) {
-    int k = 2;
-    const char *tld = labels(h, 1), *sld = labels(h, 2);
+    int label_count = 2;
+    const char *tld = labels(h, 1);
+    const char *sld = labels(h, 2);
+
     if (strlen(tld) == 2 && sld != h) {
-      size_t sl = (size_t)(tld - 1 - sld);
+      size_t suffix_len = (size_t)(tld - 1 - sld);
       for (size_t i = 0; i < sizeof SECOND / sizeof *SECOND; i++) {
-        if (strlen(SECOND[i]) == sl && !strncmp(sld, SECOND[i], sl)) {
-          k = 3;
+        if (strlen(SECOND[i]) == suffix_len &&
+            !strncmp(sld, SECOND[i], suffix_len)) {
+          label_count = 3;
         }
       }
     }
+
     for (size_t i = 0; i < sizeof HOSTED / sizeof *HOSTED; i++) {
       if (has_suffix(h, HOSTED[i]) || !strcmp(h, HOSTED[i])) {
-        k = 2;
+        label_count = 2;
         for (const char *c = HOSTED[i]; *c; c++) {
-          k += *c == '.';
+          label_count += *c == '.';
         }
       }
     }
-    s = labels(h, k);
+
+    text = labels(h, label_count);
   }
-  int w = snprintf(out, cap, "%s", s);
+
+  int w = snprintf(out, cap, "%s", text);
   return w >= 0 && (size_t)w < cap ? 0 : -1;
 }
 
@@ -152,121 +171,153 @@ int ctui_wm_cookies_site(const char *host, char *out, size_t cap) {
  * path (no query or fragment; "/" when there's none): 0, or -1 */
 static int split(const char *url, int *https, char *host, size_t hcap,
                  char *path, size_t pcap) {
-  const char *p = strstr(url, "://");
-  if (!p) {
+  const char *found = strstr(url, "://");
+  if (!found) {
     return -1;
   }
-  size_t sl = (size_t)(p - url);
-  if (sl == 5 && !strncasecmp(url, "https", 5)) {
+
+  size_t suffix_len = (size_t)(found - url);
+  if (suffix_len == 5 && !strncasecmp(url, "https", 5)) {
     *https = 1;
-  } else if (sl == 4 && !strncasecmp(url, "http", 4)) {
+  }
+
+  else if (suffix_len == 4 && !strncasecmp(url, "http", 4)) {
     *https = 0;
-  } else {
+  }
+
+  else {
     return -1;
   }
-  p += 3;
-  size_t n = strcspn(p, "/?#");
-  const char *a = p, *e = p + n;
-  for (const char *c = e; c > a; c--) {
+
+  found += 3;
+  size_t len = strcspn(found, "/?#");
+  const char *attr_at = found;
+  const char *end = found + len;
+
+  for (const char *c = end; c > attr_at; c--) {
     if (c[-1] == '@') {
-      a = c;
+      attr_at = c;
       break;
     }
   }
-  if (*a == '[') {
-    const char *rb = memchr(a, ']', (size_t)(e - a));
-    if (!rb) {
+
+  if (*attr_at == '[') {
+    const char *at = memchr(attr_at, ']', (size_t)(end - attr_at));
+    if (!at) {
       return -1;
     }
-    e = rb + 1;
-  } else {
-    const char *colon = memchr(a, ':', (size_t)(e - a));
-    e = colon ? colon : e;
+
+    end = at + 1;
   }
-  size_t hl = (size_t)(e - a);
-  while (hl && a[hl - 1] == '.') {
-    hl--;
+
+  else {
+    const char *colon = memchr(attr_at, ':', (size_t)(end - attr_at));
+    end = colon ? colon : end;
   }
-  if (hl == 0 || hl >= hcap) {
+
+  size_t head_len = (size_t)(end - attr_at);
+  while (head_len && attr_at[head_len - 1] == '.') {
+    head_len--;
+  }
+
+  if (head_len == 0 || head_len >= hcap) {
     return -1;
   }
-  for (size_t i = 0; i < hl; i++) {
-    host[i] = (char)tolower((unsigned char)a[i]);
+
+  for (size_t i = 0; i < head_len; i++) {
+    host[i] = (char)tolower((unsigned char)attr_at[i]);
   }
-  host[hl] = '\0';
-  const char *q = p + n;
-  size_t pl = *q == '/' ? strcspn(q, "?#") : 0;
-  if (pl == 0) {
-    q = "/";
-    pl = 1;
+
+  host[head_len] = '\0';
+  const char *query = found + len;
+  size_t text_len = *query == '/' ? strcspn(query, "?#") : 0;
+
+  if (text_len == 0) {
+    query = "/";
+    text_len = 1;
   }
-  if (pl >= pcap) {
+
+  if (text_len >= pcap) {
     return -1;
   }
-  memcpy(path, q, pl);
-  path[pl] = '\0';
+
+  memcpy(path, query, text_len);
+  path[text_len] = '\0';
   return 0;
 }
 
 int ctui_wm_cookies_url_site(const char *url, char *out, size_t cap) {
-  char host[HOST_MAX], path[PATH_MAX_];
+  char host[HOST_MAX];
+  char path[PATH_MAX_];
   int https;
+
   return split(url, &https, host, sizeof host, path, sizeof path) == 0
              ? ctui_wm_cookies_site(host, out, cap)
              : -1;
 }
 
-static SITE *site_get(CTUI_WM_COOKIES *c, const char *site, int add) {
-  for (int i = 0; i < c->ns; i++) {
-    if (!strcmp(c->s[i].site, site)) {
-      return &c->s[i];
+static SITE *site_get(CTUI_WM_COOKIES *cookies, const char *site, int add) {
+  for (int i = 0; i < cookies->ns; i++) {
+    if (!strcmp(cookies->s[i].site, site)) {
+      return &cookies->s[i];
     }
   }
+
   if (!add || strlen(site) >= HOST_MAX) {
     return NULL;
   }
-  if (c->ns == c->caps) {
-    int cap = c->caps ? c->caps * 2 : 16;
-    SITE *s = realloc(c->s, (size_t)cap * sizeof *s);
-    if (!s) {
+
+  if (cookies->ns == cookies->caps) {
+    int cap = cookies->caps ? cookies->caps * 2 : 16;
+    SITE *each_site = realloc(cookies->s, (size_t)cap * sizeof *each_site);
+
+    if (!each_site) {
       return NULL;
     }
-    c->s = s;
-    c->caps = cap;
+
+    cookies->s = each_site;
+    cookies->caps = cap;
   }
-  SITE *s = &c->s[c->ns++];
-  memset(s, 0, sizeof *s);
-  snprintf(s->site, sizeof s->site, "%s", site);
-  return s;
+
+  SITE *each_site = &cookies->s[cookies->ns++];
+  memset(each_site, 0, sizeof *each_site);
+  snprintf(each_site->site, sizeof each_site->site, "%s", site);
+
+  return each_site;
 }
 
-static int policy_of(CTUI_WM_COOKIES *c, const char *site) {
-  SITE *s = site_get(c, site, 0);
-  return s ? s->policy : CTUI_WM_COOKIES_ASK;
+static int policy_of(CTUI_WM_COOKIES *cookies, const char *site) {
+  SITE *each_site = site_get(cookies, site, 0);
+  return each_site ? each_site->policy : CTUI_WM_COOKIES_ASK;
 }
 
 /* --- files --- */
 
 /* path's folder and its parents made (0700) */
 static int mkdirs(const char *path) {
-  char p[4096];
-  snprintf(p, sizeof p, "%s", path);
-  char *slash = strrchr(p, '/');
-  if (!slash || slash == p) {
+  char file_path[4096];
+  snprintf(file_path, sizeof file_path, "%s", path);
+  char *slash = strrchr(file_path, '/');
+
+  if (!slash || slash == file_path) {
     return 0;
   }
+
   *slash = '\0';
-  for (char *c = p + 1;; c++) {
+  for (char *c = file_path + 1;; c++) {
     if (*c == '/' || *c == '\0') {
-      char k = *c;
+      char key = *c;
       *c = '\0';
-      if (mkdir(p, 0700) != 0 && errno != EEXIST) {
+
+      if (mkdir(file_path, 0700) != 0 && errno != EEXIST) {
         return -1;
       }
-      if (!k) {
+
+      if (!key) {
         return 0;
       }
-      *c = k;
+
+      *c = key;
     }
   }
 }
@@ -276,158 +327,193 @@ static int mkdirs(const char *path) {
 static FILE *begin(const char *path, char *tmp, size_t cap) {
   snprintf(tmp, cap, "%s.XXXXXX", path);
   int fd = mkdirs(path) == 0 ? mkstemp(tmp) : -1;
+
   if (fd < 0) {
     return NULL;
   }
-  FILE *f = fdopen(fd, "w");
-  if (!f) {
+
+  FILE *file = fdopen(fd, "w");
+  if (!file) {
     close(fd);
     unlink(tmp);
   }
-  return f;
+
+  return file;
 }
 
-static int finish(FILE *f, int ok, const char *tmp, const char *path) {
-  if (fclose(f) != 0 || !ok || rename(tmp, path) != 0) {
+static int finish(FILE *file, int ok, const char *tmp, const char *path) {
+  if (fclose(file) != 0 || !ok || rename(tmp, path) != 0) {
     unlink(tmp);
     return -1;
   }
+
   return 0;
 }
 
 static const char *NAMES[] = {"ask", "allow", "keep", "never"};
 
-static void read_sites(CTUI_WM_COOKIES *c) {
-  FILE *f = c->sites_path ? fopen(c->sites_path, "r") : NULL;
-  if (!f) {
+static void read_sites(CTUI_WM_COOKIES *cookies) {
+  FILE *file = cookies->sites_path ? fopen(cookies->sites_path, "r") : NULL;
+  if (!file) {
     return;
   }
+
   char line[512];
-  while (fgets(line, sizeof line, f)) {
-    char word[16], site[HOST_MAX], norm[HOST_MAX];
+  while (fgets(line, sizeof line, file)) {
+    char word[16];
+    char site[HOST_MAX];
+    char norm[HOST_MAX];
+
     if (line[0] == '#' || sscanf(line, "%15s %255s", word, site) != 2 ||
         ctui_wm_cookies_site(site, norm, sizeof norm) != 0) {
       continue;
     }
-    for (int p = CTUI_WM_COOKIES_ALLOW; p <= CTUI_WM_COOKIES_NEVER; p++) {
-      SITE *s;
-      if (!strcasecmp(word, NAMES[p]) && (s = site_get(c, norm, 1))) {
-        s->policy = p;
+
+    for (int policy = CTUI_WM_COOKIES_ALLOW; policy <= CTUI_WM_COOKIES_NEVER;
+         policy++) {
+      SITE *each_site;
+      if (!strcasecmp(word, NAMES[policy]) &&
+          (each_site = site_get(cookies, norm, 1))) {
+        each_site->policy = policy;
       }
     }
   }
-  fclose(f);
+
+  fclose(file);
 }
 
-static int write_sites(CTUI_WM_COOKIES *c) {
-  if (!c->sites_path) {
+static int write_sites(CTUI_WM_COOKIES *cookies) {
+  if (!cookies->sites_path) {
     return 0;
   }
+
   char tmp[4096 + 16];
-  FILE *f = begin(c->sites_path, tmp, sizeof tmp);
-  if (!f) {
+  FILE *file = begin(cookies->sites_path, tmp, sizeof tmp);
+
+  if (!file) {
     return -1;
   }
+
   int ok =
       fputs("# ctui-web's cookie decisions: \"keep SITE\" (kept signed in: "
             "on disk),\n# \"allow SITE\" (in memory, till ctui-web "
             "closes), \"never SITE\".\n",
-            f) >= 0;
-  for (int i = 0; ok && i < c->ns; i++) {
-    if (c->s[i].policy != CTUI_WM_COOKIES_ASK) {
-      ok = fprintf(f, "%s %s\n", NAMES[c->s[i].policy], c->s[i].site) > 0;
+            file) >= 0;
+  for (int i = 0; ok && i < cookies->ns; i++) {
+    if (cookies->s[i].policy != CTUI_WM_COOKIES_ASK) {
+      ok = fprintf(file, "%s %s\n", NAMES[cookies->s[i].policy],
+                   cookies->s[i].site) > 0;
     }
   }
-  return finish(f, ok, tmp, c->sites_path);
+
+  return finish(file, ok, tmp, cookies->sites_path);
 }
 
 /* --- the jar --- */
 
-static void cookie_free(COOKIE *k) {
-  free(k->name);
-  free(k->value);
-  free(k->domain);
-  free(k->path);
+static void cookie_free(COOKIE *cookie) {
+  free(cookie->name);
+  free(cookie->value);
+  free(cookie->domain);
+  free(cookie->path);
 }
 
-static void drop(CTUI_WM_COOKIES *c, int i) {
-  if (policy_of(c, c->v[i].site) == CTUI_WM_COOKIES_KEEP) {
-    c->dirty = 1;
+static void drop(CTUI_WM_COOKIES *cookies, int i) {
+  if (policy_of(cookies, cookies->v[i].site) == CTUI_WM_COOKIES_KEEP) {
+    cookies->dirty = 1;
   }
-  cookie_free(&c->v[i]);
-  memmove(&c->v[i], &c->v[i + 1], (size_t)(c->n - i - 1) * sizeof *c->v);
-  c->n--;
+
+  cookie_free(&cookies->v[i]);
+  memmove(&cookies->v[i], &cookies->v[i + 1],
+          (size_t)(cookies->n - i - 1) * sizeof *cookies->v);
+  cookies->n--;
 }
 
-static void drop_expired(CTUI_WM_COOKIES *c, long long now) {
-  for (int i = c->n - 1; i >= 0; i--) {
-    if (c->v[i].expires && c->v[i].expires <= now) {
-      drop(c, i);
+static void drop_expired(CTUI_WM_COOKIES *cookies, long long now) {
+  for (int i = cookies->n - 1; i >= 0; i--) {
+    if (cookies->v[i].expires && cookies->v[i].expires <= now) {
+      drop(cookies, i);
     }
   }
 }
 
-/* k stored (taken over), its namesake (name, domain, path) replaced; an
+/* `cookie` stored (taken over), its namesake (name, domain, path) replaced; an
  * expired one only removes it. 1 if something changed, 0 (a secure one
- * kept from an http page), -1 no memory (k freed either way) */
-static int store(CTUI_WM_COOKIES *c, COOKIE *k, int https, long long now,
-                 int script) {
+ * kept from an http page), -1 no memory (`cookie` freed either way) */
+static int store(CTUI_WM_COOKIES *cookies, COOKIE *cookie, int https,
+                 long long now, int script) {
   int at = -1;
-  for (int i = 0; i < c->n; i++) {
-    if (!strcmp(c->v[i].name, k->name) && !strcmp(c->v[i].domain, k->domain) &&
-        !strcmp(c->v[i].path, k->path)) {
+  for (int i = 0; i < cookies->n; i++) {
+    if (!strcmp(cookies->v[i].name, cookie->name) &&
+        !strcmp(cookies->v[i].domain, cookie->domain) &&
+        !strcmp(cookies->v[i].path, cookie->path)) {
       at = i;
       break;
     }
   }
-  if (at >= 0 &&
-      ((c->v[at].secure && !https) || (c->v[at].http_only && script))) {
-    cookie_free(k);
+
+  if (at >= 0 && ((cookies->v[at].secure && !https) ||
+                  (cookies->v[at].http_only && script))) {
+    cookie_free(cookie);
     return 0;
   }
-  int kept = policy_of(c, k->site) == CTUI_WM_COOKIES_KEEP;
-  if (k->expires && k->expires <= now) {
-    cookie_free(k);
+
+  int kept = policy_of(cookies, cookie->site) == CTUI_WM_COOKIES_KEEP;
+  if (cookie->expires && cookie->expires <= now) {
+    cookie_free(cookie);
     if (at < 0) {
       return 0;
     }
-    drop(c, at);
+
+    drop(cookies, at);
     return 1;
   }
-  c->dirty |= kept;
+
+  cookies->dirty |= kept;
   if (at >= 0) {
-    k->created = c->v[at].created;
-    cookie_free(&c->v[at]);
-    c->v[at] = *k;
+    cookie->created = cookies->v[at].created;
+    cookie_free(&cookies->v[at]);
+    cookies->v[at] = *cookie;
+
     return 1;
   }
+
   /* full: the site's oldest go first, else the jar's */
-  int mine = 0, oldest = -1;
-  for (int i = 0; i < c->n; i++) {
-    if (!strcmp(c->v[i].site, k->site)) {
+  int mine = 0;
+  int oldest = -1;
+
+  for (int i = 0; i < cookies->n; i++) {
+    if (!strcmp(cookies->v[i].site, cookie->site)) {
       mine++;
-      if (oldest < 0 || c->v[i].created < c->v[oldest].created) {
+      if (oldest < 0 || cookies->v[i].created < cookies->v[oldest].created) {
         oldest = i;
       }
     }
   }
+
   if (mine >= SITE_MAX) {
-    drop(c, oldest);
-  } else if (c->n >= JAR_MAX) {
-    drop(c, 0);
+    drop(cookies, oldest);
   }
-  if (c->n == c->cap) {
-    int cap = c->cap ? c->cap * 2 : 32;
-    COOKIE *v = realloc(c->v, (size_t)cap * sizeof *v);
-    if (!v) {
-      cookie_free(k);
+
+  else if (cookies->n >= JAR_MAX) {
+    drop(cookies, 0);
+  }
+
+  if (cookies->n == cookies->cap) {
+    int cap = cookies->cap ? cookies->cap * 2 : 32;
+    COOKIE *grown = realloc(cookies->v, (size_t)cap * sizeof *grown);
+
+    if (!grown) {
+      cookie_free(cookie);
       return -1;
     }
-    c->v = v;
-    c->cap = cap;
+
+    cookies->v = grown;
+    cookies->cap = cap;
   }
-  k->created = k->created ? k->created : ++c->seq;
-  c->v[c->n++] = *k;
+
+  cookie->created = cookie->created ? cookie->created : ++cookies->seq;
+  cookies->v[cookies->n++] = *cookie;
   return 1;
 }
 
@@ -436,40 +522,44 @@ static int domain_match(const char *host, const char *domain) {
 }
 
 static int path_match(const char *req, const char *path) {
-  size_t pl = strlen(path);
-  return !strncmp(req, path, pl) &&
-         (req[pl] == '\0' || path[pl - 1] == '/' || req[pl] == '/');
+  size_t len = strlen(path);
+  return !strncmp(req, path, len) &&
+         (req[len] == '\0' || path[len - 1] == '/' || req[len] == '/');
 }
 
-static void trim(const char **a, const char **e) {
-  while (*a < *e && (**a == ' ' || **a == '\t')) {
-    (*a)++;
+static void trim(const char **start_at, const char **end_at) {
+  while (*start_at < *end_at && (**start_at == ' ' || **start_at == '\t')) {
+    (*start_at)++;
   }
-  while (*e > *a && ((*e)[-1] == ' ' || (*e)[-1] == '\t')) {
-    (*e)--;
+
+  while (*end_at > *start_at &&
+         ((*end_at)[-1] == ' ' || (*end_at)[-1] == '\t')) {
+    (*end_at)--;
   }
 }
 
-/* a control character in [a, e) (RFC 6265bis: such a cookie is refused;
+/* a control character in [a, `end`) (RFC 6265bis: such a cookie is refused;
  * a line break would also break every request carrying it, a tab the
  * cookies.txt line it's kept in) */
-static int controls(const char *a, const char *e) {
-  for (; a < e; a++) {
-    unsigned char ch = (unsigned char)*a;
+static int controls(const char *start, const char *end) {
+  for (; start < end; start++) {
+    unsigned char ch = (unsigned char)*start;
     if (ch < 0x20 || ch == 0x7f) {
       return 1;
     }
   }
+
   return 0;
 }
 
-static char *dupn(const char *s, size_t n) {
-  char *d = malloc(n + 1);
-  if (d) {
-    memcpy(d, s, n);
-    d[n] = '\0';
+static char *dupn(const char *text, size_t len) {
+  char *buf = malloc(len + 1);
+  if (buf) {
+    memcpy(buf, text, len);
+    buf[len] = '\0';
   }
-  return d;
+
+  return buf;
 }
 
 /* --- dates (RFC 6265 5.1.1) --- */
@@ -480,432 +570,572 @@ static int delim(unsigned char ch) {
          (ch >= 0x7b && ch <= 0x7e);
 }
 
-/* the leading 1..max digits of t (n long), followed by anything: -1 if
+/* the leading 1..max digits of `text` (`len` long), followed by anything: -1 if
  * there are none or more */
-static int digits(const char *t, size_t n, int min, int max, int *v) {
-  int k = 0, x = 0;
-  while ((size_t)k < n && isdigit((unsigned char)t[k])) {
-    x = x * 10 + (t[k] - '0');
-    k++;
-    if (k > max) {
+static int digits(const char *text, size_t len, int min, int max,
+                  int *value_out) {
+  int slot = 0;
+  int x = 0;
+
+  while ((size_t)slot < len && isdigit((unsigned char)text[slot])) {
+    x = x * 10 + (text[slot] - '0');
+    slot++;
+
+    if (slot > max) {
       return -1;
     }
   }
-  if (k < min) {
+
+  if (slot < min) {
     return -1;
   }
-  *v = x;
-  return k;
+
+  *value_out = x;
+  return slot;
 }
 
-static long long days_from_civil(long long y, int m, int d) {
-  y -= m <= 2;
+static long long days_from_civil(long long y, int count, int mday) {
+  y -= count <= 2;
   long long era = (y >= 0 ? y : y - 399) / 400;
   long long yoe = y - era * 400;
-  long long doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+  long long doy = (153 * (count + (count > 2 ? -3 : 9)) + 2) / 5 + mday - 1;
   long long doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+
   return era * 146097 + doe - 719468;
 }
 
-long long ctui_wm_cookies_date(const char *s) {
+long long ctui_wm_cookies_date(const char *text) {
   static const char MON[] = "janfebmaraprmayjunjulaugsepoctnovdec";
-  int hh = -1, mi = 0, ss = 0, day = -1, mon = -1, year = -1;
-  for (const char *p = s; *p;) {
-    while (*p && delim((unsigned char)*p)) {
-      p++;
+  int hh = -1;
+  int middle = 0;
+  int ss = 0;
+  int day = -1;
+  int mon = -1;
+  int year = -1;
+
+  for (const char *cur = text; *cur;) {
+    while (*cur && delim((unsigned char)*cur)) {
+      cur++;
     }
-    const char *t = p;
-    while (*p && !delim((unsigned char)*p)) {
-      p++;
+
+    const char *str = cur;
+    while (*cur && !delim((unsigned char)*cur)) {
+      cur++;
     }
-    size_t n = (size_t)(p - t);
-    if (!n) {
+
+    size_t len = (size_t)(cur - str);
+    if (!len) {
       break;
     }
-    int a, b, c, k;
-    if (hh < 0 && (k = digits(t, n, 1, 2, &a)) > 0 && t[k] == ':') {
-      int k2 = digits(t + k + 1, n - (size_t)k - 1, 1, 2, &b);
-      if (k2 > 0 && t[k + 1 + k2] == ':' &&
-          digits(t + k + k2 + 2, n - (size_t)(k + k2 + 2), 1, 2, &c) > 0) {
-        hh = a;
-        mi = b;
-        ss = c;
+
+    int first_num;
+    int second_num;
+    int third_len;
+    int slot;
+
+    if (hh < 0 && (slot = digits(str, len, 1, 2, &first_num)) > 0 &&
+        str[slot] == ':') {
+      int second_len =
+          digits(str + slot + 1, len - (size_t)slot - 1, 1, 2, &second_num);
+      if (second_len > 0 && str[slot + 1 + second_len] == ':' &&
+          digits(str + slot + second_len + 2,
+                 len - (size_t)(slot + second_len + 2), 1, 2, &third_len) > 0) {
+        hh = first_num;
+        middle = second_num;
+        ss = third_len;
         continue;
       }
     }
-    if (day < 0 && digits(t, n, 1, 2, &a) > 0) {
-      day = a;
+
+    if (day < 0 && digits(str, len, 1, 2, &first_num) > 0) {
+      day = first_num;
       continue;
     }
-    if (mon < 0 && n >= 3) {
-      for (int m = 0; m < 12; m++) {
-        if (!strncasecmp(t, MON + m * 3, 3)) {
-          mon = m + 1;
+
+    if (mon < 0 && len >= 3) {
+      for (int month_at = 0; month_at < 12; month_at++) {
+        if (!strncasecmp(str, MON + month_at * 3, 3)) {
+          mon = month_at + 1;
         }
       }
+
       if (mon > 0) {
         continue;
       }
     }
-    if (year < 0 && digits(t, n, 2, 4, &a) > 0) {
-      year = a;
+
+    if (year < 0 && digits(str, len, 2, 4, &first_num) > 0) {
+      year = first_num;
     }
   }
+
   if (year >= 70 && year <= 99) {
     year += 1900;
-  } else if (year >= 0 && year <= 69) {
+  }
+
+  else if (year >= 0 && year <= 69) {
     year += 2000;
   }
+
   if (hh < 0 || day < 1 || day > 31 || mon < 0 || year < 1601 || hh > 23 ||
-      mi > 59 || ss > 59) {
+      middle > 59 || ss > 59) {
     return -1;
   }
-  return days_from_civil(year, mon, day) * 86400 + hh * 3600 + mi * 60 + ss;
+
+  return days_from_civil(year, mon, day) * 86400 + hh * 3600 + middle * 60 + ss;
 }
 
 /* --- Set-Cookie --- */
 
 /* one Set-Cookie value from url's (https, host, path), made for party:
  * 1 stored / removed, 0 refused, -1 no memory */
-static int set_one(CTUI_WM_COOKIES *c, int https, const char *host,
+static int set_one(CTUI_WM_COOKIES *cookies, int https, const char *host,
                    const char *rpath, const char *value, size_t vlen,
                    long long now, int script) {
   const char *end = value + vlen;
   const char *semi = memchr(value, ';', vlen);
-  const char *pe = semi ? semi : end;
-  const char *eq = memchr(value, '=', (size_t)(pe - value));
-  if (!eq) {
+  const char *pair_end = semi ? semi : end;
+  const char *equals = memchr(value, '=', (size_t)(pair_end - value));
+
+  if (!equals) {
     return 0;
   }
-  const char *na = value, *ne = eq, *va = eq + 1, *ve = pe;
-  trim(&na, &ne);
-  trim(&va, &ve);
-  if (na == ne || (size_t)(ne - na) + (size_t)(ve - va) > COOKIE_MAX ||
-      controls(na, ne) || controls(va, ve)) {
+
+  const char *name_at = value;
+  const char *name_end = equals;
+  const char *value_at = equals + 1;
+  const char *value_end = pair_end;
+
+  trim(&name_at, &name_end);
+  trim(&value_at, &value_end);
+
+  if (name_at == name_end ||
+      (size_t)(name_end - name_at) + (size_t)(value_end - value_at) >
+          COOKIE_MAX ||
+      controls(name_at, name_end) || controls(value_at, value_end)) {
     return 0;
   }
-  char domain[HOST_MAX] = "", path[PATH_MAX_] = "";
-  long long expires = 0, max_age = 0;
-  int have_age = 0, secure = 0, http_only = 0;
-  for (const char *a = semi; a && a < end;) {
-    a++;
-    const char *ae = memchr(a, ';', (size_t)(end - a));
-    ae = ae ? ae : end;
-    const char *k = a, *ke = memchr(a, '=', (size_t)(ae - a));
-    const char *v = ke ? ke + 1 : ae, *vend = ae;
-    ke = ke ? ke : ae;
-    trim(&k, &ke);
-    trim(&v, &vend);
-    size_t kl = (size_t)(ke - k), vl = (size_t)(vend - v);
+
+  char domain[HOST_MAX] = "";
+  char path[PATH_MAX_] = "";
+  long long expires = 0;
+  long long max_age = 0;
+  int have_age = 0;
+  int secure = 0;
+  int http_only = 0;
+
+  for (const char *attr_at = semi; attr_at && attr_at < end;) {
+    attr_at++;
+    const char *found = memchr(attr_at, ';', (size_t)(end - attr_at));
+    found = found ? found : end;
+    const char *key = attr_at;
+    const char *at = memchr(attr_at, '=', (size_t)(found - attr_at));
+    const char *attr_value = at ? at + 1 : found;
+    const char *vend = found;
+
+    at = at ? at : found;
+    trim(&key, &at);
+    trim(&attr_value, &vend);
+    size_t key_len = (size_t)(at - key);
+    size_t value_len = (size_t)(vend - attr_value);
     char val[PATH_MAX_];
-    if (vl >= sizeof val) {
-      a = ae;
+
+    if (value_len >= sizeof val) {
+      attr_at = found;
       continue;
     }
-    memcpy(val, v, vl);
-    val[vl] = '\0';
-    if (controls(val, val + vl)) {
+
+    memcpy(val, attr_value, value_len);
+    val[value_len] = '\0';
+
+    if (controls(val, val + value_len)) {
       /* a path or domain with a line break would be a cookies.txt line
        * of its own */
       return 0;
     }
-    if (kl == 7 && !strncasecmp(k, "expires", 7)) {
-      long long t = ctui_wm_cookies_date(val);
-      if (t >= 0) {
+
+    if (key_len == 7 && !strncasecmp(key, "expires", 7)) {
+      long long when = ctui_wm_cookies_date(val);
+      if (when >= 0) {
         /* 0 means a session cookie here: a date that far back is gone */
-        expires = t > 0 ? t : 1;
+        expires = when > 0 ? when : 1;
       }
-    } else if (kl == 7 && !strncasecmp(k, "max-age", 7)) {
-      char *e;
-      long long d = strtoll(val, &e, 10);
-      if (vl && *e == '\0' &&
+    }
+
+    else if (key_len == 7 && !strncasecmp(key, "max-age", 7)) {
+      char *stop;
+      long long number = strtoll(val, &stop, 10);
+
+      if (value_len && *stop == '\0' &&
           (isdigit((unsigned char)val[0]) || val[0] == '-')) {
         have_age = 1;
-        max_age = d <= 0 ? 1 : (d > 400LL * 86400 ? 400LL * 86400 : d) + now;
+        max_age = number <= 0
+                      ? 1
+                      : (number > 400LL * 86400 ? 400LL * 86400 : number) + now;
       }
-    } else if (kl == 6 && !strncasecmp(k, "domain", 6)) {
-      const char *d = val[0] == '.' ? val + 1 : val;
-      size_t dl = strlen(d);
-      if (dl >= sizeof domain) {
+    }
+
+    else if (key_len == 6 && !strncasecmp(key, "domain", 6)) {
+      const char *domain_at = val[0] == '.' ? val + 1 : val;
+      size_t len = strlen(domain_at);
+
+      if (len >= sizeof domain) {
         return 0;
       }
-      for (size_t i = 0; i <= dl; i++) {
-        domain[i] = (char)tolower((unsigned char)d[i]);
+
+      for (size_t i = 0; i <= len; i++) {
+        domain[i] = (char)tolower((unsigned char)domain_at[i]);
       }
-    } else if (kl == 4 && !strncasecmp(k, "path", 4)) {
+    }
+
+    else if (key_len == 4 && !strncasecmp(key, "path", 4)) {
       if (val[0] == '/') {
-        memcpy(path, val, vl + 1);
-      } else {
+        memcpy(path, val, value_len + 1);
+      }
+
+      else {
         path[0] = '\0';
       }
-    } else if (kl == 6 && !strncasecmp(k, "secure", 6)) {
+    }
+
+    else if (key_len == 6 && !strncasecmp(key, "secure", 6)) {
       secure = 1;
-    } else if (kl == 8 && !strncasecmp(k, "httponly", 8)) {
+    }
+
+    else if (key_len == 8 && !strncasecmp(key, "httponly", 8)) {
       http_only = 1;
     }
-    a = ae;
+
+    attr_at = found;
   }
+
   if (have_age) {
     expires = max_age;
   }
+
   if (expires > now + 400LL * 86400) {
     expires = now + 400LL * 86400; /* RFC 6265bis' longest */
   }
+
   int host_only = domain[0] == '\0';
   if (host_only) {
     snprintf(domain, sizeof domain, "%s", host);
-  } else {
-    char hs[HOST_MAX], ds[HOST_MAX];
+  }
+
+  else {
+    char hosts[HOST_MAX];
+    char domain_site[HOST_MAX];
+
     /* the host's own domain or above it, but not a suffix sites share */
     if (!domain_match(host, domain) ||
-        ctui_wm_cookies_site(host, hs, sizeof hs) != 0 ||
-        ctui_wm_cookies_site(domain, ds, sizeof ds) != 0 || strcmp(hs, ds) ||
-        strlen(domain) < strlen(hs)) {
+        ctui_wm_cookies_site(host, hosts, sizeof hosts) != 0 ||
+        ctui_wm_cookies_site(domain, domain_site, sizeof domain_site) != 0 ||
+        strcmp(hosts, domain_site) || strlen(domain) < strlen(hosts)) {
       return 0;
     }
   }
+
   if (!path[0]) {
     /* the default: the request path's folder */
     const char *slash = strrchr(rpath, '/');
-    size_t pl = slash && slash != rpath ? (size_t)(slash - rpath) : 1;
-    memcpy(path, rpath[0] == '/' ? rpath : "/", pl);
-    path[pl] = '\0';
+    size_t prefix_len = slash && slash != rpath ? (size_t)(slash - rpath) : 1;
+
+    memcpy(path, rpath[0] == '/' ? rpath : "/", prefix_len);
+    path[prefix_len] = '\0';
   }
+
   if ((secure && !https) || (http_only && script)) {
     /* a script can't make one it couldn't read (RFC 6265bis 5.7) */
     return 0;
   }
-  if (!strncmp(na, "__Secure-", 9) && !secure) {
+
+  if (!strncmp(name_at, "__Secure-", 9) && !secure) {
     return 0;
   }
-  if (!strncmp(na, "__Host-", 7) &&
+
+  if (!strncmp(name_at, "__Host-", 7) &&
       (!secure || !host_only || strcmp(path, "/"))) {
     return 0;
   }
-  COOKIE k = {.expires = expires,
-              .host_only = host_only,
-              .secure = secure,
-              .http_only = http_only};
-  if (ctui_wm_cookies_site(domain, k.site, sizeof k.site) != 0) {
+
+  COOKIE cookie = {.expires = expires,
+                   .host_only = host_only,
+                   .secure = secure,
+                   .http_only = http_only};
+  if (ctui_wm_cookies_site(domain, cookie.site, sizeof cookie.site) != 0) {
     return 0;
   }
-  k.name = dupn(na, (size_t)(ne - na));
-  k.value = dupn(va, (size_t)(ve - va));
-  k.domain = strdup(domain);
-  k.path = strdup(path);
-  if (!k.name || !k.value || !k.domain || !k.path) {
-    cookie_free(&k);
+
+  cookie.name = dupn(name_at, (size_t)(name_end - name_at));
+  cookie.value = dupn(value_at, (size_t)(value_end - value_at));
+  cookie.domain = strdup(domain);
+  cookie.path = strdup(path);
+
+  if (!cookie.name || !cookie.value || !cookie.domain || !cookie.path) {
+    cookie_free(&cookie);
     return -1;
   }
-  return store(c, &k, https, now, script);
+
+  return store(cookies, &cookie, https, now, script);
 }
 
 /* url, made for party, may have cookies: its parts, its site's policy
  * (ASK noted as wanted when note) -- 1, or 0 if it may not */
-static int may(CTUI_WM_COOKIES *c, const char *url, const char *party, int note,
-               int *https, char *host, char *path) {
+static int may(CTUI_WM_COOKIES *cookies, const char *url, const char *party,
+               int note, int *https, char *host, char *path) {
   char site[HOST_MAX];
   if (split(url, https, host, HOST_MAX, path, PATH_MAX_) != 0 ||
       ctui_wm_cookies_site(host, site, sizeof site) != 0 ||
       (party && strcmp(site, party))) {
     return 0;
   }
-  int p = policy_of(c, site);
-  if (p == CTUI_WM_COOKIES_ASK && note) {
-    SITE *s = site_get(c, site, 1);
-    if (s) {
-      s->wanted = 1;
+
+  int policy = policy_of(cookies, site);
+  if (policy == CTUI_WM_COOKIES_ASK && note) {
+    SITE *each_site = site_get(cookies, site, 1);
+    if (each_site) {
+      each_site->wanted = 1;
     }
   }
-  return p == CTUI_WM_COOKIES_ALLOW || p == CTUI_WM_COOKIES_KEEP;
+
+  return policy == CTUI_WM_COOKIES_ALLOW || policy == CTUI_WM_COOKIES_KEEP;
 }
 
-int ctui_wm_cookies_set(CTUI_WM_COOKIES *c, const char *url, const char *party,
-                        const char *value, long long now) {
-  char host[HOST_MAX], path[PATH_MAX_];
-  int https, r = 0;
-  pthread_mutex_lock(&c->mu);
-  if (may(c, url, party, 1, &https, host, path)) {
-    r = set_one(c, https, host, path, value, strlen(value), now, 0) > 0;
+int ctui_wm_cookies_set(CTUI_WM_COOKIES *cookies, const char *url,
+                        const char *party, const char *value, long long now) {
+  char host[HOST_MAX];
+  char path[PATH_MAX_];
+  int https;
+  int result = 0;
+
+  pthread_mutex_lock(&cookies->mu);
+  if (may(cookies, url, party, 1, &https, host, path)) {
+    result =
+        set_one(cookies, https, host, path, value, strlen(value), now, 0) > 0;
   }
-  pthread_mutex_unlock(&c->mu);
-  return r;
+
+  pthread_mutex_unlock(&cookies->mu);
+  return result;
 }
 
-int ctui_wm_cookies_take(CTUI_WM_COOKIES *c, const char *url, const char *party,
-                         const char *h, size_t n, long long now) {
-  char host[HOST_MAX], path[PATH_MAX_];
-  int https, r = 0, any = 0;
-  for (size_t i = 0; i + 11 <= n && !any; i++) {
+int ctui_wm_cookies_take(CTUI_WM_COOKIES *cookies, const char *url,
+                         const char *party, const char *h, size_t len,
+                         long long now) {
+  char host[HOST_MAX];
+  char path[PATH_MAX_];
+  int https;
+  int result = 0;
+  int any = 0;
+
+  for (size_t i = 0; i + 11 <= len && !any; i++) {
     any =
         (i == 0 || h[i - 1] == '\n') && !strncasecmp(h + i, "set-cookie:", 11);
   }
+
   if (!any) {
     return 0;
   }
-  pthread_mutex_lock(&c->mu);
-  if (may(c, url, party, 1, &https, host, path)) {
-    for (size_t i = 0; i < n;) {
-      const char *nl = memchr(h + i, '\n', n - i);
-      size_t ll = nl ? (size_t)(nl - (h + i)) : n - i;
-      size_t vl = ll;
-      vl -= vl && h[i + vl - 1] == '\r';
-      if (vl > 11 && !strncasecmp(h + i, "set-cookie:", 11)) {
-        r += set_one(c, https, host, path, h + i + 11, vl - 11, now, 0) > 0;
+
+  pthread_mutex_lock(&cookies->mu);
+  if (may(cookies, url, party, 1, &https, host, path)) {
+    for (size_t i = 0; i < len;) {
+      const char *newline = memchr(h + i, '\n', len - i);
+      size_t line_len = newline ? (size_t)(newline - (h + i)) : len - i;
+      size_t value_len = line_len;
+
+      value_len -= value_len && h[i + value_len - 1] == '\r';
+      if (value_len > 11 && !strncasecmp(h + i, "set-cookie:", 11)) {
+        result += set_one(cookies, https, host, path, h + i + 11,
+                          value_len - 11, now, 0) > 0;
       }
-      i += ll + 1;
+
+      i += line_len + 1;
     }
   }
-  pthread_mutex_unlock(&c->mu);
-  return r;
+
+  pthread_mutex_unlock(&cookies->mu);
+  return result;
 }
 
 /* --- Cookie --- */
 
 static int by_order(const void *a, const void *b) {
-  const COOKIE *x = *(const COOKIE *const *)a, *y = *(const COOKIE *const *)b;
-  size_t xl = strlen(x->path), yl = strlen(y->path);
-  if (xl != yl) {
-    return xl > yl ? -1 : 1;
+  const COOKIE *x = *(const COOKIE *const *)a;
+  const COOKIE *y = *(const COOKIE *const *)b;
+  size_t len = strlen(x->path);
+  size_t text_len = strlen(y->path);
+
+  if (len != text_len) {
+    return len > text_len ? -1 : 1;
   }
+
   return x->created < y->created ? -1 : x->created > y->created;
 }
 
 /* the Cookie header's value (header()), or what a page's scripts see
  * (script: the HttpOnly ones left out) */
-static size_t header_of(CTUI_WM_COOKIES *c, const char *url, const char *party,
-                        long long now, char *out, size_t cap, int script) {
-  char host[HOST_MAX], path[PATH_MAX_];
+static size_t header_of(CTUI_WM_COOKIES *cookies, const char *url,
+                        const char *party, long long now, char *out, size_t cap,
+                        int script) {
+  char host[HOST_MAX];
+  char path[PATH_MAX_];
   int https;
   size_t len = 0;
+
   if (cap) {
     out[0] = '\0';
   }
-  pthread_mutex_lock(&c->mu);
-  if (!cap || !may(c, url, party, 0, &https, host, path)) {
-    pthread_mutex_unlock(&c->mu);
+
+  pthread_mutex_lock(&cookies->mu);
+  if (!cap || !may(cookies, url, party, 0, &https, host, path)) {
+    pthread_mutex_unlock(&cookies->mu);
     return 0;
   }
-  drop_expired(c, now);
-  const COOKIE **m = c->n > 0 ? malloc((size_t)c->n * sizeof *m) : NULL;
-  int nm = 0;
-  for (int i = 0; m && i < c->n; i++) {
-    const COOKIE *k = &c->v[i];
-    if ((k->host_only ? !strcmp(host, k->domain)
-                      : domain_match(host, k->domain)) &&
-        path_match(path, k->path) && (!k->secure || https) &&
-        !(script && k->http_only)) {
-      m[nm++] = k;
+
+  drop_expired(cookies, now);
+  const COOKIE **cookie =
+      cookies->n > 0 ? malloc((size_t)cookies->n * sizeof *cookie) : NULL;
+  int name_at = 0;
+
+  for (int i = 0; cookie && i < cookies->n; i++) {
+    const COOKIE *candidate = &cookies->v[i];
+    if ((candidate->host_only ? !strcmp(host, candidate->domain)
+                              : domain_match(host, candidate->domain)) &&
+        path_match(path, candidate->path) && (!candidate->secure || https) &&
+        !(script && candidate->http_only)) {
+      cookie[name_at++] = candidate;
     }
   }
-  if (nm) {
-    qsort(m, (size_t)nm, sizeof *m, by_order);
+
+  if (name_at) {
+    qsort(cookie, (size_t)name_at, sizeof *cookie, by_order);
   }
-  for (int i = 0; i < nm; i++) {
-    size_t need = (len ? 2 : 0) + strlen(m[i]->name) + 1 + strlen(m[i]->value);
+
+  for (int i = 0; i < name_at; i++) {
+    size_t need =
+        (len ? 2 : 0) + strlen(cookie[i]->name) + 1 + strlen(cookie[i]->value);
     if (len + need >= cap) {
       break;
     }
+
     len += (size_t)snprintf(out + len, cap - len, "%s%s=%s", len ? "; " : "",
-                            m[i]->name, m[i]->value);
+                            cookie[i]->name, cookie[i]->value);
   }
-  free(m);
-  pthread_mutex_unlock(&c->mu);
+
+  free(cookie);
+  pthread_mutex_unlock(&cookies->mu);
   return len;
 }
 
-size_t ctui_wm_cookies_header(CTUI_WM_COOKIES *c, const char *url,
+size_t ctui_wm_cookies_header(CTUI_WM_COOKIES *cookies, const char *url,
                               const char *party, long long now, char *out,
                               size_t cap) {
-  return header_of(c, url, party, now, out, cap, 0);
+  return header_of(cookies, url, party, now, out, cap, 0);
 }
 
-size_t ctui_wm_cookies_script_get(CTUI_WM_COOKIES *c, const char *url,
+size_t ctui_wm_cookies_script_get(CTUI_WM_COOKIES *cookies, const char *url,
                                   long long now, char *out, size_t cap) {
-  return header_of(c, url, NULL, now, out, cap, 1);
+  return header_of(cookies, url, NULL, now, out, cap, 1);
 }
 
-int ctui_wm_cookies_script_set(CTUI_WM_COOKIES *c, const char *url,
+int ctui_wm_cookies_script_set(CTUI_WM_COOKIES *cookies, const char *url,
                                const char *value, long long now) {
-  char host[HOST_MAX], path[PATH_MAX_];
-  int https, r = 0;
-  pthread_mutex_lock(&c->mu);
-  if (may(c, url, NULL, 1, &https, host, path)) {
-    r = set_one(c, https, host, path, value, strlen(value), now, 1) > 0;
+  char host[HOST_MAX];
+  char path[PATH_MAX_];
+  int https;
+  int result = 0;
+
+  pthread_mutex_lock(&cookies->mu);
+  if (may(cookies, url, NULL, 1, &https, host, path)) {
+    result =
+        set_one(cookies, https, host, path, value, strlen(value), now, 1) > 0;
   }
-  pthread_mutex_unlock(&c->mu);
-  return r;
+
+  pthread_mutex_unlock(&cookies->mu);
+  return result;
 }
 
 /* --- decisions --- */
 
-int ctui_wm_cookies_policy(CTUI_WM_COOKIES *c, const char *site) {
-  pthread_mutex_lock(&c->mu);
-  int p = policy_of(c, site);
-  pthread_mutex_unlock(&c->mu);
-  return p;
+int ctui_wm_cookies_policy(CTUI_WM_COOKIES *cookies, const char *site) {
+  pthread_mutex_lock(&cookies->mu);
+  int policy = policy_of(cookies, site);
+
+  pthread_mutex_unlock(&cookies->mu);
+  return policy;
 }
 
-static void forget(CTUI_WM_COOKIES *c, const char *site) {
-  for (int i = c->n - 1; i >= 0; i--) {
-    if (!strcmp(c->v[i].site, site)) {
-      drop(c, i);
+static void forget(CTUI_WM_COOKIES *cookies, const char *site) {
+  for (int i = cookies->n - 1; i >= 0; i--) {
+    if (!strcmp(cookies->v[i].site, site)) {
+      drop(cookies, i);
     }
   }
 }
 
-int ctui_wm_cookies_decide(CTUI_WM_COOKIES *c, const char *site, int policy) {
-  pthread_mutex_lock(&c->mu);
-  SITE *s = site_get(c, site, 1);
-  int r = -1;
-  if (s) {
-    int was = s->policy;
+int ctui_wm_cookies_decide(CTUI_WM_COOKIES *cookies, const char *site,
+                           int policy) {
+  pthread_mutex_lock(&cookies->mu);
+  SITE *each_site = site_get(cookies, site, 1);
+  int result = -1;
+
+  if (each_site) {
+    int was = each_site->policy;
     if (policy == CTUI_WM_COOKIES_ASK || policy == CTUI_WM_COOKIES_NEVER) {
-      forget(c, site);
+      forget(cookies, site);
     }
+
     /* kept or not, the file changes */
-    c->dirty |=
+    cookies->dirty |=
         (was == CTUI_WM_COOKIES_KEEP) != (policy == CTUI_WM_COOKIES_KEEP);
-    s->policy = policy;
-    s->wanted = 0;
-    r = write_sites(c);
+    each_site->policy = policy;
+    each_site->wanted = 0;
+    result = write_sites(cookies);
   }
-  pthread_mutex_unlock(&c->mu);
-  return r;
+
+  pthread_mutex_unlock(&cookies->mu);
+  return result;
 }
 
-int ctui_wm_cookies_wanted(CTUI_WM_COOKIES *c, const char *site) {
-  pthread_mutex_lock(&c->mu);
-  SITE *s = site_get(c, site, 0);
-  int w = s && s->policy == CTUI_WM_COOKIES_ASK && s->wanted;
-  pthread_mutex_unlock(&c->mu);
+int ctui_wm_cookies_wanted(CTUI_WM_COOKIES *cookies, const char *site) {
+  pthread_mutex_lock(&cookies->mu);
+  SITE *each_site = site_get(cookies, site, 0);
+  int w = each_site && each_site->policy == CTUI_WM_COOKIES_ASK &&
+          each_site->wanted;
+
+  pthread_mutex_unlock(&cookies->mu);
   return w;
 }
 
-void ctui_wm_cookies_asked(CTUI_WM_COOKIES *c, const char *site) {
-  pthread_mutex_lock(&c->mu);
-  SITE *s = site_get(c, site, 0);
-  if (s) {
-    s->wanted = 0;
+void ctui_wm_cookies_asked(CTUI_WM_COOKIES *cookies, const char *site) {
+  pthread_mutex_lock(&cookies->mu);
+  SITE *each_site = site_get(cookies, site, 0);
+
+  if (each_site) {
+    each_site->wanted = 0;
   }
-  pthread_mutex_unlock(&c->mu);
+
+  pthread_mutex_unlock(&cookies->mu);
 }
 
-int ctui_wm_cookies_count(CTUI_WM_COOKIES *c, const char *site, long long now) {
-  pthread_mutex_lock(&c->mu);
-  drop_expired(c, now);
-  int n = 0;
-  for (int i = 0; i < c->n; i++) {
-    n += !strcmp(c->v[i].site, site);
+int ctui_wm_cookies_count(CTUI_WM_COOKIES *cookies, const char *site,
+                          long long now) {
+  pthread_mutex_lock(&cookies->mu);
+  drop_expired(cookies, now);
+  int count = 0;
+
+  for (int i = 0; i < cookies->n; i++) {
+    count += !strcmp(cookies->v[i].site, site);
   }
-  pthread_mutex_unlock(&c->mu);
-  return n;
+
+  pthread_mutex_unlock(&cookies->mu);
+  return count;
 }
 
-void ctui_wm_cookies_forget(CTUI_WM_COOKIES *c, const char *site) {
-  pthread_mutex_lock(&c->mu);
-  forget(c, site);
-  pthread_mutex_unlock(&c->mu);
+void ctui_wm_cookies_forget(CTUI_WM_COOKIES *cookies, const char *site) {
+  pthread_mutex_lock(&cookies->mu);
+  forget(cookies, site);
+  pthread_mutex_unlock(&cookies->mu);
 }
 
 /* --- looking at the jar --- */
@@ -915,259 +1145,323 @@ static int by_site(const void *a, const void *b) {
                 ((const CTUI_WM_COOKIES_SITE *)b)->site);
 }
 
-int ctui_wm_cookies_sites(CTUI_WM_COOKIES *c, long long now,
+int ctui_wm_cookies_sites(CTUI_WM_COOKIES *cookies, long long now,
                           CTUI_WM_COOKIES_SITE **out) {
   *out = NULL;
-  pthread_mutex_lock(&c->mu);
-  drop_expired(c, now);
+  pthread_mutex_lock(&cookies->mu);
+  drop_expired(cookies, now);
   /* at most every decided site and every cookie's own */
-  int cap = c->ns + c->n, n = 0;
-  CTUI_WM_COOKIES_SITE *v = cap ? calloc((size_t)cap, sizeof *v) : NULL;
-  if (!v) {
-    pthread_mutex_unlock(&c->mu);
+  int cap = cookies->ns + cookies->n;
+  int total = 0;
+  CTUI_WM_COOKIES_SITE *cookies_site =
+      cap ? calloc((size_t)cap, sizeof *cookies_site) : NULL;
+
+  if (!cookies_site) {
+    pthread_mutex_unlock(&cookies->mu);
     return cap ? -1 : 0;
   }
-  for (int i = 0; i < c->ns; i++) {
-    const SITE *s = &c->s[i];
-    if (s->policy != CTUI_WM_COOKIES_ASK || s->wanted) {
-      snprintf(v[n].site, sizeof v[n].site, "%s", s->site);
-      v[n].policy = s->policy;
-      v[n++].wanted = s->policy == CTUI_WM_COOKIES_ASK && s->wanted;
+
+  for (int i = 0; i < cookies->ns; i++) {
+    const SITE *site = &cookies->s[i];
+    if (site->policy != CTUI_WM_COOKIES_ASK || site->wanted) {
+      snprintf(cookies_site[total].site, sizeof cookies_site[total].site, "%s",
+               site->site);
+      cookies_site[total].policy = site->policy;
+      cookies_site[total++].wanted =
+          site->policy == CTUI_WM_COOKIES_ASK && site->wanted;
     }
   }
-  for (int i = 0; i < c->n; i++) {
-    const COOKIE *k = &c->v[i];
+
+  for (int i = 0; i < cookies->n; i++) {
+    const COOKIE *cookie = &cookies->v[i];
     int at = 0;
-    while (at < n && strcmp(v[at].site, k->site)) {
+
+    while (at < total && strcmp(cookies_site[at].site, cookie->site)) {
       at++;
     }
-    if (at == n) {
-      snprintf(v[n].site, sizeof v[n].site, "%s", k->site);
-      v[n++].policy = policy_of(c, k->site);
+
+    if (at == total) {
+      snprintf(cookies_site[total].site, sizeof cookies_site[total].site, "%s",
+               cookie->site);
+      cookies_site[total++].policy = policy_of(cookies, cookie->site);
     }
-    v[at].count++;
-    if (k->expires > v[at].lasts) {
-      v[at].lasts = k->expires;
+
+    cookies_site[at].count++;
+    if (cookie->expires > cookies_site[at].lasts) {
+      cookies_site[at].lasts = cookie->expires;
     }
   }
-  pthread_mutex_unlock(&c->mu);
-  if (!n) {
-    free(v);
+
+  pthread_mutex_unlock(&cookies->mu);
+  if (!total) {
+    free(cookies_site);
     return 0;
   }
-  qsort(v, (size_t)n, sizeof *v, by_site);
-  *out = v;
-  return n;
+
+  qsort(cookies_site, (size_t)total, sizeof *cookies_site, by_site);
+  *out = cookies_site;
+  return total;
 }
 
 static int by_name(const void *a, const void *b) {
-  const CTUI_WM_COOKIE *x = a, *y = b;
-  int d = strcmp(x->name, y->name);
-  d = d ? d : strcmp(x->domain, y->domain);
-  return d ? d : strcmp(x->path, y->path);
+  const CTUI_WM_COOKIE *x = a;
+  const CTUI_WM_COOKIE *y = b;
+  int order = strcmp(x->name, y->name);
+
+  order = order ? order : strcmp(x->domain, y->domain);
+  return order ? order : strcmp(x->path, y->path);
 }
 
-int ctui_wm_cookies_list(CTUI_WM_COOKIES *c, const char *site, long long now,
-                         CTUI_WM_COOKIE **out) {
+int ctui_wm_cookies_list(CTUI_WM_COOKIES *cookies, const char *site,
+                         long long now, CTUI_WM_COOKIE **out) {
   *out = NULL;
-  pthread_mutex_lock(&c->mu);
-  drop_expired(c, now);
+  pthread_mutex_lock(&cookies->mu);
+  drop_expired(cookies, now);
   int mine = 0;
-  for (int i = 0; i < c->n; i++) {
-    mine += !strcmp(c->v[i].site, site);
+
+  for (int i = 0; i < cookies->n; i++) {
+    mine += !strcmp(cookies->v[i].site, site);
   }
-  CTUI_WM_COOKIE *v = mine ? calloc((size_t)mine, sizeof *v) : NULL;
-  if (!v) {
-    pthread_mutex_unlock(&c->mu);
+
+  CTUI_WM_COOKIE *cookie = mine ? calloc((size_t)mine, sizeof *cookie) : NULL;
+  if (!cookie) {
+    pthread_mutex_unlock(&cookies->mu);
     return mine ? -1 : 0;
   }
-  int n = 0, ok = 1;
-  for (int i = 0; ok && i < c->n && n < mine; i++) {
-    const COOKIE *k = &c->v[i];
-    if (strcmp(k->site, site)) {
+
+  int count = 0;
+  int ok = 1;
+
+  for (int i = 0; ok && i < cookies->n && count < mine; i++) {
+    const COOKIE *cookie_in = &cookies->v[i];
+    if (strcmp(cookie_in->site, site)) {
       continue;
     }
-    CTUI_WM_COOKIE *o = &v[n++];
-    *o = (CTUI_WM_COOKIE){.name = strdup(k->name),
-                          .value = strdup(k->value),
-                          .domain = strdup(k->domain),
-                          .path = strdup(k->path),
-                          .expires = k->expires,
-                          .host_only = k->host_only,
-                          .secure = k->secure,
-                          .http_only = k->http_only};
-    ok = o->name && o->value && o->domain && o->path;
+
+    CTUI_WM_COOKIE *cookie_out = &cookie[count++];
+    *cookie_out = (CTUI_WM_COOKIE){.name = strdup(cookie_in->name),
+                                   .value = strdup(cookie_in->value),
+                                   .domain = strdup(cookie_in->domain),
+                                   .path = strdup(cookie_in->path),
+                                   .expires = cookie_in->expires,
+                                   .host_only = cookie_in->host_only,
+                                   .secure = cookie_in->secure,
+                                   .http_only = cookie_in->http_only};
+    ok = cookie_out->name && cookie_out->value && cookie_out->domain &&
+         cookie_out->path;
   }
-  pthread_mutex_unlock(&c->mu);
+
+  pthread_mutex_unlock(&cookies->mu);
   if (!ok) {
-    ctui_wm_cookies_list_free(v, n);
+    ctui_wm_cookies_list_free(cookie, count);
     return -1;
   }
-  qsort(v, (size_t)n, sizeof *v, by_name);
-  *out = v;
-  return n;
+
+  qsort(cookie, (size_t)count, sizeof *cookie, by_name);
+  *out = cookie;
+  return count;
 }
 
-void ctui_wm_cookies_list_free(CTUI_WM_COOKIE *v, int n) {
-  for (int i = 0; v && i < n; i++) {
-    free(v[i].name);
-    free(v[i].value);
-    free(v[i].domain);
-    free(v[i].path);
+void ctui_wm_cookies_list_free(CTUI_WM_COOKIE *cookie, int count) {
+  for (int i = 0; cookie && i < count; i++) {
+    free(cookie[i].name);
+    free(cookie[i].value);
+    free(cookie[i].domain);
+    free(cookie[i].path);
   }
-  free(v);
+
+  free(cookie);
 }
 
-int ctui_wm_cookies_remove(CTUI_WM_COOKIES *c, const char *name,
+int ctui_wm_cookies_remove(CTUI_WM_COOKIES *cookies, const char *name,
                            const char *domain, const char *path) {
-  pthread_mutex_lock(&c->mu);
-  int r = 0;
-  for (int i = 0; i < c->n; i++) {
-    if (!strcmp(c->v[i].name, name) && !strcmp(c->v[i].domain, domain) &&
-        !strcmp(c->v[i].path, path)) {
-      drop(c, i);
-      r = 1;
+  pthread_mutex_lock(&cookies->mu);
+  int removed = 0;
+
+  for (int i = 0; i < cookies->n; i++) {
+    if (!strcmp(cookies->v[i].name, name) &&
+        !strcmp(cookies->v[i].domain, domain) &&
+        !strcmp(cookies->v[i].path, path)) {
+      drop(cookies, i);
+      removed = 1;
       break;
     }
   }
-  pthread_mutex_unlock(&c->mu);
-  return r;
+
+  pthread_mutex_unlock(&cookies->mu);
+  return removed;
 }
 
 /* --- the kept ones on disk (Netscape's cookies.txt) --- */
 
-static void read_jar(CTUI_WM_COOKIES *c, long long now) {
-  FILE *f = c->jar_path ? fopen(c->jar_path, "r") : NULL;
-  if (!f) {
+static void read_jar(CTUI_WM_COOKIES *cookies, long long now) {
+  FILE *file = cookies->jar_path ? fopen(cookies->jar_path, "r") : NULL;
+  if (!file) {
     return;
   }
+
   char *line = NULL;
   size_t lcap = 0;
-  ssize_t n;
-  while ((n = getline(&line, &lcap, f)) > 0) {
-    while (n && (line[n - 1] == '\n' || line[n - 1] == '\r')) {
-      line[--n] = '\0';
+  ssize_t got;
+
+  while ((got = getline(&line, &lcap, file)) > 0) {
+    while (got && (line[got - 1] == '\n' || line[got - 1] == '\r')) {
+      line[--got] = '\0';
     }
-    char *l = line;
-    int http_only = !strncmp(l, "#HttpOnly_", 10);
+
+    char *label = line;
+    int http_only = !strncmp(label, "#HttpOnly_", 10);
+
     if (http_only) {
-      l += 10;
-    } else if (l[0] == '#' || !l[0]) {
+      label += 10;
+    }
+
+    else if (label[0] == '#' || !label[0]) {
       continue;
     }
-    char *f7[7];
-    int k = 0;
-    char *p = l;
-    for (char *t; k < 6 && (t = strchr(p, '\t')); p = t + 1) {
-      *t = '\0';
-      f7[k++] = p;
+
+    char *jar_fields[7];
+    int field_count = 0;
+    char *cur = label;
+
+    for (char *text; field_count < 6 && (text = strchr(cur, '\t'));
+         cur = text + 1) {
+      *text = '\0';
+      jar_fields[field_count++] = cur;
     }
-    if (k != 6) {
+
+    if (field_count != 6) {
       continue;
     }
-    f7[6] = p;
-    const char *dom = f7[0][0] == '.' ? f7[0] + 1 : f7[0];
-    COOKIE ck = {.host_only = strcasecmp(f7[1], "TRUE") != 0,
-                 .secure = !strcasecmp(f7[3], "TRUE"),
-                 .http_only = http_only,
-                 .expires = strtoll(f7[4], NULL, 10)};
-    if ((ck.expires && ck.expires <= now) || f7[2][0] != '/' ||
-        ctui_wm_cookies_site(dom, ck.site, sizeof ck.site) != 0 ||
-        policy_of(c, ck.site) != CTUI_WM_COOKIES_KEEP || !f7[5][0]) {
+
+    jar_fields[6] = cur;
+    const char *dom =
+        jar_fields[0][0] == '.' ? jar_fields[0] + 1 : jar_fields[0];
+    COOKIE cookie = {.host_only = strcasecmp(jar_fields[1], "TRUE") != 0,
+                     .secure = !strcasecmp(jar_fields[3], "TRUE"),
+                     .http_only = http_only,
+                     .expires = strtoll(jar_fields[4], NULL, 10)};
+
+    if ((cookie.expires && cookie.expires <= now) || jar_fields[2][0] != '/' ||
+        ctui_wm_cookies_site(dom, cookie.site, sizeof cookie.site) != 0 ||
+        policy_of(cookies, cookie.site) != CTUI_WM_COOKIES_KEEP ||
+        !jar_fields[5][0]) {
       continue;
     }
-    if (controls(f7[5], f7[5] + strlen(f7[5])) ||
-        controls(f7[6], f7[6] + strlen(f7[6]))) {
+
+    if (controls(jar_fields[5], jar_fields[5] + strlen(jar_fields[5])) ||
+        controls(jar_fields[6], jar_fields[6] + strlen(jar_fields[6]))) {
       continue;
     }
-    ck.name = strdup(f7[5]);
-    ck.value = strdup(f7[6]);
-    ck.domain = strdup(dom);
-    ck.path = strdup(f7[2]);
-    for (char *q = ck.domain; q && *q; q++) {
-      *q = (char)tolower((unsigned char)*q);
+
+    cookie.name = strdup(jar_fields[5]);
+    cookie.value = strdup(jar_fields[6]);
+    cookie.domain = strdup(dom);
+    cookie.path = strdup(jar_fields[2]);
+
+    for (char *query = cookie.domain; query && *query; query++) {
+      *query = (char)tolower((unsigned char)*query);
     }
-    if (!ck.name || !ck.value || !ck.domain || !ck.path) {
-      cookie_free(&ck);
+
+    if (!cookie.name || !cookie.value || !cookie.domain || !cookie.path) {
+      cookie_free(&cookie);
       continue;
     }
-    store(c, &ck, 1, now, 0);
+
+    store(cookies, &cookie, 1, now, 0);
   }
+
   free(line);
-  fclose(f);
-  c->dirty = 0;
+  fclose(file);
+  cookies->dirty = 0;
 }
 
-static int save(CTUI_WM_COOKIES *c) {
-  if (!c->dirty || !c->jar_path) {
+static int save(CTUI_WM_COOKIES *cookies) {
+  if (!cookies->dirty || !cookies->jar_path) {
     return 0;
   }
+
   char tmp[4096 + 16];
-  FILE *f = begin(c->jar_path, tmp, sizeof tmp);
-  if (!f) {
+  FILE *file = begin(cookies->jar_path, tmp, sizeof tmp);
+
+  if (!file) {
     return -1;
   }
+
   int ok = fputs("# Netscape HTTP Cookie File\n# ctui-web's, for the sites "
                  "kept signed in. Don't share it: it signs in as you.\n",
-                 f) >= 0;
-  for (int i = 0; ok && i < c->n; i++) {
-    const COOKIE *k = &c->v[i];
-    if (policy_of(c, k->site) == CTUI_WM_COOKIES_KEEP) {
-      ok = fprintf(f, "%s%s%s\t%s\t%s\t%s\t%lld\t%s\t%s\n",
-                   k->http_only ? "#HttpOnly_" : "", k->host_only ? "" : ".",
-                   k->domain, k->host_only ? "FALSE" : "TRUE", k->path,
-                   k->secure ? "TRUE" : "FALSE", k->expires, k->name,
-                   k->value) > 0;
+                 file) >= 0;
+  for (int i = 0; ok && i < cookies->n; i++) {
+    const COOKIE *cookie = &cookies->v[i];
+    if (policy_of(cookies, cookie->site) == CTUI_WM_COOKIES_KEEP) {
+      ok = fprintf(file, "%s%s%s\t%s\t%s\t%s\t%lld\t%s\t%s\n",
+                   cookie->http_only ? "#HttpOnly_" : "",
+                   cookie->host_only ? "" : ".", cookie->domain,
+                   cookie->host_only ? "FALSE" : "TRUE", cookie->path,
+                   cookie->secure ? "TRUE" : "FALSE", cookie->expires,
+                   cookie->name, cookie->value) > 0;
     }
   }
-  int r = finish(f, ok, tmp, c->jar_path);
-  if (r == 0) {
-    c->dirty = 0;
-  } else {
-    ctui_logf(E_WRN, "[CTUI_WM:COOKIES] - %s not written\n", c->jar_path);
+
+  int rc = finish(file, ok, tmp, cookies->jar_path);
+  if (rc == 0) {
+    cookies->dirty = 0;
   }
-  return r;
+
+  else {
+    ctui_logf(E_WRN, "[CTUI_WM:COOKIES] - %s not written\n", cookies->jar_path);
+  }
+
+  return rc;
 }
 
-int ctui_wm_cookies_save(CTUI_WM_COOKIES *c) {
-  pthread_mutex_lock(&c->mu);
-  int r = save(c);
-  pthread_mutex_unlock(&c->mu);
-  return r;
+int ctui_wm_cookies_save(CTUI_WM_COOKIES *cookies) {
+  pthread_mutex_lock(&cookies->mu);
+  int rc = save(cookies);
+
+  pthread_mutex_unlock(&cookies->mu);
+  return rc;
 }
 
 CTUI_WM_COOKIES *ctui_wm_cookies_new(const char *sites_path,
                                      const char *jar_path) {
-  CTUI_WM_COOKIES *c = calloc(1, sizeof *c);
-  if (!c) {
+  CTUI_WM_COOKIES *cookies = calloc(1, sizeof *cookies);
+  if (!cookies) {
     return NULL;
   }
-  pthread_mutex_init(&c->mu, NULL);
-  c->sites_path = sites_path ? strdup(sites_path) : NULL;
-  c->jar_path = jar_path ? strdup(jar_path) : NULL;
-  if ((sites_path && !c->sites_path) || (jar_path && !c->jar_path)) {
-    ctui_wm_cookies_free(c);
+
+  pthread_mutex_init(&cookies->mu, NULL);
+  cookies->sites_path = sites_path ? strdup(sites_path) : NULL;
+  cookies->jar_path = jar_path ? strdup(jar_path) : NULL;
+
+  if ((sites_path && !cookies->sites_path) ||
+      (jar_path && !cookies->jar_path)) {
+    ctui_wm_cookies_free(cookies);
     return NULL;
   }
-  read_sites(c);
-  struct timespec ts;
-  clock_gettime(CLOCK_REALTIME, &ts);
-  read_jar(c, (long long)ts.tv_sec);
-  return c;
+
+  read_sites(cookies);
+  struct timespec now;
+  clock_gettime(CLOCK_REALTIME, &now);
+  read_jar(cookies, (long long)now.tv_sec);
+
+  return cookies;
 }
 
-void ctui_wm_cookies_free(CTUI_WM_COOKIES *c) {
-  if (!c) {
+void ctui_wm_cookies_free(CTUI_WM_COOKIES *cookies) {
+  if (!cookies) {
     return;
   }
-  save(c);
-  for (int i = 0; i < c->n; i++) {
-    cookie_free(&c->v[i]);
+
+  save(cookies);
+  for (int i = 0; i < cookies->n; i++) {
+    cookie_free(&cookies->v[i]);
   }
-  free(c->v);
-  free(c->s);
-  free(c->sites_path);
-  free(c->jar_path);
-  pthread_mutex_destroy(&c->mu);
-  free(c);
+
+  free(cookies->v);
+  free(cookies->s);
+  free(cookies->sites_path);
+  free(cookies->jar_path);
+  pthread_mutex_destroy(&cookies->mu);
+  free(cookies);
 }

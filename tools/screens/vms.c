@@ -118,20 +118,23 @@ static const SCREENS_CASE cases[] = {{"start", start_, 30, 110, NULL},
                                      {"resize", resize_, 30, 110, NULL},
                                      {0}};
 
-static int prepare(const SCREENS_CASE *c, SCREENS_RUN *run) {
-  (void)c;
-  const char *s = run->scratch;
+static int prepare(const SCREENS_CASE *test_case, SCREENS_RUN *run) {
+  (void)test_case;
+  const char *text = run->scratch;
+
   screens_env(run, "TERM=xterm-256color");
   screens_env(run, "COLORTERM=truecolor");
   screens_env(run, "EDITOR=true");
   screens_env(run, "VISUAL=true");
-  screens_env(run, "HOME=%s", s);
+  screens_env(run, "HOME=%s", text);
   static const char *const unset[] = {"WAYLAND_DISPLAY", "DISPLAY",
                                       "KITTY_WINDOW_ID", NULL};
+
   run->spawn.unset = unset;
-  run->spawn.cwd = s;
+  run->spawn.cwd = text;
   run->argv[1] = "-c";
   run->argv[2] = "test:///default";
+
   return 0;
 }
 

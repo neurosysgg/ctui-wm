@@ -167,17 +167,17 @@ void ctui_wm_feeds_rd_item_draw(FEEDS_UI *ui, CTUI_WIDGET *body,
 /* what's drawn under the linked page (page), the item's text (item)
  * taken away: something else is drawn there */
 void ctui_wm_feeds_rd_hide(FEEDS_UI *ui, int page, int item);
-/* s seconds as "40 s", "12 min", "3 h", "2 days" into out; out */
-const char *ctui_wm_feeds_rd_span(long long s, char *out, size_t cap);
+/* `seconds` seconds as "40 s", "12 min", "3 h", "2 days" into out; out */
+const char *ctui_wm_feeds_rd_span(long long seconds, char *out, size_t cap);
 void ctui_wm_feeds_rd_status(FEEDS_UI *ui, int error, const char *fmt, ...)
     __attribute__((format(printf, 3, 4)));
 CTUI_WM_FEEDS_ITEM *ctui_wm_feeds_rd_item(FEEDS_UI *ui, int row,
-                                          CTUI_WM_FEEDS_FEED **f);
+                                          CTUI_WM_FEEDS_FEED **feeds_feed);
 void ctui_wm_feeds_rd_list_build(FEEDS_UI *ui);
 void ctui_wm_feeds_rd_open(FEEDS_UI *ui, int row);
 void ctui_wm_feeds_rd_close(FEEDS_UI *ui);
 void ctui_wm_feeds_rd_page(FEEDS_UI *ui);
-void ctui_wm_feeds_rd_toggle(FEEDS_UI *ui, int row, unsigned flag);
+void ctui_wm_feeds_rd_toggle(FEEDS_UI *ui, int row, unsigned flags);
 void ctui_wm_feeds_rd_all_read(FEEDS_UI *ui);
 void ctui_wm_feeds_rd_refresh(FEEDS_UI *ui, int all);
 void ctui_wm_feeds_rd_add(FEEDS_UI *ui, const char *typed);
@@ -206,28 +206,30 @@ void ctui_wm_feeds_rd_subs_changing(FEEDS_UI *ui);
 void ctui_wm_feeds_rd_subs_changed(FEEDS_UI *ui);
 /* svc job j's next fetch asked for on the reader's fetcher, its result
  * handed to ctui_wm_feeds_rd_svc_took() with purpose: 0, or -1 */
-int ctui_wm_feeds_rd_svc_ask(FEEDS_UI *ui, CTUI_WM_FEEDS_SVC_JOB *j,
+int ctui_wm_feeds_rd_svc_ask(FEEDS_UI *ui, CTUI_WM_FEEDS_SVC_JOB *svc_job,
                              int purpose);
 
 /* rd_svc.c: the services' lists */
 enum { SVC_RESOLVE, SVC_SYNC, SVC_PREVIEW, SVC_ONE };
 /* a list's key: "service kind account" */
-void ctui_wm_feeds_rd_list_key(const CTUI_WM_FEEDS_LIST *l, char *out,
+void ctui_wm_feeds_rd_list_key(const CTUI_WM_FEEDS_LIST *list, char *out,
                                size_t cap);
 int ctui_wm_feeds_rd_list_by_key(FEEDS_UI *ui, const char *key);
 /* typed resolved by its service (added when it's done): 1, 0 = no
  * service's (a plain URL) */
 int ctui_wm_feeds_rd_svc_add(FEEDS_UI *ui, const char *typed);
-void ctui_wm_feeds_rd_svc_took(FEEDS_UI *ui, CTUI_WM_FEEDS_SVC_JOB *j,
-                               int purpose, const CTUI_WM_FETCHED *r);
+void ctui_wm_feeds_rd_svc_took(FEEDS_UI *ui, CTUI_WM_FEEDS_SVC_JOB *job,
+                               int purpose, const CTUI_WM_FETCHED *fetched);
 /* list i synced now */
 void ctui_wm_feeds_rd_sync(FEEDS_UI *ui, int list);
 void ctui_wm_feeds_rd_unlist(FEEDS_UI *ui, int list);
 /* the services' page / a list's / the preview: drawn, keys, the mouse */
 void ctui_wm_feeds_rd_svc_render(FEEDS_UI *ui, CTUI_WIDGET *self,
                                  CTUI_COMPOSITOR *comp);
-int ctui_wm_feeds_rd_svc_key(FEEDS_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp);
-int ctui_wm_feeds_rd_svc_mouse(FEEDS_UI *ui, const CTUI_MOUSE_EVENT_DATA *m);
+int ctui_wm_feeds_rd_svc_key(FEEDS_UI *ui,
+                             const CTUI_KEYPRESS_EVENT_DATA *keypress);
+int ctui_wm_feeds_rd_svc_mouse(FEEDS_UI *ui,
+                               const CTUI_MOUSE_EVENT_DATA *mouse);
 /* the dialogs' answers (rd_keys.c hands them over) */
 void ctui_wm_feeds_rd_svc_dialog(FEEDS_UI *ui, int kind, const char *text);
 /* the status line's hint for these pages, NULL for others */
@@ -239,14 +241,14 @@ void ctui_wm_feeds_rd_svc_free(FEEDS_UI *ui);
 void ctui_wm_feeds_rd_media_get(FEEDS_UI *ui, int row, int then_play);
 void ctui_wm_feeds_rd_media_delete(FEEDS_UI *ui, int row);
 /* a fetch result that was a download's handled: 1, else 0 */
-int ctui_wm_feeds_rd_media_took(FEEDS_UI *ui, const CTUI_WM_FETCHED *r);
+int ctui_wm_feeds_rd_media_took(FEEDS_UI *ui, const CTUI_WM_FETCHED *fetched);
 /* an item's episode: CTUI_WM_FEEDS_MEDIA_* (media.h) or MEDIA_LOADING
  * (*pct its percentage, -1 unknown); -1 without one */
 enum { MEDIA_LOADING = 3 };
-int ctui_wm_feeds_rd_media_state(FEEDS_UI *ui, const CTUI_WM_FEEDS_ITEM *it,
+int ctui_wm_feeds_rd_media_state(FEEDS_UI *ui, const CTUI_WM_FEEDS_ITEM *item,
                                  int *pct);
 /* its state and keys for the open item's Media line ("" without one) */
-void ctui_wm_feeds_rd_media_text(FEEDS_UI *ui, const CTUI_WM_FEEDS_ITEM *it,
+void ctui_wm_feeds_rd_media_text(FEEDS_UI *ui, const CTUI_WM_FEEDS_ITEM *item,
                                  char *out, size_t cap);
 /* downloads under way (the screen redraws each second meanwhile) */
 int ctui_wm_feeds_rd_media_busy(FEEDS_UI *ui);
@@ -256,7 +258,7 @@ void ctui_wm_feeds_rd_media_free(FEEDS_UI *ui);
 void ctui_wm_feeds_rd_side_build(FEEDS_UI *ui);
 void ctui_wm_feeds_rd_side_select(FEEDS_UI *ui, int row);
 void ctui_wm_feeds_rd_side_activate(FEEDS_UI *ui);
-int ctui_wm_feeds_rd_side_unread(FEEDS_UI *ui, const SROW *r);
+int ctui_wm_feeds_rd_side_unread(FEEDS_UI *ui, const SROW *side_row);
 /* the selected folder (un)folded */
 void ctui_wm_feeds_rd_fold(FEEDS_UI *ui);
 void ctui_wm_feeds_rd_side_free(FEEDS_UI *ui);
@@ -284,16 +286,16 @@ const char *ctui_wm_feeds_rd_label(FEEDS_UI *ui); /* the shown source's name */
 void ctui_wm_feeds_rd_dlg_open(FEEDS_UI *ui, int kind, const char *title,
                                const char *text, const char *fill,
                                const char *ok, const char *placeholder);
-/* removing feed asked about */
-void ctui_wm_feeds_rd_ask_remove(FEEDS_UI *ui, int feed);
-int ctui_wm_feeds_rd_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev);
-int ctui_wm_feeds_rd_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev);
+/* removing `feed_at` asked about */
+void ctui_wm_feeds_rd_ask_remove(FEEDS_UI *ui, int feed_at);
+int ctui_wm_feeds_rd_on_key(CTUI_WIDGET *self, CTUI_EVENT *event);
+int ctui_wm_feeds_rd_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *event);
 
 /* the reader's main (reader.c): 0, or 1 */
 /* the reader, showing folder's feeds (NULL: feed's, a URL; NULL: all) */
-int ctui_wm_feeds_ui_reader(CTUI_WM_APPSHELL *sh, const char *folder,
+int ctui_wm_feeds_ui_reader(CTUI_WM_APPSHELL *shell, const char *folder,
                             const char *feed);
 /* watcher.c: `ctui-feeds watch`, the poller with its tray item */
-int ctui_wm_feeds_ui_watch(CTUI_WM_APPSHELL *sh);
+int ctui_wm_feeds_ui_watch(CTUI_WM_APPSHELL *shell);
 
 #endif

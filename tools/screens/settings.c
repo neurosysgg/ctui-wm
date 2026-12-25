@@ -307,33 +307,37 @@ static const SCREENS_CASE cases[] = {{"start", start_, 34, 110, NULL},
                                      {"look", look_, 34, 110, NULL},
                                      {0}};
 
-static int prepare(const SCREENS_CASE *c, SCREENS_RUN *run) {
-  (void)c;
-  const char *s = run->scratch;
+static int prepare(const SCREENS_CASE *test_case, SCREENS_RUN *run) {
+  (void)test_case;
+  const char *text = run->scratch;
+
   if (screens_sh("rm -rf '%s/srun' && mkdir -p '%s/srun/run' '%s/srun/state' "
                  "'%s/srun/cfg' && chmod 700 '%s/srun/run' && "
                  "cp '%s/sset/config.json' '%s/srun/cfg/'",
-                 s, s, s, s, s, s, s) != 0) {
+                 text, text, text, text, text, text, text) != 0) {
     return -1;
   }
-  screens_env(run, "XDG_STATE_HOME=%s/srun/state", s);
-  screens_env(run, "XDG_RUNTIME_DIR=%s/srun/run", s);
-  screens_env(run, "XDG_CONFIG_HOME=%s/srun/cfg", s);
-  screens_env(run, "HOME=%s/srun", s);
+
+  screens_env(run, "XDG_STATE_HOME=%s/srun/state", text);
+  screens_env(run, "XDG_RUNTIME_DIR=%s/srun/run", text);
+  screens_env(run, "XDG_CONFIG_HOME=%s/srun/cfg", text);
+  screens_env(run, "HOME=%s/srun", text);
   screens_env(run, "TERM=xterm-256color");
   screens_env(run, "COLORTERM=truecolor");
   static const char *const unset[] = {"WAYLAND_DISPLAY", "DISPLAY",
                                       "KITTY_WINDOW_ID",
                                       "DBUS_SESSION_BUS_ADDRESS", NULL};
+
   run->spawn.unset = unset;
-  run->spawn.cwd = screens_fmt(run, "%s/srun", s);
-  run->argv[1] = screens_fmt(run, "--config=%s/srun/cfg/config.json", s);
+  run->spawn.cwd = screens_fmt(run, "%s/srun", text);
+  run->argv[1] = screens_fmt(run, "--config=%s/srun/cfg/config.json", text);
+
   return 0;
 }
 
-static void finish(const SCREENS_CASE *c, SCREENS_RUN *run) {
+static void finish(const SCREENS_CASE *test_case, SCREENS_RUN *run) {
   screens_sh("cp '%s/srun/cfg/config.json' '%s/%s.config.json'", run->scratch,
-             run->out, c->name);
+             run->out, test_case->name);
 }
 
 const SCREENS_APP screens_settings = {"settings", cases, prepare, finish};

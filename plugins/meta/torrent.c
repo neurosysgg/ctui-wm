@@ -15,155 +15,198 @@ typedef struct {
 } BEN;
 
 /* past the value at b->p: 0, or -1 if it's broken */
-static int skip(BEN *b);
+static int skip(BEN *node);
 
-static int str(BEN *b, const unsigned char **s, size_t *n) {
+static int str(BEN *node, const unsigned char **str_out, size_t *size) {
   unsigned long long len = 0;
-  const unsigned char *p = b->p;
-  while (p < b->e && *p >= '0' && *p <= '9' && len < (1ULL << 40)) {
-    len = len * 10 + (unsigned)(*p++ - '0');
+  const unsigned char *bytes = node->p;
+
+  while (bytes < node->e && *bytes >= '0' && *bytes <= '9' &&
+         len < (1ULL << 40)) {
+    len = len * 10 + (unsigned)(*bytes++ - '0');
   }
-  if (p == b->p || p >= b->e || *p != ':' ||
-      len > (unsigned long long)(b->e - p - 1)) {
+
+  if (bytes == node->p || bytes >= node->e || *bytes != ':' ||
+      len > (unsigned long long)(node->e - bytes - 1)) {
     return -1;
   }
-  *s = p + 1;
-  *n = (size_t)len;
-  b->p = p + 1 + len;
+
+  *str_out = bytes + 1;
+  *size = (size_t)len;
+  node->p = bytes + 1 + len;
+
   return 0;
 }
 
-static int integer(BEN *b, long long *v) {
-  if (b->p >= b->e || *b->p != 'i') {
+static int integer(BEN *node, long long *values) {
+  if (node->p >= node->e || *node->p != 'i') {
     return -1;
   }
-  const unsigned char *p = b->p + 1;
-  int neg = p < b->e && *p == '-';
-  p += neg;
+
+  const unsigned char *bytes = node->p + 1;
+  int neg = bytes < node->e && *bytes == '-';
+  bytes += neg;
   long long x = 0;
-  while (p < b->e && *p >= '0' && *p <= '9') {
-    x = x < (1LL << 58) ? x * 10 + (*p - '0') : x;
-    p++;
+
+  while (bytes < node->e && *bytes >= '0' && *bytes <= '9') {
+    x = x < (1LL << 58) ? x * 10 + (*bytes - '0') : x;
+    bytes++;
   }
-  if (p >= b->e || *p != 'e') {
+
+  if (bytes >= node->e || *bytes != 'e') {
     return -1;
   }
-  b->p = p + 1;
-  *v = neg ? -x : x;
+
+  node->p = bytes + 1;
+  *values = neg ? -x : x;
   return 0;
 }
 
-static int skip(BEN *b) {
-  if (b->p >= b->e || b->depth > 64) {
+static int skip(BEN *node) {
+  if (node->p >= node->e || node->depth > 64) {
     return -1;
   }
-  const unsigned char *s;
-  size_t n;
-  long long v;
-  switch (*b->p) {
+
+  const unsigned char *bytes;
+  size_t len;
+  long long value;
+
+  switch (*node->p) {
   case 'i':
-    return integer(b, &v);
+    return integer(node, &value);
   case 'l':
   case 'd':
-    b->p++;
-    b->depth++;
-    while (b->p < b->e && *b->p != 'e') {
-      if (skip(b) != 0) {
+    node->p++;
+    node->depth++;
+
+    while (node->p < node->e && *node->p != 'e') {
+      if (skip(node) != 0) {
         return -1;
       }
     }
-    b->depth--;
-    if (b->p >= b->e) {
+
+    node->depth--;
+    if (node->p >= node->e) {
       return -1;
     }
-    b->p++;
+
+    node->p++;
     return 0;
   default:
-    return str(b, &s, &n);
+    return str(node, &bytes, &len);
   }
 }
 
 /* in the dictionary at b->p, key's value: b->p at it, 0; or -1 */
-static int dict_find(BEN b, const char *key, BEN *out) {
-  if (b.p >= b.e || *b.p != 'd') {
+static int dict_find(BEN node, const char *key, BEN *out) {
+  if (node.p >= node.e || *node.p != 'd') {
     return -1;
   }
-  b.p++;
-  size_t kl = strlen(key);
-  while (b.p < b.e && *b.p != 'e') {
-    const unsigned char *k;
-    size_t n;
-    if (str(&b, &k, &n) != 0) {
+
+  node.p++;
+  size_t len = strlen(key);
+
+  while (node.p < node.e && *node.p != 'e') {
+    const unsigned char *key_at;
+    size_t size;
+
+    if (str(&node, &key_at, &size) != 0) {
       return -1;
     }
-    if (n == kl && !memcmp(k, key, kl)) {
-      *out = b;
+
+    if (size == len && !memcmp(key_at, key, len)) {
+      *out = node;
       return 0;
     }
-    if (skip(&b) != 0) {
+
+    if (skip(&node) != 0) {
       return -1;
     }
   }
+
   return -1;
 }
 
-int ctui_wm_meta_torrent(META_REC *r, const META_SRC *s) {
-  if (s->size < 2 || s->size > TORRENT_MAX) {
+int ctui_wm_meta_torrent(META_REC *record, const META_SRC *source) {
+  if (source->size < 2 || source->size > TORRENT_MAX) {
     return -1;
   }
-  unsigned char *buf = ctui_wm_meta_src_dup(s, 0, (size_t)s->size);
+
+  unsigned char *buf = ctui_wm_meta_src_dup(source, 0, (size_t)source->size);
   if (!buf || buf[0] != 'd') {
     free(buf);
     return -1;
   }
-  BEN top = {buf, buf + s->size, 0}, info, v;
+
+  BEN top = {buf, buf + source->size, 0};
+  BEN info;
+  BEN node;
+
   if (dict_find(top, "info", &info) != 0 || info.p >= info.e ||
       *info.p != 'd') {
     free(buf);
     return -1;
   }
-  const unsigned char *t;
-  size_t n;
-  if ((dict_find(info, "name.utf-8", &v) == 0 ||
-       dict_find(info, "name", &v) == 0) &&
-      str(&v, &t, &n) == 0) {
-    ctui_wm_meta_text(r, META_TITLE, t, n);
+
+  const unsigned char *trie_at;
+  size_t str_len;
+
+  if ((dict_find(info, "name.utf-8", &node) == 0 ||
+       dict_find(info, "name", &node) == 0) &&
+      str(&node, &trie_at, &str_len) == 0) {
+    ctui_wm_meta_text(record, META_TITLE, trie_at, str_len);
   }
-  long long len, total = 0, files = 0;
+
+  long long len;
+  long long total = 0;
+  long long files = 0;
   BEN list;
-  if (dict_find(info, "length", &v) == 0 && integer(&v, &len) == 0) {
+
+  if (dict_find(info, "length", &node) == 0 && integer(&node, &len) == 0) {
     total = len > 0 ? len : 0;
     files = 1;
-  } else if (dict_find(info, "files", &list) == 0 && list.p < list.e &&
-             *list.p == 'l') {
+  }
+
+  else if (dict_find(info, "files", &list) == 0 && list.p < list.e &&
+           *list.p == 'l') {
     list.p++;
     while (list.p < list.e && *list.p != 'e' && files < 1 << 24) {
-      if (dict_find(list, "length", &v) == 0 && integer(&v, &len) == 0 &&
+      if (dict_find(list, "length", &node) == 0 && integer(&node, &len) == 0 &&
           len > 0) {
         total += len < (1LL << 50) ? len : 0;
       }
+
       files++;
       if (skip(&list) != 0) {
         break;
       }
     }
-  } else if (dict_find(info, "file tree", &v) == 0) {
+  }
+
+  else if (dict_find(info, "file tree", &node) == 0) {
     files = -1; /* v2-only: its tree not walked */
   }
+
   if (files > 0) {
-    ctui_wm_meta_num(r, META_FILES, files);
-    ctui_wm_meta_num(r, META_TOTAL, total);
+    ctui_wm_meta_num(record, META_FILES, files);
+    ctui_wm_meta_num(record, META_TOTAL, total);
   }
+
   /* the tracker: announce's host ("udp://tracker.x.org:1337/announce") */
-  if (dict_find(top, "announce", &v) == 0 && str(&v, &t, &n) == 0) {
-    const unsigned char *h = memchr(t, ':', n), *e = t + n;
-    h = h && h + 2 < e && h[1] == '/' && h[2] == '/' ? h + 3 : t;
-    const unsigned char *c = h;
-    while (c < e && *c != ':' && *c != '/') {
-      c++;
+  if (dict_find(top, "announce", &node) == 0 &&
+      str(&node, &trie_at, &str_len) == 0) {
+    const unsigned char *h = memchr(trie_at, ':', str_len);
+    const unsigned char *stop = trie_at + str_len;
+    h = h && h + 2 < stop && h[1] == '/' && h[2] == '/' ? h + 3 : trie_at;
+    const unsigned char *bytes = h;
+
+    while (bytes < stop && *bytes != ':' && *bytes != '/') {
+      bytes++;
     }
-    ctui_wm_meta_text(r, META_TRACKER, h, (size_t)(c - h));
+
+    ctui_wm_meta_text(record, META_TRACKER, h, (size_t)(bytes - h));
   }
+
   free(buf);
   return 0;
 }

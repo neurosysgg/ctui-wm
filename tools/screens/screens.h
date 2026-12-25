@@ -47,9 +47,9 @@ typedef struct {
   const char *name;
   const SCREENS_CASE *cases; /* ended by a case without a name */
   /* the case's fixture made and run->spawn filled in: 0, else -1 */
-  int (*prepare)(const SCREENS_CASE *c, SCREENS_RUN *run);
+  int (*prepare)(const SCREENS_CASE *test_case, SCREENS_RUN *run);
   /* after the app ended: other outputs (NULL: none) */
-  void (*finish)(const SCREENS_CASE *c, SCREENS_RUN *run);
+  void (*finish)(const SCREENS_CASE *test_case, SCREENS_RUN *run);
 } SCREENS_APP;
 
 /* printf into run's pool; NULL once it's full */

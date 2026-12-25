@@ -126,6 +126,7 @@ example config.
 ctui-wm is written with [Claude Code](https://claude.com/claude-code):
 the commits are co-authored, and the repo keeps its working record.
 [`CLAUDE.md`](CLAUDE.md) holds the rules every change follows.
+[`NAMES.md`](NAMES.md) says in plain words what the code's short names are.
 [`PLAN.md`](PLAN.md) is what's open, and [`HISTORY.md`](HISTORY.md) is
 every phase and session, with the facts and measurements gathered on the
 way. [`notes/`](notes/) holds the studies behind larger pieces. The

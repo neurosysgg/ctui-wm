@@ -64,15 +64,15 @@ typedef struct {
 CTUI_WM_DEVVIEW ctui_wm_devview_make(void);
 
 /* replaces the state with a {"devices": {...}} snapshot; 1 if it was one */
-int ctui_wm_devview_load(CTUI_WM_DEVVIEW *dv, const CTUI_JSON *msg);
-void ctui_wm_devview_clear(CTUI_WM_DEVVIEW *dv);
+int ctui_wm_devview_load(CTUI_WM_DEVVIEW *view, const CTUI_JSON *msg);
+void ctui_wm_devview_clear(CTUI_WM_DEVVIEW *view);
 
 void ctui_wm_devview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 
 /* the hub command a click of button (0 left, 2 right) at widget-relative
  * (row, col) asks for, written into out; 0 if it asks for none. Uses the
  * last render's layout. */
-int ctui_wm_devview_click(const CTUI_WM_DEVVIEW *dv, int row, int col,
+int ctui_wm_devview_click(const CTUI_WM_DEVVIEW *view, int row, int col,
                           int button, char *out, size_t cap);
 
 /* registers the hub connection and mouse handling; run after

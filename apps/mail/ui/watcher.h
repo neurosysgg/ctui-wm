@@ -11,6 +11,6 @@
  * click looks again now. One per session (the bus name
  * org.ctuiwm.MailWatch). Runs until SIGTERM/SIGINT or its menu's Quit:
  * the process exit code. */
-int ctui_wm_mail_ui_watch(CTUI_WM_APPSHELL *sh, const char *profile_arg);
+int ctui_wm_mail_ui_watch(CTUI_WM_APPSHELL *shell, const char *profile_arg);
 
 #endif

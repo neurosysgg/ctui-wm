@@ -22,14 +22,14 @@ typedef struct {
   int flags_only;    /* after "is:": the flag's name alone goes in */
 } CTUI_WM_FILES_COMPLETION;
 
-/* the candidates for text's word at cursor into c: how many */
+/* the candidates for text's word at cursor into `completion`: how many */
 int ctui_wm_files_complete(const CTUI_QUERY_SCHEMA *schema, const char *text,
-                           size_t cursor, CTUI_WM_FILES_COMPLETION *c);
+                           size_t cursor, CTUI_WM_FILES_COMPLETION *completion);
 
 /* c's candidate i written into text (cap bytes, a string), *cursor after
  * it: 0, or -1 when it doesn't fit (text untouched) */
 int ctui_wm_files_complete_apply(const CTUI_QUERY_SCHEMA *schema,
-                                 const CTUI_WM_FILES_COMPLETION *c, int i,
-                                 char *text, size_t cap, size_t *cursor);
+                                 const CTUI_WM_FILES_COMPLETION *completion,
+                                 int i, char *text, size_t cap, size_t *cursor);
 
 #endif

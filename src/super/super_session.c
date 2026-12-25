@@ -29,62 +29,66 @@ static const struct {
 };
 #define ITEM_COUNT (int)(sizeof ITEMS / sizeof *ITEMS)
 
-static void run_sh(SUPER *sv, const char *name, const char *line) {
+static void run_sh(SUPER *super, const char *name, const char *line) {
   const char *argv[] = {"/bin/sh", "-c", line, NULL};
-  ctui_wm_super_spawn_run(sv, name, line, argv);
+  ctui_wm_super_spawn_run(super, name, line, argv);
 }
 
-static void lock(SUPER *sv) {
+static void lock(SUPER *super) {
   /* "idle"'s locker, so its lock-before-sleep knows about this one */
-  if (sv->idle_on && ctui_wm_idle_lock(&sv->idle) == 0) {
+  if (super->idle_on && ctui_wm_idle_lock(&super->idle) == 0) {
     return;
   }
+
   char config[4200];
-  snprintf(config, sizeof config, "--config=%s", sv->config_path);
-  const char *argv[] = {sv->self_exe, "lock", config, NULL};
-  ctui_wm_super_spawn_run(sv, "Lock screen", "ctui-wm", argv);
+  snprintf(config, sizeof config, "--config=%s", super->config_path);
+  const char *argv[] = {super->self_exe, "lock", config, NULL};
+
+  ctui_wm_super_spawn_run(super, "Lock screen", "ctui-wm", argv);
 }
 
-static void logout(SUPER *sv) {
-  if (ctui_wm_hub_count(sv->hub, "wm") > 0) {
-    ctui_wm_hub_broadcast(sv->hub, "wm", "{\"wm\":\"exit\"}"); /* river */
+static void logout(SUPER *super) {
+  if (ctui_wm_hub_count(super->hub, "wm") > 0) {
+    ctui_wm_hub_broadcast(super->hub, "wm", "{\"wm\":\"exit\"}"); /* river */
     return;
   }
+
   const char *desktop = getenv("XDG_CURRENT_DESKTOP");
   if (desktop && strstr(desktop, "KDE")) {
     /* ksmserver: stops the whole session before the login screen (a bare
      * terminate-session can leave KWin behind, docs/troubleshooting.md) */
-    run_sh(sv, "Log out",
+    run_sh(super, "Log out",
            "busctl --user call org.kde.Shutdown /Shutdown org.kde.Shutdown "
            "logout");
     return;
   }
-  run_sh(sv, "Log out", "loginctl terminate-session \"$XDG_SESSION_ID\"");
+
+  run_sh(super, "Log out", "loginctl terminate-session \"$XDG_SESSION_ID\"");
 }
 
-static void run(SUPER *sv, int item) {
+static void run(SUPER *super, int item) {
   ctui_logf(E_INF, "[CTUI_WM:SESSION] - %s\n", ITEMS[item].action);
   switch (item) {
   case SESSION_LOCK:
-    lock(sv);
+    lock(super);
     break;
   case SESSION_SUSPEND:
-    run_sh(sv, "Suspend", "systemctl suspend");
+    run_sh(super, "Suspend", "systemctl suspend");
     break;
   case SESSION_LOGOUT:
-    logout(sv);
+    logout(super);
     break;
   case SESSION_REBOOT:
-    run_sh(sv, "Reboot", "systemctl reboot");
+    run_sh(super, "Reboot", "systemctl reboot");
     break;
   case SESSION_POWEROFF:
-    run_sh(sv, "Power off", "systemctl poweroff");
+    run_sh(super, "Power off", "systemctl poweroff");
     break;
   }
 }
 
-static void clicked(CTUI_WM_MENU *m, int id, void *userdata) {
-  (void)m;
+static void clicked(CTUI_WM_MENU *menu, int id, void *userdata) {
+  (void)menu;
   if (id > 0 && id < ITEM_COUNT) {
     run(userdata, id);
   }
@@ -97,25 +101,28 @@ void ctui_wm_super_session_nodes(CTUI_WM_MENU_NODE *root,
     if (i == SESSION_LOGOUT) {
       ctui_wm_menu_node_add(root, (*next_id)++)->separator = 1;
     }
+
     int confirm = ITEMS[i].confirm != NULL;
     int id = id_of(arg, ITEMS[i].action);
-    CTUI_WM_MENU_NODE *n =
+    CTUI_WM_MENU_NODE *node =
         ctui_wm_menu_node_add(root, confirm ? (*next_id)++ : id);
-    n->label = strdup(ITEMS[i].label);
+
+    node->label = strdup(ITEMS[i].label);
     if (confirm) {
-      n->submenu = 1;
-      ctui_wm_menu_node_add(n, id)->label = strdup(ITEMS[i].confirm);
+      node->submenu = 1;
+      ctui_wm_menu_node_add(node, id)->label = strdup(ITEMS[i].confirm);
     }
   }
 }
 
-int ctui_wm_super_session_run(SUPER *sv, const char *action) {
+int ctui_wm_super_session_run(SUPER *super, const char *action) {
   for (int i = 1; i < ITEM_COUNT; i++) {
     if (strcmp(action, ITEMS[i].action) == 0) {
-      run(sv, i);
+      run(super, i);
       return 0;
     }
   }
+
   return -1;
 }
 
@@ -127,48 +134,56 @@ static int item_id(void *arg, const char *action) {
       return i;
     }
   }
+
   return 0;
 }
 
-static void menu(SUPER *sv, const char *output) {
+static void menu(SUPER *super, const char *output) {
   static const char KEY[] = "session";
   /* pressed again: closes it, whether the popup's focus-out got here
    * first or not */
-  if (sv->menu.open && strcmp(sv->menu.key, KEY) == 0) {
-    ctui_wm_menu_close(&sv->menu);
+  if (super->menu.open && strcmp(super->menu.key, KEY) == 0) {
+    ctui_wm_menu_close(&super->menu);
     return;
   }
-  if (strcmp(sv->menu_closed_key, KEY) == 0 &&
-      ctui_wm_super_now_ms() - sv->menu_closed_at < 500) {
+
+  if (strcmp(super->menu_closed_key, KEY) == 0 &&
+      ctui_wm_super_now_ms() - super->menu_closed_at < 500) {
     return;
   }
-  sv->menu.changed = ctui_wm_super_menu_changed;
-  sv->menu.userdata = sv;
-  sv->menu_center = 1;
-  snprintf(sv->menu_screen, sizeof sv->menu_screen, "%s", output);
-  sv->menu_not_before = 0;
-  CTUI_WM_MENU_NODE *root = ctui_wm_menu_open_local(&sv->menu, KEY, "Session");
-  sv->menu.clicked = clicked;
-  sv->menu.up = 0;
-  sv->menu.anchor_y = 0;
-  sv->menu.cell_h = 0; /* not known: the popup doesn't move itself */
+
+  super->menu.changed = ctui_wm_super_menu_changed;
+  super->menu.userdata = super;
+  super->menu_center = 1;
+  snprintf(super->menu_screen, sizeof super->menu_screen, "%s", output);
+  super->menu_not_before = 0;
+  CTUI_WM_MENU_NODE *root =
+      ctui_wm_menu_open_local(&super->menu, KEY, "Session");
+
+  super->menu.clicked = clicked;
+  super->menu.up = 0;
+  super->menu.anchor_y = 0;
+  super->menu.cell_h = 0; /* not known: the popup doesn't move itself */
   int next = SESSION_SUB;
+
   ctui_wm_super_session_nodes(root, item_id, NULL, &next);
-  ctui_wm_menu_loaded(&sv->menu);
+  ctui_wm_menu_loaded(&super->menu);
 }
 
-void ctui_wm_super_session_command(SUPER *sv, int client,
+void ctui_wm_super_session_command(SUPER *super, int client,
                                    const CTUI_JSON *msg) {
   (void)client;
   const char *action = ctui_json_str(ctui_json_get(msg, "action"), "menu");
+
   if (strcmp(action, "menu") == 0) {
     const char *output = ctui_json_str(ctui_json_get(msg, "output"), "");
-    menu(sv, *output                    ? output
-             : sv->cfg->launcher.screen ? sv->cfg->launcher.screen
-                                        : "");
+    menu(super, *output                       ? output
+                : super->cfg->launcher.screen ? super->cfg->launcher.screen
+                                              : "");
     return;
   }
-  if (ctui_wm_super_session_run(sv, action) != 0) {
+
+  if (ctui_wm_super_session_run(super, action) != 0) {
     ctui_logf(E_WRN, "[CTUI_WM:SESSION] - unknown action %s\n", action);
   }
 }

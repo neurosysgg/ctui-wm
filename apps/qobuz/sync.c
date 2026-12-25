@@ -19,106 +19,136 @@
 
 /* --- names --- */
 
-void ctui_wm_qobuz_name_part(const char *s, char *out, size_t cap) {
-  size_t n = 0, max = cap - 1 < PART_MAX ? cap - 1 : PART_MAX;
-  const unsigned char *c = (const unsigned char *)s;
-  for (; *c; c++) {
-    if (*c < 0x20 || *c == 0x7f) {
+void ctui_wm_qobuz_name_part(const char *text, char *out, size_t cap) {
+  size_t count = 0;
+  size_t max = cap - 1 < PART_MAX ? cap - 1 : PART_MAX;
+  const unsigned char *bytes = (const unsigned char *)text;
+
+  for (; *bytes; bytes++) {
+    if (*bytes < 0x20 || *bytes == 0x7f) {
       continue;
     }
-    if (n == max) {
+
+    if (count == max) {
       break;
     }
-    out[n++] = *c == '/' ? '-' : (char)*c;
+
+    out[count++] = *bytes == '/' ? '-' : (char)*bytes;
   }
-  if (*c && (*c & 0xc0) == 0x80) {
+
+  if (*bytes && (*bytes & 0xc0) == 0x80) {
     /* cut inside a character: the whole character goes */
-    while (n > 0 && ((unsigned char)out[n - 1] & 0xc0) == 0x80) {
-      n--;
+    while (count > 0 && ((unsigned char)out[count - 1] & 0xc0) == 0x80) {
+      count--;
     }
-    if (n > 0 && ((unsigned char)out[n - 1] & 0xc0) == 0xc0) {
-      n--;
+
+    if (count > 0 && ((unsigned char)out[count - 1] & 0xc0) == 0xc0) {
+      count--;
     }
   }
-  while (n > 0 && (out[n - 1] == ' ' || out[n - 1] == '.')) {
-    n--;
+
+  while (count > 0 && (out[count - 1] == ' ' || out[count - 1] == '.')) {
+    count--;
   }
-  out[n] = '\0';
+
+  out[count] = '\0';
   if (out[0] == '.') {
     out[0] = '_';
   }
-  if (!n) {
+
+  if (!count) {
     snprintf(out, cap, "_");
   }
 }
 
 int ctui_wm_qobuz_track_path(const char *music_dir,
-                             const CTUI_WM_QOBUZ_ALBUM *a,
-                             const CTUI_WM_QOBUZ_TRACK *t, const char *ext,
-                             char *out, size_t cap) {
-  char artist[PART_MAX + 1], album[PART_MAX + 16], title[PART_MAX + 1];
-  ctui_wm_qobuz_name_part(a->artist[0] ? a->artist : t->artist, artist,
-                          sizeof artist);
+                             const CTUI_WM_QOBUZ_ALBUM *qobuz_album,
+                             const CTUI_WM_QOBUZ_TRACK *qobuz_track,
+                             const char *ext, char *out, size_t cap) {
+  char artist[PART_MAX + 1];
+  char album[PART_MAX + 16];
+  char title[PART_MAX + 1];
+  ctui_wm_qobuz_name_part(qobuz_album->artist[0] ? qobuz_album->artist
+                                                 : qobuz_track->artist,
+                          artist, sizeof artist);
   char year[8] = "";
-  if (strlen(a->date) >= 4 && a->date[0] >= '0' && a->date[0] <= '9') {
-    snprintf(year, sizeof year, " (%.4s)", a->date);
+
+  if (strlen(qobuz_album->date) >= 4 && qobuz_album->date[0] >= '0' &&
+      qobuz_album->date[0] <= '9') {
+    snprintf(year, sizeof year, " (%.4s)", qobuz_album->date);
   }
+
   char name[PART_MAX + 1];
-  ctui_wm_qobuz_name_part(a->title, name, sizeof name);
+  ctui_wm_qobuz_name_part(qobuz_album->title, name, sizeof name);
   snprintf(album, sizeof album, "%s%s", name, year);
-  ctui_wm_qobuz_name_part(t->title, title, sizeof title);
+  ctui_wm_qobuz_name_part(qobuz_track->title, title, sizeof title);
   char num[16];
-  if (a->discs > 1) {
-    snprintf(num, sizeof num, "%d-%02d", t->disc, t->number);
-  } else {
-    snprintf(num, sizeof num, "%02d", t->number);
+
+  if (qobuz_album->discs > 1) {
+    snprintf(num, sizeof num, "%d-%02d", qobuz_track->disc,
+             qobuz_track->number);
   }
-  int n = snprintf(out, cap, "%s/%s/%s/%s %s.%s", music_dir, artist, album, num,
-                   title, ext);
-  return n > 0 && (size_t)n < cap ? 0 : -1;
+
+  else {
+    snprintf(num, sizeof num, "%02d", qobuz_track->number);
+  }
+
+  int written = snprintf(out, cap, "%s/%s/%s/%s %s.%s", music_dir, artist,
+                         album, num, title, ext);
+  return written > 0 && (size_t)written < cap ? 0 : -1;
 }
 
-int ctui_wm_qobuz_tags(const CTUI_WM_QOBUZ_ALBUM *a,
-                       const CTUI_WM_QOBUZ_TRACK *t, CTUI_BUF *b,
+int ctui_wm_qobuz_tags(const CTUI_WM_QOBUZ_ALBUM *album,
+                       const CTUI_WM_QOBUZ_TRACK *qobuz_track, CTUI_BUF *buf,
                        const char **tags, int max) {
-  char num[16], disc[16], discs[16], year[8];
-  snprintf(num, sizeof num, "%d", t->number);
-  snprintf(disc, sizeof disc, "%d", t->disc);
-  snprintf(discs, sizeof discs, "%d", a->discs > 0 ? a->discs : 1);
-  snprintf(year, sizeof year, "%.4s", a->date);
-  const char *kv[][2] = {
-      {"TITLE", t->title},
-      {"ARTIST", t->artist},
-      {"ALBUM", a->title},
-      {"ALBUMARTIST", a->artist},
+  char num[16];
+  char disc[16];
+  char discs[16];
+  char year[8];
+
+  snprintf(num, sizeof num, "%d", qobuz_track->number);
+  snprintf(disc, sizeof disc, "%d", qobuz_track->disc);
+  snprintf(discs, sizeof discs, "%d", album->discs > 0 ? album->discs : 1);
+  snprintf(year, sizeof year, "%.4s", album->date);
+  const char *tag_pairs[][2] = {
+      {"TITLE", qobuz_track->title},
+      {"ARTIST", qobuz_track->artist},
+      {"ALBUM", album->title},
+      {"ALBUMARTIST", album->artist},
       {"TRACKNUMBER", num},
       {"DISCNUMBER", disc},
       {"DISCTOTAL", discs},
-      {"DATE", a->date[0] ? a->date : year},
-      {"GENRE", a->genre},
-      {"ORGANIZATION", a->label},
-      {"COMPOSER", t->composer},
-      {"ISRC", t->isrc},
-      {"BARCODE", a->upc},
-      {"COPYRIGHT", t->copyright[0] ? t->copyright : a->copyright},
+      {"DATE", album->date[0] ? album->date : year},
+      {"GENRE", album->genre},
+      {"ORGANIZATION", album->label},
+      {"COMPOSER", qobuz_track->composer},
+      {"ISRC", qobuz_track->isrc},
+      {"BARCODE", album->upc},
+      {"COPYRIGHT",
+       qobuz_track->copyright[0] ? qobuz_track->copyright : album->copyright},
   };
-  size_t at[sizeof kv / sizeof *kv];
-  int n = 0;
-  for (size_t i = 0; i < sizeof kv / sizeof *kv && n < max - 1; i++) {
-    if (kv[i][1] && kv[i][1][0]) {
-      at[n++] = b->len;
-      ctui_buf_printf(b, "%s=%s", kv[i][0], kv[i][1]);
-      ctui_buf_add(b, "", 1); /* each one ends in a NUL */
+  size_t at[sizeof tag_pairs / sizeof *tag_pairs];
+  int count = 0;
+
+  for (size_t i = 0;
+       i < sizeof tag_pairs / sizeof *tag_pairs && count < max - 1; i++) {
+    if (tag_pairs[i][1] && tag_pairs[i][1][0]) {
+      at[count++] = buf->len;
+      ctui_buf_printf(buf, "%s=%s", tag_pairs[i][0], tag_pairs[i][1]);
+      ctui_buf_add(buf, "", 1); /* each one ends in a NUL */
     }
   }
-  if (!b->s) {
-    n = 0;
+
+  if (!buf->s) {
+    count = 0;
   }
-  for (int i = 0; i < n; i++) {
-    tags[i] = b->s + at[i];
+
+  for (int i = 0; i < count; i++) {
+    tags[i] = buf->s + at[i];
   }
-  tags[n] = NULL;
-  return n;
+
+  tags[count] = NULL;
+  return count;
 }
 
 /* --- the memo --- */
@@ -127,98 +157,119 @@ static int memo_path(const char *dir, char *out, size_t cap) {
   return snprintf(out, cap, "%s/purchases.json", dir) < (int)cap ? 0 : -1;
 }
 
-int ctui_wm_qobuz_memo_set(CTUI_WM_QOBUZ_MEMO *m, long long id,
+int ctui_wm_qobuz_memo_set(CTUI_WM_QOBUZ_MEMO *memo, long long id,
                            const char *path) {
-  for (int i = 0; i < m->n; i++) {
-    if (m->id[i] == id) {
-      char *p = strdup(path);
-      if (!p) {
+  for (int i = 0; i < memo->n; i++) {
+    if (memo->id[i] == id) {
+      char *copy = strdup(path);
+      if (!copy) {
         return -1;
       }
-      free(m->path[i]);
-      m->path[i] = p;
+
+      free(memo->path[i]);
+      memo->path[i] = copy;
       return 0;
     }
   }
-  if (m->n == m->cap) {
-    int cap = m->cap ? m->cap * 2 : 64;
-    long long *id2 = realloc(m->id, sizeof *id2 * (size_t)cap);
+
+  if (memo->n == memo->cap) {
+    int cap = memo->cap ? memo->cap * 2 : 64;
+    long long *id2 = realloc(memo->id, sizeof *id2 * (size_t)cap);
+
     if (!id2) {
       return -1;
     }
-    m->id = id2;
-    char **p2 = realloc(m->path, sizeof *p2 * (size_t)cap);
-    if (!p2) {
+
+    memo->id = id2;
+    char **grown_paths = realloc(memo->path, sizeof *grown_paths * (size_t)cap);
+
+    if (!grown_paths) {
       return -1;
     }
-    m->path = p2;
-    m->cap = cap;
+
+    memo->path = grown_paths;
+    memo->cap = cap;
   }
-  if (!(m->path[m->n] = strdup(path))) {
+
+  if (!(memo->path[memo->n] = strdup(path))) {
     return -1;
   }
-  m->id[m->n++] = id;
+
+  memo->id[memo->n++] = id;
   return 0;
 }
 
-const char *ctui_wm_qobuz_memo_get(const CTUI_WM_QOBUZ_MEMO *m, long long id) {
-  for (int i = 0; i < m->n; i++) {
-    if (m->id[i] == id) {
-      return m->path[i];
+const char *ctui_wm_qobuz_memo_get(const CTUI_WM_QOBUZ_MEMO *memo,
+                                   long long id) {
+  for (int i = 0; i < memo->n; i++) {
+    if (memo->id[i] == id) {
+      return memo->path[i];
     }
   }
+
   return NULL;
 }
 
-void ctui_wm_qobuz_memo_free(CTUI_WM_QOBUZ_MEMO *m) {
-  for (int i = 0; i < m->n; i++) {
-    free(m->path[i]);
+void ctui_wm_qobuz_memo_free(CTUI_WM_QOBUZ_MEMO *memo) {
+  for (int i = 0; i < memo->n; i++) {
+    free(memo->path[i]);
   }
-  free(m->id);
-  free(m->path);
-  memset(m, 0, sizeof *m);
+
+  free(memo->id);
+  free(memo->path);
+  memset(memo, 0, sizeof *memo);
 }
 
-int ctui_wm_qobuz_memo_load(const char *dir, CTUI_WM_QOBUZ_MEMO *m, char *err,
-                            size_t err_cap) {
-  memset(m, 0, sizeof *m);
+int ctui_wm_qobuz_memo_load(const char *dir, CTUI_WM_QOBUZ_MEMO *memo,
+                            char *err, size_t err_cap) {
+  memset(memo, 0, sizeof *memo);
   char path[4200];
+
   if (memo_path(dir, path, sizeof path) != 0) {
     snprintf(err, err_cap, "%s: too long", dir);
     return -1;
   }
+
   char *text = ctui_wm_qobuz_read_file(path, NULL);
   if (!text) {
     if (errno == ENOENT) {
       return 0;
     }
+
     snprintf(err, err_cap, "%s: %s", path, strerror(errno));
     return -1;
   }
+
   char perr[128];
-  CTUI_JSON *j = ctui_json_parse(text, perr, sizeof perr);
+  CTUI_JSON *json = ctui_json_parse(text, perr, sizeof perr);
+
   free(text);
-  if (!j || j->type != CTUI_JSON_OBJECT) {
-    snprintf(err, err_cap, "%s: %s", path, j ? "not an object" : perr);
-    ctui_json_free(j);
+  if (!json || json->type != CTUI_JSON_OBJECT) {
+    snprintf(err, err_cap, "%s: %s", path, json ? "not an object" : perr);
+    ctui_json_free(json);
     return -1;
   }
-  for (int i = 0; i < j->count; i++) {
+
+  for (int i = 0; i < json->count; i++) {
     char *end;
-    long long id = strtoll(j->keys[i], &end, 10);
-    const char *p = ctui_json_str(&j->items[i], NULL);
-    if (!*end && id > 0 && p && ctui_wm_qobuz_memo_set(m, id, p) != 0) {
+    long long id = strtoll(json->keys[i], &end, 10);
+    const char *value = ctui_json_str(&json->items[i], NULL);
+
+    if (!*end && id > 0 && value &&
+        ctui_wm_qobuz_memo_set(memo, id, value) != 0) {
       snprintf(err, err_cap, "out of memory");
-      ctui_json_free(j);
-      ctui_wm_qobuz_memo_free(m);
+      ctui_json_free(json);
+      ctui_wm_qobuz_memo_free(memo);
+
       return -1;
     }
   }
-  ctui_json_free(j);
+
+  ctui_json_free(json);
   return 0;
 }
 
-int ctui_wm_qobuz_memo_save(const char *dir, const CTUI_WM_QOBUZ_MEMO *m,
+int ctui_wm_qobuz_memo_save(const char *dir, const CTUI_WM_QOBUZ_MEMO *memo,
                             char *err, size_t err_cap) {
   char path[4200];
   if (memo_path(dir, path, sizeof path) != 0 ||
@@ -226,45 +277,58 @@ int ctui_wm_qobuz_memo_save(const char *dir, const CTUI_WM_QOBUZ_MEMO *m,
     snprintf(err, err_cap, "%s: %s", dir, strerror(errno));
     return -1;
   }
-  CTUI_BUF b = {0};
-  ctui_buf_add(&b, "{", 1);
-  for (int i = 0; i < m->n; i++) {
-    ctui_buf_printf(&b, "%s\n  \"%lld\": ", i ? "," : "", m->id[i]);
-    ctui_json_quote(&b, m->path[i]);
+
+  CTUI_BUF buf = {0};
+  ctui_buf_add(&buf, "{", 1);
+
+  for (int i = 0; i < memo->n; i++) {
+    ctui_buf_printf(&buf, "%s\n  \"%lld\": ", i ? "," : "", memo->id[i]);
+    ctui_json_quote(&buf, memo->path[i]);
   }
-  ctui_buf_add(&b, "\n}\n", 3);
-  int rc = b.s ? ctui_wm_qobuz_write_file(path, b.s, b.len, 0600) : -1;
+
+  ctui_buf_add(&buf, "\n}\n", 3);
+  int rc = buf.s ? ctui_wm_qobuz_write_file(path, buf.s, buf.len, 0600) : -1;
+
   if (rc != 0) {
     snprintf(err, err_cap, "%s: %s", path, strerror(errno));
   }
-  free(b.s);
+
+  free(buf.s);
   return rc;
 }
 
 /* --- the purchases --- */
 
-int ctui_wm_qobuz_purchases(const CTUI_WM_QOBUZ *q, CTUI_WM_QOBUZ_ALBUMS *l,
-                            char *err, size_t err_cap) {
+int ctui_wm_qobuz_purchases(const CTUI_WM_QOBUZ *qobuz,
+                            CTUI_WM_QOBUZ_ALBUMS *albums, char *err,
+                            size_t err_cap) {
   static const char *const types[] = {"albums", "tracks"};
   for (int k = 0; k < 2; k++) {
-    int offset = 0, total = 0, got;
+    int offset = 0;
+    int total = 0;
+    int got;
+
     do {
       char off[16];
       snprintf(off, sizeof off, "%d", offset);
-      CTUI_WM_QOBUZ_PARAM p[] = {
+      CTUI_WM_QOBUZ_PARAM params[] = {
           {"type", types[k]}, {"limit", PAGE}, {"offset", off}};
-      CTUI_JSON *j = ctui_wm_qobuz_get(q, "purchase/getUserPurchases", p, 3, 0,
-                                       NULL, err, err_cap);
-      got = j ? ctui_wm_qobuz_purchases_parse(j, types[k], l, &total, err,
-                                              err_cap)
-              : -1;
-      ctui_json_free(j);
+      CTUI_JSON *json = ctui_wm_qobuz_get(qobuz, "purchase/getUserPurchases",
+                                          params, 3, 0, NULL, err, err_cap);
+
+      got = json ? ctui_wm_qobuz_purchases_parse(json, types[k], albums, &total,
+                                                 err, err_cap)
+                 : -1;
+      ctui_json_free(json);
+
       if (got < 0) {
         return -1;
       }
+
       offset += got;
     } while (got > 0 && offset < total);
   }
+
   return 0;
 }
 
@@ -278,64 +342,78 @@ typedef struct {
   char err[256];
 } DL;
 
-static int write_all(void *ctx, const char *buf, size_t n) {
-  DL *d = ctx;
-  while (n) {
-    ssize_t w = write(d->fd, buf, n);
+static int write_all(void *ctx, const char *buf, size_t len) {
+  DL *download = ctx;
+  while (len) {
+    ssize_t w = write(download->fd, buf, len);
     if (w < 0 && errno == EINTR) {
       continue;
     }
+
     if (w <= 0) {
-      snprintf(d->err, sizeof d->err, "writing: %s", strerror(errno));
+      snprintf(download->err, sizeof download->err, "writing: %s",
+               strerror(errno));
       return -1;
     }
+
     buf += w;
-    n -= (size_t)w;
+    len -= (size_t)w;
   }
+
   return 0;
 }
 
-static int dl_head(void *ctx, const CSERVE_HTTP_REPLY *rep) {
-  DL *d = ctx;
-  if (rep->status != 200) {
-    snprintf(d->err, sizeof d->err, "the file: HTTP %d", rep->status);
+static int dl_head(void *ctx, const CSERVE_HTTP_REPLY *reply) {
+  DL *download = ctx;
+  if (reply->status != 200) {
+    snprintf(download->err, sizeof download->err, "the file: HTTP %d",
+             reply->status);
     return 1;
   }
+
   char len[32];
-  if (d->s->q->net->header(rep, "Content-Length", len, sizeof len)) {
-    d->total = (size_t)strtoull(len, NULL, 10);
+  if (download->s->q->net->header(reply, "Content-Length", len, sizeof len)) {
+    download->total = (size_t)strtoull(len, NULL, 10);
   }
+
   return 0;
 }
 
-static int dl_body(void *ctx, const char *buf, size_t n) {
-  DL *d = ctx;
-  if (d->flac) {
-    if (ctui_wm_qobuz_flac_feed(&d->f, buf, n, d->err, sizeof d->err) != 0) {
+static int dl_body(void *ctx, const char *buf, size_t len) {
+  DL *download = ctx;
+  if (download->flac) {
+    if (ctui_wm_qobuz_flac_feed(&download->f, buf, len, download->err,
+                                sizeof download->err) != 0) {
       return 1;
     }
-  } else if (write_all(d, buf, n) != 0) {
+  }
+
+  else if (write_all(download, buf, len) != 0) {
     return 1;
   }
-  d->got += n;
-  if (d->s->progress) {
-    d->s->progress(d->s->ctx, d->got, d->total);
+
+  download->got += len;
+  if (download->s->progress) {
+    download->s->progress(download->s->ctx, download->got, download->total);
   }
+
   return 0;
 }
 
-static void say(const CTUI_WM_QOBUZ_SYNC *s, const char *fmt, ...)
+static void say(const CTUI_WM_QOBUZ_SYNC *sync, const char *fmt, ...)
     __attribute__((format(printf, 2, 3)));
-static void say(const CTUI_WM_QOBUZ_SYNC *s, const char *fmt, ...) {
-  if (!s->say) {
+static void say(const CTUI_WM_QOBUZ_SYNC *sync, const char *fmt, ...) {
+  if (!sync->say) {
     return;
   }
+
   char line[4400];
   va_list ap;
+
   va_start(ap, fmt);
   vsnprintf(line, sizeof line, fmt, ap);
   va_end(ap);
-  s->say(s->ctx, line);
+  sync->say(sync->ctx, line);
 }
 
 /* the parent directory of path made */
@@ -343,16 +421,18 @@ static int mkparent(const char *path) {
   char dir[4200];
   snprintf(dir, sizeof dir, "%s", path);
   char *slash = strrchr(dir, '/');
+
   if (!slash || slash == dir) {
     return 0;
   }
+
   *slash = '\0';
   return ctui_wm_qobuz_mkdirs(dir, 0755);
 }
 
 /* url's body into path through path.part (tags: a FLAC's, NULL: as it
  * comes): 0, or -1 with why in err */
-static int download(const CTUI_WM_QOBUZ_SYNC *s, const char *url,
+static int download(const CTUI_WM_QOBUZ_SYNC *sync, const char *url,
                     const char *path, const char *const *tags, char *err,
                     size_t err_cap) {
   char part[4200];
@@ -361,198 +441,251 @@ static int download(const CTUI_WM_QOBUZ_SYNC *s, const char *url,
     snprintf(err, err_cap, "%s: %s", path, strerror(errno));
     return -1;
   }
-  DL d = {.s = s, .flac = tags != NULL};
-  d.fd = open(part, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
-  if (d.fd < 0) {
+
+  DL download_ctx = {.s = sync, .flac = tags != NULL};
+  download_ctx.fd = open(part, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+
+  if (download_ctx.fd < 0) {
     snprintf(err, err_cap, "%s: %s", part, strerror(errno));
     return -1;
   }
-  d.f.tags = tags;
-  d.f.out = write_all;
-  d.f.ctx = &d;
-  CSERVE_HTTP_REQ req = {
-      .url = url, .timeout_ms = s->q->timeout_ms ? s->q->timeout_ms : 30000};
-  CSERVE_HTTP_SINK sink = {.head = dl_head, .body = dl_body, .ctx = &d};
-  CSERVE_HTTP_REPLY rep = {0};
+
+  download_ctx.f.tags = tags;
+  download_ctx.f.out = write_all;
+  download_ctx.f.ctx = &download_ctx;
+  CSERVE_HTTP_REQ req = {.url = url,
+                         .timeout_ms =
+                             sync->q->timeout_ms ? sync->q->timeout_ms : 30000};
+  CSERVE_HTTP_SINK sink = {
+      .head = dl_head, .body = dl_body, .ctx = &download_ctx};
+  CSERVE_HTTP_REPLY reply = {0};
   char nerr[256] = "";
-  int rc = s->q->net->http_stream(&req, &sink, &rep, nerr, sizeof nerr);
-  free(rep.body);
-  if (rc != 0 || d.err[0]) {
+  int rc = sync->q->net->http_stream(&req, &sink, &reply, nerr, sizeof nerr);
+
+  free(reply.body);
+  if (rc != 0 || download_ctx.err[0]) {
     /* never the URL: it is signed */
-    snprintf(err, err_cap, "%s", d.err[0] ? d.err : nerr);
+    snprintf(err, err_cap, "%s", download_ctx.err[0] ? download_ctx.err : nerr);
     rc = -1;
-  } else if (d.flac && ctui_wm_qobuz_flac_end(&d.f, err, err_cap) != 0) {
+  }
+
+  else if (download_ctx.flac &&
+           ctui_wm_qobuz_flac_end(&download_ctx.f, err, err_cap) != 0) {
     rc = -1;
-  } else if (d.total && d.got != d.total) {
+  }
+
+  else if (download_ctx.total && download_ctx.got != download_ctx.total) {
     snprintf(err, err_cap, "the file ended early");
     rc = -1;
   }
-  ctui_wm_qobuz_flac_free(&d.f);
-  if (rc == 0 && (fsync(d.fd) != 0 || close(d.fd) != 0)) {
+
+  ctui_wm_qobuz_flac_free(&download_ctx.f);
+  if (rc == 0 && (fsync(download_ctx.fd) != 0 || close(download_ctx.fd) != 0)) {
     snprintf(err, err_cap, "%s: %s", part, strerror(errno));
     unlink(part);
     return -1;
   }
+
   if (rc != 0) {
-    close(d.fd);
+    close(download_ctx.fd);
     unlink(part);
     return -1;
   }
+
   if (rename(part, path) != 0) {
     snprintf(err, err_cap, "%s: %s", path, strerror(errno));
     unlink(part);
     return -1;
   }
+
   return 0;
 }
 
 static int exists(const char *path) {
-  struct stat st;
-  return stat(path, &st) == 0;
+  struct stat file_info;
+  return stat(path, &file_info) == 0;
 }
 
 /* a's cover as cover.jpg beside track_path, if it isn't there yet */
-static void cover(const CTUI_WM_QOBUZ_SYNC *s, const CTUI_WM_QOBUZ_ALBUM *a,
-                  const char *track_path) {
+static void cover(const CTUI_WM_QOBUZ_SYNC *sync,
+                  const CTUI_WM_QOBUZ_ALBUM *album, const char *track_path) {
   char path[4200];
   snprintf(path, sizeof path, "%s", track_path);
   char *slash = strrchr(path, '/');
-  if (!a->cover[0] || !slash ||
+
+  if (!album->cover[0] || !slash ||
       (size_t)(slash - path) + sizeof "/cover.jpg" > sizeof path) {
     return;
   }
+
   strcpy(slash, "/cover.jpg");
   if (exists(path)) {
     return;
   }
+
   char err[256];
-  if (download(s, a->cover, path, NULL, err, sizeof err) != 0) {
-    say(s, "! %s: %s", path, err);
+  if (download(sync, album->cover, path, NULL, err, sizeof err) != 0) {
+    say(sync, "! %s: %s", path, err);
   }
 }
 
-/* track t of a: 0 fetched or there, 1 failed (said), -1 can't go on */
-static int track(const CTUI_WM_QOBUZ_SYNC *s, const CTUI_WM_QOBUZ_ALBUM *a,
-                 const CTUI_WM_QOBUZ_TRACK *t, CTUI_WM_QOBUZ_MEMO *m,
-                 CTUI_WM_QOBUZ_SYNCED *r, char *err, size_t err_cap) {
-  const char *done = ctui_wm_qobuz_memo_get(m, t->id);
+/* track `qobuz_track` of a: 0 fetched or there, 1 failed (said), -1 can't go
+ * on */
+static int track(const CTUI_WM_QOBUZ_SYNC *sync,
+                 const CTUI_WM_QOBUZ_ALBUM *album,
+                 const CTUI_WM_QOBUZ_TRACK *qobuz_track,
+                 CTUI_WM_QOBUZ_MEMO *memo, CTUI_WM_QOBUZ_SYNCED *synced,
+                 char *err, size_t err_cap) {
+  const char *done = ctui_wm_qobuz_memo_get(memo, qobuz_track->id);
   if (done && exists(done)) {
     return 0;
   }
-  char flac[4096], mp3[4096];
-  if (ctui_wm_qobuz_track_path(s->c->music_dir, a, t, "flac", flac,
-                               sizeof flac) != 0 ||
-      ctui_wm_qobuz_track_path(s->c->music_dir, a, t, "mp3", mp3, sizeof mp3) !=
-          0) {
-    say(s, "! %s - %s: its path is too long", a->artist, t->title);
-    r->failed++;
+
+  char flac[4096];
+  char mp3[4096];
+
+  if (ctui_wm_qobuz_track_path(sync->c->music_dir, album, qobuz_track, "flac",
+                               flac, sizeof flac) != 0 ||
+      ctui_wm_qobuz_track_path(sync->c->music_dir, album, qobuz_track, "mp3",
+                               mp3, sizeof mp3) != 0) {
+    say(sync, "! %s - %s: its path is too long", album->artist,
+        qobuz_track->title);
+    synced->failed++;
     return 1;
   }
-  const char *want = s->c->format == 5 ? mp3 : flac;
+
+  const char *want = sync->c->format == 5 ? mp3 : flac;
   const char *there = exists(flac) ? flac : exists(mp3) ? mp3 : NULL;
+
   if (there) {
-    say(s, "= %s (there)", there);
-    r->there++;
-    if (!s->dry && (ctui_wm_qobuz_memo_set(m, t->id, there) != 0 ||
-                    ctui_wm_qobuz_memo_save(s->dir, m, err, err_cap) != 0)) {
+    say(sync, "= %s (there)", there);
+    synced->there++;
+
+    if (!sync->dry &&
+        (ctui_wm_qobuz_memo_set(memo, qobuz_track->id, there) != 0 ||
+         ctui_wm_qobuz_memo_save(sync->dir, memo, err, err_cap) != 0)) {
       return -1;
     }
+
     return 0;
   }
-  if (s->dry) {
-    say(s, "+ %s", want);
-    r->fetched++;
+
+  if (sync->dry) {
+    say(sync, "+ %s", want);
+    synced->fetched++;
     return 0;
   }
-  char id[32], fmt[8];
-  snprintf(id, sizeof id, "%lld", t->id);
-  snprintf(fmt, sizeof fmt, "%d", s->c->format);
-  CTUI_WM_QOBUZ_PARAM p[] = {
+
+  char id[32];
+  char fmt[8];
+
+  snprintf(id, sizeof id, "%lld", qobuz_track->id);
+  snprintf(fmt, sizeof fmt, "%d", sync->c->format);
+  CTUI_WM_QOBUZ_PARAM params[] = {
       {"format_id", fmt}, {"intent", "download"}, {"track_id", id}};
   int code;
   char why[256];
-  CTUI_JSON *j = ctui_wm_qobuz_get_signed(s->q, "track/getFileUrl", p, 3, &code,
-                                          why, sizeof why);
-  CTUI_WM_QOBUZ_FILE f = {0};
-  int rc = j ? ctui_wm_qobuz_file_parse(j, &f, why, sizeof why) : -1;
-  ctui_json_free(j);
+  CTUI_JSON *json = ctui_wm_qobuz_get_signed(sync->q, "track/getFileUrl",
+                                             params, 3, &code, why, sizeof why);
+  CTUI_WM_QOBUZ_FILE file = {0};
+  int rc = json ? ctui_wm_qobuz_file_parse(json, &file, why, sizeof why) : -1;
+
+  ctui_json_free(json);
   if (rc != 0) {
-    ctui_wm_qobuz_file_free(&f);
+    ctui_wm_qobuz_file_free(&file);
     if (code == 401) {
       snprintf(err, err_cap, "the token was refused (ctui-qobuz login)");
       return -1;
     }
-    say(s, "! %s: %s", want, why);
-    r->failed++;
+
+    say(sync, "! %s: %s", want, why);
+    synced->failed++;
     return 1;
   }
-  int is_mp3 = f.format == 5 || !strcmp(f.mime, "audio/mpeg");
+
+  int is_mp3 = file.format == 5 || !strcmp(file.mime, "audio/mpeg");
   const char *path = is_mp3 ? mp3 : flac;
-  CTUI_BUF tb = {0};
+  CTUI_BUF table_buf = {0};
   const char *tags[24];
-  ctui_wm_qobuz_tags(a, t, &tb, tags, 24);
-  say(s, "+ %s (%d bit, %g kHz)", path, f.bits, f.khz);
+
+  ctui_wm_qobuz_tags(album, qobuz_track, &table_buf, tags, 24);
+  say(sync, "+ %s (%d bit, %g kHz)", path, file.bits, file.khz);
   /* MP3s as they come (their ID3 tags are the shop's) */
-  rc = download(s, f.url, path, is_mp3 ? NULL : tags, why, sizeof why);
-  ctui_wm_qobuz_file_free(&f);
-  free(tb.s);
+  rc = download(sync, file.url, path, is_mp3 ? NULL : tags, why, sizeof why);
+  ctui_wm_qobuz_file_free(&file);
+  free(table_buf.s);
+
   if (rc != 0) {
-    say(s, "! %s: %s", path, why);
-    r->failed++;
+    say(sync, "! %s: %s", path, why);
+    synced->failed++;
     return 1;
   }
-  r->fetched++;
-  cover(s, a, path);
-  if (ctui_wm_qobuz_memo_set(m, t->id, path) != 0 ||
-      ctui_wm_qobuz_memo_save(s->dir, m, err, err_cap) != 0) {
+
+  synced->fetched++;
+  cover(sync, album, path);
+
+  if (ctui_wm_qobuz_memo_set(memo, qobuz_track->id, path) != 0 ||
+      ctui_wm_qobuz_memo_save(sync->dir, memo, err, err_cap) != 0) {
     return -1;
   }
+
   return 0;
 }
 
-int ctui_wm_qobuz_sync(const CTUI_WM_QOBUZ_SYNC *s, CTUI_WM_QOBUZ_ALBUMS *l,
-                       CTUI_WM_QOBUZ_SYNCED *r, char *err, size_t err_cap) {
-  memset(r, 0, sizeof *r);
-  CTUI_WM_QOBUZ_MEMO m;
-  if (ctui_wm_qobuz_memo_load(s->dir, &m, err, err_cap) != 0) {
-    ctui_wm_qobuz_memo_free(&m);
+int ctui_wm_qobuz_sync(const CTUI_WM_QOBUZ_SYNC *sync,
+                       CTUI_WM_QOBUZ_ALBUMS *albums,
+                       CTUI_WM_QOBUZ_SYNCED *synced, char *err,
+                       size_t err_cap) {
+  memset(synced, 0, sizeof *synced);
+  CTUI_WM_QOBUZ_MEMO memo;
+
+  if (ctui_wm_qobuz_memo_load(sync->dir, &memo, err, err_cap) != 0) {
+    ctui_wm_qobuz_memo_free(&memo);
     return -1;
   }
+
   int rc = 0;
-  for (int i = 0; i < l->n && rc == 0; i++) {
-    CTUI_WM_QOBUZ_ALBUM *a = &l->a[i];
-    if (!a->n) {
+  for (int i = 0; i < albums->n && rc == 0; i++) {
+    CTUI_WM_QOBUZ_ALBUM *album = &albums->a[i];
+    if (!album->n) {
       /* an album bought whole: its tracks */
-      CTUI_WM_QOBUZ_PARAM p[] = {{"album_id", a->id}};
+      CTUI_WM_QOBUZ_PARAM params[] = {{"album_id", album->id}};
       char why[256];
       int code;
-      CTUI_JSON *j =
-          ctui_wm_qobuz_get(s->q, "album/get", p, 1, 0, &code, why, sizeof why);
+      CTUI_JSON *json = ctui_wm_qobuz_get(sync->q, "album/get", params, 1, 0,
+                                          &code, why, sizeof why);
       CTUI_WM_QOBUZ_ALBUM full;
-      int ok = j && ctui_wm_qobuz_album_parse(j, &full, why, sizeof why) == 0;
-      ctui_json_free(j);
+      int ok =
+          json && ctui_wm_qobuz_album_parse(json, &full, why, sizeof why) == 0;
+
+      ctui_json_free(json);
       if (!ok) {
-        if (j) {
+        if (json) {
           ctui_wm_qobuz_album_free(&full);
         }
+
         if (code == 401) {
           snprintf(err, err_cap, "the token was refused (ctui-qobuz login)");
           rc = -1;
           break;
         }
-        say(s, "! %s - %s: %s", a->artist, a->title, why);
-        r->failed++;
+
+        say(sync, "! %s - %s: %s", album->artist, album->title, why);
+        synced->failed++;
         continue;
       }
-      ctui_wm_qobuz_album_free(a);
-      *a = full;
+
+      ctui_wm_qobuz_album_free(album);
+      *album = full;
     }
-    for (int k = 0; k < a->n && rc == 0; k++) {
-      if (track(s, a, &a->t[k], &m, r, err, err_cap) < 0) {
+
+    for (int k = 0; k < album->n && rc == 0; k++) {
+      if (track(sync, album, &album->t[k], &memo, synced, err, err_cap) < 0) {
         rc = -1;
       }
     }
   }
-  ctui_wm_qobuz_memo_free(&m);
+
+  ctui_wm_qobuz_memo_free(&memo);
   return rc;
 }

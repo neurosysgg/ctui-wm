@@ -40,8 +40,8 @@ static const CTUI_WM_PLUGIN_USE g_uses[] = {{"cyc_a", 1}, {NULL, 0}};
 const CTUI_WM_PLUGIN *fake_bound[4];
 int fake_binds, fake_inits, fake_bound_first;
 
-static int fake_init(const CTUI_WM_CONFIG *cfg) {
-  (void)cfg;
+static int fake_init(const CTUI_WM_CONFIG *config) {
+  (void)config;
   fake_inits++;
   return 0;
 }
@@ -51,6 +51,7 @@ static void fake_bind(const CTUI_WM_PLUGIN *const *used) {
   for (int i = 0; g_uses[i].name && i < 4; i++) {
     fake_bound[i] = used[i];
   }
+
   fake_binds++;
   fake_bound_first = fake_inits == 0;
 }

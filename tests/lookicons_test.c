@@ -21,15 +21,18 @@
 #include <unistd.h>
 
 static int pngs(const char *dir) {
-  DIR *d = opendir(dir);
-  int n = 0;
-  for (struct dirent *e; d && (e = readdir(d));) {
-    n += strstr(e->d_name, ".png") != NULL;
+  DIR *folder = opendir(dir);
+  int count = 0;
+
+  for (struct dirent *entry; folder && (entry = readdir(folder));) {
+    count += strstr(entry->d_name, ".png") != NULL;
   }
-  if (d) {
-    closedir(d);
+
+  if (folder) {
+    closedir(folder);
   }
-  return n;
+
+  return count;
 }
 
 static void test_icon_upscale(void) {
@@ -37,39 +40,49 @@ static void test_icon_upscale(void) {
   if (!mkdtemp(root)) {
     return;
   }
+
   setenv("XDG_RUNTIME_DIR", root, 1);
-  char src[256], dir[256];
+  char src[256];
+  char dir[256];
+
   snprintf(src, sizeof src, "%s/i.png", root);
   snprintf(dir, sizeof dir, "%s/ctui-wm", root);
   unsigned char px[16 * 16 * 4];
+
   for (int i = 0; i < 256; i++) {
     px[i * 4] = (unsigned char)i;
     px[i * 4 + 1] = px[i * 4 + 2] = 0;
     px[i * 4 + 3] = 255;
   }
+
   ctui_look_png_write(src, px, 16, 16);
   ctui_icon_enable(1);
   ctui_drawn_cell(18, 40);
   CTUI_TEST_ASSERT(ctui_icon_id(src) != 0 && pngs(dir) == 0,
                    "no look: placed as it is");
   ctui_icon_reset();
-  CTUI_LOOK l;
-  ctui_look_builtin("win95", &l);
-  ctui_wm_lookicons_set(&l);
+  CTUI_LOOK look;
+  ctui_look_builtin("win95", &look);
+  ctui_wm_lookicons_set(&look);
   CTUI_TEST_ASSERT(ctui_icon_id(src) != 0 && pngs(dir) == 1,
                    "in a look: a copy at the cells' px");
-  DIR *d = opendir(dir);
+  DIR *folder = opendir(dir);
   char made[512] = "";
-  for (struct dirent *e; d && (e = readdir(d));) {
-    if (e->d_name[0] != '.') {
-      snprintf(made, sizeof made, "%s/%s", dir, e->d_name);
+
+  for (struct dirent *entry; folder && (entry = readdir(folder));) {
+    if (entry->d_name[0] != '.') {
+      snprintf(made, sizeof made, "%s/%s", dir, entry->d_name);
     }
   }
-  if (d) {
-    closedir(d);
+
+  if (folder) {
+    closedir(folder);
   }
+
   unsigned char *got = NULL;
-  int w = 0, h = 0;
+  int w = 0;
+  int h = 0;
+
   CTUI_TEST_ASSERT(ctui_look_png_load(made, &got, &w, &h) == 0 && w == 36 &&
                        h == 40 && got[(4 * 36 + 2) * 4 + 3] == 255 &&
                        got[(4 * 36 + 2) * 4] == 0 &&
@@ -80,6 +93,7 @@ static void test_icon_upscale(void) {
   /* a bigger sibling: taken where it fills more of the cells */
   char big[256];
   unsigned char bpx[24 * 24 * 4];
+
   memset(bpx, 255, sizeof bpx);
   ctui_wm_icons_big_path(src, 16, big, sizeof big);
   ctui_look_png_write(big, bpx, 24, 24);
@@ -91,15 +105,18 @@ static void test_icon_upscale(void) {
   unlink(made);
   CTUI_TEST_ASSERT(ctui_icon_id(src) != 0 && pngs(dir) == 1,
                    "2 cells of 14x30: a copy made");
-  d = opendir(dir);
-  for (struct dirent *e; d && (e = readdir(d));) {
-    if (e->d_name[0] != '.') {
-      snprintf(made, sizeof made, "%s/%s", dir, e->d_name);
+  folder = opendir(dir);
+
+  for (struct dirent *entry; folder && (entry = readdir(folder));) {
+    if (entry->d_name[0] != '.') {
+      snprintf(made, sizeof made, "%s/%s", dir, entry->d_name);
     }
   }
-  if (d) {
-    closedir(d);
+
+  if (folder) {
+    closedir(folder);
   }
+
   got = NULL;
   CTUI_TEST_ASSERT(
       ctui_look_png_load(made, &got, &w, &h) == 0 && w == 28 && h == 30 &&

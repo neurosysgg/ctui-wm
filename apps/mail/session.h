@@ -120,11 +120,11 @@ typedef struct {
 } CTUI_WM_MAIL_EV;
 
 /* what an event still holds, freed (what the receiver took: set to NULL) */
-void ctui_wm_mail_ev_free(CTUI_WM_MAIL_EV *e);
+void ctui_wm_mail_ev_free(CTUI_WM_MAIL_EV *event);
 
-/* called on the session's thread; e is malloc'd and the receiver's (free
+/* called on the session's thread; `event` is malloc'd and the receiver's (free
  * it with ctui_wm_mail_ev_free() and free()) */
-typedef void (*CTUI_WM_MAIL_SESSION_FN)(CTUI_WM_MAIL_EV *e, void *ud);
+typedef void (*CTUI_WM_MAIL_SESSION_FN)(CTUI_WM_MAIL_EV *event, void *userdata);
 
 typedef struct {
   /* set by the caller before init */
@@ -144,22 +144,22 @@ typedef struct {
 } CTUI_WM_MAIL_SESSION;
 
 /* the queue and the wake pipe made, defaults filled: 0, or -1 */
-int ctui_wm_mail_session_init(CTUI_WM_MAIL_SESSION *s);
-/* r (copied; its uids, set and data become the session's, freed even on
+int ctui_wm_mail_session_init(CTUI_WM_MAIL_SESSION *session);
+/* `req` (copied; its uids, set and data become the session's, freed even on
  * a failure) queued: 0, or -1 without memory */
-int ctui_wm_mail_session_ask(CTUI_WM_MAIL_SESSION *s,
-                             const CTUI_WM_MAIL_REQ *r);
+int ctui_wm_mail_session_ask(CTUI_WM_MAIL_SESSION *session,
+                             const CTUI_WM_MAIL_REQ *req);
 /* 1 while something is asked or being done (connecting, folders' counts
  * in the background), 0 once the thread waits with nothing to do: what a
  * test waits out (the reader's ui/busy) */
-int ctui_wm_mail_session_busy(CTUI_WM_MAIL_SESSION *s);
+int ctui_wm_mail_session_busy(CTUI_WM_MAIL_SESSION *session);
 /* the queue emptied (what's asked no longer matters: another folder) */
-void ctui_wm_mail_session_forget(CTUI_WM_MAIL_SESSION *s);
+void ctui_wm_mail_session_forget(CTUI_WM_MAIL_SESSION *session);
 /* the thread told to stop (join it after) */
-void ctui_wm_mail_session_stop(CTUI_WM_MAIL_SESSION *s);
+void ctui_wm_mail_session_stop(CTUI_WM_MAIL_SESSION *session);
 /* the thread's body (arg: the session) */
 void *ctui_wm_mail_session_run(void *arg);
 /* the queue and the pipe freed (after the thread is joined) */
-void ctui_wm_mail_session_free(CTUI_WM_MAIL_SESSION *s);
+void ctui_wm_mail_session_free(CTUI_WM_MAIL_SESSION *session);
 
 #endif

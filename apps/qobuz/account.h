@@ -36,12 +36,12 @@ int ctui_wm_qobuz_conf_path(char *out, size_t cap);
 /* the state dir ($XDG_STATE_HOME/ctui-qobuz) into out: 0, or -1 */
 int ctui_wm_qobuz_dir(char *out, size_t cap);
 
-/* path's settings (NULL: conf_path()'s) into q's keys and c: 0, or -1
+/* path's settings (NULL: conf_path()'s) into q's keys and `conf`: 0, or -1
  * with why in err (missing, not JSON, a key missing or not a key's
  * shape). A file others may read is said in *warn (NULL: not wanted) */
-int ctui_wm_qobuz_conf_load(const char *path, CTUI_WM_QOBUZ *q,
-                            CTUI_WM_QOBUZ_CONF *c, char *warn, size_t warn_cap,
-                            char *err, size_t err_cap);
+int ctui_wm_qobuz_conf_load(const char *path, CTUI_WM_QOBUZ *qobuz,
+                            CTUI_WM_QOBUZ_CONF *conf, char *warn,
+                            size_t warn_cap, char *err, size_t err_cap);
 
 /* who's logged in */
 typedef struct {
@@ -51,27 +51,28 @@ typedef struct {
   int lossless, hires; /* streaming in CD quality, in hi-res */
 } CTUI_WM_QOBUZ_USER;
 
-/* user/login's reply into u (and its token into q, if it sends one): 0,
- * or -1 with why in err */
-int ctui_wm_qobuz_user_parse(const CTUI_JSON *j, CTUI_WM_QOBUZ *q,
-                             CTUI_WM_QOBUZ_USER *u, char *err, size_t err_cap);
-/* oauth/callback's reply: the token into q, the user's id into *user_id:
+/* user/login's reply into `qobuz_user` (and its token into `qobuz`, if it
+ * sends one): 0, or -1 with why in err */
+int ctui_wm_qobuz_user_parse(const CTUI_JSON *json, CTUI_WM_QOBUZ *qobuz,
+                             CTUI_WM_QOBUZ_USER *qobuz_user, char *err,
+                             size_t err_cap);
+/* oauth/callback's reply: the token into `qobuz`, the user's id into *user_id:
  * 0, or -1 with why in err */
-int ctui_wm_qobuz_oauth_parse(const CTUI_JSON *j, CTUI_WM_QOBUZ *q,
+int ctui_wm_qobuz_oauth_parse(const CTUI_JSON *json, CTUI_WM_QOBUZ *qobuz,
                               long long *user_id, char *err, size_t err_cap);
 
 /* the code the user pasted traded for a token, then user/login: 0 with
- * q's token and u, or -1 with why in err */
-int ctui_wm_qobuz_login(CTUI_WM_QOBUZ *q, const char *code,
-                        CTUI_WM_QOBUZ_USER *u, char *err, size_t err_cap);
+ * q's token and `user`, or -1 with why in err */
+int ctui_wm_qobuz_login(CTUI_WM_QOBUZ *qobuz, const char *code,
+                        CTUI_WM_QOBUZ_USER *user, char *err, size_t err_cap);
 
 /* the session saved into dir (0600, replaced whole), read back, removed:
  * 0, or -1 with why in err (read: 1 when there is none) */
-int ctui_wm_qobuz_session_save(const char *dir, const CTUI_WM_QOBUZ *q,
-                               const CTUI_WM_QOBUZ_USER *u, char *err,
+int ctui_wm_qobuz_session_save(const char *dir, const CTUI_WM_QOBUZ *qobuz,
+                               const CTUI_WM_QOBUZ_USER *user, char *err,
                                size_t err_cap);
-int ctui_wm_qobuz_session_load(const char *dir, CTUI_WM_QOBUZ *q,
-                               CTUI_WM_QOBUZ_USER *u, char *err,
+int ctui_wm_qobuz_session_load(const char *dir, CTUI_WM_QOBUZ *qobuz,
+                               CTUI_WM_QOBUZ_USER *user, char *err,
                                size_t err_cap);
 int ctui_wm_qobuz_session_remove(const char *dir);
 

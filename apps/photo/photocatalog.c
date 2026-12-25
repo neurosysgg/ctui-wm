@@ -10,321 +10,392 @@
 #include <stdlib.h>
 #include <string.h>
 
-static void copy(char *dst, size_t cap, const char *s) {
-  snprintf(dst, cap, "%s", s ? s : "");
+static void copy(char *dst, size_t cap, const char *text) {
+  snprintf(dst, cap, "%s", text ? text : "");
 }
 
-static void item_free(CTUI_WM_PHOTO_ITEM *it) {
-  free(it->base);
-  free(it->params);
-  memset(it, 0, sizeof *it);
+static void item_free(CTUI_WM_PHOTO_ITEM *item) {
+  free(item->base);
+  free(item->params);
+  memset(item, 0, sizeof *item);
 }
 
-static int parse_param(CTUI_WM_PHOTO_PARAM *p, const CTUI_JSON *j) {
-  memset(p, 0, sizeof *p);
-  copy(p->key, sizeof p->key, ctui_json_str(ctui_json_get(j, "key"), ""));
-  copy(p->label, sizeof p->label,
-       ctui_json_str(ctui_json_get(j, "label"), p->key));
-  const char *type = ctui_json_str(ctui_json_get(j, "type"), "");
+static int parse_param(CTUI_WM_PHOTO_PARAM *param, const CTUI_JSON *json) {
+  memset(param, 0, sizeof *param);
+  copy(param->key, sizeof param->key,
+       ctui_json_str(ctui_json_get(json, "key"), ""));
+  copy(param->label, sizeof param->label,
+       ctui_json_str(ctui_json_get(json, "label"), param->key));
+  const char *type = ctui_json_str(ctui_json_get(json, "type"), "");
+
   if (!strcmp(type, "num")) {
-    p->kind = CTUI_WM_PHOTO_NUM;
-    p->min = ctui_json_num(ctui_json_get(j, "min"), 0);
-    p->max = ctui_json_num(ctui_json_get(j, "max"), 100);
-    p->step = ctui_json_num(ctui_json_get(j, "step"), 1);
-    p->def = ctui_json_num(ctui_json_get(j, "default"), p->min);
-    copy(p->unit, sizeof p->unit, ctui_json_str(ctui_json_get(j, "unit"), ""));
-  } else if (!strcmp(type, "bool")) {
-    p->kind = CTUI_WM_PHOTO_BOOL;
-    p->def = ctui_json_bool(ctui_json_get(j, "default"), 0);
-    p->max = 1;
-  } else if (!strcmp(type, "choice")) {
-    p->kind = CTUI_WM_PHOTO_CHOICE;
-    const CTUI_JSON *ch = ctui_json_get(j, "choices");
-    const char *def = ctui_json_str(ctui_json_get(j, "default"), "");
+    param->kind = CTUI_WM_PHOTO_NUM;
+    param->min = ctui_json_num(ctui_json_get(json, "min"), 0);
+    param->max = ctui_json_num(ctui_json_get(json, "max"), 100);
+    param->step = ctui_json_num(ctui_json_get(json, "step"), 1);
+    param->def = ctui_json_num(ctui_json_get(json, "default"), param->min);
+    copy(param->unit, sizeof param->unit,
+         ctui_json_str(ctui_json_get(json, "unit"), ""));
+  }
+
+  else if (!strcmp(type, "bool")) {
+    param->kind = CTUI_WM_PHOTO_BOOL;
+    param->def = ctui_json_bool(ctui_json_get(json, "default"), 0);
+    param->max = 1;
+  }
+
+  else if (!strcmp(type, "choice")) {
+    param->kind = CTUI_WM_PHOTO_CHOICE;
+    const CTUI_JSON *ch = ctui_json_get(json, "choices");
+    const char *def = ctui_json_str(ctui_json_get(json, "default"), "");
+
     for (int i = 0; ch && ch->type == CTUI_JSON_ARRAY && i < ch->count &&
-                    p->nchoices < CTUI_WM_PHOTO_CHOICES;
+                    param->nchoices < CTUI_WM_PHOTO_CHOICES;
          i++) {
       const CTUI_JSON *pair = &ch->items[i];
       if (pair->type != CTUI_JSON_ARRAY || pair->count < 2) {
         continue;
       }
-      const char *v = ctui_json_str(&pair->items[0], "");
-      copy(p->choice[p->nchoices][0], sizeof p->choice[0][0], v);
-      copy(p->choice[p->nchoices][1], sizeof p->choice[0][1],
-           ctui_json_str(&pair->items[1], v));
-      if (!strcmp(v, def)) {
-        p->def = p->nchoices;
+
+      const char *text = ctui_json_str(&pair->items[0], "");
+      copy(param->choice[param->nchoices][0], sizeof param->choice[0][0], text);
+      copy(param->choice[param->nchoices][1], sizeof param->choice[0][1],
+           ctui_json_str(&pair->items[1], text));
+
+      if (!strcmp(text, def)) {
+        param->def = param->nchoices;
       }
-      p->nchoices++;
+
+      param->nchoices++;
     }
-    p->max = p->nchoices > 0 ? p->nchoices - 1 : 0;
-  } else {
+
+    param->max = param->nchoices > 0 ? param->nchoices - 1 : 0;
+  }
+
+  else {
     return -1;
   }
-  p->value = p->def;
+
+  param->value = param->def;
   return 0;
 }
 
-static int parse_item(CTUI_WM_PHOTO_ITEM *it, const CTUI_JSON *j) {
-  memset(it, 0, sizeof *it);
-  copy(it->id, sizeof it->id, ctui_json_str(ctui_json_get(j, "id"), ""));
-  if (!strcmp(it->id, "-")) {
-    it->sep = 1;
+static int parse_item(CTUI_WM_PHOTO_ITEM *item, const CTUI_JSON *json) {
+  memset(item, 0, sizeof *item);
+  copy(item->id, sizeof item->id, ctui_json_str(ctui_json_get(json, "id"), ""));
+
+  if (!strcmp(item->id, "-")) {
+    item->sep = 1;
     return 0;
   }
-  copy(it->label, sizeof it->label,
-       ctui_json_str(ctui_json_get(j, "label"), it->id));
-  it->global = ctui_json_bool(ctui_json_get(j, "global"), 0);
-  const CTUI_JSON *base = ctui_json_get(j, "base");
+
+  copy(item->label, sizeof item->label,
+       ctui_json_str(ctui_json_get(json, "label"), item->id));
+  item->global = ctui_json_bool(ctui_json_get(json, "global"), 0);
+  const CTUI_JSON *base = ctui_json_get(json, "base");
+
   if (!base || base->type != CTUI_JSON_OBJECT) {
     return -1;
   }
-  CTUI_BUF b = {0};
-  ctui_json_write(&b, base);
-  it->base = b.s; /* the buffer's own malloc'd, NUL-terminated bytes */
-  const CTUI_JSON *ps = ctui_json_get(j, "params");
-  int n = ps && ps->type == CTUI_JSON_ARRAY ? ps->count : 0;
-  it->params = calloc((size_t)(n ? n : 1), sizeof *it->params);
-  if (!it->params) {
+
+  CTUI_BUF buf = {0};
+  ctui_json_write(&buf, base);
+  item->base = buf.s; /* the buffer's own malloc'd, NUL-terminated bytes */
+  const CTUI_JSON *places = ctui_json_get(json, "params");
+  int total = places && places->type == CTUI_JSON_ARRAY ? places->count : 0;
+
+  item->params = calloc((size_t)(total ? total : 1), sizeof *item->params);
+  if (!item->params) {
     return -1;
   }
-  for (int i = 0; i < n; i++) {
-    if (parse_param(&it->params[it->nparams], &ps->items[i]) == 0) {
-      it->nparams++;
+
+  for (int i = 0; i < total; i++) {
+    if (parse_param(&item->params[item->nparams], &places->items[i]) == 0) {
+      item->nparams++;
     }
   }
+
   return 0;
 }
 
-static int parse_items(CTUI_WM_PHOTO_ITEM **out, int *n, const CTUI_JSON *a) {
-  int count = a && a->type == CTUI_JSON_ARRAY ? a->count : 0;
+static int parse_items(CTUI_WM_PHOTO_ITEM **out, int *total,
+                       const CTUI_JSON *array) {
+  int count = array && array->type == CTUI_JSON_ARRAY ? array->count : 0;
   *out = calloc((size_t)(count ? count : 1), sizeof **out);
-  *n = 0;
+  *total = 0;
+
   if (!*out) {
     return -1;
   }
+
   for (int i = 0; i < count; i++) {
-    if (parse_item(&(*out)[*n], &a->items[i]) == 0) {
-      (*n)++;
-    } else {
-      item_free(&(*out)[*n]);
+    if (parse_item(&(*out)[*total], &array->items[i]) == 0) {
+      (*total)++;
+    }
+
+    else {
+      item_free(&(*out)[*total]);
     }
   }
+
   return 0;
 }
 
-int ctui_wm_photo_catalog_parse(CTUI_WM_PHOTO_CATALOG *c, const char *json,
-                                char *err, size_t err_cap) {
-  memset(c, 0, sizeof *c);
-  CTUI_JSON *j = ctui_json_parse(json ? json : "", err, err_cap);
-  if (!j) {
+int ctui_wm_photo_catalog_parse(CTUI_WM_PHOTO_CATALOG *catalog,
+                                const char *json, char *err, size_t err_cap) {
+  memset(catalog, 0, sizeof *catalog);
+  CTUI_JSON *doc = ctui_json_parse(json ? json : "", err, err_cap);
+
+  if (!doc) {
     return -1;
   }
-  const CTUI_JSON *f = ctui_json_get(j, "filters");
-  int nf = f && f->type == CTUI_JSON_ARRAY ? f->count : 0;
-  c->filters = calloc((size_t)(nf ? nf : 1), sizeof *c->filters);
-  int rc = c->filters ? 0 : -1;
-  for (int i = 0; rc == 0 && i < nf; i++) {
-    CTUI_WM_PHOTO_MENU *m = &c->filters[c->nfilters];
-    copy(m->name, sizeof m->name,
-         ctui_json_str(ctui_json_get(&f->items[i], "menu"), ""));
-    rc = parse_items(&m->items, &m->n, ctui_json_get(&f->items[i], "items"));
-    c->nfilters++;
+
+  const CTUI_JSON *filters = ctui_json_get(doc, "filters");
+  int field_count =
+      filters && filters->type == CTUI_JSON_ARRAY ? filters->count : 0;
+  catalog->filters =
+      calloc((size_t)(field_count ? field_count : 1), sizeof *catalog->filters);
+  int rc = catalog->filters ? 0 : -1;
+
+  for (int i = 0; rc == 0 && i < field_count; i++) {
+    CTUI_WM_PHOTO_MENU *filter = &catalog->filters[catalog->nfilters];
+    copy(filter->name, sizeof filter->name,
+         ctui_json_str(ctui_json_get(&filters->items[i], "menu"), ""));
+    rc = parse_items(&filter->items, &filter->n,
+                     ctui_json_get(&filters->items[i], "items"));
+    catalog->nfilters++;
   }
+
   if (rc == 0) {
-    rc = parse_items(&c->adjust, &c->nadjust, ctui_json_get(j, "adjustments"));
+    rc = parse_items(&catalog->adjust, &catalog->nadjust,
+                     ctui_json_get(doc, "adjustments"));
   }
-  ctui_json_free(j);
+
+  ctui_json_free(doc);
   if (rc != 0) {
     snprintf(err, err_cap, "out of memory");
-    ctui_wm_photo_catalog_free(c);
+    ctui_wm_photo_catalog_free(catalog);
   }
+
   return rc;
 }
 
-void ctui_wm_photo_catalog_free(CTUI_WM_PHOTO_CATALOG *c) {
-  for (int i = 0; c->filters && i < c->nfilters; i++) {
-    for (int k = 0; c->filters[i].items && k < c->filters[i].n; k++) {
-      item_free(&c->filters[i].items[k]);
+void ctui_wm_photo_catalog_free(CTUI_WM_PHOTO_CATALOG *catalog) {
+  for (int i = 0; catalog->filters && i < catalog->nfilters; i++) {
+    for (int k = 0; catalog->filters[i].items && k < catalog->filters[i].n;
+         k++) {
+      item_free(&catalog->filters[i].items[k]);
     }
-    free(c->filters[i].items);
+
+    free(catalog->filters[i].items);
   }
-  for (int k = 0; c->adjust && k < c->nadjust; k++) {
-    item_free(&c->adjust[k]);
+
+  for (int k = 0; catalog->adjust && k < catalog->nadjust; k++) {
+    item_free(&catalog->adjust[k]);
   }
-  free(c->filters);
-  free(c->adjust);
-  memset(c, 0, sizeof *c);
+
+  free(catalog->filters);
+  free(catalog->adjust);
+  memset(catalog, 0, sizeof *catalog);
 }
 
-CTUI_WM_PHOTO_ITEM *ctui_wm_photo_catalog_find(CTUI_WM_PHOTO_CATALOG *c,
+CTUI_WM_PHOTO_ITEM *ctui_wm_photo_catalog_find(CTUI_WM_PHOTO_CATALOG *catalog,
                                                const char *id) {
-  for (int i = 0; i < c->nfilters; i++) {
-    for (int k = 0; k < c->filters[i].n; k++) {
-      if (!strcmp(c->filters[i].items[k].id, id)) {
-        return &c->filters[i].items[k];
+  for (int i = 0; i < catalog->nfilters; i++) {
+    for (int k = 0; k < catalog->filters[i].n; k++) {
+      if (!strcmp(catalog->filters[i].items[k].id, id)) {
+        return &catalog->filters[i].items[k];
       }
     }
   }
-  for (int k = 0; k < c->nadjust; k++) {
-    if (!c->adjust[k].sep && !strcmp(c->adjust[k].id, id)) {
-      return &c->adjust[k];
+
+  for (int k = 0; k < catalog->nadjust; k++) {
+    if (!catalog->adjust[k].sep && !strcmp(catalog->adjust[k].id, id)) {
+      return &catalog->adjust[k];
     }
   }
+
   return NULL;
 }
 
-void ctui_wm_photo_item_reset(CTUI_WM_PHOTO_ITEM *it) {
-  for (int i = 0; i < it->nparams; i++) {
-    it->params[i].value = it->params[i].def;
+void ctui_wm_photo_item_reset(CTUI_WM_PHOTO_ITEM *item) {
+  for (int i = 0; i < item->nparams; i++) {
+    item->params[i].value = item->params[i].def;
   }
 }
 
-static void param_value(CTUI_BUF *b, const CTUI_WM_PHOTO_PARAM *p) {
-  switch (p->kind) {
+static void param_value(CTUI_BUF *buf, const CTUI_WM_PHOTO_PARAM *param) {
+  switch (param->kind) {
   case CTUI_WM_PHOTO_NUM:
-    ctui_buf_printf(b, "%.10g", p->value);
+    ctui_buf_printf(buf, "%.10g", param->value);
     break;
   case CTUI_WM_PHOTO_BOOL:
-    ctui_buf_printf(b, "%s", p->value != 0 ? "true" : "false");
+    ctui_buf_printf(buf, "%s", param->value != 0 ? "true" : "false");
     break;
   case CTUI_WM_PHOTO_CHOICE: {
-    int i = (int)p->value;
-    ctui_json_quote(b, i >= 0 && i < p->nchoices ? p->choice[i][0] : "");
+    int i = (int)param->value;
+    ctui_json_quote(buf,
+                    i >= 0 && i < param->nchoices ? param->choice[i][0] : "");
     break;
   }
   }
 }
 
-int ctui_wm_photo_item_json(const CTUI_WM_PHOTO_ITEM *it, CTUI_BUF *out) {
+int ctui_wm_photo_item_json(const CTUI_WM_PHOTO_ITEM *item, CTUI_BUF *out) {
   out->len = 0;
-  if (!it) {
+  if (!item) {
     return -1;
   }
-  CTUI_JSON *j = ctui_json_parse(it->base ? it->base : "", NULL, 0);
-  if (!j || j->type != CTUI_JSON_OBJECT) {
-    ctui_json_free(j);
+
+  CTUI_JSON *json = ctui_json_parse(item->base ? item->base : "", NULL, 0);
+  if (!json || json->type != CTUI_JSON_OBJECT) {
+    ctui_json_free(json);
     return -1;
   }
+
   unsigned char used[256] = {0};
   ctui_buf_add(out, "{", 1);
   int first = 1;
-  for (int i = 0; i < j->count; i++) {
+
+  for (int i = 0; i < json->count; i++) {
     if (!first) {
       ctui_buf_add(out, ",", 1);
     }
+
     first = 0;
-    ctui_json_quote(out, j->keys[i]);
+    ctui_json_quote(out, json->keys[i]);
     ctui_buf_add(out, ":", 1);
-    const CTUI_WM_PHOTO_PARAM *p = NULL;
-    for (int k = 0; k < it->nparams && k < 256; k++) {
-      if (!strcmp(it->params[k].key, j->keys[i])) {
-        p = &it->params[k];
+    const CTUI_WM_PHOTO_PARAM *param = NULL;
+
+    for (int k = 0; k < item->nparams && k < 256; k++) {
+      if (!strcmp(item->params[k].key, json->keys[i])) {
+        param = &item->params[k];
         used[k] = 1;
         break;
       }
     }
-    if (p) {
-      param_value(out, p);
-    } else {
-      ctui_json_write(out, &j->items[i]);
+
+    if (param) {
+      param_value(out, param);
+    }
+
+    else {
+      ctui_json_write(out, &json->items[i]);
     }
   }
-  for (int k = 0; k < it->nparams && k < 256; k++) {
+
+  for (int k = 0; k < item->nparams && k < 256; k++) {
     if (!used[k]) {
       if (!first) {
         ctui_buf_add(out, ",", 1);
       }
+
       first = 0;
-      ctui_json_quote(out, it->params[k].key);
+      ctui_json_quote(out, item->params[k].key);
       ctui_buf_add(out, ":", 1);
-      param_value(out, &it->params[k]);
+      param_value(out, &item->params[k]);
     }
   }
+
   ctui_buf_add(out, "}", 1);
-  ctui_json_free(j);
+  ctui_json_free(json);
   return 0;
 }
 
 /* decimals a step shows with */
 static int decimals(double step) {
-  int d = 0;
-  while (d < 4 && fabs(step - round(step)) > 1e-9) {
+  int digits = 0;
+  while (digits < 4 && fabs(step - round(step)) > 1e-9) {
     step *= 10;
-    d++;
+    digits++;
   }
-  return d;
+
+  return digits;
 }
 
-void ctui_wm_photo_param_text(const CTUI_WM_PHOTO_PARAM *p, char *out,
+void ctui_wm_photo_param_text(const CTUI_WM_PHOTO_PARAM *param, char *out,
                               size_t cap) {
-  switch (p->kind) {
+  switch (param->kind) {
   case CTUI_WM_PHOTO_NUM:
-    snprintf(out, cap, "%.*f", decimals(p->step), p->value);
+    snprintf(out, cap, "%.*f", decimals(param->step), param->value);
     break;
   case CTUI_WM_PHOTO_BOOL:
-    snprintf(out, cap, "%s", p->value != 0 ? "on" : "off");
+    snprintf(out, cap, "%s", param->value != 0 ? "on" : "off");
     break;
   case CTUI_WM_PHOTO_CHOICE: {
-    int i = (int)p->value;
-    snprintf(out, cap, "%s", i >= 0 && i < p->nchoices ? p->choice[i][1] : "");
+    int i = (int)param->value;
+    snprintf(out, cap, "%s",
+             i >= 0 && i < param->nchoices ? param->choice[i][1] : "");
     break;
   }
   }
 }
 
-double ctui_wm_photo_param_snap(const CTUI_WM_PHOTO_PARAM *p, double v) {
-  if (p->kind != CTUI_WM_PHOTO_NUM) {
-    v = round(v);
-  } else if (p->step > 0) {
-    v = p->min + round((v - p->min) / p->step) * p->step;
+double ctui_wm_photo_param_snap(const CTUI_WM_PHOTO_PARAM *param,
+                                double value) {
+  if (param->kind != CTUI_WM_PHOTO_NUM) {
+    value = round(value);
   }
-  if (v < p->min) {
-    v = p->min;
+
+  else if (param->step > 0) {
+    value =
+        param->min + round((value - param->min) / param->step) * param->step;
   }
-  if (v > p->max) {
-    v = p->max;
+
+  if (value < param->min) {
+    value = param->min;
   }
-  return v;
+
+  if (value > param->max) {
+    value = param->max;
+  }
+
+  return value;
 }
 
 CTUI_WM_PHOTO_PARAM ctui_wm_photo_param_num(const char *key, const char *label,
                                             double min, double max, double def,
                                             double step, const char *unit) {
-  CTUI_WM_PHOTO_PARAM p = {.kind = CTUI_WM_PHOTO_NUM,
-                           .min = min,
-                           .max = max,
-                           .def = def,
-                           .value = def,
-                           .step = step};
-  copy(p.key, sizeof p.key, key);
-  copy(p.label, sizeof p.label, label);
-  copy(p.unit, sizeof p.unit, unit);
-  return p;
+  CTUI_WM_PHOTO_PARAM param = {.kind = CTUI_WM_PHOTO_NUM,
+                               .min = min,
+                               .max = max,
+                               .def = def,
+                               .value = def,
+                               .step = step};
+  copy(param.key, sizeof param.key, key);
+  copy(param.label, sizeof param.label, label);
+  copy(param.unit, sizeof param.unit, unit);
+
+  return param;
 }
 
 CTUI_WM_PHOTO_PARAM ctui_wm_photo_param_bool(const char *key, const char *label,
                                              int def) {
-  CTUI_WM_PHOTO_PARAM p = {
+  CTUI_WM_PHOTO_PARAM param = {
       .kind = CTUI_WM_PHOTO_BOOL, .max = 1, .def = def != 0, .value = def != 0};
-  copy(p.key, sizeof p.key, key);
-  copy(p.label, sizeof p.label, label);
-  return p;
+  copy(param.key, sizeof param.key, key);
+  copy(param.label, sizeof param.label, label);
+
+  return param;
 }
 
 CTUI_WM_PHOTO_PARAM ctui_wm_photo_param_choice(const char *key,
                                                const char *label,
                                                const char *const *choices) {
-  CTUI_WM_PHOTO_PARAM p = {.kind = CTUI_WM_PHOTO_CHOICE};
-  copy(p.key, sizeof p.key, key);
-  copy(p.label, sizeof p.label, label);
+  CTUI_WM_PHOTO_PARAM param = {.kind = CTUI_WM_PHOTO_CHOICE};
+  copy(param.key, sizeof param.key, key);
+  copy(param.label, sizeof param.label, label);
+
   for (int i = 0; choices && choices[i] && choices[i + 1] &&
-                  p.nchoices < CTUI_WM_PHOTO_CHOICES;
+                  param.nchoices < CTUI_WM_PHOTO_CHOICES;
        i += 2) {
-    copy(p.choice[p.nchoices][0], sizeof p.choice[0][0], choices[i]);
-    copy(p.choice[p.nchoices][1], sizeof p.choice[0][1], choices[i + 1]);
-    p.nchoices++;
+    copy(param.choice[param.nchoices][0], sizeof param.choice[0][0],
+         choices[i]);
+    copy(param.choice[param.nchoices][1], sizeof param.choice[0][1],
+         choices[i + 1]);
+    param.nchoices++;
   }
-  p.max = p.nchoices > 0 ? p.nchoices - 1 : 0;
-  return p;
+
+  param.max = param.nchoices > 0 ? param.nchoices - 1 : 0;
+  return param;
 }

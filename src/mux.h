@@ -85,11 +85,11 @@ typedef struct {
   char **strip_argv; /* NULL-terminated argv of some strip, to clone one */
 } CTUI_WM_MUX;
 
-/* builds the model from a parsed `ls` and frees ls; the first OS window is
- * the zone's panel. 0/-1. */
-int ctui_wm_mux_from_ls(CTUI_WM_MUX *mux, CTUI_JSON *ls);
+/* builds the model from a parsed `listing` and frees `listing`; the first
+ * OS window is the zone's panel. 0/-1. */
+int ctui_wm_mux_from_ls(CTUI_WM_MUX *mux, CTUI_JSON *listing);
 /* `ls` + ctui_wm_mux_from_ls() */
-int ctui_wm_mux_load(CTUI_WM_MUX *mux, const CTUI_WM_KITTY *k);
+int ctui_wm_mux_load(CTUI_WM_MUX *mux, const CTUI_WM_KITTY *kitty);
 void ctui_wm_mux_free(CTUI_WM_MUX *mux);
 
 /* lookups; NULL if absent */
@@ -106,7 +106,7 @@ CTUI_WM_MUX_WINDOW *ctui_wm_mux_focused(const CTUI_WM_MUX *mux);
  * fills it with a shell in cwd (NULL: the focused window's) -- running
  * the command line cmd first, if not NULL (the launcher's shift+Enter).
  * 0/-1. */
-int ctui_wm_mux_new_tab(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
+int ctui_wm_mux_new_tab(const CTUI_WM_KITTY *kitty, const CTUI_WM_MUX *mux,
                         const char *cwd, const char *cmd);
 
 /* the strip that repairs tabs without one: the lowest strip window id, so
@@ -116,33 +116,33 @@ int ctui_wm_mux_repairer(const CTUI_WM_MUX *mux);
 /* gives tab_id (which has no strip but a real window, next_to) a strip
  * cloned from another tab's; the new strip moves itself to the top (it
  * sees CTUI_WM_STRIP_REPAIR in its environment). Its window id, or -1 */
-int ctui_wm_mux_add_strip(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
+int ctui_wm_mux_add_strip(const CTUI_WM_KITTY *kitty, const CTUI_WM_MUX *mux,
                           int tab_id, int next_to);
 
 /* switches to tab_id and puts focus on its last real window, not its
  * strip */
-int ctui_wm_mux_focus_tab(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
+int ctui_wm_mux_focus_tab(const CTUI_WM_KITTY *kitty, const CTUI_WM_MUX *mux,
                           int tab_id);
 
-/* the id of t's pane n (from 1, in the strip's order: kitty's, strip
- * left out); 0 if t has fewer */
-int ctui_wm_mux_pane(const CTUI_WM_MUX_TAB *t, int n);
+/* the id of `tab`'s pane number `nth` (from 1, in the strip's order: kitty's,
+ * strip left out); 0 if `tab` has fewer */
+int ctui_wm_mux_pane(const CTUI_WM_MUX_TAB *tab, int nth);
 
 /* splits the focused window into one of the main-zone sub-layouts
  * (KZones "Docked to Widgets"): "halves" (left | right), "stack"
  * (top / bottom), "55/27.5" (two thirds | one third) or "quad". 0, or -1
  * for an unknown name / no window to split. */
-int ctui_wm_mux_layout(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
+int ctui_wm_mux_layout(const CTUI_WM_KITTY *kitty, const CTUI_WM_MUX *mux,
                        const char *name);
 
 /* --- tab groups --- */
 
 /* parses a CTUI_WM_GROUP_VAR value into *out (malloc'd, free with
  * ctui_wm_mux_groups_free()); the depth. Broken entries are skipped. */
-int ctui_wm_mux_groups_parse(const char *s, CTUI_WM_MUX_GROUP **out);
+int ctui_wm_mux_groups_parse(const char *text, CTUI_WM_MUX_GROUP **out);
 /* the var's value for a path (malloc'd) */
-char *ctui_wm_mux_groups_format(const CTUI_WM_MUX_GROUP *g, int depth);
-void ctui_wm_mux_groups_free(CTUI_WM_MUX_GROUP *g, int depth);
+char *ctui_wm_mux_groups_format(const CTUI_WM_MUX_GROUP *group, int depth);
+void ctui_wm_mux_groups_free(CTUI_WM_MUX_GROUP *group, int depth);
 
 /* what a group change does to each tab's path, worked out on the model
  * alone (tested without kitty). new_paths/new_depths get one path per
@@ -158,18 +158,20 @@ typedef struct {
 /* the active tab joins its left neighbour: into the neighbour's group one
  * level deeper per call where the neighbour is deeper, else both into a
  * new group ("Group N") */
-int ctui_wm_mux_plan_group_left(const CTUI_WM_MUX *mux, CTUI_WM_MUX_REGROUP *r);
+int ctui_wm_mux_plan_group_left(const CTUI_WM_MUX *mux,
+                                CTUI_WM_MUX_REGROUP *regroup);
 /* the active tab leaves its innermost group */
-int ctui_wm_mux_plan_ungroup(const CTUI_WM_MUX *mux, CTUI_WM_MUX_REGROUP *r);
+int ctui_wm_mux_plan_ungroup(const CTUI_WM_MUX *mux,
+                             CTUI_WM_MUX_REGROUP *regroup);
 /* group_id folds (fold 1), unfolds (0) or toggles (-1) */
 int ctui_wm_mux_plan_fold(const CTUI_WM_MUX *mux, int group_id, int fold,
-                          CTUI_WM_MUX_REGROUP *r);
+                          CTUI_WM_MUX_REGROUP *regroup);
 /* group_id goes away, its tabs stay where they are one level up */
 int ctui_wm_mux_plan_dissolve(const CTUI_WM_MUX *mux, int group_id,
-                              CTUI_WM_MUX_REGROUP *r);
+                              CTUI_WM_MUX_REGROUP *regroup);
 /* group_id gets name (not empty) */
 int ctui_wm_mux_plan_rename(const CTUI_WM_MUX *mux, int group_id,
-                            const char *name, CTUI_WM_MUX_REGROUP *r);
+                            const char *name, CTUI_WM_MUX_REGROUP *regroup);
 /* moving group_id one place left (dir < 0) or right among its siblings
  * (tabs and whole groups in the same parent) swaps two neighbouring runs
  * of tabs, [*a0, *a1) and [*a1, *b1); -1 at its parent's edge */
@@ -177,31 +179,32 @@ int ctui_wm_mux_plan_move_group(const CTUI_WM_MUX *mux, int group_id, int dir,
                                 int *a0, int *a1, int *b1);
 /* the active tab's innermost group's id, 0 if it's in none */
 int ctui_wm_mux_innermost_group(const CTUI_WM_MUX *mux);
-void ctui_wm_mux_regroup_free(CTUI_WM_MUX_REGROUP *r);
+void ctui_wm_mux_regroup_free(CTUI_WM_MUX_REGROUP *regroup);
 
 /* writes a plan to kitty: the paths that changed onto their strips, then
  * the move. 0/-1 */
-int ctui_wm_mux_regroup_apply(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
-                              const CTUI_WM_MUX_REGROUP *r);
+int ctui_wm_mux_regroup_apply(const CTUI_WM_KITTY *kitty,
+                              const CTUI_WM_MUX *mux,
+                              const CTUI_WM_MUX_REGROUP *regroup);
 
 /* plan + apply, for `ctui-wm ctl group|ungroup` and the menus */
-int ctui_wm_mux_group_left(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux);
-int ctui_wm_mux_ungroup(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux);
-int ctui_wm_mux_fold(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
+int ctui_wm_mux_group_left(const CTUI_WM_KITTY *kitty, const CTUI_WM_MUX *mux);
+int ctui_wm_mux_ungroup(const CTUI_WM_KITTY *kitty, const CTUI_WM_MUX *mux);
+int ctui_wm_mux_fold(const CTUI_WM_KITTY *kitty, const CTUI_WM_MUX *mux,
                      int group_id, int fold);
-int ctui_wm_mux_dissolve(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
+int ctui_wm_mux_dissolve(const CTUI_WM_KITTY *kitty, const CTUI_WM_MUX *mux,
                          int group_id);
-int ctui_wm_mux_rename(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
+int ctui_wm_mux_rename(const CTUI_WM_KITTY *kitty, const CTUI_WM_MUX *mux,
                        int group_id, const char *name);
 /* plan_move_group, then the tabs moved in kitty (the active tab stays
  * active) */
-int ctui_wm_mux_move_group(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
+int ctui_wm_mux_move_group(const CTUI_WM_KITTY *kitty, const CTUI_WM_MUX *mux,
                            int group_id, int dir);
 /* the same for tab_id alone: past its neighbour among its siblings (a tab
  * or a whole group), staying in its groups */
 int ctui_wm_mux_plan_move_tab(const CTUI_WM_MUX *mux, int tab_id, int dir,
                               int *a0, int *a1, int *b1);
-int ctui_wm_mux_move_tab(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
+int ctui_wm_mux_move_tab(const CTUI_WM_KITTY *kitty, const CTUI_WM_MUX *mux,
                          int tab_id, int dir);
 
 /* where going to group_id lands: its tab used last (focused_at), else its
@@ -214,7 +217,7 @@ const CTUI_WM_MUX_TAB *ctui_wm_mux_group_target(const CTUI_WM_MUX *mux,
  * which adopts the pane instead of starting a shell: CTUI_WM_STRIP_ADOPT).
  * Each new tab is on screen for its move (the strip back on top is a
  * layout action there); tab_id is again at the end. 0/-1 */
-int ctui_wm_mux_unsplit(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
+int ctui_wm_mux_unsplit(const CTUI_WM_KITTY *kitty, const CTUI_WM_MUX *mux,
                         int tab_id);
 #define CTUI_WM_STRIP_ADOPT "CTUI_WM_STRIP_ADOPT"
 
@@ -224,7 +227,7 @@ int ctui_wm_mux_at_top(const CTUI_JSON *tab, int window_id);
 /* swaps the active tab's focused pane with its neighbour towards dir
  * ("left", "right", "top", "bottom"; never with the strip). 0, or -1 if
  * there's nothing there */
-int ctui_wm_mux_move_pane(const CTUI_WM_KITTY *k, const char *dir);
+int ctui_wm_mux_move_pane(const CTUI_WM_KITTY *kitty, const char *dir);
 
 /* the list of layout names above, NULL-terminated */
 extern const char *const ctui_wm_mux_layouts[];
@@ -235,16 +238,17 @@ const char *ctui_wm_mux_layout_label(const char *name);
 
 /* tab's panes header: layout and name (NULL = keep the tab's), folded 0/1
  * (-1 = toggle), written to its strip. 0/-1 */
-int ctui_wm_mux_set_panes(const CTUI_WM_KITTY *k, const CTUI_WM_MUX_TAB *tab,
-                          const char *layout, int folded, const char *name);
+int ctui_wm_mux_set_panes(const CTUI_WM_KITTY *kitty,
+                          const CTUI_WM_MUX_TAB *tab, const char *layout,
+                          int folded, const char *name);
 /* what the header shows: the name, else the layout's label */
 const char *ctui_wm_mux_panes_label(const CTUI_WM_MUX_TAB *tab);
 
 /* renames tab: a split tab's header (ctui_wm_mux_set_panes), else its
  * window's title (kitty's, over the one the shell sets; "" gives the
  * shell's back). 0/-1 */
-int ctui_wm_mux_rename_tab(const CTUI_WM_KITTY *k, const CTUI_WM_MUX_TAB *tab,
-                           const char *name);
+int ctui_wm_mux_rename_tab(const CTUI_WM_KITTY *kitty,
+                           const CTUI_WM_MUX_TAB *tab, const char *name);
 /* what renaming tab starts from: the header's name or the tab's title */
 const char *ctui_wm_mux_tab_name(const CTUI_WM_MUX_TAB *tab);
 
@@ -268,13 +272,13 @@ typedef struct {
   int horizontal;
 } CTUI_WM_MUX_CELL;
 
-/* the cells for arranging n windows as layout name: the layout's own
- * cells (cell 0 = the anchor, the rest in order), then one more for each
- * window beyond them, each stacked below the one before. *bias gets
- * cell 0's share of its first split in % (0 = even). The cell count, or
- * -1 for an unknown name / more than cap cells. */
-int ctui_wm_mux_arrange_plan(const char *name, int n, CTUI_WM_MUX_CELL *cells,
-                             int cap, double *bias);
+/* the cells for arranging `window_count` windows as layout name: the layout's
+ * own cells (cell 0 = the anchor, the rest in order), then one more for each
+ * window beyond them, each stacked below the one before. *bias gets cell 0's
+ * share of its first split in % (0 = even). The cell count, or -1 for an
+ * unknown name / more than cap cells. */
+int ctui_wm_mux_arrange_plan(const char *name, int window_count,
+                             CTUI_WM_MUX_CELL *cells, int cap, double *bias);
 
 /* in one tab of `ls` (with its "layout_state" and "groups"): 1 if
  * window_id's split is side by side, 0 if one above the other, -1 if the
@@ -289,7 +293,7 @@ int ctui_wm_mux_split_of(const CTUI_JSON *tab, int window_id, int *top);
  * layout with more cells than windows gets new shells in the focused
  * window's directory; windows beyond its cells stack in its last one.
  * 0, or -1 (unknown name, nothing to arrange, kitty didn't answer). */
-int ctui_wm_mux_arrange(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
+int ctui_wm_mux_arrange(const CTUI_WM_KITTY *kitty, const CTUI_WM_MUX *mux,
                         const char *name);
 
 #endif

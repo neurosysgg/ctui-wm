@@ -16,22 +16,22 @@
  * user's own copy, a zip from the shop). Only purchases: nothing streamed
  * is ever written. */
 
-/* a path component of s: '/' and control characters as '-' or dropped,
+/* a path component of `text`: '/' and control characters as '-' or dropped,
  * no leading dot, no trailing blanks or dots, at most 120 bytes (cut at a
  * character's start); "" -> "_" */
-void ctui_wm_qobuz_name_part(const char *s, char *out, size_t cap);
+void ctui_wm_qobuz_name_part(const char *text, char *out, size_t cap);
 
-/* where track t of album a goes (ext "flac", "mp3"): 0, or -1 if it
+/* where track `qobuz_track` of album a goes (ext "flac", "mp3"): 0, or -1 if it
  * doesn't fit */
 int ctui_wm_qobuz_track_path(const char *music_dir,
-                             const CTUI_WM_QOBUZ_ALBUM *a,
-                             const CTUI_WM_QOBUZ_TRACK *t, const char *ext,
-                             char *out, size_t cap);
+                             const CTUI_WM_QOBUZ_ALBUM *qobuz_album,
+                             const CTUI_WM_QOBUZ_TRACK *qobuz_track,
+                             const char *ext, char *out, size_t cap);
 
 /* t's Vorbis comments ("FIELD=value") into tags[0..max-1], NULL-ended,
  * the strings in b (pointers into it: valid until b changes): how many */
-int ctui_wm_qobuz_tags(const CTUI_WM_QOBUZ_ALBUM *a,
-                       const CTUI_WM_QOBUZ_TRACK *t, CTUI_BUF *b,
+int ctui_wm_qobuz_tags(const CTUI_WM_QOBUZ_ALBUM *album,
+                       const CTUI_WM_QOBUZ_TRACK *qobuz_track, CTUI_BUF *buf,
                        const char **tags, int max);
 
 /* the memo: track ids done, and where they went */
@@ -41,22 +41,24 @@ typedef struct {
   int n, cap;
 } CTUI_WM_QOBUZ_MEMO;
 
-/* dir's purchases.json into m (none: empty): 0, or -1 with why in err */
-int ctui_wm_qobuz_memo_load(const char *dir, CTUI_WM_QOBUZ_MEMO *m, char *err,
-                            size_t err_cap);
-int ctui_wm_qobuz_memo_save(const char *dir, const CTUI_WM_QOBUZ_MEMO *m,
+/* dir's purchases.json into `memo` (none: empty): 0, or -1 with why in err */
+int ctui_wm_qobuz_memo_load(const char *dir, CTUI_WM_QOBUZ_MEMO *memo,
+                            char *err, size_t err_cap);
+int ctui_wm_qobuz_memo_save(const char *dir, const CTUI_WM_QOBUZ_MEMO *memo,
                             char *err, size_t err_cap);
 /* id's path, or NULL */
-const char *ctui_wm_qobuz_memo_get(const CTUI_WM_QOBUZ_MEMO *m, long long id);
-int ctui_wm_qobuz_memo_set(CTUI_WM_QOBUZ_MEMO *m, long long id,
+const char *ctui_wm_qobuz_memo_get(const CTUI_WM_QOBUZ_MEMO *memo,
+                                   long long id);
+int ctui_wm_qobuz_memo_set(CTUI_WM_QOBUZ_MEMO *memo, long long id,
                            const char *path);
-void ctui_wm_qobuz_memo_free(CTUI_WM_QOBUZ_MEMO *m);
+void ctui_wm_qobuz_memo_free(CTUI_WM_QOBUZ_MEMO *memo);
 
-/* every purchase into l: the albums (their tracks left for the sync's
+/* every purchase into `albums`: the albums (their tracks left for the sync's
  * album/get), the single tracks each in its album: 0, or -1 with why in
  * err */
-int ctui_wm_qobuz_purchases(const CTUI_WM_QOBUZ *q, CTUI_WM_QOBUZ_ALBUMS *l,
-                            char *err, size_t err_cap);
+int ctui_wm_qobuz_purchases(const CTUI_WM_QOBUZ *qobuz,
+                            CTUI_WM_QOBUZ_ALBUMS *albums, char *err,
+                            size_t err_cap);
 
 typedef struct {
   CTUI_WM_QOBUZ *q; /* its secret settled by the first signed call */
@@ -74,10 +76,11 @@ typedef struct {
   int fetched, there, failed;
 } CTUI_WM_QOBUZ_SYNCED;
 
-/* l's tracks not done yet fetched (album/get first where l holds only
- * the album): 0 (some may have failed: r->failed, each said), or -1 with
- * why in err when it can't go on (the memo, the token refused) */
-int ctui_wm_qobuz_sync(const CTUI_WM_QOBUZ_SYNC *s, CTUI_WM_QOBUZ_ALBUMS *l,
-                       CTUI_WM_QOBUZ_SYNCED *r, char *err, size_t err_cap);
+/* `albums`'s tracks not done yet fetched (album/get first where `albums`
+ * holds only the album): 0 (some may have failed: synced->failed, each said),
+ * or -1 with why in err when it can't go on (the memo, the token refused) */
+int ctui_wm_qobuz_sync(const CTUI_WM_QOBUZ_SYNC *sync,
+                       CTUI_WM_QOBUZ_ALBUMS *albums,
+                       CTUI_WM_QOBUZ_SYNCED *synced, char *err, size_t err_cap);
 
 #endif

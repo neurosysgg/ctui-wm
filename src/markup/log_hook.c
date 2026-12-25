@@ -7,12 +7,14 @@
 
 #include "ctui.h"
 
-static void to_ctui(CMARKUP_LOG_LEVEL level, const char *line, void *ud) {
-  (void)ud;
+static void to_ctui(CMARKUP_LOG_LEVEL level, const char *line, void *ctx) {
+  (void)ctx;
   if (level == CMARKUP_LOG_DEBUG) {
     ctui_logf(E_DBG, "[CTUI_WM:MARKUP] - %s @ tick %d\n", line,
               ctui_tick_advance());
-  } else {
+  }
+
+  else {
     ctui_logf(E_INF, "[CTUI_WM:MARKUP] - %s\n", line);
   }
 }

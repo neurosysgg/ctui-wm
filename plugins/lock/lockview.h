@@ -41,14 +41,15 @@ typedef struct {
 CTUI_WM_LOCKVIEW ctui_wm_lockview_make(int primary);
 
 /* formats the clock and date for now: 1 if they changed */
-int ctui_wm_lockview_tick(CTUI_WM_LOCKVIEW *lv, time_t now);
+int ctui_wm_lockview_tick(CTUI_WM_LOCKVIEW *view, time_t now);
 /* CTUI_WM_LOCKVIEW_* bits */
-int ctui_wm_lockview_key(CTUI_WM_LOCKVIEW *lv,
-                         const CTUI_KEYPRESS_EVENT_DATA *kp);
+int ctui_wm_lockview_key(CTUI_WM_LOCKVIEW *view,
+                         const CTUI_KEYPRESS_EVENT_DATA *keypress);
 /* the attempt's answer: ok, else message (NULL = "wrong password") */
-void ctui_wm_lockview_result(CTUI_WM_LOCKVIEW *lv, int ok, const char *message);
+void ctui_wm_lockview_result(CTUI_WM_LOCKVIEW *view, int ok,
+                             const char *message);
 /* wipes what's typed */
-void ctui_wm_lockview_wipe(CTUI_WM_LOCKVIEW *lv);
+void ctui_wm_lockview_wipe(CTUI_WM_LOCKVIEW *view);
 
 /* the big clock's size for text within at most cols x rows: its scale
  * (block pixels per digit pixel, 0 = doesn't fit), width and height */

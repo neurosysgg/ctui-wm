@@ -48,16 +48,16 @@ typedef struct {
 } CTUI_WM_AUDIO_SUMS;
 
 /* 0, or -1 out of memory */
-int ctui_wm_audio_sums_init(CTUI_WM_AUDIO_SUMS *m, int rate, int channels);
-void ctui_wm_audio_sums_free(CTUI_WM_AUDIO_SUMS *m);
+int ctui_wm_audio_sums_init(CTUI_WM_AUDIO_SUMS *sums, int rate, int channels);
+void ctui_wm_audio_sums_free(CTUI_WM_AUDIO_SUMS *sums);
 
-/* the producer: summarizes every whole block of s published since the last
- * call. 0, or -1 out of memory (or past the table) */
-int ctui_wm_audio_sums_feed(CTUI_WM_AUDIO_SUMS *m,
-                            const CTUI_WM_AUDIO_SOURCE *s);
-/* ...and the short block at the end, once s is complete */
-int ctui_wm_audio_sums_finish(CTUI_WM_AUDIO_SUMS *m,
-                              const CTUI_WM_AUDIO_SOURCE *s);
+/* the producer: summarizes every whole block of `source` published since the
+ * last call. 0, or -1 out of memory (or past the table) */
+int ctui_wm_audio_sums_feed(CTUI_WM_AUDIO_SUMS *sums,
+                            const CTUI_WM_AUDIO_SOURCE *source);
+/* ...and the short block at the end, once `source` is complete */
+int ctui_wm_audio_sums_finish(CTUI_WM_AUDIO_SUMS *sums,
+                              const CTUI_WM_AUDIO_SOURCE *source);
 
 static inline size_t ctui_wm_audio_sums_count(const CTUI_WM_AUDIO_SUMS *m) {
   return atomic_load_explicit(&m->blocks, memory_order_acquire);
@@ -79,15 +79,15 @@ ctui_wm_audio_sums_spec(const CTUI_WM_AUDIO_SUMS *m, size_t b) {
                                                 CTUI_WM_AUDIO_SPEC_BANDS;
 }
 
-/* one block's summary: n frames (up to a block) of one channel, stride
+/* one block's summary: `count` frames (up to a block) of one channel, stride
  * floats apart (the interleaved channel count); the spectrum over the
  * block zero-padded. For the tests and the column path's own use. */
-void ctui_wm_audio_summarize(CTUI_WM_AUDIO_ANALYSER *an, const float *x,
-                             size_t n, int stride, CTUI_WM_AUDIO_SUM *out,
+void ctui_wm_audio_summarize(CTUI_WM_AUDIO_ANALYSER *analyser, const float *x,
+                             size_t count, int stride, CTUI_WM_AUDIO_SUM *out,
                              unsigned char spec[CTUI_WM_AUDIO_SPEC_BANDS]);
 /* band k's frequency range [lo, hi) in Hz at rate */
-void ctui_wm_audio_spec_band_hz(int rate, int k, double *lo, double *hi);
+void ctui_wm_audio_spec_band_hz(int rate, int band, double *lo, double *hi);
 CTUI_WM_AUDIO_ANALYSER *ctui_wm_audio_analyser_new(int rate);
-void ctui_wm_audio_analyser_free(CTUI_WM_AUDIO_ANALYSER *an);
+void ctui_wm_audio_analyser_free(CTUI_WM_AUDIO_ANALYSER *analyser);
 
 #endif

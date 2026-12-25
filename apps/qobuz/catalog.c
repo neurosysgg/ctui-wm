@@ -8,271 +8,328 @@
 #include <string.h>
 #include <time.h>
 
-static const CTUI_JSON *get(const CTUI_JSON *j, const char *k) {
-  return j && j->type == CTUI_JSON_OBJECT ? ctui_json_get(j, k) : NULL;
+static const CTUI_JSON *get(const CTUI_JSON *json, const char *key) {
+  return json && json->type == CTUI_JSON_OBJECT ? ctui_json_get(json, key)
+                                                : NULL;
 }
 
 /* a string, or a number as one (ids come both ways); NULL: neither */
-static char *text_of(const CTUI_JSON *v) {
-  if (v && v->type == CTUI_JSON_STRING) {
-    return strdup(v->string);
+static char *text_of(const CTUI_JSON *value) {
+  if (value && value->type == CTUI_JSON_STRING) {
+    return strdup(value->string);
   }
-  if (v && v->type == CTUI_JSON_NUMBER) {
-    char n[32];
-    snprintf(n, sizeof n, "%.0f", v->number);
-    return strdup(n);
+
+  if (value && value->type == CTUI_JSON_NUMBER) {
+    char name[32];
+    snprintf(name, sizeof name, "%.0f", value->number);
+    return strdup(name);
   }
+
   return NULL;
 }
 
-static char *str(const CTUI_JSON *v) {
-  char *s = v && v->type == CTUI_JSON_STRING ? strdup(v->string) : NULL;
-  return s ? s : strdup("");
+static char *str(const CTUI_JSON *value) {
+  char *text =
+      value && value->type == CTUI_JSON_STRING ? strdup(value->string) : NULL;
+  return text ? text : strdup("");
 }
 
 /* "name" of an object member ({"name": ...}), or "" */
-static char *name_of(const CTUI_JSON *j, const char *k) {
-  return str(get(get(j, k), "name"));
+static char *name_of(const CTUI_JSON *json, const char *key) {
+  return str(get(get(json, key), "name"));
 }
 
-static int num(const CTUI_JSON *v, int dflt) {
-  if (v && v->type == CTUI_JSON_STRING) {
+static int num(const CTUI_JSON *value, int dflt) {
+  if (value && value->type == CTUI_JSON_STRING) {
     char *end;
-    long n = strtol(v->string, &end, 10);
-    return *end || n < 0 || n > 1000000 ? dflt : (int)n;
+    long number = strtol(value->string, &end, 10);
+    return *end || number < 0 || number > 1000000 ? dflt : (int)number;
   }
-  return ctui_json_int(v, dflt);
+
+  return ctui_json_int(value, dflt);
 }
 
 /* "title (version)", unless the title holds the version already */
-static char *titled(const CTUI_JSON *j) {
-  const char *t = ctui_json_str(get(j, "title"), "");
-  const char *v = ctui_json_str(get(j, "version"), "");
-  if (!v[0] || strstr(t, v)) {
-    return strdup(t);
+static char *titled(const CTUI_JSON *json) {
+  const char *input = ctui_json_str(get(json, "title"), "");
+  const char *value = ctui_json_str(get(json, "version"), "");
+
+  if (!value[0] || strstr(input, value)) {
+    return strdup(input);
   }
-  size_t n = strlen(t) + strlen(v) + 4;
-  char *s = malloc(n);
-  if (s) {
-    snprintf(s, n, "%s (%s)", t, v);
+
+  size_t len = strlen(input) + strlen(value) + 4;
+  char *text = malloc(len);
+
+  if (text) {
+    snprintf(text, len, "%s (%s)", input, value);
   }
-  return s;
+
+  return text;
 }
 
-int ctui_wm_qobuz_track_parse(const CTUI_JSON *j,
+int ctui_wm_qobuz_track_parse(const CTUI_JSON *json,
                               const CTUI_WM_QOBUZ_ALBUM *album,
-                              CTUI_WM_QOBUZ_TRACK *t) {
-  memset(t, 0, sizeof *t);
-  const CTUI_JSON *id = get(j, "id");
+                              CTUI_WM_QOBUZ_TRACK *track) {
+  memset(track, 0, sizeof *track);
+  const CTUI_JSON *id = get(json, "id");
+
   if (id && id->type == CTUI_JSON_STRING) {
-    t->id = strtoll(id->string, NULL, 10);
-  } else {
-    t->id = ctui_json_llong(id, 0);
+    track->id = strtoll(id->string, NULL, 10);
   }
-  t->title = titled(j);
-  t->artist = name_of(j, "performer");
-  if (t->artist && !t->artist[0] && album && album->artist) {
-    free(t->artist);
-    t->artist = strdup(album->artist);
+
+  else {
+    track->id = ctui_json_llong(id, 0);
   }
-  t->composer = name_of(j, "composer");
-  t->isrc = str(get(j, "isrc"));
-  t->copyright = str(get(j, "copyright"));
-  t->number = num(get(j, "track_number"), 1);
-  t->disc = num(get(j, "media_number"), 1);
-  t->duration = num(get(j, "duration"), 0);
-  t->bits = num(get(j, "maximum_bit_depth"), 16);
-  t->khz = ctui_json_num(get(j, "maximum_sampling_rate"), 44.1);
-  if (!t->title || !t->artist || !t->composer || !t->isrc || !t->copyright) {
+
+  track->title = titled(json);
+  track->artist = name_of(json, "performer");
+
+  if (track->artist && !track->artist[0] && album && album->artist) {
+    free(track->artist);
+    track->artist = strdup(album->artist);
+  }
+
+  track->composer = name_of(json, "composer");
+  track->isrc = str(get(json, "isrc"));
+  track->copyright = str(get(json, "copyright"));
+  track->number = num(get(json, "track_number"), 1);
+  track->disc = num(get(json, "media_number"), 1);
+  track->duration = num(get(json, "duration"), 0);
+  track->bits = num(get(json, "maximum_bit_depth"), 16);
+  track->khz = ctui_json_num(get(json, "maximum_sampling_rate"), 44.1);
+
+  if (!track->title || !track->artist || !track->composer || !track->isrc ||
+      !track->copyright) {
     return -1;
   }
-  return t->id > 0 ? 0 : -1;
+
+  return track->id > 0 ? 0 : -1;
 }
 
-void ctui_wm_qobuz_track_free(CTUI_WM_QOBUZ_TRACK *t) {
-  free(t->title);
-  free(t->artist);
-  free(t->composer);
-  free(t->isrc);
-  free(t->copyright);
-  memset(t, 0, sizeof *t);
+void ctui_wm_qobuz_track_free(CTUI_WM_QOBUZ_TRACK *track) {
+  free(track->title);
+  free(track->artist);
+  free(track->composer);
+  free(track->isrc);
+  free(track->copyright);
+  memset(track, 0, sizeof *track);
 }
 
-static char *date_of(const CTUI_JSON *j) {
-  const char *d = ctui_json_str(get(j, "release_date_original"), "");
-  if (strlen(d) >= 4) {
-    return strdup(d);
+static char *date_of(const CTUI_JSON *json) {
+  const char *value = ctui_json_str(get(json, "release_date_original"), "");
+  if (strlen(value) >= 4) {
+    return strdup(value);
   }
-  long long at = ctui_json_llong(get(j, "released_at"), 0);
-  char s[16] = "";
-  time_t tt = (time_t)at;
+
+  long long at = ctui_json_llong(get(json, "released_at"), 0);
+  char text[16] = "";
+  time_t when = (time_t)at;
   struct tm tm;
-  if (at > 0 && gmtime_r(&tt, &tm)) {
-    strftime(s, sizeof s, "%Y-%m-%d", &tm);
+
+  if (at > 0 && gmtime_r(&when, &tm)) {
+    strftime(text, sizeof text, "%Y-%m-%d", &tm);
   }
-  return strdup(s);
+
+  return strdup(text);
 }
 
-int ctui_wm_qobuz_album_parse(const CTUI_JSON *j, CTUI_WM_QOBUZ_ALBUM *a,
+int ctui_wm_qobuz_album_parse(const CTUI_JSON *json, CTUI_WM_QOBUZ_ALBUM *album,
                               char *err, size_t err_cap) {
-  memset(a, 0, sizeof *a);
-  a->id = text_of(get(j, "id"));
-  if (!a->id || !a->id[0]) {
+  memset(album, 0, sizeof *album);
+  album->id = text_of(get(json, "id"));
+
+  if (!album->id || !album->id[0]) {
     snprintf(err, err_cap, "an album without an id");
     return -1;
   }
-  a->title = titled(j);
-  a->artist = name_of(j, "artist");
-  a->date = date_of(j);
-  a->genre = name_of(j, "genre");
-  a->label = name_of(j, "label");
-  a->upc = str(get(j, "upc"));
-  a->copyright = str(get(j, "copyright"));
-  a->cover = str(get(get(j, "image"), "large"));
-  a->total = num(get(j, "tracks_count"), 0);
-  a->discs = num(get(j, "media_count"), 1);
-  if (!a->title || !a->artist || !a->date || !a->genre || !a->label ||
-      !a->upc || !a->copyright || !a->cover) {
+
+  album->title = titled(json);
+  album->artist = name_of(json, "artist");
+  album->date = date_of(json);
+  album->genre = name_of(json, "genre");
+  album->label = name_of(json, "label");
+  album->upc = str(get(json, "upc"));
+  album->copyright = str(get(json, "copyright"));
+  album->cover = str(get(get(json, "image"), "large"));
+  album->total = num(get(json, "tracks_count"), 0);
+  album->discs = num(get(json, "media_count"), 1);
+
+  if (!album->title || !album->artist || !album->date || !album->genre ||
+      !album->label || !album->upc || !album->copyright || !album->cover) {
     snprintf(err, err_cap, "out of memory");
     return -1;
   }
-  const CTUI_JSON *items = get(get(j, "tracks"), "items");
+
+  const CTUI_JSON *items = get(get(json, "tracks"), "items");
   if (items && items->type == CTUI_JSON_ARRAY && items->count > 0) {
-    a->t = calloc((size_t)items->count, sizeof *a->t);
-    if (!a->t) {
+    album->t = calloc((size_t)items->count, sizeof *album->t);
+    if (!album->t) {
       snprintf(err, err_cap, "out of memory");
       return -1;
     }
+
     for (int i = 0; i < items->count; i++) {
-      if (ctui_wm_qobuz_track_parse(&items->items[i], a, &a->t[a->n]) == 0) {
-        a->n++;
-      } else {
-        ctui_wm_qobuz_track_free(&a->t[a->n]);
+      if (ctui_wm_qobuz_track_parse(&items->items[i], album,
+                                    &album->t[album->n]) == 0) {
+        album->n++;
+      }
+
+      else {
+        ctui_wm_qobuz_track_free(&album->t[album->n]);
       }
     }
   }
+
   return 0;
 }
 
-void ctui_wm_qobuz_album_free(CTUI_WM_QOBUZ_ALBUM *a) {
-  free(a->id);
-  free(a->title);
-  free(a->artist);
-  free(a->date);
-  free(a->genre);
-  free(a->label);
-  free(a->upc);
-  free(a->copyright);
-  free(a->cover);
-  for (int i = 0; i < a->n; i++) {
-    ctui_wm_qobuz_track_free(&a->t[i]);
+void ctui_wm_qobuz_album_free(CTUI_WM_QOBUZ_ALBUM *album) {
+  free(album->id);
+  free(album->title);
+  free(album->artist);
+  free(album->date);
+  free(album->genre);
+  free(album->label);
+  free(album->upc);
+  free(album->copyright);
+  free(album->cover);
+
+  for (int i = 0; i < album->n; i++) {
+    ctui_wm_qobuz_track_free(&album->t[i]);
   }
-  free(a->t);
-  memset(a, 0, sizeof *a);
+
+  free(album->t);
+  memset(album, 0, sizeof *album);
 }
 
-static CTUI_WM_QOBUZ_ALBUM *push(CTUI_WM_QOBUZ_ALBUMS *l) {
-  if (l->n == l->cap) {
-    int cap = l->cap ? l->cap * 2 : 16;
-    CTUI_WM_QOBUZ_ALBUM *a = realloc(l->a, sizeof *a * (size_t)cap);
-    if (!a) {
+static CTUI_WM_QOBUZ_ALBUM *push(CTUI_WM_QOBUZ_ALBUMS *albums) {
+  if (albums->n == albums->cap) {
+    int cap = albums->cap ? albums->cap * 2 : 16;
+    CTUI_WM_QOBUZ_ALBUM *album =
+        realloc(albums->a, sizeof *album * (size_t)cap);
+
+    if (!album) {
       return NULL;
     }
-    l->a = a;
-    l->cap = cap;
+
+    albums->a = album;
+    albums->cap = cap;
   }
-  return &l->a[l->n];
+
+  return &albums->a[albums->n];
 }
 
-int ctui_wm_qobuz_purchases_parse(const CTUI_JSON *j, const char *type,
-                                  CTUI_WM_QOBUZ_ALBUMS *l, int *total,
+int ctui_wm_qobuz_purchases_parse(const CTUI_JSON *json, const char *type,
+                                  CTUI_WM_QOBUZ_ALBUMS *albums, int *total,
                                   char *err, size_t err_cap) {
-  const CTUI_JSON *page = get(j, type);
+  const CTUI_JSON *page = get(json, type);
   const CTUI_JSON *items = get(page, "items");
+
   *total = num(get(page, "total"), 0);
   if (!items || items->type != CTUI_JSON_ARRAY) {
     snprintf(err, err_cap, "no %s in the purchases' reply", type);
     return -1;
   }
-  int tracks = !strcmp(type, "tracks"), got = 0;
+
+  int tracks = !strcmp(type, "tracks");
+  int got = 0;
+
   for (int i = 0; i < items->count; i++) {
-    const CTUI_JSON *it = &items->items[i];
-    CTUI_WM_QOBUZ_ALBUM *a = push(l);
-    if (!a) {
+    const CTUI_JSON *item = &items->items[i];
+    CTUI_WM_QOBUZ_ALBUM *album = push(albums);
+
+    if (!album) {
       snprintf(err, err_cap, "out of memory");
       return -1;
     }
+
     char why[128];
-    if (ctui_wm_qobuz_album_parse(tracks ? get(it, "album") : it, a, why,
-                                  sizeof why) != 0) {
-      ctui_wm_qobuz_album_free(a);
+    if (ctui_wm_qobuz_album_parse(tracks ? get(item, "album") : item, album,
+                                  why, sizeof why) != 0) {
+      ctui_wm_qobuz_album_free(album);
       continue;
     }
+
     if (tracks) {
       /* the track as its album's only one */
-      for (int k = 0; k < a->n; k++) {
-        ctui_wm_qobuz_track_free(&a->t[k]);
+      for (int k = 0; k < album->n; k++) {
+        ctui_wm_qobuz_track_free(&album->t[k]);
       }
-      free(a->t);
-      a->n = 0;
-      a->t = calloc(1, sizeof *a->t);
-      if (!a->t || ctui_wm_qobuz_track_parse(it, a, &a->t[0]) != 0) {
-        if (a->t) {
-          ctui_wm_qobuz_track_free(&a->t[0]);
+
+      free(album->t);
+      album->n = 0;
+      album->t = calloc(1, sizeof *album->t);
+
+      if (!album->t ||
+          ctui_wm_qobuz_track_parse(item, album, &album->t[0]) != 0) {
+        if (album->t) {
+          ctui_wm_qobuz_track_free(&album->t[0]);
         }
-        ctui_wm_qobuz_album_free(a);
+
+        ctui_wm_qobuz_album_free(album);
         continue;
       }
-      a->n = 1;
+
+      album->n = 1;
     }
-    l->n++;
+
+    albums->n++;
     got++;
   }
+
   return got;
 }
 
-void ctui_wm_qobuz_albums_free(CTUI_WM_QOBUZ_ALBUMS *l) {
-  for (int i = 0; i < l->n; i++) {
-    ctui_wm_qobuz_album_free(&l->a[i]);
+void ctui_wm_qobuz_albums_free(CTUI_WM_QOBUZ_ALBUMS *albums) {
+  for (int i = 0; i < albums->n; i++) {
+    ctui_wm_qobuz_album_free(&albums->a[i]);
   }
-  free(l->a);
-  memset(l, 0, sizeof *l);
+
+  free(albums->a);
+  memset(albums, 0, sizeof *albums);
 }
 
-int ctui_wm_qobuz_file_parse(const CTUI_JSON *j, CTUI_WM_QOBUZ_FILE *f,
+int ctui_wm_qobuz_file_parse(const CTUI_JSON *json, CTUI_WM_QOBUZ_FILE *file,
                              char *err, size_t err_cap) {
-  memset(f, 0, sizeof *f);
-  const char *url = ctui_json_str(get(j, "url"), "");
-  if (ctui_json_bool(get(j, "sample"), 0)) {
+  memset(file, 0, sizeof *file);
+  const char *url = ctui_json_str(get(json, "url"), "");
+
+  if (ctui_json_bool(get(json, "sample"), 0)) {
     snprintf(err, err_cap,
              "only a 30 s sample (not bought, or no "
              "subscription)");
     return -1;
   }
+
   if (!url[0]) {
     snprintf(err, err_cap,
-             get(j, "url_template") ? "only in segments (not handled yet)"
-                                    : "no file");
+             get(json, "url_template") ? "only in segments (not handled yet)"
+                                       : "no file");
     return -1;
   }
+
   if (strncmp(url, "https://", 8) && strncmp(url, "http://", 7)) {
     snprintf(err, err_cap, "not a web address");
     return -1;
   }
-  f->url = strdup(url);
-  f->format = num(get(j, "format_id"), 0);
-  f->bits = num(get(j, "bit_depth"), 16);
-  f->khz = ctui_json_num(get(j, "sampling_rate"), 44.1);
-  snprintf(f->mime, sizeof f->mime, "%s",
-           ctui_json_str(get(j, "mime_type"), ""));
-  if (!f->url) {
+
+  file->url = strdup(url);
+  file->format = num(get(json, "format_id"), 0);
+  file->bits = num(get(json, "bit_depth"), 16);
+  file->khz = ctui_json_num(get(json, "sampling_rate"), 44.1);
+  snprintf(file->mime, sizeof file->mime, "%s",
+           ctui_json_str(get(json, "mime_type"), ""));
+
+  if (!file->url) {
     snprintf(err, err_cap, "out of memory");
     return -1;
   }
+
   return 0;
 }
 
-void ctui_wm_qobuz_file_free(CTUI_WM_QOBUZ_FILE *f) {
-  free(f->url);
-  memset(f, 0, sizeof *f);
+void ctui_wm_qobuz_file_free(CTUI_WM_QOBUZ_FILE *file) {
+  free(file->url);
+  memset(file, 0, sizeof *file);
 }

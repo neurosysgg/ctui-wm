@@ -11,20 +11,20 @@
 
 CTUI_WM_SCRIPT *ctui_wm_qjs_open(const CTUI_WM_SCRIPT_HOST *host,
                                  int budget_ms);
-int ctui_wm_qjs_run(CTUI_WM_SCRIPT *s, const char *src, size_t n,
+int ctui_wm_qjs_run(CTUI_WM_SCRIPT *script, const char *src, size_t len,
                     const char *name);
-int ctui_wm_qjs_hear(CTUI_WM_SCRIPT *s, int cookie, const char *type,
+int ctui_wm_qjs_hear(CTUI_WM_SCRIPT *script, int cookie, const char *type,
                      CTUI_WM_SCRIPT_NODE target, CTUI_WM_SCRIPT_NODE current,
                      const char *key);
-int ctui_wm_qjs_hear_ev(CTUI_WM_SCRIPT *s, int cookie,
-                        const CTUI_WM_SCRIPT_EVENT *ev);
-void ctui_wm_qjs_timer(CTUI_WM_SCRIPT *s, int cookie);
-void ctui_wm_qjs_answer(CTUI_WM_SCRIPT *s, int cookie, int status,
-                        const char *type, const char *body, size_t n,
+int ctui_wm_qjs_hear_ev(CTUI_WM_SCRIPT *script, int cookie,
+                        const CTUI_WM_SCRIPT_EVENT *event);
+void ctui_wm_qjs_timer(CTUI_WM_SCRIPT *script, int cookie);
+void ctui_wm_qjs_answer(CTUI_WM_SCRIPT *script, int cookie, int status,
+                        const char *type, const char *body, size_t len,
                         const char *url, const char *err);
-void ctui_wm_qjs_reply(CTUI_WM_SCRIPT *s, int cookie,
-                       const CTUI_WM_SCRIPT_REPLY *r);
-void ctui_wm_qjs_close(CTUI_WM_SCRIPT *s);
-size_t ctui_wm_qjs_memory(CTUI_WM_SCRIPT *s);
+void ctui_wm_qjs_reply(CTUI_WM_SCRIPT *script, int cookie,
+                       const CTUI_WM_SCRIPT_REPLY *reply);
+void ctui_wm_qjs_close(CTUI_WM_SCRIPT *script);
+size_t ctui_wm_qjs_memory(CTUI_WM_SCRIPT *script);
 
 #endif

@@ -62,6 +62,7 @@ static inline const char *bus_fake_log(const BUS_FAKE *f, const char *name);
 static inline void bus_fake_close(BUS_FAKE *f) {
   f->client = sd_bus_flush_close_unref(f->client);
   f->bus = sd_bus_flush_close_unref(f->bus);
+
   for (int i = 0; i < f->count; i++) {
     kill(f->fakes[i].pid, SIGTERM);
     waitpid(f->fakes[i].pid, NULL, 0);
@@ -78,12 +79,15 @@ static inline void bus_fake_close(BUS_FAKE *f) {
     waitpid(f->daemon, NULL, 0);
     f->daemon = 0;
   }
+
   if (f->dir[0]) {
     char cmd[128];
     snprintf(cmd, sizeof cmd, "rm -rf '%s'", f->dir);
+
     if (system(cmd) != 0) {
       fprintf(stderr, "bus_fake: %s failed\n", cmd);
     }
+
     f->dir[0] = '\0';
   }
 }
@@ -100,18 +104,22 @@ static inline int bus_fake_open(BUS_FAKE *f) {
     fprintf(stderr, "bus_fake: no dbus-daemon or dbus-python, skipped\n");
     return -1;
   }
+
   snprintf(f->dir, sizeof f->dir, "/tmp/ctui-wm-bus-XXXXXX");
   if (!mkdtemp(f->dir)) {
     f->dir[0] = '\0';
     return -1;
   }
+
   char conf[128];
   snprintf(conf, sizeof conf, "%s/bus.conf", f->dir);
   FILE *c = fopen(conf, "w");
+
   if (!c) {
     bus_fake_close(f);
     return -1;
   }
+
   fprintf(c,
           "<!DOCTYPE busconfig PUBLIC \"-//freedesktop//DTD D-Bus Bus "
           "Configuration 1.0//EN\" "
@@ -127,42 +135,55 @@ static inline int bus_fake_open(BUS_FAKE *f) {
   /* our child, not a daemon of its own (--fork): a suite that crashes
    * takes it along (PR_SET_PDEATHSIG), like its fakes */
   int pipefd[2];
+
   if (pipe(pipefd) != 0) {
     bus_fake_close(f);
     return -1;
   }
+
   fflush(NULL);
   pid_t pid = fork();
+
   if (pid == 0) {
     prctl(PR_SET_PDEATHSIG, SIGTERM);
     close(pipefd[0]);
-    char conf_arg[160], fd_arg[48];
+    char conf_arg[160];
+    char fd_arg[48];
+
     snprintf(conf_arg, sizeof conf_arg, "--config-file=%s", conf);
     snprintf(fd_arg, sizeof fd_arg, "--print-address=%d", pipefd[1]);
     execlp("dbus-daemon", "dbus-daemon", conf_arg, "--nofork", fd_arg,
            (char *)NULL);
     _exit(127);
   }
+
   close(pipefd[1]);
   char addr[512] = "";
   FILE *p = pid > 0 ? fdopen(pipefd[0], "r") : NULL;
   int ok = p && fgets(addr, sizeof addr, p);
+
   if (p) {
     fclose(p);
-  } else {
+  }
+
+  else {
     close(pipefd[0]);
   }
+
   f->daemon = pid;
   if (!ok) {
     bus_fake_close(f);
     return -1;
   }
+
   addr[strcspn(addr, "\n")] = '\0';
   setenv("DBUS_SESSION_BUS_ADDRESS", addr, 1);
+
   if (sd_bus_open_user(&f->bus) < 0) {
     bus_fake_close(f);
     return -1;
   }
+
   return 0;
 }
 
@@ -172,6 +193,7 @@ static inline pid_t bus_fake_pid(const BUS_FAKE *f, const char *name) {
       return f->fakes[i].pid;
     }
   }
+
   return -1;
 }
 
@@ -179,11 +201,14 @@ static inline pid_t bus_fake_pid(const BUS_FAKE *f, const char *name) {
 static inline void bus_fake_pump(BUS_FAKE *f, int ms) {
   while (sd_bus_process(f->bus, NULL) > 0) {
   }
+
   while (f->client && sd_bus_process(f->client, NULL) > 0) {
   }
+
   sd_bus_wait(f->bus, (uint64_t)(f->client ? 2 : ms) * 1000);
   while (sd_bus_process(f->bus, NULL) > 0) {
   }
+
   while (f->client && sd_bus_process(f->client, NULL) > 0) {
   }
 }
@@ -194,6 +219,7 @@ static inline sd_bus *bus_fake_client(BUS_FAKE *f) {
   if (!f->client && sd_bus_open_user(&f->client) < 0) {
     f->client = NULL;
   }
+
   return f->client;
 }
 
@@ -212,10 +238,12 @@ static inline sd_bus_slot *bus_fake_send(BUS_FAKE *f, sd_bus_message *m,
                                          sd_bus_message **reply) {
   sd_bus_slot *slot = NULL;
   *reply = NULL;
+
   if (sd_bus_call_async(f->client, &slot, m, bus_fake_reply, reply,
                         30 * 1000000ULL) < 0) {
     slot = NULL;
   }
+
   sd_bus_message_unref(m);
   return slot;
 }
@@ -232,9 +260,11 @@ static inline sd_bus_message *bus_fake_call(BUS_FAKE *f, sd_bus_message *m,
                                             int ms) {
   sd_bus_message *reply;
   sd_bus_slot *slot = bus_fake_send(f, m, &reply);
+
   if (slot) {
     bus_fake_until(f, bus_fake_replied, &reply, ms);
   }
+
   sd_bus_slot_unref(slot);
   return reply;
 }
@@ -250,56 +280,72 @@ static inline int bus_fake_run(BUS_FAKE *f, const char *name, const char *owned,
   if (f->count == BUS_FAKE_MAX) {
     return -1;
   }
+
   const char *argv[16] = {"python3", "-u", NULL};
-  char script[64], log[128];
+  char script[64];
+  char log[128];
   int len = (int)strcspn(name, ":");
+
   snprintf(script, sizeof script, "tools/%.*s.py", len, name);
   if (access(script, R_OK) != 0) {
     snprintf(script, sizeof script, "tools/%.*s_fake.py", len, name);
   }
+
   snprintf(log, sizeof log, "%s/%s.log", f->dir, name);
   argv[2] = script;
   int n = 3;
   va_list ap;
+
   va_start(ap, owned);
   for (const char *a; n < 15 && (a = va_arg(ap, const char *));) {
     argv[n++] = a;
   }
+
   va_end(ap);
   argv[n] = NULL;
   fflush(NULL);
   pid_t pid = fork();
+
   if (pid == 0) {
     prctl(PR_SET_PDEATHSIG, SIGTERM);
     if (!freopen(log, "w", stdout) || dup2(1, 2) < 0) {
       _exit(127);
     }
+
     execvp(argv[0], (char *const *)argv);
     _exit(127);
   }
+
   if (pid < 0) {
     return -1;
   }
+
   snprintf(f->fakes[f->count].name, sizeof f->fakes[0].name, "%s", name);
   f->fakes[f->count++].pid = pid;
+
   if (!owned) {
     return 0;
   }
+
   for (long end = bus_fake_now_ms() + 5000; bus_fake_now_ms() < end;) {
     sd_bus_message *reply = NULL;
     int r = sd_bus_call_method(f->bus, "org.freedesktop.DBus",
                                "/org/freedesktop/DBus", "org.freedesktop.DBus",
                                "NameHasOwner", NULL, &reply, "s", owned);
     int has = 0;
+
     if (r >= 0) {
       sd_bus_message_read(reply, "b", &has);
     }
+
     sd_bus_message_unref(reply);
     if (has) {
       return 0;
     }
+
     usleep(20000);
   }
+
   fprintf(stderr, "bus_fake: %s didn't take %s\n", name, owned);
   return -1;
 }
@@ -316,9 +362,11 @@ static inline int bus_fake_until(BUS_FAKE *f, int (*cond)(void *), void *arg,
     if (cond(arg)) {
       return 1;
     }
+
     if (bus_fake_now_ms() >= end) {
       return 0;
     }
+
     bus_fake_pump(f, 10);
   }
 }
@@ -334,17 +382,21 @@ static inline void bus_fake_settle(BUS_FAKE *f, int ms) {
 static inline const char *bus_fake_log(const BUS_FAKE *f, const char *name) {
   static char buf[65536];
   char path[128];
+
   snprintf(path, sizeof path, "%s/%s.log", f->dir, name);
   buf[0] = '\0';
   FILE *in = fopen(path, "r");
+
   if (in) {
     long size = fseek(in, 0, SEEK_END) == 0 ? ftell(in) : -1;
     long from = size > (long)sizeof buf - 1 ? size - (long)(sizeof buf - 1) : 0;
     size_t n =
         fseek(in, from, SEEK_SET) == 0 ? fread(buf, 1, sizeof buf - 1, in) : 0;
+
     buf[n] = '\0';
     fclose(in);
   }
+
   return buf;
 }
 
@@ -356,9 +408,11 @@ static inline int bus_fake_logged(BUS_FAKE *f, const char *name,
     if (strstr(bus_fake_log(f, name), text)) {
       return 1;
     }
+
     if (bus_fake_now_ms() >= end) {
       return 0;
     }
+
     bus_fake_pump(f, 10);
   }
 }

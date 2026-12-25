@@ -35,54 +35,63 @@ typedef struct OFFER {
 } OFFER;
 
 static long mono_ms(void) {
-  struct timespec ts;
-  clock_gettime(CLOCK_MONOTONIC, &ts);
-  return (long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+  struct timespec now;
+  clock_gettime(CLOCK_MONOTONIC, &now);
+  return (long)now.tv_sec * 1000 + now.tv_nsec / 1000000;
 }
 
 int ctui_wm_wlclip_text_mime(const char *const *mimes, int count) {
   /* best first */
   static const char *const prefs[] = {"text/plain;charset=utf-8", "UTF8_STRING",
                                       "text/plain", "STRING", "TEXT"};
-  for (size_t p = 0; p < sizeof prefs / sizeof *prefs; p++) {
+  for (size_t pos = 0; pos < sizeof prefs / sizeof *prefs; pos++) {
     for (int i = 0; i < count; i++) {
-      if (strcasecmp(mimes[i], prefs[p]) == 0) {
+      if (strcasecmp(mimes[i], prefs[pos]) == 0) {
         return i;
       }
     }
   }
+
   /* text/plain in some other charset: better than nothing */
   for (int i = 0; i < count; i++) {
     if (strncasecmp(mimes[i], "text/plain", 10) == 0) {
       return i;
     }
   }
+
   return -1;
 }
 
 /* --- offers --- */
 
-static void offer_free(OFFER *o) {
-  if (!o) {
+static void offer_free(OFFER *offer) {
+  if (!offer) {
     return;
   }
-  ext_data_control_offer_v1_destroy(o->offer);
-  for (int i = 0; i < o->count; i++) {
-    free(o->mimes[i]);
+
+  ext_data_control_offer_v1_destroy(offer->offer);
+  for (int i = 0; i < offer->count; i++) {
+    free(offer->mimes[i]);
   }
-  free(o);
+
+  free(offer);
 }
 
 static void offer_mime(void *data, struct ext_data_control_offer_v1 *offer,
                        const char *mime) {
   (void)offer;
-  OFFER *o = data;
+  OFFER *offer_at = data;
+
   if (strcmp(mime, CTUI_WM_WLCLIP_OURS) == 0) {
-    o->ours = 1;
-  } else if (strcmp(mime, CTUI_WM_WLCLIP_SECRET) == 0) {
-    o->secret = 1;
-  } else if (o->count < CTUI_WM_WLCLIP_MAX_MIMES) {
-    o->mimes[o->count++] = strdup(mime);
+    offer_at->ours = 1;
+  }
+
+  else if (strcmp(mime, CTUI_WM_WLCLIP_SECRET) == 0) {
+    offer_at->secret = 1;
+  }
+
+  else if (offer_at->count < CTUI_WM_WLCLIP_MAX_MIMES) {
+    offer_at->mimes[offer_at->count++] = strdup(mime);
   }
 }
 
@@ -91,63 +100,73 @@ static const struct ext_data_control_offer_v1_listener OFFER_LISTENER = {
 
 /* --- reading a selection --- */
 
-static void read_stop(CTUI_WM_WLCLIP *w) {
-  if (w->read_fd >= 0) {
-    close(w->read_fd);
+static void read_stop(CTUI_WM_WLCLIP *clip) {
+  if (clip->read_fd >= 0) {
+    close(clip->read_fd);
   }
-  w->read_fd = -1;
-  w->in_len = 0;
-  w->read_deadline = 0;
+
+  clip->read_fd = -1;
+  clip->in_len = 0;
+  clip->read_deadline = 0;
 }
 
-static void read_start(CTUI_WM_WLCLIP *w, OFFER *o, const char *mime) {
-  int p[2];
-  if (pipe2(p, O_CLOEXEC) != 0) {
+static void read_start(CTUI_WM_WLCLIP *clip, OFFER *offer, const char *mime) {
+  int pipe_fds[2];
+  if (pipe2(pipe_fds, O_CLOEXEC) != 0) {
     ctui_logf(E_WRN, "[CTUI_WM:CLIP] - pipe: %s\n", strerror(errno));
     return;
   }
-  fcntl(p[0], F_SETFL, O_NONBLOCK);
-  ext_data_control_offer_v1_receive(o->offer, mime, p[1]);
-  wl_display_flush(w->display);
-  close(p[1]);
-  w->read_fd = p[0];
-  w->in_len = 0;
-  w->read_deadline = mono_ms() + CTUI_WM_WLCLIP_READ_MS;
+
+  fcntl(pipe_fds[0], F_SETFL, O_NONBLOCK);
+  ext_data_control_offer_v1_receive(offer->offer, mime, pipe_fds[1]);
+  wl_display_flush(clip->display);
+  close(pipe_fds[1]);
+  clip->read_fd = pipe_fds[0];
+  clip->in_len = 0;
+  clip->read_deadline = mono_ms() + CTUI_WM_WLCLIP_READ_MS;
 }
 
-static void read_some(CTUI_WM_WLCLIP *w) {
+static void read_some(CTUI_WM_WLCLIP *clip) {
   for (;;) {
-    if (w->in_len + 65536 > w->in_cap) {
-      w->in_cap = (w->in_len + 65536) * 2;
-      w->in = realloc(w->in, w->in_cap);
+    if (clip->in_len + 65536 > clip->in_cap) {
+      clip->in_cap = (clip->in_len + 65536) * 2;
+      clip->in = realloc(clip->in, clip->in_cap);
     }
-    ssize_t n = read(w->read_fd, w->in + w->in_len, w->in_cap - w->in_len - 1);
-    if (n < 0 && errno == EINTR) {
+
+    ssize_t got_len = read(clip->read_fd, clip->in + clip->in_len,
+                           clip->in_cap - clip->in_len - 1);
+    if (got_len < 0 && errno == EINTR) {
       continue;
     }
-    if (n < 0 && errno == EAGAIN) {
+
+    if (got_len < 0 && errno == EAGAIN) {
       return;
     }
-    if (n < 0) {
+
+    if (got_len < 0) {
       ctui_logf(E_WRN, "[CTUI_WM:CLIP] - reading the selection: %s\n",
                 strerror(errno));
-      read_stop(w);
+      read_stop(clip);
       return;
     }
-    if (n == 0) {
-      size_t len = w->in_len;
-      w->in[len] = '\0';
-      read_stop(w);
-      if (w->got) {
-        w->got(w, w->in, len, w->userdata);
+
+    if (got_len == 0) {
+      size_t len = clip->in_len;
+      clip->in[len] = '\0';
+      read_stop(clip);
+
+      if (clip->got) {
+        clip->got(clip, clip->in, len, clip->userdata);
       }
+
       return;
     }
-    w->in_len += (size_t)n;
-    if (w->in_len > CTUI_WM_WLCLIP_MAX_READ) {
+
+    clip->in_len += (size_t)got_len;
+    if (clip->in_len > CTUI_WM_WLCLIP_MAX_READ) {
       ctui_logf(E_INF, "[CTUI_WM:CLIP] - selection over %d bytes, not read\n",
                 CTUI_WM_WLCLIP_MAX_READ);
-      read_stop(w);
+      read_stop(clip);
       return;
     }
   }
@@ -158,86 +177,104 @@ static void read_some(CTUI_WM_WLCLIP *w) {
 static void device_offer(void *data, struct ext_data_control_device_v1 *dev,
                          struct ext_data_control_offer_v1 *offer) {
   (void)dev;
-  CTUI_WM_WLCLIP *w = data;
-  OFFER *o = calloc(1, sizeof *o);
-  o->w = w;
-  o->offer = offer;
-  ext_data_control_offer_v1_add_listener(offer, &OFFER_LISTENER, o);
+  CTUI_WM_WLCLIP *clip = data;
+  OFFER *offer_at = calloc(1, sizeof *offer_at);
+
+  offer_at->w = clip;
+  offer_at->offer = offer;
+  ext_data_control_offer_v1_add_listener(offer, &OFFER_LISTENER, offer_at);
   /* one that never became a selection is replaced by the next */
-  offer_free(w->pending);
-  w->pending = o;
+  offer_free(clip->pending);
+  clip->pending = offer_at;
 }
 
 /* the OFFER behind a selection event's offer: the one introduced just
  * before it (NULL if it's some other one, which the protocol rules out) */
-static OFFER *claim(CTUI_WM_WLCLIP *w, struct ext_data_control_offer_v1 *id) {
-  OFFER *o = w->pending;
-  if (!id || !o || o->offer != id) {
+static OFFER *claim(CTUI_WM_WLCLIP *clip,
+                    struct ext_data_control_offer_v1 *id) {
+  OFFER *offer = clip->pending;
+  if (!id || !offer || offer->offer != id) {
     return NULL;
   }
-  w->pending = NULL;
-  return o;
+
+  clip->pending = NULL;
+  return offer;
 }
 
 static void device_selection(void *data, struct ext_data_control_device_v1 *dev,
                              struct ext_data_control_offer_v1 *id) {
   (void)dev;
-  CTUI_WM_WLCLIP *w = data;
-  read_stop(w);
-  offer_free(w->selection);
-  w->selection = claim(w, id);
-  OFFER *o = w->selection;
-  if (!o && id) {
-    w->empty_at = 0;
-    if (w->got) {
-      w->got(w, NULL, 0, w->userdata);
+  CTUI_WM_WLCLIP *clip = data;
+
+  read_stop(clip);
+  offer_free(clip->selection);
+  clip->selection = claim(clip, id);
+  OFFER *offer = clip->selection;
+
+  if (!offer && id) {
+    clip->empty_at = 0;
+    if (clip->got) {
+      clip->got(clip, NULL, 0, clip->userdata);
     }
+
     return;
   }
-  if (!o) {
-    if (w->self_cleared) {
-      w->self_cleared = 0;
-    } else {
-      w->empty_at = mono_ms() + CTUI_WM_WLCLIP_EMPTY_MS;
+
+  if (!offer) {
+    if (clip->self_cleared) {
+      clip->self_cleared = 0;
     }
+
+    else {
+      clip->empty_at = mono_ms() + CTUI_WM_WLCLIP_EMPTY_MS;
+    }
+
     return;
   }
-  w->self_cleared = 0;
-  w->empty_at = 0;
-  if (o->ours) {
+
+  clip->self_cleared = 0;
+  clip->empty_at = 0;
+
+  if (offer->ours) {
     return;
   }
-  int mime = o->secret ? -1
-                       : ctui_wm_wlclip_text_mime((const char *const *)o->mimes,
-                                                  o->count);
+
+  int mime = offer->secret
+                 ? -1
+                 : ctui_wm_wlclip_text_mime((const char *const *)offer->mimes,
+                                            offer->count);
   if (mime < 0) {
-    if (o->secret) {
+    if (offer->secret) {
       ctui_log(E_INF, "[CTUI_WM:CLIP] - a password was copied: not kept\n");
     }
-    if (w->got) {
-      w->got(w, NULL, 0, w->userdata);
+
+    if (clip->got) {
+      clip->got(clip, NULL, 0, clip->userdata);
     }
+
     return;
   }
+
   ctui_logf(E_INF, "[CTUI_WM:CLIP] - new selection, reading %s @ tick %d\n",
-            o->mimes[mime], ctui_tick_advance());
-  read_start(w, o, o->mimes[mime]);
+            offer->mimes[mime], ctui_tick_advance());
+  read_start(clip, offer, offer->mimes[mime]);
 }
 
 static void device_primary(void *data, struct ext_data_control_device_v1 *dev,
                            struct ext_data_control_offer_v1 *id) {
   (void)dev;
-  CTUI_WM_WLCLIP *w = data;
-  offer_free(w->primary);
-  w->primary = claim(w, id);
+  CTUI_WM_WLCLIP *clip = data;
+
+  offer_free(clip->primary);
+  clip->primary = claim(clip, id);
 }
 
 static void device_finished(void *data,
                             struct ext_data_control_device_v1 *dev) {
-  CTUI_WM_WLCLIP *w = data;
+  CTUI_WM_WLCLIP *clip = data;
   ctui_log(E_WRN, "[CTUI_WM:CLIP] - the data device went away\n");
   ext_data_control_device_v1_destroy(dev);
-  w->device = NULL;
+  clip->device = NULL;
 }
 
 static const struct ext_data_control_device_v1_listener DEVICE_LISTENER = {
@@ -249,300 +286,360 @@ static const struct ext_data_control_device_v1_listener DEVICE_LISTENER = {
 /* --- our own selection --- */
 
 /* write() without dying of SIGPIPE when the paster went away */
-static ssize_t write_nosigpipe(int fd, const char *b, size_t n) {
-  sigset_t pipe_set, old;
+static ssize_t write_nosigpipe(int fd, const char *buf, size_t len) {
+  sigset_t pipe_set;
+  sigset_t old;
+
   sigemptyset(&pipe_set);
   sigaddset(&pipe_set, SIGPIPE);
   sigprocmask(SIG_BLOCK, &pipe_set, &old);
-  ssize_t r = write(fd, b, n);
+  ssize_t sent = write(fd, buf, len);
   int err = errno;
-  if (r < 0 && err == EPIPE) {
+
+  if (sent < 0 && err == EPIPE) {
     struct timespec zero = {0, 0};
     sigtimedwait(&pipe_set, NULL, &zero);
   }
+
   sigprocmask(SIG_SETMASK, &old, NULL);
   errno = err;
-  return r;
+  return sent;
 }
 
-static void write_drop(CTUI_WM_WLCLIP *w, int i) {
-  close(w->writes[i].fd);
-  free(w->writes[i].data);
-  w->writes[i] = w->writes[--w->nwrites];
+static void write_drop(CTUI_WM_WLCLIP *clip, int i) {
+  close(clip->writes[i].fd);
+  free(clip->writes[i].data);
+  clip->writes[i] = clip->writes[--clip->nwrites];
 }
 
-static void write_some(CTUI_WM_WLCLIP *w, int i) {
-  while (w->writes[i].off < w->writes[i].len) {
-    ssize_t n =
-        write_nosigpipe(w->writes[i].fd, w->writes[i].data + w->writes[i].off,
-                        w->writes[i].len - w->writes[i].off);
-    if (n < 0 && errno == EINTR) {
+static void write_some(CTUI_WM_WLCLIP *clip, int i) {
+  while (clip->writes[i].off < clip->writes[i].len) {
+    ssize_t sent = write_nosigpipe(clip->writes[i].fd,
+                                   clip->writes[i].data + clip->writes[i].off,
+                                   clip->writes[i].len - clip->writes[i].off);
+    if (sent < 0 && errno == EINTR) {
       continue;
     }
-    if (n < 0 && errno == EAGAIN) {
+
+    if (sent < 0 && errno == EAGAIN) {
       return;
     }
-    if (n <= 0) {
+
+    if (sent <= 0) {
       break;
     }
-    w->writes[i].off += (size_t)n;
+
+    clip->writes[i].off += (size_t)sent;
   }
-  write_drop(w, i);
+
+  write_drop(clip, i);
 }
 
 static void source_send(void *data, struct ext_data_control_source_v1 *src,
                         const char *mime, int fd) {
   (void)mime;
-  CTUI_WM_WLCLIP *w = data;
-  if (src != w->source || w->nwrites == CTUI_WM_WLCLIP_MAX_WRITES) {
+  CTUI_WM_WLCLIP *clip = data;
+
+  if (src != clip->source || clip->nwrites == CTUI_WM_WLCLIP_MAX_WRITES) {
     close(fd);
     return;
   }
+
   fcntl(fd, F_SETFL, O_NONBLOCK);
-  int i = w->nwrites++;
-  w->writes[i].fd = fd;
+  int i = clip->nwrites++;
+
+  clip->writes[i].fd = fd;
   /* binary-safe: an image's bytes hold NULs */
-  w->writes[i].data = malloc(w->len ? w->len : 1);
-  memcpy(w->writes[i].data, w->text, w->len);
-  w->writes[i].len = w->len;
-  w->writes[i].off = 0;
-  write_some(w, i);
+  clip->writes[i].data = malloc(clip->len ? clip->len : 1);
+  memcpy(clip->writes[i].data, clip->text, clip->len);
+  clip->writes[i].len = clip->len;
+  clip->writes[i].off = 0;
+  write_some(clip, i);
 }
 
 static void source_cancelled(void *data,
                              struct ext_data_control_source_v1 *src) {
-  CTUI_WM_WLCLIP *w = data;
-  if (src == w->source) {
-    w->source = NULL;
+  CTUI_WM_WLCLIP *clip = data;
+  if (src == clip->source) {
+    clip->source = NULL;
   }
+
   ext_data_control_source_v1_destroy(src);
 }
 
 static const struct ext_data_control_source_v1_listener SOURCE_LISTENER = {
     .send = source_send, .cancelled = source_cancelled};
 
-void ctui_wm_wlclip_set(CTUI_WM_WLCLIP *w, const char *text, size_t len) {
-  ctui_wm_wlclip_set_data(w, text, len, NULL);
+void ctui_wm_wlclip_set(CTUI_WM_WLCLIP *clip, const char *text, size_t len) {
+  ctui_wm_wlclip_set_data(clip, text, len, NULL);
 }
 
-void ctui_wm_wlclip_set_data(CTUI_WM_WLCLIP *w, const char *text, size_t len,
+void ctui_wm_wlclip_set_data(CTUI_WM_WLCLIP *clip, const char *text, size_t len,
                              const char *mime) {
-  if (!w->display || !w->device) {
+  if (!clip->display || !clip->device) {
     return;
   }
-  struct ext_data_control_source_v1 *old = w->source;
-  w->source = NULL;
-  w->empty_at = 0;
+
+  struct ext_data_control_source_v1 *old = clip->source;
+  clip->source = NULL;
+  clip->empty_at = 0;
+
   if (!text) {
-    w->self_cleared = 1;
-    ext_data_control_device_v1_set_selection(w->device, NULL);
-  } else {
-    free(w->text);
-    w->text = malloc(len + 1);
-    memcpy(w->text, text, len);
-    w->text[len] = '\0';
-    w->len = len;
-    w->source = ext_data_control_manager_v1_create_data_source(w->manager);
-    ext_data_control_source_v1_add_listener(w->source, &SOURCE_LISTENER, w);
+    clip->self_cleared = 1;
+    ext_data_control_device_v1_set_selection(clip->device, NULL);
+  }
+
+  else {
+    free(clip->text);
+    clip->text = malloc(len + 1);
+    memcpy(clip->text, text, len);
+    clip->text[len] = '\0';
+    clip->len = len;
+    clip->source =
+        ext_data_control_manager_v1_create_data_source(clip->manager);
+    ext_data_control_source_v1_add_listener(clip->source, &SOURCE_LISTENER,
+                                            clip);
     static const char *const mimes[] = {"text/plain;charset=utf-8",
                                         "text/plain", "UTF8_STRING", "STRING",
                                         "TEXT"};
+
     if (mime) {
-      ext_data_control_source_v1_offer(w->source, mime);
+      ext_data_control_source_v1_offer(clip->source, mime);
     }
+
     for (size_t i = 0; !mime && i < sizeof mimes / sizeof *mimes; i++) {
-      ext_data_control_source_v1_offer(w->source, mimes[i]);
+      ext_data_control_source_v1_offer(clip->source, mimes[i]);
     }
-    ext_data_control_source_v1_offer(w->source, CTUI_WM_WLCLIP_OURS);
-    ext_data_control_device_v1_set_selection(w->device, w->source);
+
+    ext_data_control_source_v1_offer(clip->source, CTUI_WM_WLCLIP_OURS);
+    ext_data_control_device_v1_set_selection(clip->device, clip->source);
   }
+
   /* the old one's cancelled event would find nobody: drop it now */
   if (old) {
     ext_data_control_source_v1_destroy(old);
   }
-  wl_display_flush(w->display);
+
+  wl_display_flush(clip->display);
 }
 
 /* --- the connection --- */
 
-static void registry_global(void *data, struct wl_registry *reg, uint32_t name,
-                            const char *iface, uint32_t version) {
+static void registry_global(void *data, struct wl_registry *registry,
+                            uint32_t name, const char *iface,
+                            uint32_t version) {
   (void)version;
-  CTUI_WM_WLCLIP *w = data;
-  if (!w->seat && strcmp(iface, wl_seat_interface.name) == 0) {
-    w->seat = wl_registry_bind(reg, name, &wl_seat_interface, 1);
-  } else if (strcmp(iface, ext_data_control_manager_v1_interface.name) == 0) {
-    w->manager =
-        wl_registry_bind(reg, name, &ext_data_control_manager_v1_interface, 1);
+  CTUI_WM_WLCLIP *clip = data;
+
+  if (!clip->seat && strcmp(iface, wl_seat_interface.name) == 0) {
+    clip->seat = wl_registry_bind(registry, name, &wl_seat_interface, 1);
+  }
+
+  else if (strcmp(iface, ext_data_control_manager_v1_interface.name) == 0) {
+    clip->manager = wl_registry_bind(registry, name,
+                                     &ext_data_control_manager_v1_interface, 1);
   }
 }
 
-static void registry_remove(void *data, struct wl_registry *reg,
+static void registry_remove(void *data, struct wl_registry *registry,
                             uint32_t name) {
   (void)data;
-  (void)reg;
+  (void)registry;
   (void)name;
 }
 
 static const struct wl_registry_listener REGISTRY_LISTENER = {
     .global = registry_global, .global_remove = registry_remove};
 
-int ctui_wm_wlclip_open(CTUI_WM_WLCLIP *w) {
-  void (*got)(CTUI_WM_WLCLIP *, const char *, size_t, void *) = w->got;
-  void (*emptied)(CTUI_WM_WLCLIP *, void *) = w->emptied;
-  void *userdata = w->userdata;
-  *w = (CTUI_WM_WLCLIP){
+int ctui_wm_wlclip_open(CTUI_WM_WLCLIP *clip) {
+  void (*got)(CTUI_WM_WLCLIP *, const char *, size_t, void *) = clip->got;
+  void (*emptied)(CTUI_WM_WLCLIP *, void *) = clip->emptied;
+  void *userdata = clip->userdata;
+
+  *clip = (CTUI_WM_WLCLIP){
       .got = got, .emptied = emptied, .userdata = userdata, .read_fd = -1};
 
-  w->display = wl_display_connect(NULL);
-  if (!w->display) {
+  clip->display = wl_display_connect(NULL);
+  if (!clip->display) {
     ctui_log(E_WRN, "[CTUI_WM:CLIP] - no Wayland compositor to talk to\n");
     return -1;
   }
-  w->registry = wl_display_get_registry(w->display);
-  wl_registry_add_listener(w->registry, &REGISTRY_LISTENER, w);
-  wl_display_roundtrip(w->display);
-  if (!w->seat || !w->manager) {
+
+  clip->registry = wl_display_get_registry(clip->display);
+  wl_registry_add_listener(clip->registry, &REGISTRY_LISTENER, clip);
+  wl_display_roundtrip(clip->display);
+
+  if (!clip->seat || !clip->manager) {
     ctui_logf(E_WRN, "[CTUI_WM:CLIP] - the compositor has no %s\n",
-              w->seat ? "ext-data-control-v1" : "seat");
-    ctui_wm_wlclip_close(w);
+              clip->seat ? "ext-data-control-v1" : "seat");
+    ctui_wm_wlclip_close(clip);
     return -1;
   }
-  w->device = ext_data_control_manager_v1_get_data_device(w->manager, w->seat);
-  ext_data_control_device_v1_add_listener(w->device, &DEVICE_LISTENER, w);
-  wl_display_flush(w->display);
+
+  clip->device =
+      ext_data_control_manager_v1_get_data_device(clip->manager, clip->seat);
+  ext_data_control_device_v1_add_listener(clip->device, &DEVICE_LISTENER, clip);
+  wl_display_flush(clip->display);
   ctui_logf(E_INF, "[CTUI_WM:CLIP] - following the clipboard @ tick %d\n",
             ctui_tick_advance());
+
   return 0;
 }
 
-int ctui_wm_wlclip_connected(const CTUI_WM_WLCLIP *w) {
-  return w->display != NULL;
+int ctui_wm_wlclip_connected(const CTUI_WM_WLCLIP *clip) {
+  return clip->display != NULL;
 }
 
-void ctui_wm_wlclip_close(CTUI_WM_WLCLIP *w) {
-  read_stop(w);
-  while (w->nwrites > 0) {
-    write_drop(w, 0);
+void ctui_wm_wlclip_close(CTUI_WM_WLCLIP *clip) {
+  read_stop(clip);
+  while (clip->nwrites > 0) {
+    write_drop(clip, 0);
   }
-  if (w->display) {
-    if (w->reading_events) {
-      wl_display_cancel_read(w->display);
+
+  if (clip->display) {
+    if (clip->reading_events) {
+      wl_display_cancel_read(clip->display);
     }
-    offer_free(w->pending);
-    offer_free(w->selection);
-    offer_free(w->primary);
-    if (w->source) {
-      ext_data_control_source_v1_destroy(w->source);
+
+    offer_free(clip->pending);
+    offer_free(clip->selection);
+    offer_free(clip->primary);
+
+    if (clip->source) {
+      ext_data_control_source_v1_destroy(clip->source);
     }
-    if (w->device) {
-      ext_data_control_device_v1_destroy(w->device);
+
+    if (clip->device) {
+      ext_data_control_device_v1_destroy(clip->device);
     }
-    if (w->manager) {
-      ext_data_control_manager_v1_destroy(w->manager);
+
+    if (clip->manager) {
+      ext_data_control_manager_v1_destroy(clip->manager);
     }
-    if (w->seat) {
-      wl_seat_destroy(w->seat);
+
+    if (clip->seat) {
+      wl_seat_destroy(clip->seat);
     }
-    wl_registry_destroy(w->registry);
-    wl_display_disconnect(w->display);
+
+    wl_registry_destroy(clip->registry);
+    wl_display_disconnect(clip->display);
   }
-  free(w->in);
-  free(w->text);
-  *w = (CTUI_WM_WLCLIP){.got = w->got,
-                        .emptied = w->emptied,
-                        .userdata = w->userdata,
-                        .read_fd = -1};
+
+  free(clip->in);
+  free(clip->text);
+  *clip = (CTUI_WM_WLCLIP){.got = clip->got,
+                           .emptied = clip->emptied,
+                           .userdata = clip->userdata,
+                           .read_fd = -1};
 }
 
-int ctui_wm_wlclip_prepare(CTUI_WM_WLCLIP *w, struct pollfd *pfds, int cap) {
-  if (!w->display || cap < 1) {
+int ctui_wm_wlclip_prepare(CTUI_WM_WLCLIP *clip, struct pollfd *pfds, int cap) {
+  if (!clip->display || cap < 1) {
     return 0;
   }
-  while (wl_display_prepare_read(w->display) != 0) {
-    if (wl_display_dispatch_pending(w->display) < 0) {
+
+  while (wl_display_prepare_read(clip->display) != 0) {
+    if (wl_display_dispatch_pending(clip->display) < 0) {
       ctui_logf(E_ERR, "[CTUI_WM:CLIP] - lost the compositor: %s\n",
-                strerror(wl_display_get_error(w->display)));
-      ctui_wm_wlclip_close(w);
+                strerror(wl_display_get_error(clip->display)));
+      ctui_wm_wlclip_close(clip);
       return 0;
     }
   }
-  w->reading_events = 1;
-  wl_display_flush(w->display);
-  int n = 0;
-  pfds[n++] =
-      (struct pollfd){.fd = wl_display_get_fd(w->display), .events = POLLIN};
-  if (w->read_fd >= 0 && n < cap) {
-    pfds[n++] = (struct pollfd){.fd = w->read_fd, .events = POLLIN};
+
+  clip->reading_events = 1;
+  wl_display_flush(clip->display);
+  int count = 0;
+
+  pfds[count++] =
+      (struct pollfd){.fd = wl_display_get_fd(clip->display), .events = POLLIN};
+  if (clip->read_fd >= 0 && count < cap) {
+    pfds[count++] = (struct pollfd){.fd = clip->read_fd, .events = POLLIN};
   }
-  for (int i = 0; i < w->nwrites && n < cap; i++) {
-    pfds[n++] = (struct pollfd){.fd = w->writes[i].fd, .events = POLLOUT};
+
+  for (int i = 0; i < clip->nwrites && count < cap; i++) {
+    pfds[count++] =
+        (struct pollfd){.fd = clip->writes[i].fd, .events = POLLOUT};
   }
-  return n;
+
+  return count;
 }
 
-void ctui_wm_wlclip_dispatch(CTUI_WM_WLCLIP *w, const struct pollfd *pfds,
-                             int n, long now_ms) {
+void ctui_wm_wlclip_dispatch(CTUI_WM_WLCLIP *clip, const struct pollfd *pfds,
+                             int count, long now_ms) {
   (void)now_ms;
-  if (!w->display) {
+  if (!clip->display) {
     return;
   }
-  int display_fd = wl_display_get_fd(w->display);
+
+  int display_fd = wl_display_get_fd(clip->display);
   int ok = 1;
-  for (int p = 0; p < n; p++) {
-    if (!pfds[p].revents) {
+
+  for (int poll_at = 0; poll_at < count; poll_at++) {
+    if (!pfds[poll_at].revents) {
       continue;
     }
-    if (pfds[p].fd == display_fd && w->reading_events) {
-      w->reading_events = 0;
-      ok = wl_display_read_events(w->display) == 0;
-    } else if (pfds[p].fd == w->read_fd) {
-      read_some(w);
-    } else {
-      for (int i = 0; i < w->nwrites; i++) {
-        if (w->writes[i].fd == pfds[p].fd) {
-          write_some(w, i);
+
+    if (pfds[poll_at].fd == display_fd && clip->reading_events) {
+      clip->reading_events = 0;
+      ok = wl_display_read_events(clip->display) == 0;
+    }
+
+    else if (pfds[poll_at].fd == clip->read_fd) {
+      read_some(clip);
+    }
+
+    else {
+      for (int i = 0; i < clip->nwrites; i++) {
+        if (clip->writes[i].fd == pfds[poll_at].fd) {
+          write_some(clip, i);
           break;
         }
       }
     }
   }
-  if (w->reading_events) {
-    w->reading_events = 0;
-    wl_display_cancel_read(w->display);
+
+  if (clip->reading_events) {
+    clip->reading_events = 0;
+    wl_display_cancel_read(clip->display);
   }
+
   if (ok) {
-    ok = wl_display_dispatch_pending(w->display) >= 0;
+    ok = wl_display_dispatch_pending(clip->display) >= 0;
   }
+
   if (!ok) {
     ctui_logf(E_ERR, "[CTUI_WM:CLIP] - lost the compositor: %s\n",
-              strerror(wl_display_get_error(w->display)));
-    ctui_wm_wlclip_close(w);
+              strerror(wl_display_get_error(clip->display)));
+    ctui_wm_wlclip_close(clip);
   }
 }
 
-long ctui_wm_wlclip_next_ms(const CTUI_WM_WLCLIP *w, long now_ms) {
+long ctui_wm_wlclip_next_ms(const CTUI_WM_WLCLIP *clip, long now_ms) {
   long next = -1;
-  if (w->read_fd >= 0) {
-    next = w->read_deadline > now_ms ? w->read_deadline - now_ms : 0;
+  if (clip->read_fd >= 0) {
+    next = clip->read_deadline > now_ms ? clip->read_deadline - now_ms : 0;
   }
-  if (w->empty_at) {
-    long in = w->empty_at > now_ms ? w->empty_at - now_ms : 0;
+
+  if (clip->empty_at) {
+    long in = clip->empty_at > now_ms ? clip->empty_at - now_ms : 0;
     next = next < 0 || in < next ? in : next;
   }
+
   return next;
 }
 
-void ctui_wm_wlclip_tick(CTUI_WM_WLCLIP *w, long now_ms) {
-  if (w->empty_at && now_ms >= w->empty_at) {
-    w->empty_at = 0;
-    if (w->emptied) {
-      w->emptied(w, w->userdata);
+void ctui_wm_wlclip_tick(CTUI_WM_WLCLIP *clip, long now_ms) {
+  if (clip->empty_at && now_ms >= clip->empty_at) {
+    clip->empty_at = 0;
+    if (clip->emptied) {
+      clip->emptied(clip, clip->userdata);
     }
   }
-  if (w->read_fd >= 0 && now_ms >= w->read_deadline) {
+
+  if (clip->read_fd >= 0 && now_ms >= clip->read_deadline) {
     ctui_log(E_INF, "[CTUI_WM:CLIP] - the selection's owner is too slow; "
                     "not read\n");
-    read_stop(w);
+    read_stop(clip);
   }
 }

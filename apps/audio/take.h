@@ -26,21 +26,22 @@ typedef struct {
   atomic_uint peak[2], rms[2];
 } CTUI_WM_AUDIO_TAKE;
 
-/* monitoring (s NULL) or recording into s at channels (s's) */
-void ctui_wm_audio_take_init(CTUI_WM_AUDIO_TAKE *t, CTUI_WM_AUDIO_SOURCE *s,
-                             int channels);
+/* monitoring (`source` NULL) or recording into `source` at channels
+ * (`source`'s) */
+void ctui_wm_audio_take_init(CTUI_WM_AUDIO_TAKE *take,
+                             CTUI_WM_AUDIO_SOURCE *source, int channels);
 
-/* the realtime side: n interleaved frames in. Returns those kept */
-size_t ctui_wm_audio_take_write(CTUI_WM_AUDIO_TAKE *t, const float *x,
-                                size_t n);
+/* the realtime side: `count` interleaved frames in. Returns those kept */
+size_t ctui_wm_audio_take_write(CTUI_WM_AUDIO_TAKE *take, const float *x,
+                                size_t count);
 
 /* the UI side, often: at least ahead frames past the written ones made
  * ready (in steps, once less than half of ahead is left). 0, or -1 (out of
  * disk, past the mapping's room: the take can't grow) */
-int ctui_wm_audio_take_prepare(CTUI_WM_AUDIO_TAKE *t, size_t ahead);
+int ctui_wm_audio_take_prepare(CTUI_WM_AUDIO_TAKE *take, size_t ahead);
 
 /* the meter's peak since the last call (and reset), and the last RMS */
-void ctui_wm_audio_take_meter(CTUI_WM_AUDIO_TAKE *t, float peak[2],
+void ctui_wm_audio_take_meter(CTUI_WM_AUDIO_TAKE *take, float peak[2],
                               float rms[2]);
 
 #endif

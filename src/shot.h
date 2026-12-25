@@ -30,18 +30,19 @@ typedef struct {
 } CTUI_WM_SHOT_CFG;
 
 /* the top-level "screenshot" object (NULL: all defaults) */
-void ctui_wm_shot_settings(const CTUI_JSON *s, CTUI_WM_SHOT_CFG *out);
+void ctui_wm_shot_settings(const CTUI_JSON *section, CTUI_WM_SHOT_CFG *out);
 
 /* "X,Y WxH" -> numbers; 0, or -1 if it isn't one */
 int ctui_wm_shot_geometry(const char *text, int *x, int *y, int *w, int *h);
 
 /* the output holding the area's top-left corner, and the area on it
  * (output-relative, cropped to it); its index, or -1 if none has it */
-int ctui_wm_shot_locate(const CTUI_WM_OUTPUT *outs, int n, int x, int y, int w,
-                        int h, int *lx, int *ly, int *lw, int *lh);
+int ctui_wm_shot_locate(const CTUI_WM_OUTPUT *outs, int count, int x, int y,
+                        int w, int h, int *local_x, int *local_y, int *local_w,
+                        int *line_h);
 
 /* where the next shot saves: dir/strftime(name) */
-void ctui_wm_shot_path(const CTUI_WM_SHOT_CFG *c, time_t when, char *out,
+void ctui_wm_shot_path(const CTUI_WM_SHOT_CFG *config, time_t when, char *out,
                        size_t cap);
 
 /* the capture file every shot goes through first:
@@ -50,6 +51,6 @@ void ctui_wm_shot_tmp(char *out, size_t cap);
 
 /* `ctui-wm shot-capture`: select, capture, tell the supervisor's hub
  * ("captured" with the file and where, or "failed"); the exit status */
-int ctui_wm_shot_capture_main(const CTUI_WM_CONFIG *cfg);
+int ctui_wm_shot_capture_main(const CTUI_WM_CONFIG *config);
 
 #endif

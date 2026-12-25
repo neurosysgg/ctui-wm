@@ -54,18 +54,18 @@ typedef struct {
   char skipped[96]; /* "PostUp, SaveConfig": keys not applied */
 } CTUI_WM_WG_CONF;
 
-/* text (len bytes, NUL not needed) into c; 0, or -1 with err saying what
- * and on which line. c is freed and zeroed first; free it either way. */
-int ctui_wm_wgconf_parse(const char *text, size_t len, CTUI_WM_WG_CONF *c,
+/* text (len bytes, NUL not needed) into `conf`; 0, or -1 with err saying what
+ * and on which line. `conf` is freed and zeroed first; free it either way. */
+int ctui_wm_wgconf_parse(const char *text, size_t len, CTUI_WM_WG_CONF *conf,
                          char *err, size_t cap);
-void ctui_wm_wgconf_free(CTUI_WM_WG_CONF *c);
+void ctui_wm_wgconf_free(CTUI_WM_WG_CONF *conf);
 
 /* a peer takes everything of a family (0.0.0.0/0 or ::/0): the tunnel is
  * the default route */
-int ctui_wm_wgconf_full(const CTUI_WM_WG_CONF *c);
+int ctui_wm_wgconf_full(const CTUI_WM_WG_CONF *conf);
 
 /* a's text: "10.0.0.2/24" (with_prefix) or "10.0.0.2" */
-void ctui_wm_wgconf_addr_str(const CTUI_WM_WG_ADDR *a, int with_prefix,
+void ctui_wm_wgconf_addr_str(const CTUI_WM_WG_ADDR *wg_addr, int with_prefix,
                              char *out, size_t cap);
 
 /* an interface name for a connection called name: its letters, digits and
@@ -75,11 +75,11 @@ void ctui_wm_wgconf_ifname(const char *name, char out[16]);
 /* a random v4 UUID, for a new connection */
 void ctui_wm_wgconf_uuid(char out[37]);
 
-/* NM's settings for c (a{sa{sv}}) appended to m: connection id, uuid,
+/* NM's settings for `conf` (a{sa{sv}}) appended to `msg`: connection id, uuid,
  * the interface name, autoconnect off, owned by user ("user:NAME:" --
  * polkit lets a session's user manage its own connections without a
  * password), the wireguard setting with its peers, ipv4/ipv6. */
-int ctui_wm_wgconf_append(sd_bus_message *m, const CTUI_WM_WG_CONF *c,
+int ctui_wm_wgconf_append(sd_bus_message *msg, const CTUI_WM_WG_CONF *conf,
                           const char *id, const char *uuid, const char *user);
 
 #endif

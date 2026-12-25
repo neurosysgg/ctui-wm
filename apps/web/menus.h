@@ -139,50 +139,51 @@ int ctui_wm_web_menu_width(int menu);
 /* the menu whose title is at the bar's column col, -1 none */
 int ctui_wm_web_menu_at(int col);
 
-/* mb closed */
-void ctui_wm_web_menus_init(CTUI_WM_WEB_MENUBAR *mb);
+/* `menubar` closed */
+void ctui_wm_web_menus_init(CTUI_WM_WEB_MENUBAR *menubar);
 /* menu opened, its items made from st, the cursor on its first that can
  * be chosen */
-void ctui_wm_web_menus_open(CTUI_WM_WEB_MENUBAR *mb, int menu,
+void ctui_wm_web_menus_open(CTUI_WM_WEB_MENUBAR *menubar, int menu,
                             const CTUI_WM_WEB_STATE *st);
-void ctui_wm_web_menus_close(CTUI_WM_WEB_MENUBAR *mb);
+void ctui_wm_web_menus_close(CTUI_WM_WEB_MENUBAR *menubar);
 /* the bookmarks folder (an index into st's) opened as a submenu beside
  * item row of the menu at level (0 the drop-down, k the k-th submenu),
  * those deeper closed, the cursor on its first item: 0, or -1 (not a
  * folder, too deep) */
-int ctui_wm_web_menus_sub(CTUI_WM_WEB_MENUBAR *mb, int level, int row,
+int ctui_wm_web_menus_sub(CTUI_WM_WEB_MENUBAR *menubar, int level, int row,
                           int folder, const CTUI_WM_WEB_STATE *st);
 /* the submenus deeper than level closed (0: all of them) */
-void ctui_wm_web_menus_sub_close(CTUI_WM_WEB_MENUBAR *mb, int level);
+void ctui_wm_web_menus_sub_close(CTUI_WM_WEB_MENUBAR *menubar, int level);
 /* the items, their count and the cursor of the menu at level (as above);
  * NULL past the last open */
-CTUI_WM_WEB_ITEM *ctui_wm_web_menus_level(CTUI_WM_WEB_MENUBAR *mb, int level,
-                                          int *n, int **sel);
-/* a page's own menu opened (CTUI_WM_WEB_MENU_PAGE): n labels as they are
+CTUI_WM_WEB_ITEM *ctui_wm_web_menus_level(CTUI_WM_WEB_MENUBAR *menubar,
+                                          int level, int *count, int **sel);
+/* a page's own menu opened (CTUI_WM_WEB_MENU_PAGE): `count` labels as they are
  * (no letters; NULL a line between items), each chosen as
  * CTUI_WM_WEB_ACT_PAGE_ITEM with its index; Left / Right close it */
-void ctui_wm_web_menus_open_page(CTUI_WM_WEB_MENUBAR *mb,
-                                 const char *const *labels, int n);
+void ctui_wm_web_menus_open_page(CTUI_WM_WEB_MENUBAR *menubar,
+                                 const char *const *labels, int count);
 
 /* the menu a right click opens where it was (as CTUI_WM_WEB_MENU_PAGE: Left
  * / Right close it): a link's (link 1: open it here or in a tab, copy its
  * address, bookmark it -- the acts on the page's selected link), else
  * the page's (back, forward, reload, its source) */
-void ctui_wm_web_menus_open_context(CTUI_WM_WEB_MENUBAR *mb, int link,
+void ctui_wm_web_menus_open_context(CTUI_WM_WEB_MENUBAR *menubar, int link,
                                     const CTUI_WM_WEB_STATE *st);
 
 /* a key, the menus open or not: 0 not theirs, 1 taken, 2 an item chosen
  * (*act, *arg filled; the menus closed) */
-int ctui_wm_web_menus_key(CTUI_WM_WEB_MENUBAR *mb,
-                          const CTUI_KEYPRESS_EVENT_DATA *kp,
+int ctui_wm_web_menus_key(CTUI_WM_WEB_MENUBAR *menubar,
+                          const CTUI_KEYPRESS_EVENT_DATA *keypress,
                           const CTUI_WM_WEB_STATE *st, int *act, int *arg);
 
-/* the widest of n items in columns (a check's room, the label, its keys),
+/* the widest of `count` items in columns (a check's room, the label, its keys),
  * their box's columns with its edges */
-int ctui_wm_web_menus_cols(const CTUI_WM_WEB_ITEM *items, int n);
-/* of n items the one at row (from the first item's row, 0), -1 none / a
+int ctui_wm_web_menus_cols(const CTUI_WM_WEB_ITEM *items, int count);
+/* of `count` items the one at row (from the first item's row, 0), -1 none / a
  * separator */
-int ctui_wm_web_menus_item_at(const CTUI_WM_WEB_ITEM *items, int n, int row);
+int ctui_wm_web_menus_item_at(const CTUI_WM_WEB_ITEM *items, int count,
+                              int row);
 /* a label without its '&'s into out; *letter the column of its letter
  * (-1 none) */
 void ctui_wm_web_menus_label(const char *label, char *out, size_t cap,

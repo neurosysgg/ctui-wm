@@ -24,19 +24,21 @@ static int same(char *got, const char *want) {
   if (!ok) {
     printf("---- got:\n%s---- want:\n%s----\n", got ? got : "(NULL)\n", want);
   }
+
   free(got);
   return ok;
 }
 
 int main(void) {
   ctui_log_init(E_ALL);
-  char v[64];
-  CTUI_TEST_ASSERT(
-      ctui_wm_ini_get(TEXT, "Default Applications", "text/html", v, sizeof v) &&
-          strcmp(v, "firefox.desktop;") == 0 &&
-          !ctui_wm_ini_get(TEXT, "Default Applications", "text/plain", v,
-                           sizeof v),
-      "a key read in its section only, blanks around '='");
+  char value[64];
+
+  CTUI_TEST_ASSERT(ctui_wm_ini_get(TEXT, "Default Applications", "text/html",
+                                   value, sizeof value) &&
+                       strcmp(value, "firefox.desktop;") == 0 &&
+                       !ctui_wm_ini_get(TEXT, "Default Applications",
+                                        "text/plain", value, sizeof value),
+                   "a key read in its section only, blanks around '='");
   CTUI_TEST_ASSERT(
       same(ctui_wm_ini_set(TEXT, "Default Applications", "text/html",
                            "zen.desktop;"),
@@ -69,5 +71,6 @@ int main(void) {
           same(ctui_wm_ini_set(TEXT, "Nope", "k", NULL), TEXT),
       "a section made; removing from none: unchanged");
   ctui_log_shutdown();
+
   return ctui_test_summary();
 }

@@ -286,7 +286,7 @@ typedef struct {
 /* main.c */
 void ctui_wm_git_status(GIT_UI *ui, int error, const char *fmt, ...)
     __attribute__((format(printf, 3, 4)));
-void ctui_wm_git_first_line(const char *s, char *out, size_t cap);
+void ctui_wm_git_first_line(const char *text, char *out, size_t cap);
 void ctui_wm_git_title_set(GIT_UI *ui);
 
 /* the state's starting values: repos.c's, github.c's, ghbrowse.c's,
@@ -316,11 +316,11 @@ void ctui_wm_git_commit_open(GIT_UI *ui, const char *hash);
 void ctui_wm_git_commit_close(GIT_UI *ui);
 void ctui_wm_git_cv_scroll(GIT_UI *ui, int to);
 void ctui_wm_git_cv_file(GIT_UI *ui, int dir);
-void ctui_wm_git_clip(const char *s);
+void ctui_wm_git_clip(const char *text);
 
 /* status.c */
 const CTUI_WM_GIT_ENTRY *ctui_wm_git_st_entry(GIT_UI *ui, int row);
-char ctui_wm_git_st_letter(const CTUI_WM_GIT_ENTRY *e, int sec);
+char ctui_wm_git_st_letter(const CTUI_WM_GIT_ENTRY *entry, int sec);
 void ctui_wm_git_st_select(GIT_UI *ui, int row, int dir);
 void ctui_wm_git_status_refresh(GIT_UI *ui);
 void ctui_wm_git_status_clear(GIT_UI *ui);
@@ -358,16 +358,16 @@ void ctui_wm_git_gh_render(GIT_UI *ui, CTUI_WIDGET *self,
 void ctui_wm_git_gh_right(GIT_UI *ui, char *out, size_t cap);
 const char *ctui_wm_git_gh_shown(GIT_UI *ui);
 const char *ctui_wm_git_gh_hint(GIT_UI *ui);
-int ctui_wm_git_gh_key(GIT_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp);
-int ctui_wm_git_gh_mouse(GIT_UI *ui, const CTUI_MOUSE_EVENT_DATA *m);
+int ctui_wm_git_gh_key(GIT_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *keypress);
+int ctui_wm_git_gh_mouse(GIT_UI *ui, const CTUI_MOUSE_EVENT_DATA *mouse);
 /* the pointer over the GitHub page, no button held: lit, its shape said;
  * 1 if something lit changed */
-int ctui_wm_git_gh_hover(GIT_UI *ui, const CTUI_MOUSE_EVENT_DATA *m);
+int ctui_wm_git_gh_hover(GIT_UI *ui, const CTUI_MOUSE_EVENT_DATA *mouse);
 void ctui_wm_git_gh_free(GIT_UI *ui);
 void ctui_wm_git_gh_web(GIT_UI *ui, const char *url);
 
 /* ghbrowse.c */
-void ctui_wm_git_ghb_open(GIT_UI *ui, const CTUI_WM_GH_REPO *r);
+void ctui_wm_git_ghb_open(GIT_UI *ui, const CTUI_WM_GH_REPO *gh_repo);
 void ctui_wm_git_ghb_close(GIT_UI *ui);
 void ctui_wm_git_ghb_found(GIT_UI *ui, int pick);
 void ctui_wm_git_ghb_render(GIT_UI *ui, CTUI_WIDGET *self,
@@ -375,14 +375,14 @@ void ctui_wm_git_ghb_render(GIT_UI *ui, CTUI_WIDGET *self,
 const char *ctui_wm_git_ghb_path(GIT_UI *ui);
 void ctui_wm_git_ghb_right(GIT_UI *ui, char *out, size_t cap);
 const char *ctui_wm_git_ghb_hint(GIT_UI *ui);
-int ctui_wm_git_ghb_key(GIT_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp);
-int ctui_wm_git_ghb_mouse(GIT_UI *ui, const CTUI_MOUSE_EVENT_DATA *m);
+int ctui_wm_git_ghb_key(GIT_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *keypress);
+int ctui_wm_git_ghb_mouse(GIT_UI *ui, const CTUI_MOUSE_EVENT_DATA *mouse);
 /* the same over a repository's files: a row, a link a hand */
-void ctui_wm_git_ghb_hover(GIT_UI *ui, const CTUI_MOUSE_EVENT_DATA *m);
+void ctui_wm_git_ghb_hover(GIT_UI *ui, const CTUI_MOUSE_EVENT_DATA *mouse);
 
 /* memclone.c */
 void ctui_wm_git_mem_sweep(GIT_UI *ui);
-void ctui_wm_git_mem_clone(GIT_UI *ui, const CTUI_WM_GH_REPO *r);
+void ctui_wm_git_mem_clone(GIT_UI *ui, const CTUI_WM_GH_REPO *repo);
 void ctui_wm_git_mem_asked(GIT_UI *ui, int pick);
 const char *ctui_wm_git_mem_name(GIT_UI *ui, const char *path);
 int ctui_wm_git_mem_shown(GIT_UI *ui);
@@ -393,8 +393,8 @@ void ctui_wm_git_mem_free(GIT_UI *ui);
 
 /* watch.c */
 void ctui_wm_git_watch_repo(GIT_UI *ui);
-int ctui_wm_git_on_inotify(CTUI_WIDGET *self, CTUI_EVENT *ev);
-int ctui_wm_git_on_focus(CTUI_WIDGET *self, CTUI_EVENT *ev);
+int ctui_wm_git_on_inotify(CTUI_WIDGET *self, CTUI_EVENT *event);
+int ctui_wm_git_on_focus(CTUI_WIDGET *self, CTUI_EVENT *event);
 
 /* render.c */
 void ctui_wm_git_header_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
@@ -416,20 +416,20 @@ void ctui_wm_git_status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_git_dlg_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 
 /* input.c */
-int ctui_wm_git_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev);
-int ctui_wm_git_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev);
+int ctui_wm_git_on_key(CTUI_WIDGET *self, CTUI_EVENT *event);
+int ctui_wm_git_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *event);
 
 /* ghweb.c: a GitHub repo's README and a result's card as web pages, drawn
  * as ctui-web draws them (webview/webview.h). init before the terminal (0,
  * or -1: no fetcher), start after ctui_wm_appshell_setup() (w: the
  * widget its fetches wake). */
 int ctui_wm_git_web_init(GIT_UI *ui);
-void ctui_wm_git_web_start(GIT_UI *ui, int cols, int rows, CTUI_WIDGET *w);
+void ctui_wm_git_web_start(GIT_UI *ui, int cols, int rows, CTUI_WIDGET *widget);
 void ctui_wm_git_web_free(GIT_UI *ui);
 CTUI_WM_PAGE *ctui_wm_git_web_readme(GIT_UI *ui);
 CTUI_WM_PAGE *ctui_wm_git_web_card(GIT_UI *ui);
-/* p (one of the two) drawn into self, the other's drawing taken away */
-void ctui_wm_git_web_draw(GIT_UI *ui, CTUI_WM_PAGE *p, CTUI_WIDGET *self,
+/* `page` (one of the two) drawn into self, the other's drawing taken away */
+void ctui_wm_git_web_draw(GIT_UI *ui, CTUI_WM_PAGE *page, CTUI_WIDGET *self,
                           CTUI_COMPOSITOR *comp);
 /* neither shown: what's drawn under them taken away */
 void ctui_wm_git_web_hide(GIT_UI *ui);

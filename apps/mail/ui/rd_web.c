@@ -33,11 +33,11 @@ static int remote_ok(void *ctx, const char *url) {
          ctui_wm_mail_remote_has(&ui->web.senders, ui->head.from);
 }
 
-static int hexv(int c) {
-  return c >= '0' && c <= '9'   ? c - '0'
-         : c >= 'a' && c <= 'f' ? c - 'a' + 10
-         : c >= 'A' && c <= 'F' ? c - 'A' + 10
-                                : -1;
+static int hexv(int ch) {
+  return ch >= '0' && ch <= '9'   ? ch - '0'
+         : ch >= 'a' && ch <= 'f' ? ch - 'a' + 10
+         : ch >= 'A' && ch <= 'F' ? ch - 'A' + 10
+                                  : -1;
 }
 
 /* cid:NAME: the message's part with that Content-ID */
@@ -47,19 +47,26 @@ static int own_bytes(void *ctx, const char *url, const char **body,
   if (strncasecmp(url, "cid:", 4)) {
     return -1;
   }
+
   /* RFC 2392: percent-encoded */
   char cid[256];
-  size_t n = 0;
-  for (const char *s = url + 4; *s && n + 1 < sizeof cid; s++) {
-    int hi = *s == '%' ? hexv(s[1]) : -1, lo = hi >= 0 ? hexv(s[2]) : -1;
+  size_t count = 0;
+
+  for (const char *text = url + 4; *text && count + 1 < sizeof cid; text++) {
+    int hi = *text == '%' ? hexv(text[1]) : -1;
+    int lo = hi >= 0 ? hexv(text[2]) : -1;
+
     if (lo >= 0) {
-      cid[n++] = (char)(hi << 4 | lo);
-      s += 2;
-    } else {
-      cid[n++] = *s;
+      cid[count++] = (char)(hi << 4 | lo);
+      text += 2;
+    }
+
+    else {
+      cid[count++] = *text;
     }
   }
-  cid[n] = '\0';
+
+  cid[count] = '\0';
   for (int i = 0; i < ui->web.nres && i < ui->head.parts.n; i++) {
     if (ui->web.res[i].s && !strcmp(ui->head.parts.p[i].cid, cid)) {
       *body = ui->web.res[i].s;
@@ -67,28 +74,34 @@ static int own_bytes(void *ctx, const char *url, const char **body,
       return 0;
     }
   }
+
   return -1;
 }
 
-static int on_fetch(CTUI_WIDGET *self, CTUI_EVENT *ev) {
+static int on_fetch(CTUI_WIDGET *self, CTUI_EVENT *event) {
   MAIL_UI *ui = self->widget_data;
-  (void)ev;
-  CTUI_WM_FETCHED r;
-  while (ctui_wm_fetch_take(ui->web.fx, &r)) {
-    if (!ctui_wm_webview_take(&ui->wv, &r)) {
-      ctui_wm_fetched_free(&r);
+  (void)event;
+  CTUI_WM_FETCHED fetched;
+
+  while (ctui_wm_fetch_take(ui->web.fx, &fetched)) {
+    if (!ctui_wm_webview_take(&ui->wv, &fetched)) {
+      ctui_wm_fetched_free(&fetched);
     }
   }
+
   return 1;
 }
 
 int ctui_wm_mail_web_init(MAIL_UI *ui) {
-  char dir[4096], path[4096];
+  char dir[4096];
+  char path[4096];
+
   ui->web.fx = ctui_wm_fetch_new(
       &NET, 4, ctui_wm_cache_dir(dir, sizeof dir) == 0 ? dir : NULL);
   if (!ui->web.fx) {
     return -1;
   }
+
   ctui_wm_mail_remote_load(
       &ui->web.senders,
       ctui_wm_mail_remote_path(path, sizeof path) == 0 ? path : NULL);
@@ -99,6 +112,7 @@ int ctui_wm_mail_web_init(MAIL_UI *ui) {
   ui->wv.page.may_ctx = ui;
   ui->wv.page.bytes = own_bytes;
   ui->wv.page.bytes_ctx = ui;
+
   return 0;
 }
 
@@ -112,6 +126,7 @@ static void res_free(MAIL_UI *ui) {
   for (int i = 0; i < ui->web.nres; i++) {
     free(ui->web.res[i].s);
   }
+
   free(ui->web.res);
   ui->web.res = NULL;
   ui->web.nres = 0;
@@ -132,17 +147,21 @@ void ctui_wm_mail_web_resource(MAIL_UI *ui, int part, char *bytes, size_t len) {
     free(bytes);
     return;
   }
+
   if (ui->web.nres < ui->head.parts.n) {
-    CTUI_BUF *g = realloc(ui->web.res, (size_t)ui->head.parts.n * sizeof *g);
-    if (!g) {
+    CTUI_BUF *buf =
+        realloc(ui->web.res, (size_t)ui->head.parts.n * sizeof *buf);
+    if (!buf) {
       free(bytes);
       return;
     }
-    memset(g + ui->web.nres, 0,
-           (size_t)(ui->head.parts.n - ui->web.nres) * sizeof *g);
-    ui->web.res = g;
+
+    memset(buf + ui->web.nres, 0,
+           (size_t)(ui->head.parts.n - ui->web.nres) * sizeof *buf);
+    ui->web.res = buf;
     ui->web.nres = ui->head.parts.n;
   }
+
   free(ui->web.res[part].s);
   ui->web.res[part] = (CTUI_BUF){.s = bytes, .len = len, .cap = len};
 }
@@ -155,19 +174,22 @@ static void page_url(MAIL_UI *ui, char *out, size_t cap) {
   while (*id == '<' || *id == ' ') {
     id++;
   }
-  size_t n = strcspn(id, "> ");
-  snprintf(out, cap, "mid:%.*s", (int)(n ? n : 8), n ? id : "ctui-mail");
+
+  size_t len = strcspn(id, "> ");
+  snprintf(out, cap, "mid:%.*s", (int)(len ? len : 8), len ? id : "ctui-mail");
 }
 
 static void show(MAIL_UI *ui) {
   char url[512];
   page_url(ui, url, sizeof url);
   ctui_wm_page_clear(&ui->wv.page);
+
   if (ui->web.body) {
     ctui_wm_page_show(&ui->wv.page, url, ui->web.body, ui->web.len,
                       ui->web.body_html ? "text/html; charset=utf-8"
                                         : "text/plain; charset=utf-8");
   }
+
   if (ui->wv.page.blocked && !ui->web.said) {
     ui->web.said = 1;
     ctui_wm_mail_rd_status(ui, 0,
@@ -179,15 +201,16 @@ static void show(MAIL_UI *ui) {
 
 void ctui_wm_mail_web_show(MAIL_UI *ui, const char *body, size_t len,
                            int html) {
-  char *b = malloc(len + 1);
-  if (!b) {
+  char *buf = malloc(len + 1);
+  if (!buf) {
     ctui_wm_mail_rd_status(ui, 1, "out of memory");
     return;
   }
-  memcpy(b, body, len);
-  b[len] = '\0';
+
+  memcpy(buf, body, len);
+  buf[len] = '\0';
   free(ui->web.body);
-  ui->web.body = b;
+  ui->web.body = buf;
   ui->web.len = len;
   ui->web.body_html = html;
   show(ui);
@@ -219,17 +242,21 @@ void ctui_wm_mail_web_ask(MAIL_UI *ui) {
     ctui_wm_mail_rd_status(ui, 0, "no message with remote content open");
     return;
   }
+
   if (remote_ok(ui, NULL)) {
     ctui_wm_mail_rd_status(ui, 0, "its remote content loads already");
     return;
   }
+
   if (!ui->wv.page.blocked) {
     /* pictures are only fetched where they're drawn (a look, in kitty) */
     ctui_wm_mail_rd_status(ui, 0, "nothing on the web to load here");
     return;
   }
+
   char addr[320];
   int has = ctui_wm_mail_remote_addr(ui->head.from, addr, sizeof addr) == 0;
+
   snprintf(ui->web.ask_text, sizeof ui->web.ask_text,
            "This mail has %d picture%s or style sheet%s on the web. Fetching "
            "them tells %s when and where it was read.",
@@ -246,6 +273,7 @@ void ctui_wm_mail_web_ask(MAIL_UI *ui) {
                     .progress = -1,
                     .width = 56,
                     .style = &ui->sh->style};
+
   if (!has) {
     ui->dlg.buttons[1] = "Not now";
   }
@@ -254,42 +282,54 @@ void ctui_wm_mail_web_ask(MAIL_UI *ui) {
 static void ask_done(MAIL_UI *ui, int button) {
   ui->web.asking = 0;
   int always = ui->dlg.button_count == 3 && button == 1;
+
   if (button != 0 && !always) {
     return;
   }
+
   if (always && ctui_wm_mail_remote_add(&ui->web.senders, ui->head.from) != 0) {
     ctui_wm_mail_rd_status(ui, 1, "can't keep the sender: %s",
                            ui->web.senders.path[0] ? ui->web.senders.path
                                                    : "no file");
-  } else if (always) {
+  }
+
+  else if (always) {
     char addr[320];
     ctui_wm_mail_remote_addr(ui->head.from, addr, sizeof addr);
     ctui_wm_mail_rd_status(ui, 0, "remote content loads from %s from now on",
                            addr);
-  } else {
+  }
+
+  else {
     ctui_wm_mail_rd_status(ui, 0, "loading this mail's remote content");
   }
+
   ui->web.allowed = 1;
   /* shown again, its place kept: what was blocked is asked for now */
-  int top = ui->wv.page.view.top, sel = ui->wv.page.view.sel;
+  int top = ui->wv.page.view.top;
+  int sel = ui->wv.page.view.sel;
+
   show(ui);
   ctui_wm_markup_view_place(&ui->wv.page.view, top, sel);
 }
 
 int ctui_wm_mail_web_busy(MAIL_UI *ui) { return ui->web.asking; }
 
-int ctui_wm_mail_web_key(MAIL_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp) {
-  int r = ctui_dialog_key(&ui->dlg, kp);
-  if (r == CTUI_DIALOG_CHOSEN || r == CTUI_DIALOG_CANCEL) {
-    ask_done(ui, r == CTUI_DIALOG_CHOSEN ? ui->dlg.focus : -1);
+int ctui_wm_mail_web_key(MAIL_UI *ui,
+                         const CTUI_KEYPRESS_EVENT_DATA *keypress) {
+  int result = ctui_dialog_key(&ui->dlg, keypress);
+  if (result == CTUI_DIALOG_CHOSEN || result == CTUI_DIALOG_CANCEL) {
+    ask_done(ui, result == CTUI_DIALOG_CHOSEN ? ui->dlg.focus : -1);
   }
+
   return 1;
 }
 
-int ctui_wm_mail_web_mouse(MAIL_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
-  int r = ctui_dialog_mouse(&ui->dlg, m);
-  if (r == CTUI_DIALOG_CHOSEN || r == CTUI_DIALOG_CANCEL) {
-    ask_done(ui, r == CTUI_DIALOG_CHOSEN ? ui->dlg.focus : -1);
+int ctui_wm_mail_web_mouse(MAIL_UI *ui, const CTUI_MOUSE_EVENT_DATA *mouse) {
+  int result = ctui_dialog_mouse(&ui->dlg, mouse);
+  if (result == CTUI_DIALOG_CHOSEN || result == CTUI_DIALOG_CANCEL) {
+    ask_done(ui, result == CTUI_DIALOG_CHOSEN ? ui->dlg.focus : -1);
   }
+
   return 1;
 }

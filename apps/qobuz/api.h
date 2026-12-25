@@ -36,24 +36,27 @@ typedef struct {
   const char *k, *v;
 } CTUI_WM_QOBUZ_PARAM;
 
-/* q with the public endpoints (the API's, the sign-in's) and no keys */
-void ctui_wm_qobuz_init(CTUI_WM_QOBUZ *q, const CTUI_WM_NET_OPS *net);
+/* `qobuz` with the public endpoints (the API's, the sign-in's) and no keys */
+void ctui_wm_qobuz_init(CTUI_WM_QOBUZ *qobuz, const CTUI_WM_NET_OPS *net);
 
-/* the signature of a call to method ("track/getFileUrl") with p[0..n) at
- * ts, as the web player makes it: md5 of the method without its '/', the
- * parameters' names and values sorted by name, ts and the secret */
-void ctui_wm_qobuz_sign(const char *method, const CTUI_WM_QOBUZ_PARAM *p, int n,
-                        const char *ts, const char *secret, char out[33]);
+/* the signature of a call to method ("track/getFileUrl") with
+ * qobuz_param[0..count) at `stamp`, as the web player makes it: md5 of the
+ * method without its '/', the parameters' names and values sorted by name,
+ * `stamp` and the secret */
+void ctui_wm_qobuz_sign(const char *method,
+                        const CTUI_WM_QOBUZ_PARAM *qobuz_param, int count,
+                        const char *stamp, const char *secret, char out[33]);
 
 /* the URL of a call (signed: request_ts = now and request_sig added): a
  * new string, or NULL (out of memory, method not "object/name") */
-char *ctui_wm_qobuz_url(const CTUI_WM_QOBUZ *q, const char *method,
-                        const CTUI_WM_QOBUZ_PARAM *p, int n, int sign,
-                        time_t now);
+char *ctui_wm_qobuz_url(const CTUI_WM_QOBUZ *qobuz, const char *method,
+                        const CTUI_WM_QOBUZ_PARAM *qobuz_param, int count,
+                        int sign, time_t now);
 
 /* the URL the user signs in at (in their browser): it sends them on to
  * redirect with ?code_autorisation=... (a new string, or NULL) */
-char *ctui_wm_qobuz_signin_url(const CTUI_WM_QOBUZ *q, const char *redirect);
+char *ctui_wm_qobuz_signin_url(const CTUI_WM_QOBUZ *qobuz,
+                               const char *redirect);
 /* the code in what the user pasted: the address they landed on (its
  * code_autorisation, else its code), or the code itself, into out: 0, or
  * -1 (none in it, or too long) */
@@ -67,18 +70,19 @@ CTUI_JSON *ctui_wm_qobuz_reply(int status, const char *body, int *code,
 
 /* a GET of method over the net: its reply's tree, or NULL with why in err
  * (*code as above, -1 when no reply came; code may be NULL) */
-CTUI_JSON *ctui_wm_qobuz_get(const CTUI_WM_QOBUZ *q, const char *method,
-                             const CTUI_WM_QOBUZ_PARAM *p, int n, int sign,
-                             int *code, char *err, size_t err_cap);
-/* a signed GET: with secrets to try (q->cand), each next one while Qobuz
- * refuses the signature until one signs; that one stays q->secret
- * (q->signs its place). Otherwise as get() */
-CTUI_JSON *ctui_wm_qobuz_get_signed(CTUI_WM_QOBUZ *q, const char *method,
-                                    const CTUI_WM_QOBUZ_PARAM *p, int n,
-                                    int *code, char *err, size_t err_cap);
+CTUI_JSON *ctui_wm_qobuz_get(const CTUI_WM_QOBUZ *qobuz, const char *method,
+                             const CTUI_WM_QOBUZ_PARAM *qobuz_param, int count,
+                             int sign, int *code, char *err, size_t err_cap);
+/* a signed GET: with secrets to try (qobuz->cand), each next one while Qobuz
+ * refuses the signature until one signs; that one stays qobuz->secret
+ * (qobuz->signs its place). Otherwise as get() */
+CTUI_JSON *ctui_wm_qobuz_get_signed(CTUI_WM_QOBUZ *qobuz, const char *method,
+                                    const CTUI_WM_QOBUZ_PARAM *qobuz_param,
+                                    int count, int *code, char *err,
+                                    size_t err_cap);
 /* the same as a POST with an empty form (user/login does) */
-CTUI_JSON *ctui_wm_qobuz_post(const CTUI_WM_QOBUZ *q, const char *method,
-                              const CTUI_WM_QOBUZ_PARAM *p, int n, int sign,
-                              int *code, char *err, size_t err_cap);
+CTUI_JSON *ctui_wm_qobuz_post(const CTUI_WM_QOBUZ *qobuz, const char *method,
+                              const CTUI_WM_QOBUZ_PARAM *qobuz_param, int count,
+                              int sign, int *code, char *err, size_t err_cap);
 
 #endif

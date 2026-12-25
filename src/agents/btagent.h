@@ -70,13 +70,13 @@ typedef struct {
 
 /* exports the agent on bus (the system bus) and registers it with bluez
  * once bluez is there; its questions go to prompts. 0 on success. */
-int ctui_wm_btagent_start(CTUI_WM_BTAGENT *a, sd_bus *bus,
+int ctui_wm_btagent_start(CTUI_WM_BTAGENT *agent, sd_bus *bus,
                           CTUI_WM_PROMPTS *prompts);
 /* unregisters, rejects pending requests and drops their prompts */
-void ctui_wm_btagent_stop(CTUI_WM_BTAGENT *a);
+void ctui_wm_btagent_stop(CTUI_WM_BTAGENT *agent);
 
 /* the ms until a registration retry is due (-1: none), and doing it */
-long ctui_wm_btagent_next_ms(const CTUI_WM_BTAGENT *a, long now);
-void ctui_wm_btagent_tick(CTUI_WM_BTAGENT *a, long now);
+long ctui_wm_btagent_next_ms(const CTUI_WM_BTAGENT *agent, long now);
+void ctui_wm_btagent_tick(CTUI_WM_BTAGENT *agent, long now);
 
 #endif

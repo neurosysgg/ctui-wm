@@ -52,7 +52,7 @@ CTUI_WM_VMSBAR ctui_wm_vmsbar_make(void);
  * caller or not): each one's CPU % from the one before with the same uuid,
  * dt_ms apart. Machines not seen before get -1. */
 void ctui_wm_vmsbar_rates(const CTUI_WM_VMSBAR_VM *prev, int prev_n,
-                          CTUI_WM_VMSBAR_VM *cur, int n, long long dt_ms);
+                          CTUI_WM_VMSBAR_VM *cur, int count, long long dt_ms);
 
 /* /proc/stat's first line ("cpu  user nice system idle iowait irq
  * softirq steal ...") into busy and total jiffies: 0, or -1 */
@@ -63,14 +63,14 @@ int ctui_wm_vmsbar_stat(const char *line, unsigned long long *busy,
 int ctui_wm_vmsbar_mem(const char *meminfo);
 
 /* the one-row text into out */
-void ctui_wm_vmsbar_line(const CTUI_WM_VMSBAR *b, char *out, size_t cap);
+void ctui_wm_vmsbar_line(const CTUI_WM_VMSBAR *vmsbar, char *out, size_t cap);
 
 void ctui_wm_vmsbar_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 
 /* the plugin's widget slot (plugin.h); uri: the config's "vms" "uri"
  * (NULL: libvirt's default) unless the widget's own "uri" says */
-CTUI_WIDGET *ctui_wm_vmsbar_build(const CTUI_JSON *settings, char *err,
-                                  size_t err_cap);
+CTUI_WIDGET *ctui_wm_vmsbar_build(const CTUI_JSON *section, char *err,
+                                  size_t cap);
 /* the config's "vms" "uri", from the plugin's init */
 void ctui_wm_vmsbar_default_uri(const char *uri);
 

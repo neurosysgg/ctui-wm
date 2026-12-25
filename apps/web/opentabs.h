@@ -49,20 +49,21 @@ int ctui_wm_web_opentabs_path(char *out, size_t cap);
 
 /* the file's text made a line at a time: its first line, then each tab's
  * line followed by its pages' (where: -1 back, 0 here, 1 forward) */
-void ctui_wm_web_opentabs_begin(CTUI_BUF *b);
-void ctui_wm_web_opentabs_tab(CTUI_BUF *b, int shown, const char *name);
-void ctui_wm_web_opentabs_page(CTUI_BUF *b, int where, const char *url,
+void ctui_wm_web_opentabs_begin(CTUI_BUF *buf);
+void ctui_wm_web_opentabs_tab(CTUI_BUF *buf, int shown, const char *name);
+void ctui_wm_web_opentabs_page(CTUI_BUF *buf, int where, const char *url,
                                const char *title, int top, int sel);
 
-/* s[0..n) read into t (zeroed to start; what it held freed first): a tab
- * without a page it shows, a line it doesn't know and a file of another
- * version skipped */
-void ctui_wm_web_opentabs_parse(CTUI_WM_WEB_OPENTABS *t, const char *s,
-                                size_t n);
-/* path read into t (none: no tabs) */
-void ctui_wm_web_opentabs_load(CTUI_WM_WEB_OPENTABS *t, const char *path);
-void ctui_wm_web_opentabs_free(CTUI_WM_WEB_OPENTABS *t);
+/* text[0..len) read into `opentabs` (zeroed to start; what it held freed
+ * first): a tab without a page it shows, a line it doesn't know and a file of
+ * another version skipped */
+void ctui_wm_web_opentabs_parse(CTUI_WM_WEB_OPENTABS *opentabs,
+                                const char *text, size_t len);
+/* path read into `opentabs` (none: no tabs) */
+void ctui_wm_web_opentabs_load(CTUI_WM_WEB_OPENTABS *opentabs,
+                               const char *path);
+void ctui_wm_web_opentabs_free(CTUI_WM_WEB_OPENTABS *opentabs);
 /* text written to path (its folders made, 0700): 0, or -1 */
-int ctui_wm_web_opentabs_save(const char *path, const char *text, size_t n);
+int ctui_wm_web_opentabs_save(const char *path, const char *text, size_t len);
 
 #endif

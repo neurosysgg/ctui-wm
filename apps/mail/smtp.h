@@ -16,11 +16,11 @@ typedef struct {
   int done;
 } CTUI_WM_SMTP_REPLY;
 
-/* one line of a reply (without its CRLF) added to r (zeroed before the
+/* one line of a reply (without its CRLF) added to `reply` (zeroed before the
  * first): 1 when it was the last, 0 when more follow, -1 with why in err
  * (not a reply line, a code that changed mid-reply) */
-int ctui_wm_smtp_reply_line(CTUI_WM_SMTP_REPLY *r, const char *line, char *err,
-                            size_t err_cap);
+int ctui_wm_smtp_reply_line(CTUI_WM_SMTP_REPLY *reply, const char *line,
+                            char *err, size_t err_cap);
 
 enum {
   CTUI_WM_SMTP_AUTH_PLAIN = 1,
@@ -34,16 +34,17 @@ typedef struct {
   long long size; /* the most it takes (0: it didn't say) */
 } CTUI_WM_SMTP_CAPS;
 
-/* an EHLO reply's capabilities (its lines after the first) into c */
-void ctui_wm_smtp_caps(const CTUI_WM_SMTP_REPLY *r, CTUI_WM_SMTP_CAPS *c);
+/* an EHLO reply's capabilities (its lines after the first) into `caps` */
+void ctui_wm_smtp_caps(const CTUI_WM_SMTP_REPLY *reply,
+                       CTUI_WM_SMTP_CAPS *caps);
 
-/* msg (n bytes, lines ending in LF or CRLF) as DATA sends it: CRLF line
+/* msg (`len` bytes, lines ending in LF or CRLF) as DATA sends it: CRLF line
  * ends, a leading '.' doubled, ended by CRLF "." CRLF. A new string (its
  * length in *out), or NULL without memory */
-char *ctui_wm_smtp_data(const char *msg, size_t n, size_t *out);
+char *ctui_wm_smtp_data(const char *msg, size_t len, size_t *out);
 
-/* whether s has a byte past ASCII (an address wanting SMTPUTF8, a body
+/* whether `text` has a byte past ASCII (an address wanting SMTPUTF8, a body
  * wanting 8BITMIME or an encoding) */
-int ctui_wm_smtp_8bit(const char *s, size_t n);
+int ctui_wm_smtp_8bit(const char *text, size_t len);
 
 #endif
