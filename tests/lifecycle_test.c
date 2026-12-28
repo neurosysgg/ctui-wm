@@ -1182,14 +1182,11 @@ static void test_ctui(void) {
                    "a ctui zone's popup on its host, a kitty zone's in its "
                    "kitty");
   /* the popups a screen picks (notifications, the OSD, ...): on the host
-   * its zones are drawn by; the ones only a kitty holds in kitty's */
+   * its zones are drawn by, a shared kitty beside it or not */
   const CHILD *overlay_host = ctui_wm_super_overlay_host(&super, "T-1");
-  const CHILD *ok = ctui_wm_super_overlay_kitty(&super, "T-1");
 
-  CTUI_TEST_ASSERT(overlay_host && overlay_host->host == bar->host &&
-                       (kbar->pid > 0 ? ok == kbar : ok == NULL),
-                   "a screen's popups on its ctui-host (a kitty-only one in "
-                   "the shared kitty)");
+  CTUI_TEST_ASSERT(overlay_host && overlay_host->host == bar->host,
+                   "a screen's popups on its ctui-host");
   CTUI_TEST_ASSERT(ctui_wm_super_overlay_host(&super, "GONE-1") == overlay_host,
                    "a screen without zones: another's, the host's too");
   const char *pargs[] = {super.self_exe, "widget-popup", "T-1/cbar/0", NULL};
@@ -1225,6 +1222,64 @@ static void test_ctui(void) {
   CTUI_TEST_ASSERT(asked(rest, popup),
                    "its surface asked of the host: a name of its own, the "
                    "class as its namespace, its panel settings, its link");
+  free(rest);
+
+  /* the file chooser: an app of ours there too, its link among its flags
+   * -- before the "--" that ends them -- however many filters it has */
+  char choose_dir[300];
+  char flags[20][16];
+  const char *cargs[26] = {super.self_exe, "--popup"};
+  int nargs = 2;
+
+  snprintf(choose_dir, sizeof choose_dir, "%s/chooser", root);
+  mkdir(choose_dir, 0700);
+
+  for (int i = 0; i < 20; i++) {
+    snprintf(flags[i], sizeof flags[i], "--filter=%d", i);
+    cargs[nargs++] = flags[i];
+  }
+
+  cargs[nargs++] = "--";
+  cargs[nargs++] = "/tmp";
+  CTUI_TEST_ASSERT(ctui_wm_super_overlay_launch_argv(
+                       &super, bar, cargs, choose_dir, "dialog", ppanel) == 1,
+                   "the file chooser started for a ctui zone");
+  char *chooser_argv = NULL;
+  snprintf(path, sizeof path, "%s/argv", choose_dir);
+
+  for (int i = 0; i < 200; i++) {
+    free(chooser_argv);
+    chooser_argv = read_text(path);
+
+    if (chooser_argv && strstr(chooser_argv, "/tmp\n")) {
+      break;
+    }
+
+    sleep_ms(10);
+  }
+
+  const char *link_flag =
+      chooser_argv ? strstr(chooser_argv, "--popup\n--link=3\n") : NULL;
+  CTUI_TEST_ASSERT(link_flag && strstr(link_flag, "--filter=19\n--\n/tmp\n"),
+                   "all its arguments, the link before the \"--\" (%s)",
+                   chooser_argv ? chooser_argv : "-");
+  free(chooser_argv);
+  const char *const chooser[] = {"surface T-1/~popup.", "layer=overlay|",
+                                 " fd=1", NULL};
+
+  rest = NULL;
+  for (int i = 0; i < 200; i++) {
+    free(rest);
+    rest = requests_in(hostdir);
+
+    if (asked(rest, chooser)) {
+      break;
+    }
+
+    sleep_ms(10);
+  }
+
+  CTUI_TEST_ASSERT(asked(rest, chooser), "its surface asked of the host");
   free(rest);
 
   /* the layout editor on the screen's host: over the whole output,

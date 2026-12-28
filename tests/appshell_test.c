@@ -637,6 +637,30 @@ int main(void) {
   CTUI_TEST_ASSERT(ctui_wm_appshell_init(&shell, "files", &argc, argv3) == -1,
                    "--config= wants a path");
 
+  /* --link=FD: the supervisor's, a popup's surface on ctui-host */
+  char *argv_link[] = {"ctui-files", "--popup",  "--link=3",
+                       "--",         "--link=4", NULL};
+
+  argc = 5;
+  CTUI_TEST_ASSERT(ctui_wm_appshell_init(&shell, "files", &argc, argv_link) ==
+                           0 &&
+                       shell.link_fd == 3 && shell.popup && argc == 3 &&
+                       !strcmp(argv_link[2], "--link=4"),
+                   "--link=FD taken, one after \"--\" the app's");
+  const char *const bad_links[] = {"--link=", "--link=x", "--link=1",
+                                   "--link=3x"};
+
+  for (int i = 0; i < 4; i++) {
+    char flag[16];
+    snprintf(flag, sizeof flag, "%s", bad_links[i]);
+    char *argv_bad[] = {"ctui-files", flag, NULL};
+
+    argc = 2;
+    CTUI_TEST_ASSERT(ctui_wm_appshell_init(&shell, "files", &argc, argv_bad) ==
+                         -1,
+                     "%s refused", flag);
+  }
+
   /* --- "apps" in the config --- */
   char err[256] = "";
   CTUI_WM_CONFIG *config = ctui_wm_config_parse(

@@ -356,8 +356,9 @@ int ctui_wm_super_host_popup(const SUPER *super, const CHILD *at,
   static unsigned seq;
   char name[CTUI_WM_HOSTMSG_NAME];
   char msg[CTUI_WM_HOSTMSG_MAX];
-  snprintf(name, sizeof name, "%s/~%s.%u", at->screen,
-           args[1] ? args[1] : "popup", ++seq);
+  const char *what = args[1] ? args[1] : "popup";
+  snprintf(name, sizeof name, "%s/~%s.%u", at->screen, what + strspn(what, "-"),
+           ++seq);
   const char *set[24];
   int count = 0;
   char ns[80];
@@ -370,14 +371,27 @@ int ctui_wm_super_host_popup(const SUPER *super, const CHILD *at,
     set[count++] = panel[i];
   }
 
-  const char *argv[16];
+  /* a chooser's: its flags, a --filter each, where it starts */
+  const char *argv[48];
   int arg_at = 0;
 
-  for (int i = 0; args[i] && arg_at < 14; i++) {
+  for (int i = 0; args[i]; i++) {
+    if (arg_at + 2 >= (int)(sizeof argv / sizeof *argv)) {
+      ctui_logf(E_ERR, "[CTUI_WM:SUPER] - %s: too many arguments\n", what);
+      return 0;
+    }
+
     argv[arg_at++] = args[i];
+    /* after the subcommand, before what a "--" would end */
+    if (i == 1) {
+      argv[arg_at++] = "--link=3";
+    }
   }
 
-  argv[arg_at++] = "--link=3";
+  if (arg_at < 2) {
+    return 0; /* no subcommand to put it after */
+  }
+
   argv[arg_at] = NULL;
   int len = ctui_wm_hostmsg_build(msg, sizeof msg, "surface", name, set, count);
   int pair[2];

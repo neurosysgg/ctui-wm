@@ -1914,6 +1914,21 @@ Estimate: a session each.
 
 ## Session log
 
+Session 363 (2026-12-28): **the file chooser on ctui-host**. The user:
+`<input type="file">` in Zen did nothing. The portal's backend was up, but
+`chooser_start()` only took a kitty zone (z6's rule: ctui-files is another
+program), and since the terminal zone moved to ctui-term no zone runs in a
+kitty: "no running zone to show a chooser in", the request ended at once.
+Now it goes where the other popups go (`ctui_wm_super_overlay_host()`;
+`ctui_wm_super_overlay_kitty()` is gone): `ctui_wm_super_host_popup()`
+starts `ctui-files --popup --link=3 ...`, the link after args[1] (a "--"
+ends a chooser's flags) and room for its filters (16 arguments were cut
+silently, now 47 and an error past them). `--link=FD` is an app shell flag:
+the app draws over it as over a ctui-term pane's link. Checked in a
+headless sway with one ctui zone, through the backend's OpenFile: the popup
+drawn, Enter -> the file's URI, Esc -> response 1. Tests: lifecycle_test,
+appshell_test. Installed, reloaded and confirmed live in Zen.
+
 Session 362 (2026-12-25): **the C easier to read**, all of `src/`,
 `apps/`, `plugins/`, `tests/` and `tools/` (~/Projects/c-readable has the
 rules and the scripts). Layout as in ctui since dbd659a: always braces,

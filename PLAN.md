@@ -578,7 +578,8 @@ mouse went and came back).
   see-through default background (ctui b2253d6), `opacity=` in the
   host's settings, the layout editor and the shot popup on the host (the
   capture through ctui's new `ctui_look_png_load_max()`, 4e7275a); only
-  the file chooser stays kitty's. Session 337: the host the default for
+  the file chooser stayed kitty's, until session 363 (it opened nowhere
+  once no zone was kitty's). Session 337: the host the default for
   shared zones (`"renderer": "kitty"` opts out); ctui-top `-w` as the
   port study.
 - **WireGuard tunnels in the vpn widget** (session 333; notes/vpn.md

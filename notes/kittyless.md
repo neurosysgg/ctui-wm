@@ -662,7 +662,8 @@ submodule bump here.
     MB an image), the capture's texels in the host's RAM and VRAM for as
     long as the popup shows (the arena shrinking afterwards, step 1).
     The chooser stays kitty's (ctui-files: another program, a terminal
-    app of its own).
+    app of its own) -- until session 363: on the host too, over
+    `--link=3` (with ctui-term there was no kitty left to hold it).
   - **Risks.** Glyph edges over a clear background (premultiplied done
     right, they match kitty's; checked against a kitty screenshot);
     the frame's pixel offsets through `display_px` versus shotview's own

@@ -532,9 +532,8 @@ kitty instead (as every zone was until 2026-11): an os-panel, its
   full form, menus) and the ones a screen gets when it has such a zone
   (notifications, the OSD, the launcher, the clipboard, prompts, the
   window switcher, a centred tray or session menu, the screenshot popup,
-  the layout editor). A screen without one keeps them in its kitty. The
-  file chooser always opens in a kitty (on the screen, or another
-  screen's): it's another program.
+  the layout editor, the file chooser). A screen without one keeps them
+  in its kitty.
 - See-through surfaces are drawn as kitty draws `background_opacity`:
   only the default background is see-through, text, coloured cells and
   pictures stay opaque. The layout editor is at kitty's 0.55, the

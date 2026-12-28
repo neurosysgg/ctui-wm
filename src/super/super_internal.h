@@ -636,18 +636,16 @@ int ctui_wm_super_zone_unflip(const SUPER *super, const CHILD *child);
  * none running) an overlay goes to: a ctui-host one first, then a shared
  * kitty's, then any */
 const CHILD *ctui_wm_super_overlay_host(const SUPER *super, const char *screen);
-/* the same for an overlay only a kitty can hold: no ctui-host zone */
-const CHILD *ctui_wm_super_overlay_kitty(const SUPER *super,
-                                         const char *screen);
 /* where a popup placed by the zone at opens: at's kitty, or at's
  * ctui-host for a ctui zone (ctui_wm_super_host_popup()); for a terminal
  * zone (its strips would see the popup in their `ls`) another zone's on
  * its screen (any screen's while it has none; at itself with no other) */
 const CHILD *ctui_wm_super_popup_in(const SUPER *super, const CHILD *at);
-/* args (NULL-terminated, `ctui-wm SUBCMD ...`) as a popup on at's
+/* args (NULL-terminated, `ctui-wm SUBCMD ...` or an app's `ctui-files
+ * --popup ...`: app/appshell.h) as a popup on at's
  * ctui-host (notes/kittyless.md z6): its surface asked with panel
  * (`kitten panel` settings) and window_class as its namespace, the
- * process ours with the link on fd 3 (--link=3 appended), run in cwd. 1
+ * process ours with the link on fd 3 (--link=3 after args[1]), run in cwd. 1
  * when it started; 0 when at isn't a ctui-host zone, or it failed */
 int ctui_wm_super_host_popup(const SUPER *super, const CHILD *at,
                              const char *const *args, const char *cwd,
@@ -805,8 +803,9 @@ void ctui_wm_super_bluetooth_command(SUPER *super, int client,
 /* super_devices.c: UDisks2 and the plug-in notes */
 void ctui_wm_super_devices_apply(SUPER *super);
 
-/* any argv (not `ctui-wm subcmd`) as an overlay os-panel in host's kitty,
- * in cwd: 1 on success */
+/* any argv (not `ctui-wm subcmd`) as an overlay on host's ctui-host (an
+ * app of ours: --link is added) or an os-panel in its kitty, in cwd: 1 on
+ * success */
 int ctui_wm_super_overlay_launch_argv(const SUPER *super, const CHILD *host,
                                       const char *const *args, const char *cwd,
                                       const char *window_class,

@@ -571,6 +571,8 @@ built-in apps, ctui-audio's open and save, run it in their own terminal).
 ## Options
 
 - `--popup`: overlay mode (Esc on the table closes it).
+- `--link=FD`: drawn by ctui-host over the link on FD instead of in a
+  terminal (the supervisor's, for the portal's popup).
 - `--config=PATH`: another ctui-wm config (for its `"apps"` colours).
 
 The log goes to `~/.local/state/ctui-wm/apps/files.log`.

@@ -35,7 +35,8 @@
  *   screens' harness drives it through
  *
  * Shell flags, taken out of argv (the rest is the app's): --popup,
- * --config=PATH, --ui-nodes. */
+ * --config=PATH, --ui-nodes, --link=FD (the supervisor's: a popup's link
+ * to ctui-host, drawn over instead of a terminal). */
 typedef struct {
   const char *name;
   int popup;
@@ -58,21 +59,23 @@ typedef struct {
    * (ctui's vk/host.h) instead of a terminal: the look is drawn there
    * whatever the environment says about kitty */
   int window;
+  int link_fd; /* --link's: its surface on ctui-host, 0 without one */
 } CTUI_WM_APPSHELL;
 
-/* the app's screen, after init: over the link of the ctui-term pane it
+/* the app's screen, after init: over --link's when there's one (it or
+ * nothing), over the link of the ctui-term pane it
  * runs in when there's one ($CTUI_TERM_LINK: its cells drawn as they are,
  * input as events -- notes/terminal.md t4; the look drawn, *mode
  * CTUI_GFX_KITTY), else the terminal (ctui_init(verbosity, `mode`)); its
  * size into rows x cols. 0, or -1 (no terminal either) */
 int ctui_wm_appshell_start(CTUI_WM_APPSHELL *shell, int verbosity,
                            CTUI_GFX_MODE *mode, int *rows, int *cols);
-/* screen's frames to the pane's link (nothing on a terminal): after
+/* screen's frames to the link (nothing on a terminal): after
  * ctui_app_init(), before ctui_app_run() */
 void ctui_wm_appshell_attach(CTUI_WM_APPSHELL *shell, CTUI_SCREEN *screen);
 /* after ctui_app_run(), before the screen's freed: the link closed */
 void ctui_wm_appshell_stop(CTUI_WM_APPSHELL *shell);
-/* 1 while the app draws over a pane's link */
+/* 1 while the app draws over a link (a pane's, --link's) */
 int ctui_wm_appshell_linked(void);
 /* an OSC escape (whole: ESC ] ... ST or BEL) to the terminal, or over
  * the link when there's one (OSC 52's copy, kitty's 72) */

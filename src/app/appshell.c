@@ -80,6 +80,18 @@ int ctui_wm_appshell_init(CTUI_WM_APPSHELL *shell, const char *name, int *argc,
       setenv("CTUI_UI_NODES", "1", 1);
     }
 
+    else if (strncmp(argv[i], "--link=", 7) == 0) {
+      char *end;
+      long fd = strtol(argv[i] + 7, &end, 10);
+
+      if (*end || end == argv[i] + 7 || fd < 3 || fd > 1023) {
+        fprintf(stderr, "ctui-%s: --link=FD\n", name);
+        return -1;
+      }
+
+      shell->link_fd = (int)fd;
+    }
+
     else if (strncmp(argv[i], "--config=", 9) == 0) {
       if (!argv[i][9]) {
         fprintf(stderr, "ctui-%s: --config=PATH\n", name);
@@ -213,13 +225,37 @@ void ctui_wm_appshell_relayout(CTUI_APP *app) {
 /* the app in a window of its own (sh->window at setup): no terminal
  * title (ctui_wm_appshell_title()) */
 static int g_windowed;
-/* a ctui-term pane's link the app draws over (ctui_wm_appshell_start()) */
+/* the link the app draws over: a ctui-term pane's, or --link's to
+ * ctui-host (ctui_wm_appshell_start()) */
 static CTUI_HOSTWIN *g_term;
 
 int ctui_wm_appshell_start(CTUI_WM_APPSHELL *shell, int verbosity,
                            CTUI_GFX_MODE *mode, int *rows, int *cols) {
   char why[160] = "";
   const char *link = getenv(CTUI_HOSTWIN_TERM_ENV);
+
+  if (shell->link_fd) {
+    ctui_log_init(verbosity);
+    /* ours alone: not for the programs the app starts */
+    fcntl(shell->link_fd, F_SETFD, FD_CLOEXEC);
+    g_term = ctui_hostwin_adopt(shell->link_fd, rows, cols, why, sizeof why);
+
+    if (!g_term) {
+      ctui_logf(E_ERR, "[CTUI_WM:APP] - %s: no link on fd %d: %s\n",
+                shell->name, shell->link_fd, why);
+      ctui_log_shutdown();
+      return -1;
+    }
+
+    shell->window = 1; /* the look drawn: ctui-host shows images */
+    if (mode) {
+      *mode = CTUI_GFX_KITTY;
+    }
+
+    ctui_logf(E_INF, "[CTUI_WM:APP] - %s over ctui-host's link: %dx%d\n",
+              shell->name, *cols, *rows);
+    return 0;
+  }
 
   if (link && *link) {
     ctui_log_init(verbosity);
