@@ -74,8 +74,19 @@ in_root() { # run a command chrooted in a root
 # only rebuilds what changed
 copy_tree() {
   mkdir -p "$2"
+  # what goes over, by name (a file git still lists but that is gone here
+  # is left out)
   (cd "$1" && {
     git ls-files -z --cached --others --exclude-standard
     git submodule --quiet foreach 'git ls-files -z | sed -z "s|^|$sm_path/|"'
-  } | xargs -0 tar -cf - --no-recursion 2>/dev/null) | tar -xpf - -C "$2"
+  } | xargs -0 sh -c 'for file; do
+      if [ -f "$file" ] || [ -L "$file" ]; then printf "%s\0" "$file"; fi
+    done' sh | LC_ALL=C sort -zu) > "$2/.copied.new"
+  # the last copy's files that have left the tree since go; what was built
+  # there is on no list and stays
+  if [ -e "$2/.copied" ]; then
+    LC_ALL=C comm -z -23 "$2/.copied" "$2/.copied.new" | (cd "$2" && xargs -0r rm -f --)
+  fi
+  tar -C "$1" -cf - --no-recursion --null -T "$2/.copied.new" | tar -xpf - -C "$2"
+  mv "$2/.copied.new" "$2/.copied"
 }

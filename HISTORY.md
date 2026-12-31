@@ -1923,7 +1923,9 @@ what was checked: notes/qjs-engine.md "The build". Suites plain, SAN, TSAN
 (5,894 each) and on musl (5,756) pass; lint has only 364's 5 findings.
 Found on the way: `make musl-check` failed on files that had left the repo
 (src/markup/ and its tests, session 360) but stayed in its Alpine root:
-`copy_tree` only adds. Removed there by hand, the script not changed.
+`copy_tree` only added. It keeps a list of what it copied now (`.copied`
+in the copy) and removes what has left the tree since; what was built
+there is on no list and stays.
 
 Session 364 (2026-12-31): **ctui-wm over ssh, drawn here**
 (notes/remote-look.md). The user: ctui-wm on a server when they ssh
