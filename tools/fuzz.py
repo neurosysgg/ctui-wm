@@ -80,7 +80,10 @@ filter of kitty's pointer-shape operators into bare names: whole and in
 pieces the same, none left), termdnd (ctui-term's drag and drop: kitty's
 OSC 72 taken out of a stream -- whole and in pieces the same, none left --
 and every code through the protocol between two panes and a fake host,
-its output whole codes).
+its output whole codes), look (drawn controls told over ssh, ctui's
+look/wire.c: what's taken read back the same and painted; the terminal's
+answer picked out of the typing around it; ctui-term's filter whole and in
+pieces the same).
 """
 import argparse
 import concurrent.futures
@@ -823,6 +826,17 @@ def seeds(name):
                 b"\x1b]72;t=e:y=1\x1b\\\x1b]72;t=E:y=-1\x1b\\",
                 bytes([5]) + b"\x1b]72;t=q:i=7\x1b\\\x1b]7\x1b]72;t=r:o=1\x1b\\"
                 b"\x1b]72;t=r:Y=3:x=1\x1b\\\x1b]72;t=A\x1b[1m\x1b]72;t=o:x=2"]
+    if name == "look":
+        lead = b"\x1b_ctui;"
+        return [bytes([3]) + lead + b"c;i=42,w=12,h=1,v=60,m=100,\x1b\\",
+                bytes([0]) + lead + b"q;v=1\x1b\\ab" + lead
+                + b"c;i=7,w=6,h=2,k=17,n=5,s=000a3264,s2=00051932,\x1b\\",
+                bytes([5]) + lead + b"l;v=1,nk=19,np=60,ng=16,b=2,o=1,rgb="
+                + b"c0" * 33 + b",\x1b\\\x1b[?62;22c",
+                bytes([1]) + b"x\x1b[?1u" + lead + b"c;i=1,w=9,h=1,k=14,b=4,"
+                b"d=15,a=3,l=22167664,e=2,ec=3,\x1b\\\x1b[?6cy",
+                bytes([8]) + lead + b"c;i=1,w=2,h=1,k=18,v=3,m=9,n=4,f=128,"
+                b"ml=1,mh=7,ma=2,t=25190600,u=16909060,\x1b\\"]
     if name == "termctl":
         return [b"ls\nnew-tab\nlayout quad\npane 3\nmove-pane top\n"
                 b"focus right\nrename  a b \n",

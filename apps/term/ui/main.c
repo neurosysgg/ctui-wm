@@ -26,6 +26,7 @@
 #include "look/drawn.h"
 #include "look/icon.h"
 #include "look/lookconf.h"
+#include "look/remote.h"
 #include "pty.h"
 #include "term_ui.h"
 #include "termdnd.h"
@@ -300,6 +301,11 @@ static int pane_start_env(TERM_UI *ui, CTUI_WM_TERM_PANE *pane, char **prog,
   ctui_cell_px(&cell_w, &cell_h);
   term_pane->vt = ctui_wm_term_vt_new(rows, cols, TERM_SCROLLBACK,
                                       ui->have_pal ? ui->pal : NULL, &hooks);
+  if (term_pane->vt) {
+    ctui_wm_term_vt_set_look(term_pane->vt,
+                             ctui_drawn_on() ? ctui_drawn_look() : NULL);
+  }
+
   /* where `ctui-wm ctl` finds us from inside, and which pane it's in */
   char sock_env[256];
   char pane_env[48];
@@ -1531,6 +1537,11 @@ static void look_load(const char *path, int hosted) {
   int has =
       config && ctui_look_parse(config->look, &look, lerr, sizeof lerr) == 1;
 
+  if (ctui_look_remote_peer()) {
+    look = ctui_look_remote_peer()->look;
+    has = 1;
+  }
+
   ctui_icon_enable(has &&
                    (hosted || (ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0));
   ctui_drawn_set_dir(ctui_wm_runtime_dir());
@@ -1667,6 +1678,9 @@ int main(int argc, char **argv) {
 
   else {
     CTUI_GFX_MODE mode = CTUI_GFX_TRUECOLOR;
+    CTUI_LOOK remote; /* the terminal's (look_load() takes it) */
+    ctui_look_remote_ask(&remote);
+
     if (ctui_init(levels, &mode) != 0) {
       fprintf(stderr, "ctui-term: can't set up the terminal\n");
       return 1;

@@ -341,6 +341,11 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
 
 ## Next
 
+**Next session (handoff from 364)**: ctui-wm over ssh, drawn by the
+terminal here (notes/remote-look.md): built, confirmed live by the user,
+installed (a ctui-term started before that doesn't answer yet). Its
+"Open" list, if any of it matters.
+
 **Next: local-llm takes c-serve and c-markup** (session 360, all
 pushed: c-serve 10881c9 with the address check, `neurosysgg/c-markup`
 public at 78b61cd, ctui-wm vendoring it; notes/markup-split.md "Done"):

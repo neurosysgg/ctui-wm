@@ -10,6 +10,7 @@
 #include "widgets/devview.h"
 
 #include "look/lookconf.h"
+#include "look/remote.h"
 
 #include "base/hub.h"
 #include "base/plugin.h"
@@ -278,6 +279,12 @@ void ctui_wm_zone_set_look(const CTUI_WM_CONFIG *config) {
    * was the supervisor's error at load, text here */
   CTUI_LOOK look;
   char err[160];
+
+  if (ctui_look_remote_peer()) {
+    /* a terminal elsewhere draws them: its own */
+    ctui_wm_lookicons_set(&ctui_look_remote_peer()->look);
+    return;
+  }
 
   ctui_wm_lookicons_set(
       config && ctui_look_parse(config->look, &look, err, sizeof err) == 1

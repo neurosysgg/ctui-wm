@@ -10,6 +10,7 @@
  * the library. */
 
 #include "ctui.h"
+#include "look/look.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -43,6 +44,18 @@ CTUI_WM_TERM_VT *ctui_wm_term_vt_new(int rows, int cols, size_t scrollback,
                                      const uint32_t *pal,
                                      const CTUI_WM_TERM_VT_HOOKS *hooks);
 void ctui_wm_term_vt_free(CTUI_WM_TERM_VT *vt);
+
+/* the look the program's drawn controls are painted in (ctui's look/wire.h:
+ * an app over ssh says "a slider at 60 of 100", notes/remote-look.md), and
+ * its question whether we do answered yes; NULL (to start): neither, a
+ * control is dropped. Copied */
+void ctui_wm_term_vt_set_look(CTUI_WM_TERM_VT *vt, const CTUI_LOOK *look);
+/* a program's controls painted within so many ms: this many times the
+ * pane's pixels, and this many more, at most. A few bytes ask for a
+ * screenful, and whatever runs over there may ask for ever */
+#define CTUI_WM_TERM_PAINT_MS 100
+#define CTUI_WM_TERM_PAINT_PANES 8
+#define CTUI_WM_TERM_PAINT_PX (1024u * 1024u)
 
 /* the program's output, in pieces cut anywhere */
 void ctui_wm_term_vt_feed(CTUI_WM_TERM_VT *vt, const void *data, size_t len);

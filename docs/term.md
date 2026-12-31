@@ -208,6 +208,29 @@ carries their stdio.
 - ctui-photo and ctui-web still draw on their terminal (not tried over
   the link yet). ctui-mus too (its own ctui).
 
+## ctui apps over ssh
+
+An app of ours on another machine, in an ssh session in a pane, is drawn
+here too: it says what to draw ("a slider at 60 of 100"), ctui-term paints
+it in this desktop's look and at this window's cell size. Text and keys
+are ordinary ssh.
+
+```sh
+ssh -t HOST ctui-top
+ssh -t HOST ctui-wm zone -c remote.json remote/main    # one zone, the whole window
+```
+
+- The machine needs our programs, not a desktop, a GPU or a look in its
+  config (one that's there gives way to this one).
+- The app asks when `SSH_CONNECTION` is set. `CTUI_REMOTE_LOOK=1` asks
+  anyway, `CTUI_REMOTE_LOOK=0` never does.
+- In a terminal that doesn't know the codes, or through tmux, the app
+  draws in text, as before.
+- What's painted for a program is limited (8 panes' worth of pixels per
+  100 ms), so one gone wrong can't hold the terminal.
+
+How: notes/remote-look.md.
+
 ## The mouse
 
 - **Panes**: a click focuses the pane under it (and goes on to it, as

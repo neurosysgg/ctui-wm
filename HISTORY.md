@@ -1914,6 +1914,27 @@ Estimate: a session each.
 
 ## Session log
 
+Session 364 (2026-12-31): **ctui-wm over ssh, drawn here**
+(notes/remote-look.md). The user: ctui-wm on a server when they ssh
+into it, the server passing on what to draw and ctui-term drawing it.
+Controls and not widgets, one zone and not several (the user's calls).
+ctui got `look/wire.h` (a control as an APC, 8 KB at most),
+`look/remote.h` (the question before `ctui_init()`, with DA1 behind it)
+and pictures as bytes instead of paths; ctui-term takes the codes out of
+the stream, answers with its look and gives libghostty the painted control
+as a kitty picture; the app shell and `ctui-wm zone` ask at start.
+Confirmed live by the user. Found on the
+way: the fuzzer, a repeated `s=` leaving a longer one's tail behind it
+(never painted; cleared now). ctui's own, from before: hostwin_test's
+"title over the link" fails 15 % of the time under load (the untouched
+tree too), and `ctui_look_control_snap()` drops a chip's focus although
+the painter draws a ring for it. Neither touched. Also from before:
+with 56 suites at once under a sanitizer, scripts_test, lifecycle_test
+and media_test fail now and then, the untouched tree too; run under
+`nice`, top_test's priorities fail. Lint has 5 cppcheck 2.23 findings the
+baseline doesn't (pkagent, fetch, scripts, art, vizbench), on the
+untouched tree too.
+
 Session 363 (2026-12-28): **the file chooser on ctui-host**. The user:
 `<input type="file">` in Zen did nothing. The portal's backend was up, but
 `chooser_start()` only took a kitty zone (z6's rule: ctui-files is another

@@ -11,6 +11,7 @@
 #include "look/drawn.h"
 #include "look/icon.h"
 #include "look/lookconf.h"
+#include "look/remote.h"
 #include "widgets/lookicons.h"
 #include "xdg/mime.h"
 
@@ -141,6 +142,13 @@ int ctui_wm_appshell_init(CTUI_WM_APPSHELL *shell, const char *name, int *argc,
     if (config->popups.has_rgb) {
       memcpy(shell->frame_rgb, config->popups.rgb, sizeof shell->frame_rgb);
     }
+  }
+
+  /* over ssh, in a terminal that draws our controls itself: its look, with
+   * a config or without (here, not at start(): the apps copy the style) */
+  if (!shell->link_fd && ctui_look_remote_ask(&shell->look)) {
+    shell->has_look = 1;
+    shell->style.control = ctui_wm_appshell_draw_control;
   }
 
   if (shell->frame && (!config || !config->popups.has_rgb)) {

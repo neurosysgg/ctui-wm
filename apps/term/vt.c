@@ -4,6 +4,7 @@
 #include "osc72.h"
 
 #include "look/png.h"
+#include "look/wire.h"
 
 #include <ghostty/vt.h>
 #include <stdlib.h>
@@ -43,6 +44,11 @@ struct CTUI_WM_TERM_VT {
   long frame_due;           /* ms to an animation's next frame, -1 none */
   CTUI_WM_TERM_OSC22 osc22; /* how far into an OSC 22 the stream is */
   CTUI_WM_TERM_OSC72 osc72; /* an OSC 72 being taken out */
+  CTUI_WM_TERM_OSC72 told;  /* a drawn control being taken out */
+  CTUI_LOOK look;           /* what they're painted in */
+  int has_look;
+  uint64_t paint_since; /* ms: the budget's start, the pixels since */
+  size_t painted;
 };
 
 /* the kitty graphics protocol's PNGs, decoded by ctui's reader into the
@@ -373,12 +379,131 @@ static void vt_write(void *ctx, const uint8_t *bytes, size_t len) {
   }
 }
 
-/* what isn't OSC 72 on: kitty's OSC 22 ("=grab", which ctui's apps send)
- * as the bare name */
+/* the rest of the stream on: kitty's OSC 22 ("=grab", which ctui's apps
+ * send) as the bare name */
 static void vt_rest(void *ctx, const uint8_t *bytes, size_t len) {
   CTUI_WM_TERM_VT *vt = ctx;
   if (len) {
     ctui_wm_term_osc22(&vt->osc22, bytes, len, vt_write, vt);
+  }
+}
+
+void ctui_wm_term_vt_set_look(CTUI_WM_TERM_VT *vt, const CTUI_LOOK *look) {
+  vt->has_look = look != NULL;
+  if (look) {
+    vt->look = *look;
+  }
+}
+
+/* count more pixels within the budget: 1, or 0 (dropped) */
+static int paint_allowed(CTUI_WM_TERM_VT *vt, size_t count) {
+  uint64_t now = now_ms();
+  size_t pane =
+      (size_t)vt->rows * (size_t)vt->ch * (size_t)vt->cols * (size_t)vt->cw;
+
+  if (now - vt->paint_since >= CTUI_WM_TERM_PAINT_MS) {
+    vt->paint_since = now;
+    vt->painted = 0;
+  }
+
+  if (count >
+      pane * CTUI_WM_TERM_PAINT_PANES + CTUI_WM_TERM_PAINT_PX - vt->painted) {
+    return 0;
+  }
+
+  vt->painted += count;
+  return 1;
+}
+
+/* w x h RGBA to libghostty as the program's own picture id for its
+ * placeholder cells: kitty's a=T,U=1, the pixels in the stream */
+static void picture_feed(CTUI_WM_TERM_VT *vt, const CTUI_LOOK_WIRE_CONTROL *in,
+                         const unsigned char *rgba, int w, int h) {
+  enum { CHUNK = 4096 };
+  size_t len = (size_t)w * (size_t)h * 4;
+  size_t b64_cap = ctui_util_base64_len(len) + 1;
+  char *b64 = malloc(b64_cap);
+
+  if (!b64) {
+    return;
+  }
+
+  size_t b64_len = ctui_util_base64_encode(rgba, len, b64, b64_cap);
+  CTUI_KITTY_GFX cmd = {.a = 'T',
+                        .U = 1,
+                        .f = 32,
+                        .s = (uint32_t)w,
+                        .v = (uint32_t)h,
+                        .i = in->id,
+                        .c = (uint32_t)in->cols,
+                        .r = (uint32_t)in->rows,
+                        .q = 2};
+
+  for (size_t sent = 0; sent < b64_len;) {
+    size_t chunk = b64_len - sent < CHUNK ? b64_len - sent : CHUNK;
+    CTUI_KITTY_GFX cont = {.m = sent + chunk < b64_len, .q = 2};
+    char head[160];
+    cmd.m = cont.m;
+
+    size_t head_len =
+        ctui_kitty_gfx_head(sent == 0 ? &cmd : &cont, 1, head, sizeof head);
+    vt_write(vt, (const uint8_t *)head, head_len);
+    vt_write(vt, (const uint8_t *)b64 + sent, chunk);
+    vt_write(vt, (const uint8_t *)"\x1b\\", 2);
+    sent += chunk;
+  }
+
+  free(b64);
+}
+
+/* one of the program's "ESC _ ctui;" codes: its question, a control */
+static void vt_told(void *ctx, const char *body, size_t len) {
+  CTUI_WM_TERM_VT *vt = ctx;
+  if (!vt->has_look) {
+    return;
+  }
+
+  if (ctui_look_wire_is_ask(body, len)) {
+    char answer[512];
+    size_t answer_len = ctui_look_wire_answer(&vt->look, answer, sizeof answer);
+    if (vt->hooks.reply && answer_len) {
+      vt->hooks.reply(vt->hooks.ctx, answer, answer_len);
+    }
+
+    return;
+  }
+
+  CTUI_LOOK_WIRE_CONTROL in;
+  if (ctui_look_wire_read_control(body, len, &in) != 0 || vt->cw <= 0 ||
+      vt->ch <= 0) {
+    return;
+  }
+
+  int w = in.cols * vt->cw;
+  int h = in.rows * vt->ch;
+
+  if (w > (int)CTUI_KITTY_MAX_SIDE || h > (int)CTUI_KITTY_MAX_SIDE ||
+      !paint_allowed(vt, (size_t)w * (size_t)h)) {
+    ctui_logf(E_INF, "[CTUI_WM:TERM] - a control of %dx%d px not painted\n", w,
+              h);
+    return;
+  }
+
+  unsigned char *rgba = malloc((size_t)w * (size_t)h * 4);
+  if (!rgba) {
+    return;
+  }
+
+  ctui_look_control_paint(&in.control, &vt->look, rgba, w, h);
+  picture_feed(vt, &in, rgba, w, h);
+  free(rgba);
+}
+
+/* what isn't OSC 72 nor a control on */
+static void vt_untold(void *ctx, const uint8_t *bytes, size_t len) {
+  CTUI_WM_TERM_VT *vt = ctx;
+  if (len) {
+    ctui_wm_term_controls(&vt->told, bytes, len, vt_rest, vt_told, vt);
   }
 }
 
@@ -390,7 +515,7 @@ static void vt_dnd(void *ctx, const char *body, size_t len) {
 }
 
 void ctui_wm_term_vt_feed(CTUI_WM_TERM_VT *vt, const void *data, size_t len) {
-  ctui_wm_term_osc72(&vt->osc72, data, len, vt_rest, vt_dnd, vt);
+  ctui_wm_term_osc72(&vt->osc72, data, len, vt_untold, vt_dnd, vt);
 }
 
 int ctui_wm_term_vt_resize(CTUI_WM_TERM_VT *vt, int rows, int cols, int cell_w,

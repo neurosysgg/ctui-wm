@@ -12,6 +12,7 @@
 #include "ctui.h"
 #include "ctui_test.h"
 #include "look/png.h"
+#include "look/remote.h"
 
 #include <errno.h>
 #include <poll.h>
@@ -23,7 +24,7 @@
 #include <time.h>
 #include <unistd.h>
 
-static char replies[256];
+static char replies[1024];
 static size_t nreplies;
 static char title[256];
 
@@ -843,6 +844,94 @@ static void test_osc52(void) {
   ctui_wm_term_vt_free(vt);
 }
 
+/* an app over ssh (notes/remote-look.md): its question answered with the
+ * look, its control painted in it as the picture its cells show */
+static void test_controls(void) {
+  CTUI_WM_TERM_VT *vt = mk(10, 20, 100);
+  CTUI_LOOK look;
+  CTUI_WM_TERM_VT_IMAGE out[4];
+  char escape[CTUI_LOOK_WIRE_ESCAPE];
+  char ask[64];
+  int row_at;
+  int col_at;
+  int changed = 0;
+  ctui_wm_term_vt_resize(vt, 10, 20, 10, 20);
+  ctui_look_builtin(ctui_look_names[0], &look);
+  ctui_look_wire_ask(ask, sizeof ask);
+  CTUI_LOOK_CONTROL slider = {
+      .kind = CTUI_LOOK_CTL_SLIDER, .value = 60, .max = 100};
+  ctui_look_wire_control(&slider, 9, 2, 1, escape, sizeof escape);
+  /* the control shown by its two placeholder cells */
+  const char *shown = "\x1b[2J\x1b[1;1H\x1b[38;5;9m"
+                      "\xf4\x8e\xbb\xae\xcc\x85\xcc\x85"
+                      "\xf4\x8e\xbb\xae\xcc\x85\xcc\x8d\x1b[m";
+
+  nreplies = 0;
+  replies[0] = '\0';
+  feed(vt, ask);
+  feed(vt, escape);
+  feed(vt, shown);
+  cells(vt, &row_at, &col_at);
+  CTUI_TEST_ASSERT(nreplies == 0 &&
+                       ctui_wm_term_vt_images(vt, out, 4, &changed) == 0,
+                   "no look: no answer, nothing drawn");
+
+  ctui_wm_term_vt_set_look(vt, &look);
+  feed(vt, ask);
+  feed(vt, "\x1b[c");
+  CTUI_LOOK_REMOTE_REPLY reply;
+  CTUI_LOOK_WIRE_PEER peer;
+  CTUI_TEST_ASSERT(
+      ctui_look_remote_reply(replies, nreplies, &reply) && reply.body &&
+          reply.from == reply.look_to &&
+          ctui_look_wire_read_answer(reply.body, reply.body_len, &peer) == 0 &&
+          memcmp(peer.look.color, look.color, sizeof look.color) == 0,
+      "asked: the look, then the device attributes");
+
+  int bad = 0;
+  size_t len = strlen(escape);
+  for (size_t cut = 1; cut < len; cut++) {
+    feed(vt, "\x1b_Ga=d,d=A,q=2\x1b\\");
+    ctui_wm_term_vt_feed(vt, escape, cut);
+    ctui_wm_term_vt_feed(vt, escape + cut, len - cut);
+    feed(vt, shown);
+    cells(vt, &row_at, &col_at);
+
+    int count = ctui_wm_term_vt_images(vt, out, 4, &changed);
+    int w = 0;
+    int h = 0;
+    unsigned char want[20 * 20 * 4];
+    unsigned char *px =
+        count == 1 ? ctui_wm_term_vt_image_rgba(vt, &out[0], &w, &h) : NULL;
+    ctui_look_control_paint(&slider, &look, want, 20, 20);
+    bad += !px || w != 20 || h != 20 || out[0].id != 9 ||
+           memcmp(px, want, sizeof want) != 0;
+    free(px);
+  }
+
+  CTUI_TEST_ASSERT(bad == 0,
+                   "the control: its own pixels where its cells are, cut "
+                   "anywhere (%d wrong)",
+                   bad);
+
+  /* a flood of the biggest: over in the time a few take */
+  slider.kind = CTUI_LOOK_CTL_PICTO;
+  ctui_look_wire_control(&slider, 9, 900, 290, escape, sizeof escape);
+  struct timespec from;
+  struct timespec to;
+  clock_gettime(CLOCK_MONOTONIC, &from);
+  for (int i = 0; i < 2000; i++) {
+    feed(vt, escape);
+  }
+
+  clock_gettime(CLOCK_MONOTONIC, &to);
+  long ms =
+      (to.tv_sec - from.tv_sec) * 1000 + (to.tv_nsec - from.tv_nsec) / 1000000;
+  CTUI_TEST_ASSERT(ms < 2000, "2000 screenfuls asked for: dropped (%ld ms)",
+                   ms);
+  ctui_wm_term_vt_free(vt);
+}
+
 int main(void) {
   ctui_log_init(E_WRN | E_ERR);
   test_text();
@@ -855,6 +944,7 @@ int main(void) {
   test_paste_focus_pointer();
   test_cursor_blink();
   test_images();
+  test_controls();
   test_osc52();
   test_search_hold();
   test_pty();

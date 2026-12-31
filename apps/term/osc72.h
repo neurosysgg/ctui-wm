@@ -15,7 +15,7 @@
 
 /* where the stream is, zeroed to start */
 typedef struct {
-  int at;   /* the lead's bytes matched (1-4), 5 in a body, 6 at its ESC */
+  int at;   /* the lead's bytes matched, then in a body, then at its ESC */
   int over; /* the body went past the limit: dropped at its end */
   size_t len;
   char body[CTUI_WM_TERM_OSC72_MAX + 1];
@@ -33,5 +33,11 @@ typedef void (*CTUI_WM_TERM_OSC72_CODE)(void *ctx, const char *body,
 void ctui_wm_term_osc72(CTUI_WM_TERM_OSC72 *osc72, const uint8_t *bytes,
                         size_t text_len, CTUI_WM_TERM_OSC72_OUT out,
                         CTUI_WM_TERM_OSC72_CODE code, void *ctx);
+
+/* the same for ctui's drawn controls, "ESC _ ctui; BODY" (ctui's
+ * look/wire.h, notes/remote-look.md): a state of its own */
+void ctui_wm_term_controls(CTUI_WM_TERM_OSC72 *state, const uint8_t *bytes,
+                           size_t text_len, CTUI_WM_TERM_OSC72_OUT out,
+                           CTUI_WM_TERM_OSC72_CODE code, void *ctx);
 
 #endif

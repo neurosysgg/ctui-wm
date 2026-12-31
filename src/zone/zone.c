@@ -9,6 +9,7 @@
 #include "look/drawn.h"
 #include "look/icon.h"
 #include "look/png.h"
+#include "look/remote.h"
 
 #include "base/kittyctl.h"
 #include "base/winsize.h"
@@ -507,6 +508,13 @@ int ctui_wm_zone_run_root(CTUI_WIDGET *root) {
 
   ctui_screen_free(screen);
   ctui_shutdown();
+
+  if (ctui_gfx_remote()) {
+    /* a shell's terminal comes back after us, not a window of our own: its
+     * colours again (ctui_wm_zone_look_colours()) */
+    (void)!write(STDOUT_FILENO, "\x1b]110\x1b\\\x1b]111\x1b\\", 14);
+  }
+
   return 0;
 }
 
@@ -561,6 +569,11 @@ int ctui_wm_zone_run(const CTUI_WM_CONFIG *config, const char *screen,
         z && !z->backdrop && ctui_wm_zone_uses_plugin(z->content)
             ? CTUI_GFX_KITTY
             : CTUI_GFX_TRUECOLOR;
+    /* over ssh: a terminal that draws our controls itself (its look is
+     * then ours, ctui_wm_zone_set_look()) */
+    CTUI_LOOK remote;
+    ctui_look_remote_ask(&remote);
+
     if (ctui_init(verbosity, &mode) != 0) {
       fprintf(stderr, "ctui-wm: failed to init terminal\n");
       return 1;

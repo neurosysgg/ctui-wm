@@ -1,11 +1,15 @@
-/* kitty's OSC 72 out of the stream (osc72.h). s->at counts the lead
- * "\e]72;" matched; bytes of a lead that then doesn't match go out late
- * (they're always the lead's own: nothing kept but the count). */
+/* kitty's OSC 72, and ctui's controls, out of the stream (osc72.h). s->at
+ * counts the lead ("\e]72;", "\e_ctui;") matched, one past it at the body's
+ * ESC; bytes of a lead that then doesn't match go out late (they're always
+ * the lead's own: nothing kept but the count). */
 #include "osc72.h"
 
-enum { BODY = 5, BODY_ESC };
+#include "look/wire.h"
 
-static const char LEAD[] = "\x1b]72;";
+#include <string.h>
+
+_Static_assert(CTUI_WM_TERM_OSC72_MAX >= CTUI_LOOK_WIRE_MAX,
+               "a control's longest body fits");
 
 static void done(CTUI_WM_TERM_OSC72 *osc72, CTUI_WM_TERM_OSC72_CODE code,
                  void *ctx) {
@@ -18,9 +22,13 @@ static void done(CTUI_WM_TERM_OSC72 *osc72, CTUI_WM_TERM_OSC72_CODE code,
   osc72->len = 0;
 }
 
-void ctui_wm_term_osc72(CTUI_WM_TERM_OSC72 *osc72, const uint8_t *bytes,
-                        size_t text_len, CTUI_WM_TERM_OSC72_OUT out,
-                        CTUI_WM_TERM_OSC72_CODE code, void *ctx) {
+/* the codes that start with lead (an ESC first, none after it) */
+static void take(CTUI_WM_TERM_OSC72 *osc72, const char *lead,
+                 const uint8_t *bytes, size_t text_len,
+                 CTUI_WM_TERM_OSC72_OUT out, CTUI_WM_TERM_OSC72_CODE code,
+                 void *ctx) {
+  const int BODY = (int)strlen(lead);
+  const int BODY_ESC = BODY + 1;
   size_t from = 0; /* the run of `bytes` still to go out */
   for (size_t i = 0; i < text_len; i++) {
     uint8_t byte = bytes[i];
@@ -59,7 +67,7 @@ void ctui_wm_term_osc72(CTUI_WM_TERM_OSC72 *osc72, const uint8_t *bytes,
       continue;
     }
 
-    if (byte == (uint8_t)LEAD[osc72->at]) {
+    if (byte == (uint8_t)lead[osc72->at]) {
       if (osc72->at == 0) {
         out(ctx, bytes + from, i - from); /* what came before it */
       }
@@ -77,7 +85,7 @@ void ctui_wm_term_osc72(CTUI_WM_TERM_OSC72 *osc72, const uint8_t *bytes,
 
     if (osc72->at > 0) {
       /* not ours: the lead's bytes held back go now, this one again */
-      out(ctx, (const uint8_t *)LEAD, (size_t)osc72->at);
+      out(ctx, (const uint8_t *)lead, (size_t)osc72->at);
       osc72->at = 0;
       from = i;
 
@@ -92,4 +100,16 @@ void ctui_wm_term_osc72(CTUI_WM_TERM_OSC72 *osc72, const uint8_t *bytes,
   if (osc72->at == 0) {
     out(ctx, bytes + from, text_len - from);
   }
+}
+
+void ctui_wm_term_osc72(CTUI_WM_TERM_OSC72 *osc72, const uint8_t *bytes,
+                        size_t text_len, CTUI_WM_TERM_OSC72_OUT out,
+                        CTUI_WM_TERM_OSC72_CODE code, void *ctx) {
+  take(osc72, "\x1b]72;", bytes, text_len, out, code, ctx);
+}
+
+void ctui_wm_term_controls(CTUI_WM_TERM_OSC72 *state, const uint8_t *bytes,
+                           size_t text_len, CTUI_WM_TERM_OSC72_OUT out,
+                           CTUI_WM_TERM_OSC72_CODE code, void *ctx) {
+  take(state, CTUI_LOOK_WIRE_LEAD, bytes, text_len, out, code, ctx);
 }
