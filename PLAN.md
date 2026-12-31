@@ -341,6 +341,10 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
 
 ## Next
 
+**`quickjs.c` no longer sets the build's time** (session 365): gcc cuts
+it up itself, no split of the source needed (notes/qjs-engine.md "The
+build"). Splitting the engine into files stays what it was: R&D, below.
+
 **Next session (handoff from 364)**: ctui-wm over ssh, drawn by the
 terminal here (notes/remote-look.md): built, confirmed live by the user,
 installed (a ctui-term started before that doesn't answer yet). Its

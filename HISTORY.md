@@ -1914,6 +1914,17 @@ Estimate: a session each.
 
 ## Session log
 
+Session 365 (2026-12-31): **`quickjs.c` compiled in parts**. The plan was
+to split the file, since it alone set the time of a clean build. Measured
+first: gcc's own partitioning (`-flto` on the one file, ended in an
+ordinary object) gets there without touching the source: a clean `make
+all` 30.9 -> 18.5 s on the PC, 44.0 -> 14.5 s on the Xeon. The numbers and
+what was checked: notes/qjs-engine.md "The build". Suites plain, SAN, TSAN
+(5,894 each) and on musl (5,756) pass; lint has only 364's 5 findings.
+Found on the way: `make musl-check` failed on files that had left the repo
+(src/markup/ and its tests, session 360) but stayed in its Alpine root:
+`copy_tree` only adds. Removed there by hand, the script not changed.
+
 Session 364 (2026-12-31): **ctui-wm over ssh, drawn here**
 (notes/remote-look.md). The user: ctui-wm on a server when they ssh
 into it, the server passing on what to draw and ctui-term drawing it.

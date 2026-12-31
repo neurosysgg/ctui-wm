@@ -55,6 +55,29 @@ a narrow built-in might match them. The learning is the point.
 - Comparison engine on this machine: node v26.11.1 (V8). CPU: Ryzen 7
   5800X (Zen 3: AVX2, no AVX-512).
 
+## The build (session 365)
+
+`quickjs.c` was most of a clean build's time, on one thread. Parsing it
+takes 0.2 s, optimising it 16. Instead of cutting the source, gcc cuts the
+work: `-flto` on this one file, then a second step (`-r
+-flinker-output=nolto-rel`, 32 partitions) that inlines across the whole
+file and compiles the parts at once into an ordinary object. The
+submodule stays upstream's, and nothing is lost to calls across files.
+
+| | 5800X, 16 threads | Xeon, 56 threads |
+|---|---|---|
+| `quickjs.c` alone | 20.6 -> 5.3 s | 39.2 -> 9.0 s |
+| a clean `make all` | 30.9 -> 18.5 s | 44.0 -> 14.5 s |
+
+Checked against the plain object (v0.19.0, gcc 16.2.1): test262 the same
+(64 of 82,550 fail in both, the same output), upstream's `tests/` and
+`api-test` pass in both, nine small programs within +-1.2 % (+0.2 % over
+all: noise), `qjs.so`'s code 0.1 % bigger. gdb has the lines; binutils'
+`addr2line` misses some of them (`??:?`), use gdb. gcc only: clang and
+`-O0` compile it whole, `make QJS_LTO=` does too.
+
+So q1's split is not needed for the build's sake.
+
 ## The engine as it is
 
 Sizes (lines): `quickjs.c` 64,943; `libregexp.c` 3,522 (regex

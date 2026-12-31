@@ -463,11 +463,29 @@ $(B)/qjs/%.o: $(QJS_DIR)/%.c
 	$(CC) $(filter-out -Wall -Wextra -Wno-format-truncation -std=c11,$(CFLAGS)) \
 		-std=gnu11 -D_GNU_SOURCE -w -fPIC -MMD -MP -c -o $@ $<
 
+# quickjs.c is one file of 65k lines: compiled in one go it was most of a
+# clean build's time, on one thread (notes/qjs-engine.md "The build"). gcc
+# cuts it up itself: -flto stops after parsing, then the second step
+# inlines across the whole file and compiles it in 32 parts at once, into
+# an ordinary object. "auto" takes its threads from make's -j. clang has
+# no such step and compiles it whole; so do -O0 (quick as it is, and for
+# gdb) and `make QJS_LTO=`
+CC_IS_GCC := $(shell $(CC) --version 2>/dev/null | grep -q 'Free Software' && echo 1)
+QJS_LTO ?= $(if $(filter -O0,$(OPT)),,$(CC_IS_GCC))
+ifneq ($(QJS_LTO),)
+$(B)/qjs/quickjs.o: $(QJS_DIR)/quickjs.c
+	@mkdir -p $(@D)
+	$(CC) $(filter-out -Wall -Wextra -Wno-format-truncation -std=c11,$(CFLAGS)) \
+		-std=gnu11 -D_GNU_SOURCE -w -fPIC -flto -MMD -MP -MT $@ -c -o $(@:.o=.lto.o) $<
+	$(CC) $(filter-out -Wall -Wextra -Wno-format-truncation -std=c11,$(CFLAGS)) \
+		-w -fPIC -flto=auto --param lto-partitions=32 -r -flinker-output=nolto-rel \
+		-o $@ $(@:.o=.lto.o)
+endif
+
 # warnings past -Wall -Wextra that cost nothing here (session 189: none
 # of them fired in ours or ctui's sources); gcc's duplicated-* only when
 # CC is gcc. -Wshadow and -Wmissing-prototypes run in `make lint`, over
 # our sources only (ctui has some of each)
-CC_IS_GCC := $(shell $(CC) --version 2>/dev/null | grep -q 'Free Software' && echo 1)
 WARN = -Wstrict-prototypes -Wold-style-definition -Wpointer-arith -Wundef \
 	-Walloca -Wnested-externs \
 	$(if $(CC_IS_GCC),-Wduplicated-cond -Wduplicated-branches)
