@@ -569,6 +569,10 @@ static void test_timers(CTUI_WM_PAGE *web_page) {
 
   CTUI_TEST_ASSERT(scripts && ctui_wm_scripts_next_ms(scripts, 0) >= 0,
                    "timers waiting");
+  if (!scripts) {
+    return;
+  }
+
   for (int i = 0; i < 5; i++) {
     ctui_wm_scripts_tick(scripts, now + i * 1000);
   }

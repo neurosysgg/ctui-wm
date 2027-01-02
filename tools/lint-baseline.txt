@@ -89,3 +89,12 @@ tests/viz_test.c: comparing object representation of type 'float' which does not
 
 # clang-tidy: a fixed seed, so the test's noise is the same every run
 tests/imgdec_test.c: random number generator seeded with a constant value will generate a predictable sequence of values [bugprone-random-generator-seed,cert-msc32-c,cert-msc51-cpp]
+
+# calloc's result, not checked: out of memory ends the process soon enough
+# (tools/lint.py's CPPCHECK_QUIET, which misses it across functions)
+src/agents/pkagent.c: Null pointer dereference: req [cppcheck:ctunullpointer]
+
+# the loop that allocates runs at least once (count == 0); evict is NULL
+# only when evict_n is 0, and then its loop doesn't run
+src/widgets/art.c: Possible null pointer dereference: lines [cppcheck:nullPointer]
+tools/vizbench.c: Possible null pointer dereference: evict [cppcheck:nullPointer]

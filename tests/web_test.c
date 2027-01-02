@@ -739,7 +739,14 @@ static void test_fetch(void) {
   CTUI_WM_FETCHED fetched;
   CTUI_WM_FETCHED fetched2;
 
-  CTUI_TEST_ASSERT(fetch && fetch1(fetch, urls[0], 1, &fetched) &&
+  if (!fetch) {
+    CTUI_TEST_ASSERT(0, "a fetcher");
+    kill(pid, SIGKILL);
+    waitpid(pid, NULL, 0);
+    return;
+  }
+
+  CTUI_TEST_ASSERT(fetch1(fetch, urls[0], 1, &fetched) &&
                        fetched.status == 200 && eq(fetched.body, "one") &&
                        eq(fetched.type, "text/plain") &&
                        fetched.from == CTUI_WM_FETCH_NET,
@@ -1154,7 +1161,14 @@ static void test_download(void) {
   CTUI_WM_FETCH *fetch = ctui_wm_fetch_new(&NET_DL, 2, NULL);
   CTUI_WM_FETCHED fetched;
 
-  CTUI_TEST_ASSERT(fetch && down1(fetch, urls[0], path, &fetched) &&
+  if (!fetch) {
+    CTUI_TEST_ASSERT(0, "a fetcher");
+    kill(pid, SIGKILL);
+    waitpid(pid, NULL, 0);
+    return;
+  }
+
+  CTUI_TEST_ASSERT(down1(fetch, urls[0], path, &fetched) &&
                        fetched.status == 200 && !fetched.body &&
                        fetched.len == DL_SIZE && dl_whole(path) &&
                        file_size(part) < 0 && eq(fetched.type, "audio/mpeg"),

@@ -909,17 +909,20 @@ lint: compile_commands.json
 # ctui's style (.clang-format, a copy of ctui's): `make format` rewrites
 # our sources in place (not ctui/, c-udsp/, gen/, contrib/); lint fails
 # on a file that isn't. A block drawn to scale sits between
-# "// clang-format off" and "// clang-format on"
+# "// clang-format off" and "// clang-format on". Without git (a release's
+# archive) every file there is
 FMT_SRC = $(wildcard $(filter src/% apps/% plugins/% tests/% tools/%,\
-	$(shell git ls-files -co --exclude-standard '*.c' '*.h' 2>/dev/null)))
+	$(shell git ls-files -co --exclude-standard '*.c' '*.h' 2>/dev/null || \
+		find src apps plugins tests tools -name '*.[ch]')))
 format:
 	clang-format -i $(FMT_SRC)
 
 # the tools' other languages: Python (ruff, ruff.toml), POSIX sh
 # (shellcheck; the zsh scripts aren't its: tools/screens/), the remote's PHP
 # (phpstan, remote/phpstan.neon.dist); each skipped when not installed
-SCRIPTS = $(filter-out %.c %.h %.md %.txt %.json %.supp %.php %.png %.html,\
-	$(shell git ls-files -co --exclude-standard tools contrib remote/tools 2>/dev/null))
+SCRIPTS = $(filter-out %.c %.h %.md %.txt %.json %.supp %.php %.png %.html %.pyc,\
+	$(shell git ls-files -co --exclude-standard tools contrib remote/tools 2>/dev/null || \
+		find tools contrib remote/tools -type f))
 # a script's language by its first line
 shebang = $(shell awk 'FNR == 1 && /^\#!$(1)/ { print FILENAME } { nextfile }' \
 	$(SCRIPTS) 2>/dev/null)
@@ -1091,3 +1094,8 @@ tools/wlshot: tools/wlshot.c $(patsubst %,gen/%-client-protocol.h,$(SHOT_NAMES))
 		$(patsubst %,gen/%-protocol.c,$(SHOT_NAMES))
 	$(CC) $(CFLAGS) -o $@ $< $(patsubst %,gen/%-protocol.c,$(SHOT_NAMES)) \
 		-lwayland-client
+
+# the headers only these tools have: all and test don't make them, and lint
+# reads the tools too
+lint: $(patsubst %,gen/%-client-protocol.h,$(SHOT_NAMES) \
+	wlr-virtual-pointer-unstable-v1 virtual-keyboard-unstable-v1)
